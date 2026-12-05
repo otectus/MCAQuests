@@ -146,7 +146,7 @@ If a quest reward throws an exception or fails validation at turn-in, it is safe
 
 | Command | Perm | Effect |
 | :--- | :---: | :--- |
-| `/mcaquests compat status` | 2 | Lists every registered compatibility provider (`townstead`, `mca`, `ftbquests`, `iceandfire`, `bountiful`, `mcacapitals`, `mcakingdoms`, `mcacrime`), live binding status, and capabilities. |
+| `/mcaquests compat status` | 2 | Lists every registered compatibility provider (`townstead`, `mca`, `ftbquests`, `iceandfire`, `bountiful`, `mcacapitals`, `mcakingdoms` *(1.20.1 Forge)*, `mcacrime`), live binding status, and capabilities. |
 | `/mcaquests compat townstead status` | 2 | Shows Townstead adapter mode (reflective `0.7.x` vs typed `api.v1`), poll budgets, and enabled content sub-categories. |
 | `/mcaquests compat townstead probe` | 2 | Probes nearby villagers/buildings to test live Townstead API reads and hook responsiveness. |
 | `/mcaquests compat townstead snapshot` | 2 | Dumps a live snapshot of cached Townstead villager needs, spirit, buildings, professions, and calendar state. |

@@ -26,7 +26,7 @@ MCA: Quests is built to sit cleanly beside MCA Reborn and popular village, progr
 When **Townstead** (`0.7.x` or `0.8.0+`) is installed:
 
 - **Bundled content unlocked**: `79` quests across villager needs/schedules, professions, calendar/life transitions, and village spirit/buildings, plus `12` Townstead village projects and `14` emergent Townstead situations (`enableDefaultQuestPack` + `compat.townstead.content.*` must be enabled).
-- **Adapter layer**: Automatically uses Townstead's typed `api.v1` package on Forge `1.20.1` (`Townstead 0.8.0+`) or a hardened reflective adapter on `Townstead 0.7.x` and `1.21.1` NeoForge.
+- **Adapter layer**: Automatically uses Townstead's typed `api.v1` package on `Townstead 0.8.0+` (both `1.20.1` Forge and `1.21.1` NeoForge, e.g. `0.8.1+1.21.1`), falling back to a hardened reflective adapter on `Townstead 0.7.x`.
 - **Custom datapack types unlocked**:
   - **14 Objectives**: `townstead_state`, `townstead_change`, `townstead_profession_progress`, `townstead_building_registered`, `townstead_spirit_progress`, `townstead_healthy_residents`, `townstead_schedule_streak`, `townstead_work_completed`, `townstead_order_configured`, `townstead_stock`, `townstead_need_band`, `townstead_hangout_visit`, `townstead_villager_conversation`, `townstead_player_career`.
   - **6 Project Objectives**: `townstead_building_project`, `townstead_spirit_project`, `townstead_workforce_project`, `townstead_work_project`, `townstead_stock_project`, `townstead_resident_wellbeing_project`.
@@ -43,7 +43,7 @@ When **Townstead** (`0.7.x` or `0.8.0+`) is installed:
 When **MCA Capitals** is installed (supported on `1.20.1` Forge and `1.21.1` NeoForge):
 
 - **Bundled conditional pack**: `capitals_court` (`8` court quests + `2` situations covering interregnums and capital warfare), controlled by `compat.capitals.enabled` and `compat.capitals.enableBuiltinContent`.
-- **Institutional Commissions & World State**: Integrates with MCA Capitals' institutional commission bridge (`institutional_service_available` condition) and polls capital leadership state every `pollIntervalTicks` (`200` ticks default).
+- **Institutional Commissions (`1.20.1` Forge) & World State**: On `1.20.1` Forge, integrates with MCA Capitals' institutional commission bridge (`institutional_service_available` condition). On both `1.20.1` Forge and `1.21.1` NeoForge, polls capital leadership state every `pollIntervalTicks` (`200` ticks default).
 - **Datapack types**:
   - **5 Conditions**: `capital_present`, `capital_role`, `capital_allegiance`, `capital_relation`, `capital_interregnum`.
   - **3 Rewards**: `capital_title`, `capital_chronicle`, `capital_villager_title`.
@@ -89,7 +89,7 @@ When **FTB Quests** is installed (`1.20.1` Forge, `1.21.1` NeoForge, `1.20.1` Fa
 | :--- | :--- | :--- |
 | **MCA: Reputation** | All (incl. `26.2` Fabric seam) | Adds `mcareputation:has_incident`, `mcareputation:villager_opinion`, and `mcareputation:profile` conditions; `mcareputation:resolve_incident` and `mcareputation:record_incident` rewards; shares village reputation signals. |
 | **MCA: Crime** | `1.20.1` Forge, `1.21.1` NeoForge | Adds `crime_status` condition. Guards/responders refuse Wanted players (`responderRefusesWanted = true`), optional full-village refusal (`allGiversRefuseWanted`), and quest timer/progress pausing in jail (`pauseWhileJailed = true`). |
-| **MCA: Kingdoms** | `1.20.1` Forge **only** | Adds `mcakingdoms:standing` (legacy alias `ultima_kingdoms:standing`) condition, `mcakingdoms:faction_standing` reward, `KingdomCompatProvider` (`compat_capability` checks), and `ExternalContractApi` (`mcaquests:external_reward`) contract/map-point hooks with durable completion and delivery receipts (`adoptConsumer` migration support). **Not available** on `1.21.1` NeoForge or Fabric ports. |
+| **MCA: Kingdoms** | `1.20.1` Forge **only** | Adds `mcakingdoms:standing` (legacy alias `ultima_kingdoms:standing`) condition, `mcakingdoms:faction_standing` reward, `KingdomCompatProvider` (`compat_capability` checks), institutional commissions, and `ExternalMapPoint` hooks. **Not available** on `1.21.1` NeoForge or Fabric ports. *(The generic `ExternalContractApi` / `mcaquests:external_reward` contract API with durable completion and delivery receipts and `adoptConsumer` migration support is available on both `1.20.1` Forge and `1.21.1` NeoForge `1.9.2`.)* |
 | **MCA: Conversations** | `1.20.1` Forge, `1.21.1` NeoForge | Hooks MCA dialogue routing (`McaDialogueHookProbe` via `/mcaquests debug mca`) and exposes `HintQuestion` / quest context APIs so conversational AI villagers know about active/available quests. |
 
 ---

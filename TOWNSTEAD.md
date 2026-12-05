@@ -185,7 +185,7 @@ their trade has a hundred tiers or none.
 
 So MCA: Quests 1.4.0 offered a fisherman 120 profession XP that no Townstead 0.7.6 work task ever awards.
 The quest parsed, validated, was offered, was accepted, and then waited forever. See
-[`townstead_profession_track`](#townsteadprofessiontrack--is-this-trade-actually-going-anywhere) for
+[`townstead_profession_track`](#townstead_profession_track--is-this-trade-actually-going-anywhere) for
 how to write content that cannot do that.
 
 **In Townstead 0.7.6, only farmer, butcher, cook and shepherd have progression.** Fisherman and

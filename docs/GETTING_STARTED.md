@@ -13,7 +13,7 @@ MCA: Quests is maintained across four version/loader targets. Check the target y
 | Target | Mod Version | Loader Requirement | Java | MCA Reborn Requirement | Protocol | Notes |
 |---|---|---|---|---|---|---|
 | **1.20.1 Forge** | `1.9.2` | Forge `47.x` (`47.4.10+`) | Java 17 | `[7.6, 8)` | `"21"` | Primary full-feature release (includes all optional integrations, including MCA: Kingdoms) |
-| **1.21.1 NeoForge** | `1.9.1` | NeoForge `21.1.0–21.1.x` | Java 21 | `[7.7, 8)` | `"21"` | Wayfinder 1.9.x parity except Forge-only MCA: Kingdoms; auto-migrates Forge `ForgeCaps` player saves |
+| **1.21.1 NeoForge** | `1.9.2` | NeoForge `21.1.0–21.1.x` | Java 21 | `[7.7, 8)` | `"21"` | Full `1.9.2` Wayfinder parity except Forge-only MCA: Kingdoms (includes Townstead `0.7.x`/`0.8.x` `api.v1`, `ExternalContractApi`, Numismatic purse bridge, Harvest/TreeChop, and 4 locales); auto-migrates Forge `ForgeCaps` player saves |
 | **1.20.1 Fabric** | `1.3.0` | Fabric Loader `0.16.14+` & Fabric API `0.92.0+` | Java 17 | `7.7.1-alpha.2` (`>=7.7.1-alpha.2 <7.8.0`) | `9` | Pre-Wayfinder feature set (1.3.0); supports FTB Quests & Create: Numismatics; see [Ports & Migration](PORTS_AND_MIGRATION.md) |
 | **26.2 Fabric** | `1.6.4` | Fabric Loader `0.19.5+` & Fabric API `0.160.0+` | Java 25 | `>=8.1.11` | `17` | Requires Forge Config API Port (`26.2.1+`); core + MCA: Reputation + JourneyMap/Xaero; see [Ports & Migration](PORTS_AND_MIGRATION.md) |
 
@@ -28,7 +28,7 @@ MCA: Quests registers no blocks, items, or entities on its own and does nothing 
 | **MCA Reborn** | **Mandatory** | Client & Server | Bound by name across MCA's package layouts on Forge 1.20.1 / NeoForge 1.21.1 / Fabric 26.2; strictly pinned to `7.7.1-alpha.2` on Fabric 1.20.1 |
 | **Architectury API** | Conditional | Client & Server | Required at runtime by **MCA Reborn 7.6.x** on 1.20.1 Forge and **MCA 7.7.1-alpha.2** on 1.20.1 Fabric; optional/unused on MCA 7.7+ Forge, 1.21.1 NeoForge, and 26.2 Fabric |
 | **Forge Config API Port** | **Mandatory (26.2 Fabric only)** | Client & Server | Supplies `ForgeConfigSpec` / `ModConfigSpec` on Fabric 26.2 |
-| **Townstead** | Optional (`[0.7.5, 0.9)`) | Client & Server | Adds villager needs, shifts, careers, buildings, spirit, Chronicles, and 79 quests / 12 projects / 14 situations (Forge 1.20.1 & NeoForge 1.21.1; Townstead `0.8.0` is Forge 1.20.1 only) |
+| **Townstead** | Optional (`[0.7.5, 0.9)`) | Client & Server | Adds villager needs, shifts, careers, buildings, spirit, Chronicles, and 79 quests / 12 projects / 14 situations (reflective `0.7.x` and typed `0.8.x` `api.v1` on both Forge 1.20.1 & NeoForge 1.21.1) |
 | **MCA Capitals** | Optional (`1.3.5+`) | Client & Server | Adds sovereign/court quests (`8` quests, `2` situations); requires MCA `7.7.1-alpha.2+` (Forge & NeoForge) |
 | **Bountiful** | Optional | Client & Server | Links bounty boards and cash-ins to quests; adds 3 quests + optional Ice & Fire bounty pools (Forge & NeoForge) |
 | **Ice & Fire** | Optional | Client & Server | Original or Community Edition; adds 8 dragon/dread/armor quests (Forge & NeoForge) |
