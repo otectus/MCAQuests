@@ -22,14 +22,16 @@ Machine-generated map of this mod. Read this first when picking the project up.
 
 ```
 dev.otectus.mcaquests                                2 files
-dev.otectus.mcaquests.api                            6 files
+dev.otectus.mcaquests.api                            8 files
+dev.otectus.mcaquests.api.client                     6 files
 dev.otectus.mcaquests.api.event                      12 files
-dev.otectus.mcaquests.client                         31 files
+dev.otectus.mcaquests.api.guide                      13 files
+dev.otectus.mcaquests.client                         37 files
 dev.otectus.mcaquests.client.gui                     7 files
 dev.otectus.mcaquests.client.map                     11 files
 dev.otectus.mcaquests.client.marker                  18 files
 dev.otectus.mcaquests.command                        6 files
-dev.otectus.mcaquests.compat                         70 files
+dev.otectus.mcaquests.compat                         84 files
 dev.otectus.mcaquests.compat.bountiful               15 files
 dev.otectus.mcaquests.compat.capitals                10 files
 dev.otectus.mcaquests.compat.crime                   2 files
@@ -43,40 +45,42 @@ dev.otectus.mcaquests.compat.mca                     7 files
 dev.otectus.mcaquests.compat.pack                    3 files
 dev.otectus.mcaquests.compat.reputation              5 files
 dev.otectus.mcaquests.compat.townstead               3 files
-dev.otectus.mcaquests.compat.townstead.v1            2 files
-dev.otectus.mcaquests.data                           29 files
-dev.otectus.mcaquests.event                          8 files
+dev.otectus.mcaquests.compat.townstead.v1            4 files
+dev.otectus.mcaquests.data                           31 files
+dev.otectus.mcaquests.event                          12 files
 dev.otectus.mcaquests.mixin                          3 files
 dev.otectus.mcaquests.mixin.compat                   1 file
 dev.otectus.mcaquests.mixin.mapatlases               2 files
 dev.otectus.mcaquests.mixin.mca                      8 files
-dev.otectus.mcaquests.network                        38 files
+dev.otectus.mcaquests.network                        45 files
 dev.otectus.mcaquests.profession                     1 file
-dev.otectus.mcaquests.project                        20 files
+dev.otectus.mcaquests.project                        21 files
 dev.otectus.mcaquests.project.data                   3 files
-dev.otectus.mcaquests.project.objective              15 files
+dev.otectus.mcaquests.project.objective              18 files
 dev.otectus.mcaquests.project.scope                  3 files
 dev.otectus.mcaquests.project.state                  7 files
-dev.otectus.mcaquests.quest                          26 files
+dev.otectus.mcaquests.quest                          31 files
 dev.otectus.mcaquests.quest.condition                6 files
 dev.otectus.mcaquests.quest.condition.composite      3 files
-dev.otectus.mcaquests.quest.condition.leaf           50 files
+dev.otectus.mcaquests.quest.condition.leaf           52 files
 dev.otectus.mcaquests.quest.delivery                 6 files
 dev.otectus.mcaquests.quest.dialogue                 3 files
 dev.otectus.mcaquests.quest.escort                   2 files
-dev.otectus.mcaquests.quest.guidance                 11 files
-dev.otectus.mcaquests.quest.objective                49 files
+dev.otectus.mcaquests.quest.external                 1 file
+dev.otectus.mcaquests.quest.guidance                 25 files
+dev.otectus.mcaquests.quest.objective                60 files
 dev.otectus.mcaquests.quest.reputation               8 files
-dev.otectus.mcaquests.quest.reward                   32 files
+dev.otectus.mcaquests.quest.reward                   34 files
 dev.otectus.mcaquests.quest.situation                22 files
 dev.otectus.mcaquests.quest.situation.state          6 files
 dev.otectus.mcaquests.quest.situation.trigger        18 files
-dev.otectus.mcaquests.quest.target                   11 files
+dev.otectus.mcaquests.quest.target                   14 files
 dev.otectus.mcaquests.quest.template                 9 files
 dev.otectus.mcaquests.quest.title                    4 files
+dev.otectus.mcaquests.quest.townstead                3 files
 dev.otectus.mcaquests.quest.turnin                   1 file
 dev.otectus.mcaquests.quest.village                  1 file
-dev.otectus.mcaquests.state                          21 files
+dev.otectus.mcaquests.state                          24 files
 ```
 
 ## Registered content (1 entries)
@@ -105,7 +109,7 @@ _No datagen providers detected — assets and data JSON are hand-written._
 | block tags | 0 |
 | item tags | 0 |
 | biome modifiers | 0 |
-| lang files | en_us.json, pt_br.json |
+| lang files | en_us.json, es_es.json, pt_br.json, zh_cn.json |
 
 Run `check_mod.py` for a full consistency check (missing models, lang keys, textures).
 
@@ -116,9 +120,13 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
 ## Current focus
 
-_What you are working on right now. One or two lines._
+1.9.0, the Wayfinder update: one server-built guide per task (quest or followed project) feeds the
+tracker, the quest log, Task Details, the marker, maps, villager directions and the Action Lens.
+Record: `docs/audit/WAYFINDER_1.9.0.md`.
 
 ## Roadmap
 
@@ -133,8 +141,19 @@ _What you are working on right now. One or two lines._
   `/mcaquests quest rebase … confirm`.
 - The journal is pushed (once per player per tick, from `ServerTickEvent.Post`) when standing, a title
   or the completion archive changes, and requested on open; it is never polled.
-- This port mirrors the Forge line; every deliberate difference (Ultima Kingdoms, commissions, 1.21
+- This port mirrors the Forge line; every deliberate difference (MCA: Kingdoms, commissions, 1.21
   data directories, Bountiful's 1.21 hook) is recorded in `docs/PORT_PARITY.md`.
+
+- Guidance has three modes, persisted per player as `GuidanceSelection`: AUTO (recommend, `AutoFocus`),
+  FOCUS (one quest instance or project instance, optionally one objective key; never substituted) and
+  OFF (no marker, outline or map export, and no coordinates sent). Old saves: tracked -> FOCUS, untracked
+  with quests -> OFF (told once), no quests -> AUTO.
+- Every guide goes through `ObjectiveGuides.build`: provider profile, the objective's own
+  progress/availability/`guidance()` target, typed search state, provider live half, then the pack's
+  `GuidanceMeta` (hints, suggested sources, reveal capped by `guidanceMostExplicitReveal`). New read paths
+  are read-only; `guidance()`'s pre-1.9.0 side effects (family binding, whereabouts memo) remain.
+- `GuidanceMeta` lives beside objectives (never inside an objective codec) so it never moves a drift
+  fingerprint, and it is parsed leniently: a bad block costs guidance, never the quest.
 
 ## Known issues
 

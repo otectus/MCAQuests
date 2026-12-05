@@ -2,7 +2,10 @@ package dev.otectus.mcaquests.client;
 
 import dev.otectus.mcaquests.client.map.MapSyncDirtyFlag;
 import dev.otectus.mcaquests.quest.guidance.ActiveGuidance;
+import dev.otectus.mcaquests.quest.guidance.GuidanceMode;
 import dev.otectus.mcaquests.quest.guidance.GuidanceSnapshot;
+import dev.otectus.mcaquests.quest.guidance.GuideDetail;
+import dev.otectus.mcaquests.quest.guidance.TaskGuide;
 
 import java.util.List;
 import java.util.Optional;
@@ -12,22 +15,33 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Client-side copy of where the server is currently sending this player.
+ * Client-side copy of what the server says each of this player's tasks needs next.
  *
  * <p>Read every frame by {@code QuestMarkerRenderer}, once a frame by {@code QuestHudOverlay}, on
  * every rebuild by {@code QuestLogScreen}, and on every client tick by {@code QuestWaypointSync} —
  * and written from the network thread's work queue, hence {@code volatile} plus
  * replace-don't-mutate, the same shape as {@link ClientHighlightData} and {@link ClientQuestData}.
  *
- * <p>One entry per quest, and exactly one of them marked primary. The server decides which quest and
- * which objective each answer is about, so there is no list here to filter and no chance of the beam
- * and the villager outline disagreeing — {@link #primary()} is the only thing the marker ever reads.
+ * <p>One guide per task, spatial or not, and at most one of them primary. The server decides which
+ * task and which objective each answer is about and whether the player wants a marker at all, so
+ * there is nothing here to filter and no chance of the beam and the villager outline disagreeing:
+ * {@link #primary()} is the only thing the marker ever reads. Every surface draws from this one
+ * snapshot, so the tracker, the marker, the map and the journal cannot each have their own idea of
+ * what a quest is about.
  */
 public final class ClientGuidanceData {
 
-    private static volatile GuidanceSnapshot snapshot = GuidanceSnapshot.EMPTY;
+    /** One snapshot and everything derived from it, replaced together so readers never see half of each. */
+    private record State(GuidanceSnapshot snapshot, List<ActiveGuidance> spatial, Optional<ActiveGuidance> primary) {
+        static State of(GuidanceSnapshot snapshot) {
+            return new State(snapshot, List.copyOf(snapshot.all()), snapshot.primaryGuidance());
+        }
+    }
+
+    private static volatile State state = State.of(GuidanceSnapshot.EMPTY);
+    private static volatile Optional<GuideDetail> detail = Optional.empty();
     /**
-     * Counts replacements of {@link #snapshot}, so a reader can tell one apart from the next.
+     * Counts replacements of the snapshot, so a reader can tell one apart from the next.
      *
      * <p>Atomic rather than a {@code volatile long}: the writer is the network thread's work queue and
      * the readers are the render and client threads, and {@code revision++} on a volatile field is a
@@ -40,7 +54,7 @@ public final class ClientGuidanceData {
     }
 
     public static void update(GuidanceSnapshot updated) {
-        snapshot = updated == null ? GuidanceSnapshot.EMPTY : updated;
+        state = State.of(updated == null ? GuidanceSnapshot.EMPTY : updated);
         REVISION.incrementAndGet();
         MapSyncDirtyFlag.set();
     }
@@ -59,29 +73,87 @@ public final class ClientGuidanceData {
         return REVISION.get();
     }
 
-    /** Every quest that can say where it is sending the player, in quest-log order. */
+    /** How the player asked to be guided, as the server last confirmed it. */
+    public static GuidanceMode mode() {
+        return state.snapshot().mode();
+    }
+
+    /** Every task's next action, in quest-log order then project order. */
+    public static List<TaskGuide> tasks() {
+        return state.snapshot().tasks();
+    }
+
+    /** Player-wide notices: a reward waiting to be paid. */
+    public static List<net.minecraft.network.chat.Component> notices() {
+        return state.snapshot().notices();
+    }
+
+    /** How many tasks the server left out of the summary; they are still in the quest log. */
+    public static int hidden() {
+        return state.snapshot().hidden();
+    }
+
+    /** The task the marker, the outline and the tracker's card are about, or empty. */
+    public static Optional<TaskGuide> primaryTask() {
+        return state.snapshot().primaryTask();
+    }
+
+    /** The guide for the task with this instance key. */
+    public static Optional<TaskGuide> task(String instanceKey) {
+        return state.snapshot().task(instanceKey);
+    }
+
+    /** The guide for this quest from this giver. */
+    public static Optional<TaskGuide> taskFor(ResourceLocation questId, UUID villagerUuid) {
+        for (TaskGuide task : state.snapshot().tasks()) {
+            if (task.kind() == TaskGuide.Kind.QUEST && task.id().equals(questId)
+                    && task.villagerUuid().equals(villagerUuid)) {
+                return Optional.of(task);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Every task that has a place, in order. */
     public static List<ActiveGuidance> all() {
-        return snapshot.all();
+        return state.spatial();
     }
 
-    /** The one the world marker stands on and the villager outline belongs to, or empty. */
+    /** The place the world marker stands on and the villager outline belongs to, or empty. */
     public static Optional<ActiveGuidance> primary() {
-        return snapshot.primaryGuidance();
+        return state.primary();
     }
 
-    /** Where this particular quest is sending the player, or empty when it cannot say. */
+    /** Where this particular quest is sending the player, or empty when it has no place. */
     public static Optional<ActiveGuidance> forQuest(ResourceLocation questId, UUID villagerUuid) {
-        for (ActiveGuidance guidance : snapshot.all()) {
-            if (guidance.isAbout(questId, villagerUuid)) {
+        for (ActiveGuidance guidance : state.spatial()) {
+            if (guidance.kind() == TaskGuide.Kind.QUEST && guidance.isAbout(questId, villagerUuid)) {
                 return Optional.of(guidance);
             }
         }
         return Optional.empty();
     }
 
+    /** The detail page the server last sent, when it is about {@code instanceKey}. */
+    public static Optional<GuideDetail> detail(String instanceKey) {
+        return detail.filter(page -> page.task().instanceKey().equals(instanceKey));
+    }
+
+    public static void setDetail(GuideDetail page) {
+        // Not a snapshot: the marker's cached anchor is about the snapshot and must not be thrown
+        // away every second merely because a detail page is open.
+        detail = Optional.ofNullable(page);
+    }
+
+    /** The detail page the server last sent, whatever it is about. */
+    public static Optional<GuideDetail> detail() {
+        return detail;
+    }
+
     /** Drops it all — on disconnect, so a marker cannot survive into the next world. */
     public static void clear() {
-        snapshot = GuidanceSnapshot.EMPTY;
+        state = State.of(GuidanceSnapshot.EMPTY);
+        detail = Optional.empty();
         REVISION.incrementAndGet();
         MapSyncDirtyFlag.set();
     }

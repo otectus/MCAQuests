@@ -80,13 +80,18 @@ public record KillEntityObjective(EntityTarget target, int count,
      */
     @Override
     public Optional<Component> unofferableReason(QuestContext context) {
-        return target.unresolved().map(id -> CompatRegistry.get().describeMissing(id));
+        return target.unresolved().map(id -> CompatRegistry.get().describeMissing(id))
+                .or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unofferable(
+                        dev.otectus.mcaquests.quest.template.RegistryKind.ENTITY, target.tag()));
     }
 
     @Override
     public Optional<Component> unavailableReason(ServerPlayer player, ActiveQuest active,
                                                  ObjectiveProgress progress, ServerLevel level) {
-        return target.unresolved().map(id -> CompatRegistry.get().describeMissing(id));
+        // A tag bound and empty is as impossible as a missing entity id, and pauses the same way (1.8.1).
+        return target.unresolved().map(id -> CompatRegistry.get().describeMissing(id))
+                .or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unavailable(
+                        dev.otectus.mcaquests.quest.template.RegistryKind.ENTITY, target.tag()));
     }
 
     @Override

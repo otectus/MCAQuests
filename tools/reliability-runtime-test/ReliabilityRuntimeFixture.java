@@ -83,6 +83,17 @@ import java.util.UUID;
  * a real turn-in, a project whose MCA village does not exist, a completion receipt through the real
  * player-file fence, and a {@code /reload}. The restart row ({@code -Dmcaquests.rt.phase=restart1..3})
  * carries escort holds, a reordered project phase and a Townstead outage across three boots of one world.
+ *
+ * <p>1.8.0 adds the item hand-in rows ({@link ItemTurnInRows}; phase {@code turnin}, and part of the
+ * single run): the corrected bundled requests through the real turn-in, Deliver and Gift paths, 1.7.1
+ * copies upgraded through a save round trip, two copies of one quest, a datapack override, the delivery
+ * diagnostic, and a {@code /reload} that must keep what was paid.
+ *
+ * <p>1.8.1 adds the quest-completion reliability rows ({@link Reliability181Rows}; phase
+ * {@code reliability181}, and part of the single run): the reported well from its 1.7.1 save shape, the
+ * area's refusals, a rolled-back placement, the same X/Z in the Nether, wall torches and the torch upgrade,
+ * and two beds. Rows about a player's own placements and breaks use {@link RtPlayer}, because a
+ * {@code FakePlayer} — automation — no longer earns that credit.
  */
 @Mod("mcaquests_rt")
 public final class ReliabilityRuntimeFixture {
@@ -120,6 +131,10 @@ public final class ReliabilityRuntimeFixture {
     private int questsBeforeReload = -1;
     private FakePlayer guidancePlayer;
     private FakePlayer secondGuidancePlayer;
+    /** The 1.8.0 item hand-in rows, kept until the /reload they are re-checked after. */
+    private ItemTurnInRows turnInRows;
+    /** The 1.8.0 enableDefaultQuestPack rows, kept until their reload has finished. */
+    private BuiltinPackRows builtinRows;
     private final List<String> guidanceTimings = new ArrayList<>();
 
     public ReliabilityRuntimeFixture() {
@@ -201,6 +216,16 @@ public final class ReliabilityRuntimeFixture {
         }
     }
 
+    /**
+     * Whether this run reaches the default branch, the one with the Wayfinder rows. Asked here rather than
+     * of WayfinderRows so that a phase which never runs those rows never loads that class: the guidance
+     * phase is also run against older jars, which have none of the types it names.
+     */
+    private boolean reachesDefaultRows() {
+        return !java.util.Set.of("restart1", "restart2", "restart3", "delivery", "turnin", "repro171",
+                "upgrade171", "guidance", "reliability181", "builtin", "client").contains(phase);
+    }
+
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Post event) {
         ++ticks;
@@ -215,6 +240,12 @@ public final class ReliabilityRuntimeFixture {
         }
         boolean finish = false;
         try {
+            if (ticks == 20 && reachesDefaultRows()) {
+                // The Wayfinder rows' corner of the world, loaded early enough for the villagers spawned
+                // there at tick 100 to be tracked the moment they are added. A server keeps only the
+                // chunks near spawn loaded, and how many depends on the version: 1.21 keeps two.
+                WayfinderRows.prepare(server);
+            }
             if (ticks == 100) {
                 status();
                 switch (phase) {
@@ -222,26 +253,69 @@ public final class ReliabilityRuntimeFixture {
                     case "restart2" -> restart2(server);
                     case "restart3" -> restart3(server);
                     case "delivery" -> delivery(server);
+                    case "turnin" -> {
+                        // 1.8.0: the item hand-in rows, then a /reload that must keep what was paid.
+                        turnInRows = new ItemTurnInRows(server, this::record);
+                        turnInRows.run();
+                        startReload(server);
+                    }
+                    // 1.8.0: the defect on whichever jar is installed (the published 1.7.1 one included: these
+                    // rows use only members 1.7.1 has), and a save written by that jar's own code...
+                    case "repro171" -> {
+                        Repro171Rows repro = new Repro171Rows(server, this::record);
+                        repro.reproduce();
+                        repro.save();
+                    }
+                    // ...which the next boot of the same world, under 1.8.0, loads and plays on.
+                    case "upgrade171" -> new ItemTurnInRows(server, this::record).upgradeFromSave();
+                    // The guidance timings alone, using only members 1.7.1 has, so two jars can be compared
+                    // on the same machine under the same load.
+                    case "guidance" -> {
+                        guidanceSetup(server);
+                        guidanceMeasure(server, "first");
+                    }
+                    // 1.8.1: the quest-completion reliability rows on their own.
+                    case "reliability181" -> new Reliability181Rows(server, this::record).run();
+                    // 1.8.0: enableDefaultQuestPack, read from the config file at start and flipped at a reload.
+                    case "builtin" -> {
+                        builtinRows = new BuiltinPackRows(server, this::record);
+                        builtinRows.start();
+                    }
                     default -> {
                         talk(server);
                         delivery(server);
+                        turnInRows = new ItemTurnInRows(server, this::record);
+                        turnInRows.run();
                         placement(server);
                         recovery(server);
                         farm(server);
+                        new Reliability181Rows(server, this::record).run();
                         held(server);
                         villageGone(server);
                         receipt(server);
+                        // 1.9.0: the Wayfinder Milestone A rows (W01-W05, W21) and the withheld place (G42).
+                        new WayfinderRows(server, this::record).run();
                         guidanceSetup(server);
                         guidanceMeasure(server, "first");
                         startReload(server);
                     }
                 }
-                finish = !"single".equals(phase);
-            } else if (ticks == 380 && "single".equals(phase)) {
+                finish = !"single".equals(phase) && !"turnin".equals(phase) && !"guidance".equals(phase)
+                        && !"builtin".equals(phase);
+            } else if (ticks == 380 && ("single".equals(phase) || "guidance".equals(phase))) {
                 guidanceMeasure(server, "settled");
             } else if (ticks == 400) {
-                finishReload();
-                guidanceVerdict();
+                if (builtinRows != null) {
+                    builtinRows.finish(); // its reload changes the catalogue on purpose, so RELOAD does not apply
+                } else if (!"guidance".equals(phase)) {
+                    finishReload();
+                }
+                if (turnInRows != null) {
+                    turnInRows.afterReload();
+                }
+                if ("single".equals(phase) || "guidance".equals(phase)) {
+                    guidanceVerdict();
+                }
                 finish = true;
             }
         } catch (Throwable t) {
@@ -412,20 +486,25 @@ public final class ReliabilityRuntimeFixture {
     private void placement(MinecraftServer server) {
         ServerLevel level = server.overworld();
         BlockPos spawn = level.getSharedSpawnPos();
-        FakePlayer player = FakePlayerFactory.get(level, new GameProfile(UUID.fromString("7a7a7a7a-0000-4000-8000-00000000b10c"), "RTBuilder"));
+        // Not a FakePlayer: since 1.8.1 automation earns no placement credit (RtPlayer).
+        RtPlayer player = new RtPlayer(level, new GameProfile(UUID.fromString("7a7a7a7a-0000-4000-8000-00000000b10c"), "RTBuilder"));
         ProjectSavedData projects = ProjectSavedData.get(server);
         ProjectState build = new ProjectState(BUILD, ProjectScope.VILLAGE, "anchor:rt-build", level.dimension().location(),
                 spawn, OptionalInt.empty(), level.getGameTime(), 1);
         build.freezeAnchorRadius(16);
         projects.putInstance(build);
 
+        // Placement credit is committed at the end of the tick since 1.8.1; commitPending reads it now.
         boolean inside = place(level, player, spawn.offset(5, 0, 5));
+        dev.otectus.mcaquests.event.PlacementEvidence.commitPending(server);
         int afterInside = build.progress(0).count();
         boolean outside = place(level, player, spawn.offset(40, 0, 0));
+        dev.otectus.mcaquests.event.PlacementEvidence.commitPending(server);
         int afterOutside = build.progress(0).count();
         BlockPos again = spawn.offset(5, 0, 5);
         level.setBlockAndUpdate(again, Blocks.AIR.defaultBlockState());
         place(level, player, again);
+        dev.otectus.mcaquests.event.PlacementEvidence.commitPending(server);
         int afterReplace = build.progress(0).count();
         record("placement inside placed=" + inside + " count=" + afterInside + "; outside placed=" + outside + " count="
                 + afterOutside + "; re-placed counted spot count=" + afterReplace);
@@ -435,7 +514,7 @@ public final class ReliabilityRuntimeFixture {
     }
 
     /** Places cobblestone on top of whatever is at {@code pos} through the item's own use path. */
-    private static boolean place(ServerLevel level, FakePlayer player, BlockPos pos) {
+    private static boolean place(ServerLevel level, net.minecraft.server.level.ServerPlayer player, BlockPos pos) {
         BlockPos ground = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, pos).below();
         player.moveTo(ground.getX() + 0.5, ground.getY() + 1, ground.getZ() + 2.5, 0, 0);
         ItemStack stack = new ItemStack(Items.COBBLESTONE, 4);
@@ -478,10 +557,11 @@ public final class ReliabilityRuntimeFixture {
     private void farm(MinecraftServer server) {
         ServerLevel level = server.overworld();
         BlockPos spawn = level.getSharedSpawnPos();
-        FakePlayer player = FakePlayerFactory.get(level, new GameProfile(UUID.fromString("7a7a7a7a-0000-4000-8000-00000000fa53"), "RTFarmer"));
+        // Not a FakePlayer: since 1.8.1 automation earns no placement or break credit (RtPlayer).
+        RtPlayer player = new RtPlayer(level, new GameProfile(UUID.fromString("7a7a7a7a-0000-4000-8000-00000000fa53"), "RTFarmer"));
         PlayerQuestData data = QuestCapabilities.get(player).orElse(null);
         if (data == null) {
-            record("FARM SKIPPED: no quest data on the fake player");
+            record("FARM SKIPPED: no quest data on the stand-in player");
             return;
         }
         ActiveQuest placeQuest = ActiveQuest.create(PLACE_QUEST, UUID.randomUUID(), Component.literal("giver"), null,
@@ -492,10 +572,12 @@ public final class ReliabilityRuntimeFixture {
         data.add(breakQuest);
 
         BlockPos a = placeItem(level, player, spawn.offset(10, 0, -10), Items.COBBLESTONE);
+        dev.otectus.mcaquests.event.PlacementEvidence.commitPending(server);
         int place1 = placeQuest.progress(0).count();
         boolean broke1 = a != null && player.gameMode.destroyBlock(a);
         int break1 = breakQuest.progress(0).count();
         BlockPos again = placeItem(level, player, spawn.offset(10, 0, -10), Items.COBBLESTONE);
+        dev.otectus.mcaquests.event.PlacementEvidence.commitPending(server);
         int place2 = placeQuest.progress(0).count();
         boolean broke2 = again != null && player.gameMode.destroyBlock(again);
         int break2 = breakQuest.progress(0).count();
@@ -505,6 +587,7 @@ public final class ReliabilityRuntimeFixture {
         boolean broke3 = player.gameMode.destroyBlock(natural);
         int break3 = breakQuest.progress(0).count();
         BlockPos fresh = placeItem(level, player, spawn.offset(14, 0, -14), Items.COBBLESTONE);
+        dev.otectus.mcaquests.event.PlacementEvidence.commitPending(server);
         int place3 = placeQuest.progress(0).count();
         record("farm place A=" + a + " place=" + place1 + "; break A broke=" + broke1 + " break=" + break1
                 + "; re-place A at " + again + " place=" + place2 + "; break again broke=" + broke2 + " break=" + break2
@@ -518,7 +601,7 @@ public final class ReliabilityRuntimeFixture {
     }
 
     /** Places one of {@code item} on top of whatever is at {@code pos}; the placed position, or null. */
-    private static BlockPos placeItem(ServerLevel level, FakePlayer player, BlockPos pos, net.minecraft.world.item.Item item) {
+    private static BlockPos placeItem(ServerLevel level, net.minecraft.server.level.ServerPlayer player, BlockPos pos, net.minecraft.world.item.Item item) {
         BlockPos ground = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, pos).below();
         player.moveTo(ground.getX() + 0.5, ground.getY() + 1, ground.getZ() + 2.5, 0, 0);
         ItemStack stack = new ItemStack(item, 4);
@@ -871,6 +954,11 @@ public final class ReliabilityRuntimeFixture {
     }
 
     private FakePlayer guidancePlayer(MinecraftServer server, String id, String name, boolean blockSources) {
+        return guidancePlayer(server, id, name, blockSources, true);
+    }
+
+    private FakePlayer guidancePlayer(MinecraftServer server, String id, String name, boolean blockSources,
+                                      boolean report) {
         ServerLevel level = server.overworld();
         BlockPos spawn = level.getSharedSpawnPos();
         FakePlayer player = FakePlayerFactory.get(level, new GameProfile(UUID.fromString(id), name));
@@ -896,7 +984,9 @@ public final class ReliabilityRuntimeFixture {
                     ResourceLocation.fromNamespaceAndPath("minecraft", "cartographer"), level.dimension().location(), level.getGameTime(),
                     def.objectives().size(), null));
         }
-        record(name + " holds " + picked.size() + " quests: " + picked.stream().map(def -> def.id().getPath()).toList());
+        if (report) {
+            record(name + " holds " + picked.size() + " quests: " + picked.stream().map(def -> def.id().getPath()).toList());
+        }
         return player;
     }
 
@@ -919,7 +1009,111 @@ public final class ReliabilityRuntimeFixture {
             if (blocksWarm != null) {
                 measureWalks(server, blocksWarm, "block-sources");
             }
+            int soak = Integer.getInteger("mcaquests.rt.guidanceSoak", 0);
+            if (soak > 0) {
+                soakWalks(server, guidancePlayer, soak);
+            }
+            int newcomers = Integer.getInteger("mcaquests.rt.guidanceNewPlayers", 0);
+            if (newcomers > 0) {
+                newcomerWalks(server, newcomers);
+            }
+            String crowd = System.getProperty("mcaquests.rt.guidanceCrowd", "");
+            if (!crowd.isBlank()) {
+                crowdWalks(server, crowd);
+            }
         }
+    }
+
+    /**
+     * A profiling aid, never judged: {@code -Dmcaquests.rt.guidanceSoak=N} runs N more walks for the first
+     * player once the judged groups are done, so a sampling profiler attached to the server sees enough
+     * of them to say where the time goes. Uses only members 1.7.1 has, like the rest of this row.
+     */
+    /**
+     * A profiling aid, never judged: {@code -Dmcaquests.rt.guidanceNewPlayers=N} gives N more players the
+     * same quests and times each one's first walk, the one a player who has just joined pays for.
+     */
+    private void newcomerWalks(MinecraftServer server, int players) {
+        ServerLevel level = server.overworld();
+        long total = 0L;
+        long max = 0L;
+        int measured = 0;
+        for (int i = 0; i < players; i++) {
+            String id = String.format("7a7a7a7a-0000-4000-8000-%012x", 0x9100L + i);
+            FakePlayer player = guidancePlayer(server, id, "RTNew" + i, false);
+            PlayerQuestData data = player == null ? null : QuestCapabilities.get(player).orElse(null);
+            if (data == null) {
+                continue;
+            }
+            long started = System.nanoTime();
+            dev.otectus.mcaquests.quest.guidance.GuidanceService.snapshot(player, level, data);
+            long elapsed = System.nanoTime() - started;
+            total += elapsed;
+            max = Math.max(max, elapsed);
+            measured++;
+        }
+        record("guidance newcomers: " + measured + " first walks, average "
+                + (measured == 0 ? 0 : total / measured / 1000) + " us, max " + (max / 1000) + " us (not judged)");
+    }
+
+    /**
+     * A profiling aid, never judged: {@code -Dmcaquests.rt.guidanceCrowd=1,8,32} gives that many players
+     * ten bundled quests each, around one crowded spot where every player's giver stands, warms each of
+     * them up, then times forty rounds in which every player of the group is walked once: the guidance
+     * cost of one second on a server with that many players. Reports the median, the 95th percentile and
+     * the worst round. Uses only members 1.7.1 has, like the rest of this row.
+     */
+    private void crowdWalks(MinecraftServer server, String counts) {
+        ServerLevel level = server.overworld();
+        int most = 0;
+        for (String count : counts.split(",")) {
+            most = Math.max(most, Integer.parseInt(count.trim()));
+        }
+        List<FakePlayer> crowd = new ArrayList<>();
+        for (int i = 0; i < most; i++) {
+            FakePlayer player = guidancePlayer(server, String.format("7a7a7a7a-0000-4000-8000-%012x", 0xC100L + i),
+                    "RTCrowd" + i, false, false);
+            if (player != null) {
+                crowd.add(player);
+            }
+        }
+        for (FakePlayer player : crowd) {
+            PlayerQuestData data = QuestCapabilities.get(player).orElse(null);
+            for (int i = 0; data != null && i < 20; i++) {
+                dev.otectus.mcaquests.quest.guidance.GuidanceService.snapshot(player, level, data);
+            }
+        }
+        for (String count : counts.split(",")) {
+            int players = Math.min(Integer.parseInt(count.trim()), crowd.size());
+            long[] rounds = new long[40];
+            for (int round = 0; round < rounds.length; round++) {
+                long started = System.nanoTime();
+                for (int i = 0; i < players; i++) {
+                    FakePlayer player = crowd.get(i);
+                    QuestCapabilities.get(player).ifPresent(data ->
+                            dev.otectus.mcaquests.quest.guidance.GuidanceService.snapshot(player, level, data));
+                }
+                rounds[round] = System.nanoTime() - started;
+            }
+            java.util.Arrays.sort(rounds);
+            record("guidance crowd: " + players + " players, one pass each per round, 40 rounds: median "
+                    + rounds[19] / 1000 + " us, p95 " + rounds[37] / 1000 + " us, worst " + rounds[39] / 1000
+                    + " us (not judged)");
+        }
+    }
+
+    private void soakWalks(MinecraftServer server, FakePlayer player, int walks) {
+        PlayerQuestData data = QuestCapabilities.get(player).orElse(null);
+        if (data == null) {
+            return;
+        }
+        ServerLevel level = server.overworld();
+        long started = System.nanoTime();
+        for (int i = 0; i < walks; i++) {
+            dev.otectus.mcaquests.quest.guidance.GuidanceService.snapshot(player, level, data);
+        }
+        long elapsed = System.nanoTime() - started;
+        record("guidance soak: " + walks + " walks, average " + (elapsed / walks / 1000) + " us (not judged)");
     }
 
     private void measureWalks(MinecraftServer server, FakePlayer player, String label) {

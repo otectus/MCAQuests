@@ -94,6 +94,65 @@ public final class McaQuestsCommand {
         register(event.getDispatcher());
     }
 
+    /**
+     * {@code <operation> <objective> <argument>}, which previews, then {@code confirm [reason]}, which
+     * applies what was previewed (1.8.1, {@code QuestRepair}).
+     */
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> repairOperation(
+            String name, com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, ?> argument) {
+        return Commands.literal(name)
+                .then(Commands.argument("objective", IntegerArgumentType.integer(0))
+                        .then(argument
+                                .executes(ctx -> repair(ctx, name, false, ""))
+                                .then(Commands.literal("confirm")
+                                        .executes(ctx -> repair(ctx, name, true, ""))
+                                        .then(Commands.argument("reason", StringArgumentType.greedyString())
+                                                .executes(ctx -> repair(ctx, name, true,
+                                                        StringArgumentType.getString(ctx, "reason")))))));
+    }
+
+    private static int debugActive(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+        dev.otectus.mcaquests.quest.QuestRepair.Found found = dev.otectus.mcaquests.quest.QuestRepair.find(target,
+                StringArgumentType.getString(ctx, "instance"));
+        if (!found.found()) {
+            ctx.getSource().sendFailure(Component.literal(found.problem()));
+            return 0;
+        }
+        dev.otectus.mcaquests.quest.QuestRepair.inspect(target, found.active())
+                .forEach(line -> ctx.getSource().sendSuccess(() -> line, false));
+        return 1;
+    }
+
+    private static int repair(CommandContext<CommandSourceStack> ctx, String name, boolean confirm, String reason)
+            throws CommandSyntaxException {
+        ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+        dev.otectus.mcaquests.quest.QuestRepair.Found found = dev.otectus.mcaquests.quest.QuestRepair.find(target,
+                StringArgumentType.getString(ctx, "instance"));
+        if (!found.found()) {
+            ctx.getSource().sendFailure(Component.literal(found.problem()));
+            return 0;
+        }
+        String argument = switch (name) {
+            case "legacy-dimension" -> ResourceLocationArgument.getId(ctx, "argument").toString();
+            case "credit" -> String.valueOf(IntegerArgumentType.getInteger(ctx, "argument"));
+            default -> StringArgumentType.getString(ctx, "argument");
+        };
+        dev.otectus.mcaquests.quest.QuestRepair.Operation operation = new dev.otectus.mcaquests.quest.QuestRepair
+                .Operation(name, IntegerArgumentType.getInteger(ctx, "objective"), argument);
+        String operator = ctx.getSource().getTextName();
+        ServerPlayer operatorPlayer = ctx.getSource().getPlayer();
+        if (!confirm) {
+            dev.otectus.mcaquests.quest.QuestRepair.preview(operator, operatorPlayer, target, found.active(), operation)
+                    .forEach(line -> ctx.getSource().sendSuccess(() -> line, false));
+            return 1;
+        }
+        Component result = dev.otectus.mcaquests.quest.QuestRepair.apply(operator, operatorPlayer, target,
+                found.active(), operation, reason);
+        ctx.getSource().sendSuccess(() -> result, true);
+        return 1;
+    }
+
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("mcaquests")
                 .then(Commands.literal("list")
@@ -126,7 +185,17 @@ public final class McaQuestsCommand {
                         .then(Commands.literal("offers")
                                 .executes(McaQuestsCommand::debugOffers)
                                 .then(Commands.literal("reroll")
-                                        .executes(McaQuestsCommand::debugOffersReroll))))
+                                        .executes(McaQuestsCommand::debugOffersReroll)))
+                        // 1.8.1: one ACCEPTED copy, not an offer: progress, history, bindings, refusals.
+                        .then(Commands.literal("active")
+                                .then(Commands.argument("player", EntityArgument.player())
+                                        .executes(ctx -> {
+                                            dev.otectus.mcaquests.quest.QuestRepair.list(EntityArgument.getPlayer(ctx, "player"))
+                                                    .forEach(line -> ctx.getSource().sendSuccess(() -> line, false));
+                                            return 1;
+                                        })
+                                        .then(Commands.argument("instance", StringArgumentType.string())
+                                                .executes(McaQuestsCommand::debugActive)))))
                 .then(Commands.literal("quest")
                         .requires(src -> src.hasPermission(3))
                         .then(Commands.literal("rebase")
@@ -142,6 +211,42 @@ public final class McaQuestsCommand {
                                                         .executes(ctx -> {
                                                             ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
                                                             Component result = QuestManager.applyRebase(target,
+                                                                    ResourceLocationArgument.getId(ctx, "id"));
+                                                            ctx.getSource().sendSuccess(() -> result, true);
+                                                            return 1;
+                                                        })))))
+                        // 1.8.1: repair one accepted copy, one objective, by a previewed operation.
+                        .then(Commands.literal("repair")
+                                .then(Commands.argument("player", EntityArgument.player())
+                                        .then(Commands.argument("instance", StringArgumentType.string())
+                                                .then(Commands.literal("preview")
+                                                        .executes(McaQuestsCommand::debugActive))
+                                                .then(repairOperation("rebind",
+                                                        Commands.argument("argument", StringArgumentType.word())
+                                                                .suggests((c, b) -> {
+                                                                    b.suggest("giver");
+                                                                    b.suggest("here");
+                                                                    return b.buildFuture();
+                                                                })))
+                                                .then(repairOperation("legacy-dimension",
+                                                        Commands.argument("argument", ResourceLocationArgument.id())))
+                                                .then(repairOperation("credit",
+                                                        Commands.argument("argument", IntegerArgumentType.integer(1)))))))
+                        // 1.8.0: a copy held after a hand-over that could not be verified undone. The
+                        // same preview-then-confirm shape as rebase.
+                        .then(Commands.literal("release")
+                                .then(Commands.argument("player", EntityArgument.player())
+                                        .then(Commands.argument("id", ResourceLocationArgument.id())
+                                                .executes(ctx -> {
+                                                    ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+                                                    QuestManager.previewRelease(target, ResourceLocationArgument.getId(ctx, "id"))
+                                                            .forEach(line -> ctx.getSource().sendSuccess(() -> line, false));
+                                                    return 1;
+                                                })
+                                                .then(Commands.literal("confirm")
+                                                        .executes(ctx -> {
+                                                            ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+                                                            Component result = QuestManager.applyRelease(target,
                                                                     ResourceLocationArgument.getId(ctx, "id"));
                                                             ctx.getSource().sendSuccess(() -> result, true);
                                                             return 1;
@@ -933,7 +1038,8 @@ public final class McaQuestsCommand {
         warnings.addAll(dev.otectus.mcaquests.data.TranslationKeyValidator.collectWarnings(
                 QuestRegistry.all(),
                 dev.otectus.mcaquests.quest.situation.SituationRegistry.all()));
-        if (errors.isEmpty() && warnings.isEmpty()) {
+        var notes = dev.otectus.mcaquests.data.TownsteadContentValidator.collectDesignNotes(QuestRegistry.all());
+        if (errors.isEmpty() && warnings.isEmpty() && notes.isEmpty()) {
             ctx.getSource().sendSuccess(
                     () -> Component.literal("All " + QuestRegistry.size() + " loaded quest(s) are valid."), false);
             return 1;
@@ -945,6 +1051,10 @@ public final class McaQuestsCommand {
         if (!warnings.isEmpty()) {
             ctx.getSource().sendSuccess(() -> Component.literal(warnings.size() + " warning(s):"), false);
             warnings.forEach(w -> ctx.getSource().sendSuccess(() -> Component.literal(" - " + w), false));
+        }
+        if (!notes.isEmpty()) {
+            ctx.getSource().sendSuccess(() -> Component.literal(notes.size() + " design note(s):"), false);
+            notes.forEach(n -> ctx.getSource().sendSuccess(() -> Component.literal(" - " + n), false));
         }
         return errors.isEmpty() ? 1 : 0;
     }
@@ -1203,25 +1313,57 @@ public final class McaQuestsCommand {
             }
             QuestDefinition def = active.resolve(base);
             List<QuestObjective> objectives = def.objectives();
+            // A copy with a delivery gets its id here, as the menu would mint it the first time it drew
+            // the delivery; one with only possession, crafting or fishing objectives is left as it is.
+            String copyId = objectives.stream().anyMatch(o -> DeliveryService.Obligation.of(o, 0).isPresent())
+                    ? active.instance().toString()
+                    : active.instanceIfPresent().map(java.util.UUID::toString).orElse("-");
             boolean named = false;
             for (int i = 0; i < objectives.size(); i++) {
-                DeliveryService.Obligation obligation =
-                        DeliveryService.Obligation.of(objectives.get(i), i).orElse(null);
-                if (obligation == null) {
+                QuestObjective objective = objectives.get(i);
+                DeliveryService.Obligation obligation = DeliveryService.Obligation.of(objective, i).orElse(null);
+                Component kept = keptGoodsKind(objective);
+                if (obligation == null && kept == null) {
                     continue;
                 }
-                DeliveryView view = DeliveryService.view(player, level, active, def, obligation, here);
                 if (!named) {
+                    // 1.8.0: which copy, which pack its definition came from, and whether it reads as it was
+                    // accepted -- so "it kept my items" can be told apart from a paused or upgraded copy.
                     lines.add(Component.translatable("mcaquests.command.debug.delivery.quest",
-                            active.questId().toString(),
-                            view.instance() == null ? "-" : view.instance().toString())
-                            .withStyle(ChatFormatting.AQUA));
+                            active.questId().toString(), copyId).withStyle(ChatFormatting.AQUA));
+                    lines.add(Component.translatable("mcaquests.command.debug.delivery.copy",
+                            dev.otectus.mcaquests.data.QuestRegistry.sourceOf(active.questId()).orElse("?"),
+                            copyState(active, def)));
                     named = true;
                 }
                 obligations++;
+                if (obligation == null) {
+                    // Possession, crafting or fishing: no hand-in obligation, so the goods stay with the player.
+                    lines.add(Component.translatable("mcaquests.command.debug.delivery.kept", i,
+                            objective.describe(), kept, objective.current(player, active.progress(i)),
+                            objective.required()));
+                    continue;
+                }
+                DeliveryView view = DeliveryService.view(player, level, active, def, obligation, here);
                 lines.add(Component.translatable("mcaquests.command.debug.delivery.objective",
                         view.objectiveIndex(), view.itemName(), view.delivered(), view.required(),
                         view.remaining(), view.available()));
+                lines.add(Component.translatable("mcaquests.command.debug.delivery.policy",
+                        Component.translatable(obligation.proofOnly() ? "mcaquests.command.debug.delivery.policy.proof"
+                                : obligation.transfers() ? "mcaquests.command.debug.delivery.policy.transfer"
+                                : "mcaquests.command.debug.delivery.policy.consume"),
+                        obligation.itemName(), obligation.required(), yesNo(consumes(objective)),
+                        obligation.destination() == null ? "none" : obligation.destination().kind().id(),
+                        obligation.proofOnly() ? "-" : String.valueOf(
+                                dev.otectus.mcaquests.quest.delivery.DeliveryLedger.units(objective, active.progress(i))),
+                        obligation.proofOnly() ? "-" : String.valueOf(
+                                dev.otectus.mcaquests.quest.delivery.DeliveryLedger.outstanding(objective, active.progress(i))),
+                        view.available()));
+                if (!obligation.proofOnly()
+                        && dev.otectus.mcaquests.quest.delivery.DeliveryLedger.outstanding(objective, active.progress(i)) == 0) {
+                    lines.add(Component.translatable("mcaquests.command.debug.delivery.paid")
+                            .withStyle(ChatFormatting.GREEN));
+                }
                 lines.add(Component.translatable("mcaquests.command.debug.delivery.recipient",
                         view.recipientName(),
                         view.recipientUuid() == null
@@ -1260,6 +1402,48 @@ public final class McaQuestsCommand {
 
         lines.forEach(line -> ctx.getSource().sendSuccess(() -> line, false));
         return 1;
+    }
+
+    /**
+     * What an item-related objective that is not a delivery does with the goods, or {@code null} for an
+     * objective that has nothing to do with items (1.8.0). These three take nothing at completion, which
+     * is exactly why a quest built on them is "an item quest that kept my items".
+     */
+    @javax.annotation.Nullable
+    private static Component keptGoodsKind(QuestObjective objective) {
+        String kind = objective instanceof dev.otectus.mcaquests.quest.objective.ObtainItemObjective ? "possession"
+                : objective instanceof dev.otectus.mcaquests.quest.objective.CraftItemObjective ? "craft"
+                : objective instanceof dev.otectus.mcaquests.quest.objective.FishItemObjective ? "fish"
+                : null;
+        return kind == null ? null : Component.translatable("mcaquests.command.debug.delivery.kept." + kind);
+    }
+
+    /** Whether a delivery objective's authored {@code consume} is on; a destination takes the goods either way. */
+    private static boolean consumes(QuestObjective objective) {
+        if (objective instanceof dev.otectus.mcaquests.quest.objective.ItemDeliveryObjective delivery) {
+            return delivery.consume();
+        }
+        return objective instanceof dev.otectus.mcaquests.quest.objective.DeliverToVillagerObjective deliver
+                && deliver.consume();
+    }
+
+    /** The one-word state of a held copy for the delivery diagnostic, most serious first (1.8.0). */
+    private static Component copyState(ActiveQuest active, QuestDefinition def) {
+        if (active.transactionFault().isPresent()) {
+            return Component.translatable("mcaquests.command.debug.delivery.state.held", active.transactionFault().get())
+                    .withStyle(ChatFormatting.RED);
+        }
+        if (active.rewardClaimed()) {
+            return Component.translatable("mcaquests.command.debug.delivery.state.claimed").withStyle(ChatFormatting.RED);
+        }
+        if (dev.otectus.mcaquests.quest.QuestDrift.drifted(active, def)) {
+            return Component.translatable("mcaquests.command.debug.delivery.state.paused").withStyle(ChatFormatting.YELLOW);
+        }
+        if (!active.contentMigrations().isEmpty()) {
+            return Component.translatable("mcaquests.command.debug.delivery.state.migrated",
+                    String.join(", ", active.contentMigrations()));
+        }
+        return Component.translatable("mcaquests.command.debug.delivery.state.active");
     }
 
     /** Debug lines are read, not parsed, so the two booleans get words rather than {@code true}. */
@@ -1307,34 +1491,42 @@ public final class McaQuestsCommand {
                 + ", autoTrackNewQuests: " + McaQuestsConfig.COMMON.autoTrackNewQuests.get()
                 + " (showQuestMarker is a CLIENT setting and is not visible here)"));
 
-        if (data.active().isEmpty()) {
-            lines.add(Component.literal("  No active quests, so nothing to point at.")
+        GuidanceSnapshot snapshot = GuidanceService.snapshot(player, level, data);
+        if (data.active().isEmpty() && snapshot.tasks().isEmpty()) {
+            lines.add(Component.literal("  No active quests or projects, so nothing to point at.")
                     .withStyle(ChatFormatting.GRAY));
             lines.forEach(line -> ctx.getSource().sendSuccess(() -> line, false));
             return 1;
         }
-        lines.add(Component.literal("  Following: " + data.tracked()
-                .map(t -> t.questId().toString()).orElse("(nothing)")));
-
-        // Per quest, so "the one I pinned has nothing to say" is visible rather than inferred. Asked
-        // through GuidanceService.forQuest, which is the same call the tracker and the marker make.
-        for (ActiveQuest active : data.active()) {
-            Optional<ActiveGuidance> per = GuidanceService.forQuest(player, active, level);
-            String marker = data.isTracked(active) ? " *" : "  ";
-            lines.add(Component.literal("  " + marker + " " + active.questId() + " -> "
-                            + per.map(g -> describeGuidance(g, level)).orElse("nothing to point at"))
-                    .withStyle(per.isPresent() ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        // 1.9.0: the mode, then every task's next action with the three statuses kept apart --
+        // execution (can it be worked on), location (what is known about where) and the objective it
+        // is about -- so "paused", "searching", "can be done anywhere" and "the feature is off" can be
+        // told apart from the console.
+        dev.otectus.mcaquests.state.GuidanceSelection selection = data.selection();
+        lines.add(Component.literal("  Mode: " + selection.mode() + (selection.focusesQuest()
+                ? " on " + selection.questId() + (selection.objectiveKey().isEmpty() ? "" : " / " + selection.objectiveKey())
+                : selection.focusesProject() ? " on project " + selection.projectKey() : "")
+                + ", auto-advance: " + data.autoAdvance()));
+        for (dev.otectus.mcaquests.quest.guidance.TaskGuide task : snapshot.tasks()) {
+            boolean primary = snapshot.primaryTask().filter(p -> p.instanceKey().equals(task.instanceKey())).isPresent();
+            lines.add(Component.literal("  " + (primary ? "* " : "  ") + task.kind().name().toLowerCase(java.util.Locale.ROOT)
+                            + " " + task.id() + " [" + task.objectiveKey() + "] " + task.verb() + " / "
+                            + task.execution() + " / " + task.location() + " -> " + task.action().getString()
+                            + task.target().map(t -> " @ " + describeGuidance(task.spatial().orElseThrow(), level)).orElse(""))
+                    .withStyle(primary ? ChatFormatting.AQUA : task.target().isPresent() ? ChatFormatting.GREEN
+                            : ChatFormatting.GRAY));
+            task.detail().ifPresent(detail -> lines.add(Component.literal("      " + detail.getString())
+                    .withStyle(ChatFormatting.DARK_GRAY)));
         }
-
-        GuidanceSnapshot snapshot = GuidanceService.snapshot(player, level, data);
-        lines.add(snapshot.primaryGuidance()
-                .map(g -> Component.literal("  Marker: " + g.questId() + " -> "
-                        + describeGuidance(g, level)).withStyle(ChatFormatting.AQUA))
-                .orElseGet(() -> Component.literal("  Marker: none — no active quest has a place attached. "
-                        + "Gathering objectives only point somewhere when the pack gives them a "
-                        + "\"source\"; see DATAPACK.md.").withStyle(ChatFormatting.YELLOW)));
-        lines.add(Component.literal("  Tracker rows with a destination: " + snapshot.all().size()
-                + " of " + data.active().size() + " active quest(s)."));
+        if (snapshot.primaryTask().isEmpty()) {
+            lines.add(Component.literal(selection.mode() == dev.otectus.mcaquests.quest.guidance.GuidanceMode.OFF
+                    ? "  Marker: none -- guidance is off for this player."
+                    : "  Marker: none -- no task is followed or recommended.").withStyle(ChatFormatting.YELLOW));
+        }
+        snapshot.notices().forEach(notice -> lines.add(Component.literal("  Notice: " + notice.getString())
+                .withStyle(ChatFormatting.GOLD)));
+        lines.add(Component.literal("  Known places: " + data.knownPlaces().peopleCount() + " people, "
+                + data.knownPlaces().portals().size() + " portals."));
         lines.forEach(line -> ctx.getSource().sendSuccess(() -> line, false));
         return 1;
     }

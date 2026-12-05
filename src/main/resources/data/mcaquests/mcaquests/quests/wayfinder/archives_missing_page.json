@@ -1,0 +1,118 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:wayfinder_archives_missing_page",
+  "enabled": true,
+  "weight": 4,
+  "priority": 3,
+  "category": "exploration",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 120000
+  },
+  "giver": {
+    "professions": [
+      "minecraft:librarian"
+    ],
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.wayfinder_archives_missing_page.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.wayfinder_archives_missing_page.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.wayfinder_archives_missing_page.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.wayfinder_archives_missing_page.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.wayfinder_archives_missing_page.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.wayfinder_archives_missing_page.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.wayfinder_archives_missing_page.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:talk_to_profession",
+      "profession": "minecraft:cartographer",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:talk_to_profession",
+      "profession": "minecraft:cleric",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:interact_block",
+      "block": "minecraft:lectern",
+      "count": 1
+    }
+  ],
+  "guidance": {
+    "schema_version": 1,
+    "objectives": [
+      {
+        "objective": 0,
+        "key": "ask_the_mapmaker",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_archives_missing_page.mapmaker"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 1,
+        "key": "ask_the_cleric",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_archives_missing_page.cleric"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 2,
+        "key": "find_the_page",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_archives_missing_page.clue_1"
+          },
+          {
+            "translate": "mcaquests.guide.wayfinder_archives_missing_page.clue_2"
+          },
+          {
+            "translate": "mcaquests.guide.wayfinder_archives_missing_page.clue_3"
+          }
+        ],
+        "reveal": "withheld"
+      }
+    ],
+    "navigation_order": [
+      "ask_the_mapmaker",
+      "ask_the_cleric",
+      "find_the_page"
+    ]
+  },
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 26
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 8
+    }
+  ]
+}

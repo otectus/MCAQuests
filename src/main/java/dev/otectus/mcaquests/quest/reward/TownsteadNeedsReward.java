@@ -92,27 +92,26 @@ public record TownsteadNeedsReward(TownsteadTarget target, NeedMutation.Need nee
     }
 
     @Override
-    public void grant(ServerPlayer player, @Nullable Entity villager) {
-        if (!enabledByConfig()) {
-            return;
-        }
-        Entity subject = resolveTarget(player, villager).orElse(null);
-        if (subject == null) {
-            return;
-        }
-        TownsteadMutationResult result = TownsteadBridge.Holder.get()
-                .changeNeeds(subject, new NeedMutation(need, mode, amount));
-        if (!result.succeeded()) {
-            reportFailure(result);
-        }
+    public TownsteadMutationResult apply(ServerPlayer player, Entity subject) {
+        return TownsteadBridge.Holder.get().changeNeeds(subject, new NeedMutation(need, mode, amount));
+    }
+
+    /** The need's own world switch (1.8.2): saturation travels with hunger, quenched with thirst, fatigue is energy. */
+    @Override
+    public java.util.Set<String> requiredNeeds() {
+        return java.util.Set.of(switch (need) {
+            case HUNGER, SATURATION -> dev.otectus.mcaquests.compat.TownsteadNeedLevelView.HUNGER;
+            case THIRST, QUENCHED -> dev.otectus.mcaquests.compat.TownsteadNeedLevelView.THIRST;
+            case FATIGUE, ENERGY -> dev.otectus.mcaquests.compat.TownsteadNeedLevelView.ENERGY;
+        });
     }
 
     @Override
     public Component describe() {
-        return Component.translatable("mcaquests.reward.townstead_needs",
+        return describeWithAvailability(Component.translatable("mcaquests.reward.townstead_needs",
                 (int) Math.round(amount),
                 Component.translatableWithFallback(
                         "mcaquests.townstead.need." + need.name().toLowerCase(Locale.ROOT),
-                        need.name().toLowerCase(Locale.ROOT)));
+                        need.name().toLowerCase(Locale.ROOT))));
     }
 }

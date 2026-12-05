@@ -37,14 +37,34 @@ public record ProjectPhase(Optional<String> key,
                            Map<String, QuestText> dialogue,
                            List<ProjectObjective> objectives,
                            List<SharedReward> rewards,
-                           Optional<QuestCondition> unlock) {
+                           Optional<QuestCondition> unlock,
+                           Optional<dev.otectus.mcaquests.quest.guidance.GuidanceMeta> guidance) {
+
+    /** The 1.8 shape: a phase with no authored guidance block. */
+    public ProjectPhase(Optional<String> key, Map<String, QuestText> dialogue, List<ProjectObjective> objectives,
+                        List<SharedReward> rewards, Optional<QuestCondition> unlock) {
+        this(key, dialogue, objectives, rewards, unlock, Optional.empty());
+    }
+
+    /** The authored guidance block, or the empty one when the pack wrote none. */
+    public dev.otectus.mcaquests.quest.guidance.GuidanceMeta guidanceMeta() {
+        return guidance.orElse(dev.otectus.mcaquests.quest.guidance.GuidanceMeta.NONE);
+    }
+
+    /** Returns a copy of this phase with its guidance block replaced or stripped. */
+    public ProjectPhase withGuidance(Optional<dev.otectus.mcaquests.quest.guidance.GuidanceMeta> guidance) {
+        return new ProjectPhase(key, dialogue, objectives, rewards, unlock, guidance);
+    }
 
     public static final Codec<ProjectPhase> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             StrictCodecs.strictOptional(Codec.STRING, "key").forGetter(ProjectPhase::key),
             StrictCodecs.strictOptional(Codec.unboundedMap(Codec.STRING, QuestText.CODEC), "dialogue", Map.of()).forGetter(ProjectPhase::dialogue),
             StrictCodecs.strictOptional(ProjectObjectiveTypes.CODEC.listOf(), "objectives", List.of()).forGetter(ProjectPhase::objectives),
             StrictCodecs.strictOptional(SharedReward.CODEC.listOf(), "rewards", List.of()).forGetter(ProjectPhase::rewards),
-            StrictCodecs.strictOptional(ConditionTypes.CODEC, "unlock").forGetter(ProjectPhase::unlock)
+            StrictCodecs.strictOptional(ConditionTypes.CODEC, "unlock").forGetter(ProjectPhase::unlock),
+            // Guidance metadata (1.9.0), outside every objective so it never moves a phase fingerprint.
+            dev.otectus.mcaquests.quest.guidance.GuidanceMeta.lenientField("guidance")
+                    .forGetter(ProjectPhase::guidance)
     ).apply(instance, ProjectPhase::new));
 
     public String keyOr(int index) {

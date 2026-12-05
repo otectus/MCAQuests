@@ -15,7 +15,14 @@ import java.util.Optional;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Break a number of matching blocks (spec sections 14, 19). Only player breaks are credited, and since
@@ -38,6 +45,25 @@ public record BreakBlockObjective(BlockTarget target, int count,
             StrictCodecs.strictOptional(ExtraCodecs.POSITIVE_INT, "count", 1).forGetter(BreakBlockObjective::count),
             SourceHint.FIELD.forGetter(BreakBlockObjective::source)
     ).apply(instance, BreakBlockObjective::new));
+
+    /**
+     * Never offered while the target's tag is bound and empty, and paused — progress kept — if it empties
+     * after acceptance (1.8.1, {@code TagAvailability}). An exact id is unaffected.
+     */
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unofferableReason(
+            dev.otectus.mcaquests.quest.condition.QuestContext context) {
+        return dev.otectus.mcaquests.quest.target.TagAvailability.unofferable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.BLOCK, target.tag());
+    }
+
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unavailableReason(
+            net.minecraft.server.level.ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+            net.minecraft.server.level.ServerLevel level) {
+        return dev.otectus.mcaquests.quest.target.TagAvailability.unavailable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.BLOCK, target.tag());
+    }
 
     @Override
     public QuestObjectiveType<?> type() {
@@ -96,15 +122,111 @@ public record BreakBlockObjective(BlockTarget target, int count,
         return target.matches(state);
     }
 
-    /** How many self-placed positions are remembered; older ones are forgotten first. */
+    /** How many self-placed positions are remembered in all, legacy and per-world; older ones go first. */
     static final int PLACED_MEMORY = 512;
+    /** Entries written before 1.8.1: positions with no world (legacy tombstones). */
     private static final String KEY_PLACED = "placed_by_player";
+    /** Since 1.8.1: the positions, oldest first, beside the index of each one's world in {@link #KEY_PLACED_DIMS}. */
+    private static final String KEY_PLACED_AT = "placed_at";
+    private static final String KEY_PLACED_IN = "placed_in";
+    private static final String KEY_PLACED_DIMS = "placed_dims";
 
     /**
      * Remembers that the player placed a block this objective would count (1.7.0), so breaking it again
      * is not progress. Without this, placing and breaking one block repeatedly advanced both a
      * {@code place_block} and a {@code break_block} objective.
+     *
+     * <p>Since 1.8.1 the world is part of the memory, so a block placed in one dimension no longer
+     * suppresses credit for a natural block at the same coordinates in another. The cap is unchanged: at
+     * most {@link #PLACED_MEMORY} positions across every world and the legacy entries, the oldest
+     * forgotten first (legacy entries are older than any per-world one).
      */
+    public static void rememberPlaced(ObjectiveProgress progress, ResourceLocation dimension, BlockPos pos) {
+        CompoundTag extra = progress.extra();
+        long key = pos.asLong();
+        List<String> dims = dimensions(extra);
+        int dim = dims.indexOf(dimension.toString());
+        long[] at = extra.getLongArray(KEY_PLACED_AT);
+        int[] in = extra.getIntArray(KEY_PLACED_IN);
+        if (at.length != in.length) {
+            at = new long[0]; // malformed: the two halves disagree, so neither can be trusted to pair up
+            in = new int[0];
+        }
+        if (dim >= 0) {
+            for (int i = 0; i < at.length; i++) {
+                if (at[i] == key && in[i] == dim) {
+                    return;
+                }
+            }
+        } else {
+            dims.add(dimension.toString());
+            dim = dims.size() - 1;
+        }
+        long[] legacy = extra.getLongArray(KEY_PLACED);
+        // Make room: legacy entries are the oldest, so they are forgotten before any per-world one.
+        int over = legacy.length + at.length + 1 - PLACED_MEMORY;
+        if (over > 0 && legacy.length > 0) {
+            int drop = Math.min(over, legacy.length);
+            legacy = java.util.Arrays.copyOfRange(legacy, drop, legacy.length);
+            over -= drop;
+            putOrRemove(extra, legacy);
+        }
+        if (over > 0) {
+            at = java.util.Arrays.copyOfRange(at, over, at.length);
+            in = java.util.Arrays.copyOfRange(in, over, in.length);
+        }
+        long[] nextAt = java.util.Arrays.copyOf(at, at.length + 1);
+        int[] nextIn = java.util.Arrays.copyOf(in, in.length + 1);
+        nextAt[at.length] = key;
+        nextIn[in.length] = dim;
+        extra.putLongArray(KEY_PLACED_AT, nextAt);
+        extra.putIntArray(KEY_PLACED_IN, nextIn);
+        saveDimensions(extra, dims);
+    }
+
+    /**
+     * Whether a broken block was one the player placed while this objective was active, forgetting it
+     * either way: the position is free to count again once something else stands there.
+     *
+     * <p>A per-world entry must match the world; a legacy entry, having none, matches the coordinates in
+     * any world — so an old memory can suppress one break it should not have, and never award one.
+     */
+    public static boolean consumePlaced(ObjectiveProgress progress, ResourceLocation dimension, BlockPos pos) {
+        CompoundTag extra = progress.extra();
+        long key = pos.asLong();
+        List<String> dims = dimensions(extra);
+        int dim = dims.indexOf(dimension.toString());
+        long[] at = extra.getLongArray(KEY_PLACED_AT);
+        int[] in = extra.getIntArray(KEY_PLACED_IN);
+        if (dim >= 0 && at.length == in.length) {
+            for (int i = 0; i < at.length; i++) {
+                if (at[i] == key && in[i] == dim) {
+                    long[] nextAt = remove(at, i);
+                    int[] nextIn = new int[in.length - 1];
+                    System.arraycopy(in, 0, nextIn, 0, i);
+                    System.arraycopy(in, i + 1, nextIn, i, in.length - i - 1);
+                    if (nextAt.length == 0) {
+                        extra.remove(KEY_PLACED_AT);
+                        extra.remove(KEY_PLACED_IN);
+                        extra.remove(KEY_PLACED_DIMS);
+                    } else {
+                        extra.putLongArray(KEY_PLACED_AT, nextAt);
+                        extra.putIntArray(KEY_PLACED_IN, nextIn);
+                    }
+                    return true;
+                }
+            }
+        }
+        return consumePlaced(progress, pos);
+    }
+
+    /**
+     * The pre-1.8.1 memory: a position with no world. Kept for add-ons; it records a legacy entry, which
+     * matches those coordinates in every world.
+     *
+     * @deprecated since 1.8.1. Use {@link #rememberPlaced(ObjectiveProgress, ResourceLocation, BlockPos)}.
+     */
+    @Deprecated
     public static void rememberPlaced(ObjectiveProgress progress, BlockPos pos) {
         long[] placed = progress.extra().getLongArray(KEY_PLACED);
         long key = pos.asLong();
@@ -121,25 +243,95 @@ public record BreakBlockObjective(BlockTarget target, int count,
     }
 
     /**
-     * Whether a broken block was one the player placed while this objective was active, forgetting it
-     * either way: the position is free to count again once something else stands there.
+     * Consumes a legacy (world-less) entry for {@code pos}, if there is one.
+     *
+     * @deprecated since 1.8.1. Use {@link #consumePlaced(ObjectiveProgress, ResourceLocation, BlockPos)}.
      */
+    @Deprecated
     public static boolean consumePlaced(ObjectiveProgress progress, BlockPos pos) {
         long[] placed = progress.extra().getLongArray(KEY_PLACED);
         long key = pos.asLong();
         for (int i = 0; i < placed.length; i++) {
             if (placed[i] == key) {
-                long[] next = new long[placed.length - 1];
-                System.arraycopy(placed, 0, next, 0, i);
-                System.arraycopy(placed, i + 1, next, i, placed.length - i - 1);
-                if (next.length == 0) {
-                    progress.extra().remove(KEY_PLACED);
-                } else {
-                    progress.extra().putLongArray(KEY_PLACED, next);
-                }
+                putOrRemove(progress.extra(), remove(placed, i));
                 return true;
             }
         }
         return false;
+    }
+
+    /** How many remembered self-placed positions have no world (written before 1.8.1). */
+    public static int legacyPlacedCount(ObjectiveProgress progress) {
+        return progress.extra().getLongArray(KEY_PLACED).length;
+    }
+
+    /** How many remembered self-placed positions carry their world. */
+    public static int placedCount(ObjectiveProgress progress) {
+        return progress.extra().getLongArray(KEY_PLACED_AT).length;
+    }
+
+    /**
+     * Gives every legacy entry a world an operator has established, keeping the cap and the order
+     * (1.8.1). Returns how many moved; a second call finds none.
+     */
+    public static int assignLegacyPlaced(ObjectiveProgress progress, ResourceLocation dimension) {
+        long[] legacy = progress.extra().getLongArray(KEY_PLACED);
+        if (legacy.length == 0) {
+            return 0;
+        }
+        CompoundTag extra = progress.extra();
+        List<String> dims = dimensions(extra);
+        int dim = dims.indexOf(dimension.toString());
+        if (dim < 0) {
+            dims.add(dimension.toString());
+            dim = dims.size() - 1;
+        }
+        long[] at = extra.getLongArray(KEY_PLACED_AT);
+        int[] in = extra.getIntArray(KEY_PLACED_IN);
+        if (at.length != in.length) {
+            at = new long[0];
+            in = new int[0];
+        }
+        long[] nextAt = new long[legacy.length + at.length];
+        int[] nextIn = new int[legacy.length + in.length];
+        System.arraycopy(legacy, 0, nextAt, 0, legacy.length); // legacy entries are the older ones
+        System.arraycopy(at, 0, nextAt, legacy.length, at.length);
+        java.util.Arrays.fill(nextIn, 0, legacy.length, dim);
+        System.arraycopy(in, 0, nextIn, legacy.length, in.length);
+        extra.putLongArray(KEY_PLACED_AT, nextAt);
+        extra.putIntArray(KEY_PLACED_IN, nextIn);
+        saveDimensions(extra, dims);
+        extra.remove(KEY_PLACED);
+        return legacy.length;
+    }
+
+    private static List<String> dimensions(CompoundTag extra) {
+        ListTag list = extra.getList(KEY_PLACED_DIMS, Tag.TAG_STRING);
+        List<String> out = new ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            out.add(list.getString(i));
+        }
+        return out;
+    }
+
+    private static void saveDimensions(CompoundTag extra, List<String> dims) {
+        ListTag list = new ListTag();
+        dims.forEach(dim -> list.add(StringTag.valueOf(dim)));
+        extra.put(KEY_PLACED_DIMS, list);
+    }
+
+    private static long[] remove(long[] values, int index) {
+        long[] next = new long[values.length - 1];
+        System.arraycopy(values, 0, next, 0, index);
+        System.arraycopy(values, index + 1, next, index, values.length - index - 1);
+        return next;
+    }
+
+    private static void putOrRemove(CompoundTag extra, long[] legacy) {
+        if (legacy.length == 0) {
+            extra.remove(KEY_PLACED);
+        } else {
+            extra.putLongArray(KEY_PLACED, legacy);
+        }
     }
 }

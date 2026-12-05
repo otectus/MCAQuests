@@ -156,7 +156,7 @@ public final class JournalService {
                 .sorted(Comparator.<Map.Entry<ResourceLocation, Integer>>comparingInt(Map.Entry::getValue).reversed()
                         .thenComparing(e -> e.getKey().toString()))
                 .limit(cap)
-                .map(e -> new JournalArchiveEntry(titleResolver.apply(e.getKey()), e.getValue()))
+                .map(e -> new JournalArchiveEntry(titleResolver.apply(e.getKey()), e.getValue(), e.getKey()))
                 .toList();
     }
 }

@@ -1,0 +1,14 @@
+{
+  "id": "mcaqrt:rt_wf_end",
+  "title": {
+    "text": "RT Wayfinder visit minecraft:the_end"
+  },
+  "giver": {},
+  "dialogue": {},
+  "objectives": [
+    {
+      "type": "mcaquests:visit_dimension",
+      "dimension": "minecraft:the_end"
+    }
+  ]
+}

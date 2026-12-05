@@ -12,6 +12,8 @@ import dev.otectus.mcaquests.network.CardObjective;
 import dev.otectus.mcaquests.network.ProjectObjectiveLine;
 import dev.otectus.mcaquests.project.ProjectLogEntry;
 import dev.otectus.mcaquests.quest.QuestLogEntry;
+import dev.otectus.mcaquests.quest.guidance.GuidanceMode;
+import dev.otectus.mcaquests.quest.guidance.TaskGuide;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -61,26 +63,54 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
         if (!ClientQuestData.isHudVisible() || minecraft.options.hideGui) {
             return;
         }
+        // The tracker's own text size, independent of the GUI scale and of the world marker's. The
+        // whole block is laid out and wrapped in a screen that is 1/scale as large and drawn through
+        // one pose scale, so every measurement inside stays in the units the rows were wrapped in.
+        int screenWidth = graphics.guiWidth();
+        int screenHeight = graphics.guiHeight();
+        float scale = McaQuestsConfig.CLIENT.questTrackerScale.get() / 100.0F;
+        graphics.pose().pushPose();
+        graphics.pose().scale(scale, scale, 1.0F);
+        try {
+            renderTracker(graphics, minecraft, Math.round(screenWidth / scale), Math.round(screenHeight / scale));
+        } finally {
+            graphics.pose().popPose();
+        }
+    }
+
+    private static void renderTracker(GuiGraphics graphics, Minecraft minecraft, int screenWidth, int screenHeight) {
         List<QuestLogEntry> entries = McaQuestsConfig.CLIENT.showQuestTrackerHud.get()
                 ? ClientQuestData.active() : List.of();
         List<ProjectLogEntry> projects = McaQuestsConfig.CLIENT.showProjectTrackerHud.get()
                 ? ClientProjectData.projects() : List.of();
-        if (entries.isEmpty() && projects.isEmpty()) {
+        if (entries.isEmpty() && projects.isEmpty() && ProgressFeedback.current().isEmpty()
+                && ClientGuidanceData.notices().isEmpty()) {
             return;
         }
         Font font = minecraft.font;
-        int screenWidth = graphics.guiWidth();
         long gameTime = minecraft.level != null ? minecraft.level.getGameTime() : 0L;
 
         List<Line> lines = new ArrayList<>();
+        McaQuestsConfig.Client.TrackerPreset preset = McaQuestsConfig.CLIENT.trackerPreset.get();
+        GuidanceMode mode = ClientGuidanceData.mode();
+        String primaryKey = ClientGuidanceData.primaryTask().map(TaskGuide::instanceKey).orElse("");
         if (!entries.isEmpty()) {
-            List<Integer> shown = HudRows.visible(entries.stream().map(QuestLogEntry::tracked).toList(),
+            List<Integer> shown = HudRows.visible(entries.stream()
+                            .map(entry -> entry.tracked() || entry.instanceKey().equals(primaryKey)).toList(),
                     McaQuestsConfig.CLIENT.questTrackerMaxEntries.get());
-            addHeading(lines, font, screenWidth, Component.translatable("mcaquests.hud.title"),
-                    Palette.Hud.TITLE, GuiTextures.ICON_QUEST);
+            // The heading says how guidance is set, in words: no lit pin used to mean both "pick for
+            // me" and "show nothing", and the difference matters to what the player expects to see.
+            addHeading(lines, font, screenWidth, Component.translatable(switch (mode) {
+                        case AUTO -> "mcaquests.hud.title.auto";
+                        case OFF -> "mcaquests.hud.title.off";
+                        case FOCUS -> "mcaquests.hud.title";
+                    }), Palette.Hud.TITLE, GuiTextures.ICON_QUEST);
             for (int row = 0; row < shown.size(); row++) {
-                int i = row;
                 QuestLogEntry entry = entries.get(shown.get(row));
+                // The guide is used only when it is about this accepted copy: a log from one revision
+                // and a guide from another must not be stitched into one card.
+                Optional<TaskGuide> task = ClientGuidanceData.task(entry.instanceKey());
+                boolean primary = entry.instanceKey().equals(primaryKey);
                 MutableComponent title = entry.title().copy()
                         .append(Component.literal(" - ").withStyle(ChatFormatting.GRAY))
                         .append(entry.giverName().copy().withStyle(ChatFormatting.GRAY));
@@ -91,21 +121,22 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
                     title.append(Component.translatable("mcaquests.hud.ready_suffix")
                             .withStyle(ChatFormatting.GRAY));
                 }
-                // A dot marks the quest the marker and the outline are about. Drawn rather than
-                // implied by position, because the tracker lists several and the followed one is not
-                // necessarily first.
                 int color = entry.ready() ? Palette.Hud.READY : Palette.Hud.TEXT;
-                // Every quest after the first opens with a gap, so its title, objective, guidance and
-                // deadline rows read as one block rather than as more of the quest above.
-                int gap = i == 0 ? 0 : GROUP_GAP;
-                if (entry.tracked()) {
+                // Every quest after the first opens with a gap, so its rows read as one block rather
+                // than as more of the quest above.
+                int gap = row == 0 ? 0 : GROUP_GAP;
+                // A dot marks the task the marker and the outline are about. Drawn rather than
+                // implied by position, because the tracker lists several and it is not always first.
+                if (primary) {
                     addIcon(lines, font, screenWidth, title, color, 2, GuiTextures.ICON_DOT, gap);
                 } else {
                     addText(lines, font, screenWidth, title, color, 2, gap);
                 }
-                if (!entry.objectives().isEmpty()) {
-                    // The counts used to be inside the sentence; now they are numbers, so the tracker
-                    // adds them back as text and draws the bar the numbers were always describing.
+                if (task.isPresent()) {
+                    taskRows(lines, font, screenWidth, task.get(), primary, preset, minecraft);
+                } else if (!entry.objectives().isEmpty()) {
+                    // No guide for this copy yet (the server's summary is capped, or has not arrived):
+                    // the log's own first unfinished objective, as before 1.9.0.
                     CardObjective first = firstIncomplete(entry.objectives());
                     if (first.unavailable() || first.required() <= 0) {
                         addText(lines, font, screenWidth, first.text(), Palette.Hud.OBJECTIVE, 6, 0);
@@ -115,26 +146,31 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
                                 first.satisfied() ? Palette.Hud.READY : Palette.Hud.OBJECTIVE, 6,
                                 first.current(), first.required());
                     }
+                    if (McaQuestsConfig.CLIENT.showQuestTargetDirection.get()) {
+                        guidanceLine(entry, minecraft).ifPresent(line ->
+                                addText(lines, font, screenWidth, line, Palette.Hud.DIRECTION, 6, 0));
+                    }
                 }
-                // Where to go, how far, which way, and — since 1.5.0 — the coordinates. Every row
-                // gets its own, because the server now resolves a destination per quest rather than
-                // one per player; the world marker still stands on exactly one of them.
-                if (McaQuestsConfig.CLIENT.showQuestTargetDirection.get()) {
-                    guidanceLine(entry, minecraft).ifPresent(line ->
-                            addText(lines, font, screenWidth, line, Palette.Hud.DIRECTION, 6, 0));
-                }
-                // A live deadline countdown for quests with a time-based failure (none when ready to turn in).
+                // A live deadline countdown for quests with a time-based failure (none when ready to turn
+                // in). A paused quest's clock is stopped on the server, so its countdown says so instead
+                // of ticking down toward a deadline that is not approaching.
                 if (entry.deadlineGameTime().isPresent() && !entry.ready()) {
-                    long remaining = Math.max(0L, entry.deadlineGameTime().getAsLong() - gameTime);
-                    addText(lines, font, screenWidth,
-                            Component.translatable("mcaquests.hud.deadline", formatCountdown(remaining)),
-                            remaining <= URGENT_TICKS ? Palette.Hud.URGENT : Palette.Hud.WARNING, 6, 0);
+                    if (entry.suspended()) {
+                        addText(lines, font, screenWidth, Component.translatable("mcaquests.hud.deadline_paused"),
+                                Palette.Hud.WARNING, 6, 0);
+                    } else {
+                        long remaining = Math.max(0L, entry.deadlineGameTime().getAsLong() - gameTime);
+                        addText(lines, font, screenWidth,
+                                Component.translatable("mcaquests.hud.deadline", formatCountdown(remaining)),
+                                remaining <= URGENT_TICKS ? Palette.Hud.URGENT : Palette.Hud.WARNING, 6, 0);
+                    }
                 }
             }
-            if (entries.size() > shown.size()) {
+            int unseen = entries.size() - shown.size();
+            if (unseen > 0) {
                 // Says the list goes on, rather than letting a quest silently fall off the tracker.
                 addText(lines, font, screenWidth,
-                        Component.translatable("mcaquests.hud.more", entries.size() - shown.size()),
+                        Component.translatable("mcaquests.hud.more", unseen),
                         Palette.Hud.OBJECTIVE, 2, GROUP_GAP);
             }
         }
@@ -144,15 +180,24 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
                     Palette.Hud.HEADING, GuiTextures.ICON_PROJECT);
             for (int i = 0; i < pmax; i++) {
                 ProjectLogEntry project = projects.get(i);
+                Optional<TaskGuide> task = ClientGuidanceData.task(project.instanceKey());
+                boolean primary = !primaryKey.isEmpty() && project.instanceKey().equals(primaryKey);
                 MutableComponent header = project.title().copy()
-                        .append(Component.literal(" · ").withStyle(ChatFormatting.GRAY))
+                        .append(Component.literal(" \u00B7 ").withStyle(ChatFormatting.GRAY))
                         .append(project.phaseLabel().copy().withStyle(ChatFormatting.GRAY));
-                addText(lines, font, screenWidth, header, Palette.Hud.TEXT, 2, i == 0 ? 0 : GROUP_GAP);
+                if (primary) {
+                    addIcon(lines, font, screenWidth, header, Palette.Hud.TEXT, 2, GuiTextures.ICON_DOT,
+                            i == 0 ? 0 : GROUP_GAP);
+                } else {
+                    addText(lines, font, screenWidth, header, Palette.Hud.TEXT, 2, i == 0 ? 0 : GROUP_GAP);
+                }
                 ProjectObjectiveLine first = firstIncomplete(project);
                 if (project.pausedReason().isPresent()) {
                     // Paused because an optional mod it needs is missing: say so instead of a counter.
                     addText(lines, font, screenWidth, Component.literal("\u23F8 ").append(project.pausedReason().get()),
                             Palette.Hud.WARNING, 6, 0);
+                } else if (task.isPresent()) {
+                    taskRows(lines, font, screenWidth, task.get(), primary, preset, minecraft);
                 } else if (first != null) {
                     // The counts were already here; the bar under them is what makes "nearly there"
                     // readable without stopping to do the division.
@@ -161,6 +206,18 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
                             Palette.Hud.OBJECTIVE, 6, first.sharedCurrent(), first.required());
                 }
             }
+        }
+        // A reward waiting to be paid: said once, briefly, with the details in the quest log.
+        if (!ClientGuidanceData.notices().isEmpty()) {
+            addText(lines, font, screenWidth, Component.literal("\u26A0 ").append(
+                            Component.translatable("mcaquests.hud.reward_pending")), Palette.Hud.WARNING, 2, GROUP_GAP);
+        }
+        // What just counted, for a few seconds: "The Fevered Word: 2 / 3 people".
+        for (Component line : ProgressFeedback.current()) {
+            addText(lines, font, screenWidth, Component.literal("\u2714 ").append(line), Palette.Hud.READY, 2, GROUP_GAP);
+        }
+        if (lines.isEmpty()) {
+            return;
         }
 
         int blockWidth = 0;
@@ -290,6 +347,65 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
             } else {
                 lines.add(Line.of(part, color, indent, gap));
             }
+        }
+    }
+
+    /**
+     * The rows under a task's title: the Next Action card for the primary task, one line for the rest.
+     *
+     * <p>The card says, in order: what to do; how far along it is and in what unit; where, or what the
+     * place is to the task when it is not simply where to act; and one more line when something is in
+     * the way or follows. {@code HELPFUL} shows that for the primary task and the action alone for the
+     * others; {@code QUIET} shows the primary task's action and nothing else; {@code DETAILED} shows
+     * the whole card for every task.
+     */
+    private static void taskRows(List<Line> lines, Font font, int screenWidth, TaskGuide task, boolean primary,
+                                 McaQuestsConfig.Client.TrackerPreset preset, Minecraft minecraft) {
+        boolean full = preset == McaQuestsConfig.Client.TrackerPreset.DETAILED
+                || primary && preset == McaQuestsConfig.Client.TrackerPreset.HELPFUL;
+        if (!primary && preset == McaQuestsConfig.Client.TrackerPreset.QUIET) {
+            return;
+        }
+        int actionColour = switch (task.execution()) {
+            case COMPLETE -> Palette.Hud.READY;
+            case PAUSED, UNAVAILABLE, LOST -> Palette.Hud.WARNING;
+            default -> task.ready() ? Palette.Hud.READY : Palette.Hud.OBJECTIVE;
+        };
+        // Glyph and word for a state that is not simply "do this": a shape, never colour alone.
+        Component action = switch (task.execution()) {
+            case PAUSED, UNAVAILABLE -> Component.literal("\u23F8 ").append(task.action());
+            case WAITING -> Component.literal("\u231B ").append(task.action());
+            case LOST -> Component.literal("\u2716 ").append(task.action());
+            default -> task.action();
+        };
+        if (full && task.required() > 1) {
+            addBar(lines, font, screenWidth, Component.empty().append(action).append(Component.literal("  "))
+                            .append(Component.translatable("mcaquests.hud.progress", task.current(), task.required(),
+                                    task.unit().label())),
+                    actionColour, 6, task.current(), task.required());
+        } else {
+            addText(lines, font, screenWidth, action, actionColour, 6, 0);
+        }
+        if (!full) {
+            return;
+        }
+        task.reason().ifPresent(reason ->
+                addText(lines, font, screenWidth, reason, Palette.Hud.SUBTITLE, 6, 0));
+        if (McaQuestsConfig.CLIENT.showQuestTargetDirection.get() && minecraft.player != null
+                && task.target().isPresent()) {
+            Component where = GuidanceText.line(task.target().get(), minecraft.player, minecraft.level);
+            addText(lines, font, screenWidth,
+                    task.drawable() ? GuidanceText.withRole(task.role(), where) : where,
+                    Palette.Hud.DIRECTION, 6, 0);
+        }
+        task.detail().ifPresent(detail ->
+                addText(lines, font, screenWidth, detail, Palette.Hud.WARNING, 6, 0));
+        if (preset == McaQuestsConfig.Client.TrackerPreset.DETAILED || task.target().isEmpty()) {
+            task.after().ifPresent(after ->
+                    addText(lines, font, screenWidth, after, Palette.Hud.SUBTITLE, 6, 0));
+        }
+        if (preset == McaQuestsConfig.Client.TrackerPreset.DETAILED && task.required() > 0) {
+            addText(lines, font, screenWidth, task.progressKind().label(), Palette.Hud.SUBTITLE, 6, 0);
         }
     }
 

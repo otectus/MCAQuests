@@ -83,12 +83,18 @@ public final class SituationManager {
                 .filter(def -> def.trigger().matches(signal))
                 .filter(def -> TownsteadContentGate.allowsSituation(def.id(), readsTownstead(def)))
                 .filter(CapitalsQuestRequirements::allowsSituation)
+                // Not while the Townstead system the trigger watches, or the offer needs, is switched off (1.8.2).
+                .filter(def -> !readsTownstead(def)
+                        || dev.otectus.mcaquests.quest.TownsteadFeatureGates.forSituation(def).isEmpty())
                 .toList();
         if (matches.isEmpty()) {
             return;
         }
 
         SituationSavedData data = SituationSavedData.get(server);
+        ResourceLocation dimension = signal.level() != null
+                ? signal.level().dimension().location()
+                : net.minecraft.world.level.Level.OVERWORLD.location();
         long now = server.overworld().getGameTime();
         int maxConcurrent = McaQuestsConfig.COMMON.maxConcurrentSituationsPerVillage.get();
         long globalCooldownTicks = McaQuestsConfig.COMMON.situationGlobalCooldownTicks.get();
@@ -98,23 +104,24 @@ public final class SituationManager {
         long seed = ((long) signal.villageId() * 31L + day) * 7L + signal.type().ordinal();
         List<SituationDefinition> order = WeightedPicker.pickMany(matches, def -> def.offer().weight(), seed, matches.size());
         for (SituationDefinition def : order) {
-            if (tryOpen(data, def, signal.villageId(), signal.villagerUuid(), signal.familyRootUuid(),
+            if (tryOpen(data, def, dimension, signal.villageId(), signal.villagerUuid(), signal.familyRootUuid(),
                     now, maxConcurrent, globalCooldownTicks).isPresent()) {
-                notifyOpened(server, signal.villageId(), def);
+                notifyOpened(server, dimension, signal.villageId(), def);
                 break;
             }
         }
     }
 
     /** Sends the "village needs help" toast to players near the village when a situation opens. */
-    private static void notifyOpened(MinecraftServer server, int villageId, SituationDefinition def) {
-        ServerLevel overworld = server.overworld();
-        Optional<BlockPos> center = McaCompat.villageCenter(overworld, villageId);
+    private static void notifyOpened(MinecraftServer server, ResourceLocation dimension, int villageId,
+                                     SituationDefinition def) {
+        ServerLevel level = levelFor(server, dimension);
+        Optional<BlockPos> center = McaCompat.villageCenter(level, villageId);
         if (center.isEmpty()) {
             return;
         }
         Component fallback = Component.translatable("mcaquests.situation.generic");
-        for (ServerPlayer player : overworld.players()) {
+        for (ServerPlayer player : level.players()) {
             if (player.blockPosition().closerThan(center.get(), NOTIFY_RADIUS)) {
                 // Resolve per recipient so a {player} token in the situation title renders that player's MCA name.
                 Component title = def.offer().titleOr(fallback, PlaceholderResolver.forPlayer(player));
@@ -124,14 +131,44 @@ public final class SituationManager {
         }
     }
 
-    /** Convenience overload for a loaded definition; mints a random instance id and a per-instance seed. */
+    private static ServerLevel levelFor(MinecraftServer server, @Nullable ResourceLocation dimension) {
+        if (dimension != null) {
+            ServerLevel target = server.getLevel(net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.DIMENSION, dimension));
+            if (target != null) {
+                return target;
+            }
+        }
+        return server.overworld();
+    }
+
+    /** Convenience overload for a loaded definition in the Overworld; mints a random instance id and seed. */
     public static Optional<SituationInstance> tryOpen(SituationSavedData data, SituationDefinition def, int villageId,
+                                                      @Nullable UUID villager, @Nullable UUID familyRoot,
+                                                      long now, int maxConcurrent, long globalCooldownTicks) {
+        return tryOpen(data, def, net.minecraft.world.level.Level.OVERWORLD.location(), villageId, villager,
+                familyRoot, now, maxConcurrent, globalCooldownTicks);
+    }
+
+    /** Convenience overload for a loaded definition; mints a random instance id and a per-instance seed. */
+    public static Optional<SituationInstance> tryOpen(SituationSavedData data, SituationDefinition def,
+                                                      ResourceLocation dimension, int villageId,
                                                       @Nullable UUID villager, @Nullable UUID familyRoot,
                                                       long now, int maxConcurrent, long globalCooldownTicks) {
         UUID instanceId = UUID.randomUUID();
         long seed = instanceId.getMostSignificantBits() ^ instanceId.getLeastSignificantBits();
-        return tryOpen(data, def.id(), def.durationTicks(), def.cooldownTicks(), villageId, villager, familyRoot,
-                now, maxConcurrent, globalCooldownTicks, instanceId, seed);
+        return tryOpen(data, def.id(), def.durationTicks(), def.cooldownTicks(), dimension, villageId, villager,
+                familyRoot, now, maxConcurrent, globalCooldownTicks, instanceId, seed);
+    }
+
+    /** Legacy Overworld overload kept for tests that construct definitions without a dimension. */
+    public static Optional<SituationInstance> tryOpen(SituationSavedData data, ResourceLocation defId,
+                                                      int durationTicks, int cooldownTicks, int villageId,
+                                                      @Nullable UUID villager, @Nullable UUID familyRoot,
+                                                      long now, int maxConcurrent, long globalCooldownTicks,
+                                                      UUID instanceId, long seed) {
+        return tryOpen(data, defId, durationTicks, cooldownTicks, net.minecraft.world.level.Level.OVERWORLD.location(),
+                villageId, villager, familyRoot, now, maxConcurrent, globalCooldownTicks, instanceId, seed);
     }
 
     /**
@@ -142,31 +179,34 @@ public final class SituationManager {
      * caps are never silent). On success it persists the instance and writes both cooldowns.
      */
     public static Optional<SituationInstance> tryOpen(SituationSavedData data, ResourceLocation defId,
-                                                      int durationTicks, int cooldownTicks, int villageId,
-                                                      @Nullable UUID villager, @Nullable UUID familyRoot,
+                                                      int durationTicks, int cooldownTicks, ResourceLocation dimension,
+                                                      int villageId, @Nullable UUID villager, @Nullable UUID familyRoot,
                                                       long now, int maxConcurrent, long globalCooldownTicks,
                                                       UUID instanceId, long seed) {
-        if (data.hasOpenOfDef(villageId, defId)) {
-            McaQuests.LOGGER.debug("[MCA: Quests] Situation '{}' already open in village {}; not re-opening.",
-                    defId, villageId);
+        ResourceLocation scopeDim = dimension == null
+                ? net.minecraft.world.level.Level.OVERWORLD.location() : dimension;
+        if (data.hasOpenOfDef(scopeDim, villageId, defId)) {
+            McaQuests.LOGGER.debug("[MCA: Quests] Situation '{}' already open in village {} ({}); not re-opening.",
+                    defId, villageId, scopeDim);
             return Optional.empty();
         }
         Decision decision = SituationThrottle.evaluate(
-                data.openCountInVillage(villageId), maxConcurrent,
-                data.cooldownUntil(villageId, defId), data.globalCooldownUntil(villageId), now);
+                data.openCountInVillage(scopeDim, villageId), maxConcurrent,
+                data.cooldownUntil(scopeDim, villageId, defId),
+                data.globalCooldownUntil(scopeDim, villageId), now);
         if (!decision.allowed()) {
-            McaQuests.LOGGER.debug("[MCA: Quests] Situation '{}' suppressed in village {} ({}).",
-                    defId, villageId, decision);
+            McaQuests.LOGGER.debug("[MCA: Quests] Situation '{}' suppressed in village {} ({}) ({}).",
+                    defId, villageId, scopeDim, decision);
             return Optional.empty();
         }
 
-        SituationInstance instance = new SituationInstance(instanceId, defId, villageId, villager, familyRoot,
-                now, now + durationTicks, seed, SituationStatus.OPEN);
+        SituationInstance instance = new SituationInstance(instanceId, defId, scopeDim, villageId, villager,
+                familyRoot, now, now + durationTicks, seed, SituationStatus.OPEN);
         data.putInstance(instance);
-        data.setCooldownUntil(villageId, defId, now + cooldownTicks);
-        data.setGlobalCooldownUntil(villageId, now + globalCooldownTicks);
-        McaQuests.LOGGER.info("[MCA: Quests] Opened situation '{}' in village {} (closes in {} ticks).",
-                defId, villageId, durationTicks);
+        data.setCooldownUntil(scopeDim, villageId, defId, now + cooldownTicks);
+        data.setGlobalCooldownUntil(scopeDim, villageId, now + globalCooldownTicks);
+        McaQuests.LOGGER.info("[MCA: Quests] Opened situation '{}' in village {} ({}) (closes in {} ticks).",
+                defId, villageId, scopeDim, durationTicks);
         return Optional.of(instance);
     }
 
@@ -372,16 +412,16 @@ public final class SituationManager {
         if (defOpt.isEmpty()) {
             return false;
         }
-        ServerLevel overworld = server.overworld();
+        ServerLevel level = levelFor(server, instance.dimension());
         int villageId = instance.villageId();
         SituationTrigger trigger = defOpt.get().trigger();
         if (trigger instanceof RaidTrigger) {
-            return McaCompat.villageCenter(overworld, villageId)
-                    .map(center -> !McaCompat.isRaidActive(overworld, center))
+            return McaCompat.villageCenter(level, villageId)
+                    .map(center -> !McaCompat.isRaidActive(level, center))
                     .orElse(false);
         }
         if (trigger instanceof LowFoodTrigger lowFood) {
-            OptionalInt food = McaCompat.getVillageFoodCount(overworld, villageId);
+            OptionalInt food = McaCompat.getVillageFoodCount(level, villageId);
             return food.isPresent() && food.getAsInt() > lowFood.threshold();
         }
         return false;
@@ -402,10 +442,11 @@ public final class SituationManager {
      */
     private static void applyOutcome(MinecraftServer server, SituationInstance instance, Outcome outcome,
                                      @Nullable ServerPlayer player) {
+        ServerLevel level = levelFor(server, instance.dimension());
         for (ServerPlayer recipient : recipients(server, instance, player)) {
             if (outcome.reputation() != 0) {
                 var community = dev.otectus.mcaquests.quest.reputation.QuestReputation
-                        .inLevel(server.overworld(), instance.villageId());
+                        .inLevel(level, instance.villageId());
                 dev.otectus.mcaquests.quest.reputation.QuestReputation.award(
                         dev.otectus.mcaquests.compat.ReputationAward
                                 .builder(server, recipient.getUUID(), community.dimension(),
@@ -422,7 +463,7 @@ public final class SituationManager {
             }
             if (outcome.hearts() != 0) {
                 instance.villagerUuid().ifPresent(uuid ->
-                        McaCompat.awardHearts(server.overworld(), uuid, recipient, outcome.hearts()));
+                        McaCompat.awardHearts(level, uuid, recipient, outcome.hearts()));
             }
         }
     }

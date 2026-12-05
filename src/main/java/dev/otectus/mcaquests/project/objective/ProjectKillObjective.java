@@ -51,6 +51,25 @@ public record ProjectKillObjective(EntityTarget target, int count, int borderMar
     }
 
     @Override
+    public void validate(net.minecraft.resources.ResourceLocation projectId, String phaseKey, int index,
+                         java.util.List<String> errors) {
+        if (target.entity().isEmpty() && target.tag().isEmpty() && target.unresolved().isEmpty()) {
+            errors.add("Project '" + projectId + "': phase '" + phaseKey + "' objective[" + index
+                    + "] project_kill_entity target must specify 'entity' or 'tag'.");
+        } else if (target.entityId().isPresent() && target.tag().isPresent()) {
+            errors.add("Project '" + projectId + "': phase '" + phaseKey + "' objective[" + index
+                    + "] project_kill_entity target cannot specify both 'entity' and 'tag'.");
+        }
+    }
+
+    @Override
+    public boolean isAvailable(net.minecraft.server.level.ServerLevel level,
+                               dev.otectus.mcaquests.project.state.ProjectState state) {
+        return !target.isUnresolved() && !dev.otectus.mcaquests.quest.target.TagAvailability.isDefinitelyEmpty(
+                dev.otectus.mcaquests.quest.template.RegistryKind.ENTITY, target.tag());
+    }
+
+    @Override
     public boolean isEventDriven() {
         return true;
     }

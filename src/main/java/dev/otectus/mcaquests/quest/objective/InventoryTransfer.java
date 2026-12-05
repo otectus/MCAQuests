@@ -1,11 +1,13 @@
 package dev.otectus.mcaquests.quest.objective;
 
+import dev.otectus.mcaquests.compat.NumismaticPurseBridge;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import it.unimi.dsi.fastutil.ints.IntSets;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
@@ -15,6 +17,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.function.Predicate;
 
 /** Plans an entire hand-over before moving anything, preserving each stack's data. */
@@ -53,7 +56,8 @@ public final class InventoryTransfer {
 
     /** {@link #defaultSourceSlots} plus whichever held positions the caller explicitly opted into. */
     public static IntSet sourceSlots(Inventory inventory, boolean includeOffhand, boolean includeArmour) {
-        IntSet slots = new IntOpenHashSet();
+        // Sized for every slot it can hold, so filling it does not rehash three times on every count.
+        IntSet slots = new IntOpenHashSet(Inventory.INVENTORY_SIZE + 6);
         int size = inventory.getContainerSize();
         for (int slot = 0; slot < Math.min(Inventory.INVENTORY_SIZE, size); slot++) {
             slots.add(slot);
@@ -112,15 +116,64 @@ public final class InventoryTransfer {
                 && stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty();
     }
 
+    /**
+     * What a {@link Plan#commit()} actually did, beyond the boolean it returns (1.8.0).
+     *
+     * <p>{@code false} from a commit used to mean only "nothing moved", and that was not always true: a
+     * container can accept a write without throwing and then not hold what was written, and a listener
+     * can put back the stack it was just told to remove. The outcome says which kind of {@code false}
+     * a caller is holding, because the two failures are not handled alike. A {@link #RESTORED} plan left
+     * every inventory as it found it and may simply be reported; an {@link #AMBIGUOUS} one may have
+     * moved goods it could not put back, so nothing may be credited for it and it must not be retried
+     * automatically.
+     */
+    public enum Outcome {
+        /** Not committed yet. */
+        PENDING,
+        /** Every write landed and every inventory holds exactly what was planned. */
+        COMMITTED,
+        /** Refused before anything was written: invalid, reused, reentrant, or an inventory changed. */
+        REFUSED,
+        /** Something went wrong mid-write and every inventory was verified back to its snapshot. */
+        RESTORED,
+        /** Something went wrong mid-write and the snapshot could not be verified afterwards. */
+        AMBIGUOUS
+    }
+
     public static final class Plan {
         private final Container source;
+        @Nullable
+        private final Player purseOwner;
         private final Map<Container, Snapshot> inventories = new IdentityHashMap<>();
         private boolean valid = true;
         private boolean committed;
+        private Outcome outcome = Outcome.PENDING;
+        private String failureDetail = "";
+        private long plannedPurseDebitBronze;
+        private boolean purseDebited;
 
         public Plan(Container source) {
+            this(source, null);
+        }
+
+        public Plan(Container source, @Nullable Player purseOwner) {
             this.source = source;
+            this.purseOwner = purseOwner;
             snapshot(source);
+        }
+
+        /** What the last {@link #commit()} did; {@link Outcome#PENDING} until it has been called. */
+        public Outcome outcome() {
+            return outcome;
+        }
+
+        /**
+         * A one-line description of why a commit did not land, for logs and the delivery diagnostic:
+         * the first slot whose contents disagreed, or the exception a write threw. Empty otherwise.
+         * Names an item and a count, never a stack's data.
+         */
+        public String failureDetail() {
+            return failureDetail;
         }
 
         public boolean reserve(Item item, int count, @Nullable Container destination) {
@@ -147,6 +200,15 @@ public final class InventoryTransfer {
          */
         public boolean reserve(@Nullable IntSet slots, Predicate<ItemStack> matches, int count,
                                @Nullable Container destination) {
+            return reserve(slots, null, matches, count, destination, false);
+        }
+
+        /**
+         * As {@link #reserve(IntSet, Predicate, int, Container)}, with optional fallback to the player's
+         * Numismatic Overhaul purse for plain coin deliveries once physical inventory stacks are exhausted.
+         */
+        public boolean reserve(@Nullable IntSet slots, @Nullable Item coinItem, Predicate<ItemStack> matches, int count,
+                               @Nullable Container destination, boolean allowPurse) {
             if (!valid || committed || count < 0 || destination == source) {
                 return valid = false;
             }
@@ -170,73 +232,219 @@ public final class InventoryTransfer {
                 stack.shrink(taken);
                 remaining -= taken;
             }
+            if (remaining > 0 && allowPurse && purseOwner != null && coinItem != null) {
+                OptionalLong unit = NumismaticPurseBridge.unitBronzeValue(coinItem);
+                if (unit.isPresent()) {
+                    long unitBronze = unit.getAsLong();
+                    long availableBronze = Math.max(0L, NumismaticPurseBridge.balance(purseOwner) - plannedPurseDebitBronze);
+                    long neededBronze = (long) remaining * unitBronze;
+                    if (availableBronze >= neededBronze) {
+                        if (to != null) {
+                            int leftToMint = remaining;
+                            int maxStack = Math.max(1, new ItemStack(coinItem).getMaxStackSize());
+                            while (leftToMint > 0) {
+                                int chunk = Math.min(leftToMint, maxStack);
+                                if (insert(destination, to.planned, new ItemStack(coinItem, chunk)) != 0) {
+                                    return valid = false;
+                                }
+                                leftToMint -= chunk;
+                            }
+                        }
+                        plannedPurseDebitBronze = (Long.MAX_VALUE - plannedPurseDebitBronze < neededBronze)
+                                ? Long.MAX_VALUE : plannedPurseDebitBronze + neededBronze;
+                        remaining = 0;
+                    }
+                }
+            }
             return valid = remaining == 0;
         }
 
-        /** Fails without mutation if any inventory changed after planning. Runs on the server thread. */
+        /**
+         * Fails without mutation if any inventory changed after planning. Runs on the server thread.
+         *
+         * <p>Returns {@code true} only when the writes are verified: after every write and every
+         * synchronous {@code setChanged} callback has run, each involved inventory must still be the
+         * size it was and must hold, slot for slot, exactly what was planned — item, count and data
+         * components (1.8.0). A container that ignores {@code setItem}, a destination that drops an
+         * insert, or a listener that puts the old stack back is a failed hand-over, not a paid one.
+         *
+         * <p>A failure after the first write is rolled back to the snapshot and the rollback is itself
+         * verified. {@link #outcome()} says which of the two it was; nothing here throws for it any more,
+         * so a caller that only reads the boolean can still never credit a failed commit.
+         */
         public boolean commit() {
             if (!valid || committed || committing) {
                 // committing: a container listener has reentered from inside another hand-over. Its
                 // snapshots were taken before that write and are no longer what is on the ground.
+                if (outcome == Outcome.PENDING) {
+                    outcome = Outcome.REFUSED;
+                }
                 return false;
             }
             for (Map.Entry<Container, Snapshot> entry : inventories.entrySet()) {
-                Container container = entry.getKey();
-                List<ItemStack> before = entry.getValue().before;
-                if (container.getContainerSize() != before.size()) {
+                if (firstDifference(entry.getKey(), entry.getValue().before) != null) {
+                    outcome = Outcome.REFUSED;
                     return false;
                 }
-                for (int slot = 0; slot < before.size(); slot++) {
-                    if (!ItemStack.matches(container.getItem(slot), before.get(slot))) {
-                        return false;
-                    }
-                }
+            }
+            if (plannedPurseDebitBronze > 0L
+                    && (purseOwner == null || NumismaticPurseBridge.balance(purseOwner) < plannedPurseDebitBronze)) {
+                outcome = Outcome.REFUSED;
+                return false;
             }
             committed = true;
             committing = true;
             try {
-                // Remove the player's goods before inserting them, including during inventory callbacks.
-                write(source, inventories.get(source));
-                inventories.forEach((container, snapshot) -> {
-                    if (container != source) {
-                        write(container, snapshot);
+                if (plannedPurseDebitBronze > 0L) {
+                    if (!NumismaticPurseBridge.debit(purseOwner, plannedPurseDebitBronze)) {
+                        failureDetail = "Numismatic Overhaul purse debit failed";
+                        outcome = Outcome.REFUSED;
+                        valid = false;
+                        return false;
                     }
-                });
-                inventories.keySet().forEach(Container::setChanged);
-                return true;
-            } catch (RuntimeException | LinkageError failure) {
-                valid = false;
-                boolean restored = true;
-                for (Map.Entry<Container, Snapshot> entry : inventories.entrySet()) {
-                    Container container = entry.getKey();
-                    List<ItemStack> before = entry.getValue().before;
-                    for (int slot = 0; slot < before.size(); slot++) {
-                        try {
-                            if (!ItemStack.matches(container.getItem(slot), before.get(slot))) {
-                                container.setItem(slot, before.get(slot).copy());
-                            }
-                        } catch (RuntimeException | LinkageError rollbackFailure) {
-                            if (rollbackFailure != failure) { failure.addSuppressed(rollbackFailure); }
+                    purseDebited = true;
+                }
+                Throwable failure = null;
+                try {
+                    // Remove the player's goods before inserting them, including during inventory callbacks.
+                    write(source, inventories.get(source));
+                    inventories.forEach((container, snapshot) -> {
+                        if (container != source) {
+                            write(container, snapshot);
                         }
-                        restored &= ItemStack.matches(container.getItem(slot), before.get(slot));
+                    });
+                    inventories.keySet().forEach(Container::setChanged);
+                } catch (RuntimeException | LinkageError thrown) {
+                    failure = thrown;
+                }
+                if (failure == null) {
+                    String mismatch = firstMismatch(true);
+                    if (mismatch == null) {
+                        outcome = Outcome.COMMITTED;
+                        return true;
                     }
+                    failureDetail = "after the write, " + mismatch;
+                } else {
+                    failureDetail = "a write threw " + failure;
                 }
-                dev.otectus.mcaquests.McaQuests.LOGGER.error(
-                        "[MCA: Quests] inventory hand-over failed; source and destination restored: {}", restored, failure);
+                valid = false;
+                boolean restored = restore(failure);
+                outcome = restored ? Outcome.RESTORED : Outcome.AMBIGUOUS;
                 if (!restored) {
-                    throw new IllegalStateException("Inventory refused rollback after failed quest delivery", failure);
+                    String after = firstMismatch(false);
+                    failureDetail = failureDetail + "; rollback left " + (after == null ? "an unreadable inventory" : after);
                 }
+                dev.otectus.mcaquests.McaQuests.LOGGER.error("[MCA: Quests] inventory hand-over failed ({}); "
+                        + "{}; inventories involved: {}", failureDetail,
+                        restored ? "every inventory was verified back to its snapshot"
+                                : "the snapshot could NOT be verified afterwards, so nothing is credited for it",
+                        describeContainers(), failure);
                 return false;
             } finally {
-                // Cleared even when rollback rethrows: a failed hand-over must not lock out every later
-                // delivery for the rest of the session.
+                // Cleared on every path: a failed hand-over must not lock out every later delivery for
+                // the rest of the session.
                 committing = false;
             }
+        }
+
+        /**
+         * Puts every slot that differs from its snapshot back, tells each inventory it changed, and
+         * reports whether every inventory then verifiably matches the snapshot again.
+         */
+        private boolean restore(@Nullable Throwable failure) {
+            for (Map.Entry<Container, Snapshot> entry : inventories.entrySet()) {
+                Container container = entry.getKey();
+                List<ItemStack> before = entry.getValue().before;
+                for (int slot = 0; slot < before.size(); slot++) {
+                    try {
+                        if (!ItemStack.matches(container.getItem(slot), before.get(slot))) {
+                            container.setItem(slot, before.get(slot).copy());
+                        }
+                    } catch (RuntimeException | LinkageError rollbackFailure) {
+                        if (failure != null && rollbackFailure != failure) {
+                            failure.addSuppressed(rollbackFailure);
+                        }
+                    }
+                }
+            }
+            for (Container container : inventories.keySet()) {
+                try {
+                    container.setChanged();
+                } catch (RuntimeException | LinkageError callbackFailure) {
+                    if (failure != null && callbackFailure != failure) {
+                        failure.addSuppressed(callbackFailure);
+                    }
+                }
+            }
+            return firstMismatch(false) == null
+                    && (!purseDebited || NumismaticPurseBridge.refundSilent(purseOwner, plannedPurseDebitBronze));
+        }
+
+        /**
+         * The first disagreement between every involved inventory and either the plan ({@code planned})
+         * or the snapshot, in words; {@code null} when there is none. Every slot and the size are
+         * compared, not only the slots that were written, so a callback that changed some other slot is
+         * caught too.
+         */
+        @Nullable
+        private String firstMismatch(boolean planned) {
+            for (Map.Entry<Container, Snapshot> entry : inventories.entrySet()) {
+                Snapshot snapshot = entry.getValue();
+                String difference = firstDifference(entry.getKey(), planned ? snapshot.planned : snapshot.before);
+                if (difference != null) {
+                    return difference;
+                }
+            }
+            return null;
+        }
+
+        private String describeContainers() {
+            List<String> names = new ArrayList<>();
+            for (Container container : inventories.keySet()) {
+                names.add(container == source ? "source " + container.getClass().getName()
+                        : "destination " + container.getClass().getName());
+            }
+            return String.join(", ", names);
         }
 
         private Snapshot snapshot(Container container) {
             return inventories.computeIfAbsent(container, Snapshot::new);
         }
+    }
+
+    /**
+     * Where {@code container} disagrees with {@code expected}, or {@code null} when it holds exactly
+     * that. Uses {@link ItemStack#matches}, which compares item, count and data components, so a renamed
+     * or enchanted stack that came back as a plain one is a difference. A read that throws is reported
+     * as one.
+     */
+    @Nullable
+    private static String firstDifference(Container container, List<ItemStack> expected) {
+        try {
+            if (container.getContainerSize() != expected.size()) {
+                return container.getClass().getSimpleName() + " has " + container.getContainerSize()
+                        + " slots where " + expected.size() + " were expected";
+            }
+            for (int slot = 0; slot < expected.size(); slot++) {
+                ItemStack actual = container.getItem(slot);
+                if (!ItemStack.matches(actual, expected.get(slot))) {
+                    return container.getClass().getSimpleName() + " slot " + slot + " holds " + summary(actual)
+                            + " where " + summary(expected.get(slot)) + " was expected";
+                }
+            }
+            return null;
+        } catch (RuntimeException | LinkageError unreadable) {
+            return container.getClass().getSimpleName() + " could not be read (" + unreadable + ")";
+        }
+    }
+
+    /** An item and a count, never a stack's components: this ends up in logs and bug reports. */
+    private static String summary(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return "nothing";
+        }
+        return stack.getCount() + "x " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem())
+                + (stack.getComponentsPatch().isEmpty() ? "" : " (with data)");
     }
 
     private static final class Snapshot {

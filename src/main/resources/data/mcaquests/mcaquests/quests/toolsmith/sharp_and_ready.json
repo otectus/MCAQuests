@@ -42,6 +42,12 @@
       "type": "mcaquests:craft_item",
       "item": "minecraft:iron_axe",
       "count": 1
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:iron_axe",
+      "count": 1,
+      "consume": true
     }
   ],
   "rewards": [

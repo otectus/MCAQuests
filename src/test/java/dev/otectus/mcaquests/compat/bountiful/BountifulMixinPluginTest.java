@@ -87,6 +87,16 @@ class BountifulMixinPluginTest {
                         + "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V", false));
 
         assertTrue(BountifulMixinPlugin.invokesHandler(target, cashIn));
+
+        MethodNode suffixedCashIn = method("tryCashIn", DESCRIPTOR);
+        ClassNode suffixedTarget = classWith(suffixedCashIn);
+        suffixedCashIn.instructions.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, TARGET,
+                "md$mcaquests$onCashIn$0",
+                "(Lnet/minecraft/world/entity/player/Player;"
+                        + "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V", false));
+
+        assertTrue(BountifulMixinPlugin.invokesHandler(suffixedTarget, suffixedCashIn),
+                "Mixin/obfuscation $-prefixed handler names must still be detected as applied");
     }
 
     @Test

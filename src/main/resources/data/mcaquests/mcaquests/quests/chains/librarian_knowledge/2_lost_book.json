@@ -38,9 +38,10 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "minecraft:book",
-      "count": 3
+      "count": 3,
+      "consume": true
     }
   ],
   "rewards": [

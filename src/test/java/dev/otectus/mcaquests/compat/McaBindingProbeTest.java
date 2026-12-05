@@ -82,6 +82,9 @@ class McaBindingProbeTest {
                                 + "member optional and give McaHandles a fallback, as "
                                 + "Village#hasResident already has).");
                 assertEquals(McaBinding.Status.BOUND, resolution.status(), jar.getFileName().toString());
+                // getSize() went in 7.8.0-beta.1 for getFloorCells(); both are optional, one must bind.
+                assertTrue(resolution.has(McaBinding.BUILDING_GET_SIZE) || resolution.has(McaBinding.BUILDING_GET_FLOOR_CELLS),
+                        jar.getFileName() + " has neither Building#getSize nor Building#getFloorCells");
 
                 System.out.println("[probe] " + jar.getFileName() + " -> " + resolution.root()
                         + (resolution.unresolvedOptional().isEmpty() ? ""

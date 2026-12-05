@@ -115,6 +115,28 @@ class TemplateResolutionTest {
     }
 
     @Test
+    void deferredPlayerNameIsReadOnlyWhenUsedAndOnlyOnce() {
+        // 1.9.0: the guidance pass renders every accepted quest's title each second, and asking MCA for the
+        // name of a player it has not met yet makes it build that player's save data. The name is read
+        // only when a text uses {player}, and at most once per resolver.
+        int[] reads = {0};
+        PlaceholderResolver deferred = PlaceholderResolver.deferringPlayerName(new ResolvedTemplate(Map.of()), () -> {
+            reads[0]++;
+            return "Aria";
+        });
+        assertEquals("A plain title", deferred.substituteLiteral("A plain title").getString());
+        assertEquals(0, reads[0], "a text without {player} never asks for the name");
+
+        assertEquals("Aria, Aria", deferred.substituteLiteral("{player}, {player}").getString());
+        assertEquals("Thanks, Aria", deferred.substituteLiteral("Thanks, {player}").getString());
+        assertEquals(1, reads[0], "the name is asked for once, however often it is used");
+
+        // A supplier with nobody in scope behaves as the null name always has: the token stays verbatim.
+        assertEquals("Hi {player}", PlaceholderResolver.deferringPlayerName(new ResolvedTemplate(Map.of()), () -> null)
+                .substituteLiteral("Hi {player}").getString());
+    }
+
+    @Test
     void reservedTokenPredicate() {
         // TemplateValidator relies on this to skip {player} in its undeclared-token check and to reject a
         // template variable that would shadow the reserved token. Only the exact token is reserved.

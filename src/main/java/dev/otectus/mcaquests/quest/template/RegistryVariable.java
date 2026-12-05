@@ -81,7 +81,13 @@ public record RegistryVariable(RegistryKind kind, List<ResourceLocation> ids,
 
     /** Merged, de-duplicated, deterministically sorted candidate ids (explicit ids + expanded tags). */
     private List<ResourceLocation> candidatePool(QuestContext context) {
-        Set<ResourceLocation> merged = new LinkedHashSet<>(ids);
+        net.minecraft.core.RegistryAccess access = context.level().registryAccess();
+        Set<ResourceLocation> merged = new LinkedHashSet<>();
+        for (ResourceLocation id : ids) {
+            if (kind.existsIn(access, id)) {
+                merged.add(id);
+            }
+        }
         for (ResourceLocation tag : tags) {
             merged.addAll(kind.expandTag(tag, context));
         }

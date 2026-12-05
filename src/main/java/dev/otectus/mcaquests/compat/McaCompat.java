@@ -499,6 +499,52 @@ public final class McaCompat {
      * rather than accidentally satisfied.
      */
     public static List<RelativeCandidate> relativeCandidates(ServerLevel level, Entity giver, String relation) {
+        java.util.Map<RelativeKey, List<RelativeCandidate>> memo = PASS_RELATIVES.get();
+        if (memo == null) {
+            return readRelativeCandidates(level, giver, relation);
+        }
+        return memo.computeIfAbsent(new RelativeKey(giver.getUUID(), relation, level.dimension()),
+                key -> readRelativeCandidates(level, giver, relation));
+    }
+
+    /** One giver's relatives of one relation in one dimension: what a pass's memo is keyed by. */
+    private record RelativeKey(UUID giver, String relation,
+                               net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) {
+    }
+
+    /**
+     * Relative lookups already made in the current guidance pass (1.9.0). One pass asks about the same
+     * giver's family several times for one quest: to read the objective, to place it, to name the person
+     * and to outline them. Each answer is a walk of MCA's family tree and its village rolls through
+     * reflection, and within one pass, on one thread, between two ticks, nothing changes them: relatives
+     * are only materialised from progress polling, never from guidance. Set only between
+     * {@link #beginLookupPass} and {@link #endLookupPass}; every other caller reads fresh.
+     */
+    private static final ThreadLocal<java.util.Map<RelativeKey, List<RelativeCandidate>>> PASS_RELATIVES =
+            new ThreadLocal<>();
+
+    /**
+     * Opens a lookup pass on this thread, so repeated relative lookups in it are read once.
+     *
+     * @return whether this call opened it; pass the answer to {@link #endLookupPass}, so a pass already
+     *         open further up the stack is left to whoever opened it
+     */
+    public static boolean beginLookupPass() {
+        if (PASS_RELATIVES.get() != null) {
+            return false;
+        }
+        PASS_RELATIVES.set(new java.util.HashMap<>());
+        return true;
+    }
+
+    /** Closes the lookup pass {@link #beginLookupPass} opened. */
+    public static void endLookupPass(boolean opened) {
+        if (opened) {
+            PASS_RELATIVES.remove();
+        }
+    }
+
+    private static List<RelativeCandidate> readRelativeCandidates(ServerLevel level, Entity giver, String relation) {
         try {
             Object relationship = McaHandles.relationshipOf(giver);
             Object node = McaHandles.familyEntry(relationship);
@@ -830,6 +876,10 @@ public final class McaCompat {
      * one case a route quest must never point at. Ties break on the lower village id so the same world
      * always yields the same road.
      *
+     * <p>Measured on X and Z only (1.8.1). A village centre's Y says where its buildings average out,
+     * not how far away it is to walk, and comparing it in three dimensions let a village on the
+     * mountain behind the giver lose to one further along the road below.
+     *
      * <p>Safe default: {@code empty}, which makes the quest ineligible rather than sending the player
      * to nowhere.
      */
@@ -848,7 +898,7 @@ public final class McaCompat {
                 if (center == null) {
                     continue;
                 }
-                double distance = center.distSqr(pos);
+                double distance = horizontalDistanceSqr(center, pos);
                 if (distance > limit) {
                     continue;
                 }
@@ -862,6 +912,13 @@ public final class McaCompat {
             McaQuests.LOGGER.debug("MCA findNearestVillageIdExcluding failed; defaulting empty", t);
             return OptionalInt.empty();
         }
+    }
+
+    /** Squared distance on X and Z only, in {@code long} arithmetic so world-edge coordinates cannot overflow. */
+    public static long horizontalDistanceSqr(BlockPos a, BlockPos b) {
+        long dx = (long) a.getX() - b.getX();
+        long dz = (long) a.getZ() - b.getZ();
+        return dx * dx + dz * dz;
     }
 
     /**

@@ -1,0 +1,48 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:external/contract",
+  "category": "delivery",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "repeatable"
+  },
+  "giver": {
+    "professions": [
+      "minecraft:nitwit"
+    ],
+    "adult_only": true
+  },
+  "turn_in": {
+    "mode": "original_giver"
+  },
+  "title": {
+    "translate": "mcaquests.quest.external_contract.title"
+  },
+  "dialogue": {
+    "in_progress": {
+      "translate": "mcaquests.quest.external_contract.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.external_contract.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.external_contract.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:bread",
+      "count": 1,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:external_reward",
+      "label": {
+        "translate": "mcaquests.quest.external_contract.reward"
+      }
+    }
+  ]
+}

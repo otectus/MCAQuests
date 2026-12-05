@@ -30,8 +30,17 @@ logs/
 # Session summaries (local notes, not part of the published mod)
 docs/summaries/
 
-# Local dependency jars (MCA Reborn is fetched from the Modrinth Maven at build time)
-libs/
+# Local dependency jars (MCA Reborn is fetched from the Modrinth Maven at build time;
+# sibling compile-only API jars under libs/api/ are tracked and hash-verified)
+libs/*
+!libs/api/
+!libs/api/*.jar
+
+# Local agent handoff/plan notes (never shipped)
+MCAQuests_*_Handoff*.md
+MCAQuests_*_Plan.md
+HANDOFF*.md
+AUDIT*.md
 
 # Built mod jars copied to the repo root for local testing (real output lives in build/libs/)
 /*.jar

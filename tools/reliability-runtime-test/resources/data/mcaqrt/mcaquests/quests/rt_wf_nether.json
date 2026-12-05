@@ -1,0 +1,14 @@
+{
+  "id": "mcaqrt:rt_wf_nether",
+  "title": {
+    "text": "RT Wayfinder visit minecraft:the_nether"
+  },
+  "giver": {},
+  "dialogue": {},
+  "objectives": [
+    {
+      "type": "mcaquests:visit_dimension",
+      "dimension": "minecraft:the_nether"
+    }
+  ]
+}

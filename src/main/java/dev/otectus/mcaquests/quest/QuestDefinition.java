@@ -49,7 +49,20 @@ public record QuestDefinition(
         Optional<FailureSpec> failure,
         Optional<TemplateSpec> template,
         OfferShaping offerShaping,
-        dev.otectus.mcaquests.quest.reputation.QuestReputationBlock reputation) {
+        dev.otectus.mcaquests.quest.reputation.QuestReputationBlock reputation,
+        Optional<dev.otectus.mcaquests.quest.guidance.GuidanceMeta> guidance) {
+
+    /** The 1.8 shape: a definition with no authored guidance block (1.9.0 added one). */
+    public QuestDefinition(ResourceLocation id, boolean enabled, int weight, Optional<String> category,
+                           Optional<QuestText> titleOverride, RepeatRule repeat, GiverSpec giver,
+                           Map<String, QuestText> dialogue, List<QuestObjective> objectives,
+                           List<QuestReward> rewards, TurnInSpec turnIn, Optional<QuestCondition> conditions,
+                           Optional<ChainSpec> chain, Optional<FailureSpec> failure,
+                           Optional<TemplateSpec> template, OfferShaping offerShaping,
+                           dev.otectus.mcaquests.quest.reputation.QuestReputationBlock reputation) {
+        this(id, enabled, weight, category, titleOverride, repeat, giver, dialogue, objectives, rewards,
+                turnIn, conditions, chain, failure, template, offerShaping, reputation, Optional.empty());
+    }
 
     /** Dialogue states (spec section 9). */
     public static final String OFFER = "offer";
@@ -86,14 +99,19 @@ public record QuestDefinition(
             // pair still reads both fields from the same object.
             Codec.mapPair(
                             OfferShaping.MAP_CODEC,
-                            StrictCodecs.strictOptional(dev.otectus.mcaquests.quest.reputation.QuestReputationBlock.CODEC, "reputation",
-                                            dev.otectus.mcaquests.quest.reputation.QuestReputationBlock.NONE))
-                    .forGetter(def -> com.mojang.datafixers.util.Pair.of(def.offerShaping(), def.reputation()))
+                            Codec.mapPair(
+                                    StrictCodecs.strictOptional(dev.otectus.mcaquests.quest.reputation.QuestReputationBlock.CODEC, "reputation",
+                                                    dev.otectus.mcaquests.quest.reputation.QuestReputationBlock.NONE),
+                                    // Guidance metadata (1.9.0). Outside every objective, so it never moves a
+                                    // drift fingerprint.
+                                    dev.otectus.mcaquests.quest.guidance.GuidanceMeta.lenientField("guidance")))
+                    .forGetter(def -> com.mojang.datafixers.util.Pair.of(def.offerShaping(),
+                            com.mojang.datafixers.util.Pair.of(def.reputation(), def.guidance())))
     ).apply(instance, (id, enabled, weight, category, title, repeat, giver, dialogue, objectives, rewards,
                        turnIn, conditions, chain, failure, template, tail) ->
             new QuestDefinition(id, enabled, weight, category, title, repeat, giver, dialogue, objectives,
                     rewards, turnIn, conditions, chain, failure, template, tail.getFirst(),
-                    tail.getSecond())));
+                    tail.getSecond().getFirst(), tail.getSecond().getSecond())));
 
     /** Translation key for this quest's display title (spec section 32), e.g. {@code mcaquests.quest.<path>.title}. */
     public String titleKey() {
@@ -137,7 +155,19 @@ public record QuestDefinition(
     public QuestDefinition withConcrete(TemplateSpec.Concrete concrete) {
         return new QuestDefinition(id, enabled, weight, category, titleOverride, repeat, giver, dialogue,
                 concrete.objectives(), concrete.rewards(), turnIn, conditions, chain, failure, template,
-                offerShaping, reputation);
+                offerShaping, reputation, guidance);
+    }
+
+    /** The same definition with a different guidance block, or none (1.9.0). */
+    public QuestDefinition withGuidance(Optional<dev.otectus.mcaquests.quest.guidance.GuidanceMeta> replaced) {
+        return new QuestDefinition(id, enabled, weight, category, titleOverride, repeat, giver, dialogue,
+                objectives, rewards, turnIn, conditions, chain, failure, template, offerShaping, reputation,
+                replaced);
+    }
+
+    /** The authored guidance block, or the empty one when the pack wrote none. */
+    public dev.otectus.mcaquests.quest.guidance.GuidanceMeta guidanceMeta() {
+        return guidance.orElse(dev.otectus.mcaquests.quest.guidance.GuidanceMeta.NONE);
     }
 
     /** Datapack offer priority tier, if set (see {@link OfferShaping}). */

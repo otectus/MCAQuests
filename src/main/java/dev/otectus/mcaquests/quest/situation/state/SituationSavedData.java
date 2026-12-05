@@ -37,10 +37,10 @@ public final class SituationSavedData extends SavedData {
 
     private final Map<UUID, SituationInstance> instances = new LinkedHashMap<>();
     private final List<CompoundTag> unreadableInstances = new ArrayList<>();
-    /** Key {@code "<villageId>|<defId>"} -> earliest game time the definition may re-open in the village. */
+    /** Key {@code "<dimension>|<villageId>|<defId>"} -> earliest game time the definition may re-open in the village. */
     private final Map<String, Long> cooldownUntil = new LinkedHashMap<>();
-    /** Village id -> earliest game time <em>any</em> situation may open there (global anti-spam). */
-    private final Map<Integer, Long> globalCooldownUntil = new LinkedHashMap<>();
+    /** Key {@code "<dimension>|<villageId>"} -> earliest game time <em>any</em> situation may open there (global anti-spam). */
+    private final Map<String, Long> globalCooldownUntil = new LinkedHashMap<>();
     /**
      * Situations that ended in failure, and when (1.7.0). A failure fails the copies of participants who
      * are online; one who was offline finds their copy reconciled the same way at their next login, rather
@@ -88,26 +88,45 @@ public final class SituationSavedData extends SavedData {
         return new ArrayList<>(instances.values());
     }
 
-    /** Open instances scoped to {@code villageId}. */
+    /** Open instances scoped to Overworld {@code villageId} (legacy helper). */
     public List<SituationInstance> openInstancesInVillage(int villageId) {
+        return openInstancesInVillage(net.minecraft.world.level.Level.OVERWORLD.location(), villageId);
+    }
+
+    /** Open instances scoped to {@code (dimension, villageId)}. */
+    public List<SituationInstance> openInstancesInVillage(ResourceLocation dimension, int villageId) {
+        ResourceLocation scopeDim = dimension == null ? net.minecraft.world.level.Level.OVERWORLD.location() : dimension;
         List<SituationInstance> out = new ArrayList<>();
         for (SituationInstance instance : instances.values()) {
-            if (instance.isOpen() && instance.villageId() == villageId) {
+            if (instance.isOpen() && instance.villageId() == villageId && instance.dimension().equals(scopeDim)) {
                 out.add(instance);
             }
         }
         return out;
     }
 
-    /** Count of open instances scoped to {@code villageId} (used by the concurrency throttle). */
+    /** Count of open instances scoped to Overworld {@code villageId}. */
     public int openCountInVillage(int villageId) {
-        return openInstancesInVillage(villageId).size();
+        return openCountInVillage(net.minecraft.world.level.Level.OVERWORLD.location(), villageId);
     }
 
-    /** Whether an open instance of {@code defId} already exists in {@code villageId} (dedupe guard). */
+    /** Count of open instances scoped to {@code (dimension, villageId)} (used by the concurrency throttle). */
+    public int openCountInVillage(ResourceLocation dimension, int villageId) {
+        return openInstancesInVillage(dimension, villageId).size();
+    }
+
+    /** Whether an open instance of {@code defId} already exists in Overworld {@code villageId}. */
     public boolean hasOpenOfDef(int villageId, ResourceLocation defId) {
+        return hasOpenOfDef(net.minecraft.world.level.Level.OVERWORLD.location(), villageId, defId);
+    }
+
+    /** Whether an open instance of {@code defId} already exists in {@code (dimension, villageId)} (dedupe guard). */
+    public boolean hasOpenOfDef(ResourceLocation dimension, int villageId, ResourceLocation defId) {
+        ResourceLocation scopeDim = dimension == null ? net.minecraft.world.level.Level.OVERWORLD.location() : dimension;
         for (SituationInstance instance : instances.values()) {
-            if (instance.isOpen() && instance.villageId() == villageId && instance.defId().equals(defId)) {
+            if (instance.isOpen() && instance.villageId() == villageId
+                    && instance.dimension().equals(scopeDim)
+                    && instance.defId().equals(defId)) {
                 return true;
             }
         }
@@ -116,8 +135,14 @@ public final class SituationSavedData extends SavedData {
 
     // --- cooldowns ---
 
-    private static String cooldownKey(int villageId, ResourceLocation defId) {
-        return villageId + "|" + defId;
+    private static String cooldownKey(ResourceLocation dimension, int villageId, ResourceLocation defId) {
+        ResourceLocation scopeDim = dimension == null ? net.minecraft.world.level.Level.OVERWORLD.location() : dimension;
+        return scopeDim + "|" + villageId + "|" + defId;
+    }
+
+    private static String globalCooldownKey(ResourceLocation dimension, int villageId) {
+        ResourceLocation scopeDim = dimension == null ? net.minecraft.world.level.Level.OVERWORLD.location() : dimension;
+        return scopeDim + "|" + villageId;
     }
 
     /** Records that a situation ended in failure, dropping failures older than the retention. */
@@ -133,20 +158,36 @@ public final class SituationSavedData extends SavedData {
     }
 
     public long cooldownUntil(int villageId, ResourceLocation defId) {
-        return cooldownUntil.getOrDefault(cooldownKey(villageId, defId), Long.MIN_VALUE);
+        return cooldownUntil(net.minecraft.world.level.Level.OVERWORLD.location(), villageId, defId);
+    }
+
+    public long cooldownUntil(ResourceLocation dimension, int villageId, ResourceLocation defId) {
+        return cooldownUntil.getOrDefault(cooldownKey(dimension, villageId, defId), Long.MIN_VALUE);
     }
 
     public void setCooldownUntil(int villageId, ResourceLocation defId, long gameTime) {
-        cooldownUntil.put(cooldownKey(villageId, defId), gameTime);
+        setCooldownUntil(net.minecraft.world.level.Level.OVERWORLD.location(), villageId, defId, gameTime);
+    }
+
+    public void setCooldownUntil(ResourceLocation dimension, int villageId, ResourceLocation defId, long gameTime) {
+        cooldownUntil.put(cooldownKey(dimension, villageId, defId), gameTime);
         setDirty();
     }
 
     public long globalCooldownUntil(int villageId) {
-        return globalCooldownUntil.getOrDefault(villageId, Long.MIN_VALUE);
+        return globalCooldownUntil(net.minecraft.world.level.Level.OVERWORLD.location(), villageId);
+    }
+
+    public long globalCooldownUntil(ResourceLocation dimension, int villageId) {
+        return globalCooldownUntil.getOrDefault(globalCooldownKey(dimension, villageId), Long.MIN_VALUE);
     }
 
     public void setGlobalCooldownUntil(int villageId, long gameTime) {
-        globalCooldownUntil.put(villageId, gameTime);
+        setGlobalCooldownUntil(net.minecraft.world.level.Level.OVERWORLD.location(), villageId, gameTime);
+    }
+
+    public void setGlobalCooldownUntil(ResourceLocation dimension, int villageId, long gameTime) {
+        globalCooldownUntil.put(globalCooldownKey(dimension, villageId), gameTime);
         setDirty();
     }
 
@@ -166,7 +207,7 @@ public final class SituationSavedData extends SavedData {
         tag.put("cooldowns", cooldowns);
 
         CompoundTag globalCooldowns = new CompoundTag();
-        globalCooldownUntil.forEach((villageId, until) -> globalCooldowns.putLong(Integer.toString(villageId), until));
+        globalCooldownUntil.forEach(globalCooldowns::putLong);
         tag.put("global_cooldowns", globalCooldowns);
 
         if (!failedAt.isEmpty()) {
@@ -200,15 +241,27 @@ public final class SituationSavedData extends SavedData {
             }
         }
         CompoundTag cooldowns = tag.getCompound("cooldowns");
+        ResourceLocation overworld = net.minecraft.world.level.Level.OVERWORLD.location();
         for (String key : cooldowns.getAllKeys()) {
-            data.cooldownUntil.put(key, cooldowns.getLong(key));
+            long value = cooldowns.getLong(key);
+            int firstSep = key.indexOf('|');
+            if (firstSep > 0 && key.indexOf('|', firstSep + 1) > firstSep) {
+                data.cooldownUntil.put(key, value);
+            } else if (firstSep > 0) {
+                data.cooldownUntil.put(overworld + "|" + key, value);
+            }
         }
         CompoundTag globalCooldowns = tag.getCompound("global_cooldowns");
         for (String key : globalCooldowns.getAllKeys()) {
-            try {
-                data.globalCooldownUntil.put(Integer.parseInt(key), globalCooldowns.getLong(key));
-            } catch (NumberFormatException ignored) {
-                // skip malformed village-id key
+            long value = globalCooldowns.getLong(key);
+            if (key.indexOf('|') > 0) {
+                data.globalCooldownUntil.put(key, value);
+            } else {
+                try {
+                    data.globalCooldownUntil.put(globalCooldownKey(overworld, Integer.parseInt(key)), value);
+                } catch (NumberFormatException ignored) {
+                    // skip malformed village-id key
+                }
             }
         }
         return data;

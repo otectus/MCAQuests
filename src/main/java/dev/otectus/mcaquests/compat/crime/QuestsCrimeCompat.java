@@ -27,16 +27,30 @@ public final class QuestsCrimeCompat implements CrimeBridge.CrimeQueries {
     private QuestsCrimeCompat() {
     }
 
-    /** Sole entry point from {@link CrimeBridge#init()}: installs the query facade and the event subscriber. */
+    /** Sole entry point from {@link CrimeBridge#init()}: probes each McaCrimeApi entrypoint individually and installs the facade. */
     public static void register() {
-        // The version handshake: MCA: Crime publishes no API generation constant, so the honest test is
-        // whether these calls resolve. A NoSuchMethodError or NoClassDefFoundError out of here is what
-        // CrimeBridge catches and reports as an incompatible build.
-        McaCrimeApi.class.getName();
+        boolean hasIsWanted = probeMethod("isWanted");
+        boolean hasBand = probeMethod("getBand");
+        boolean hasHeat = probeMethod("getHeat");
+        boolean hasSentence = probeMethod("sentence");
+        boolean wanted = hasIsWanted && hasBand && hasHeat;
+        boolean custody = hasSentence;
+        if (!wanted && !custody) {
+            throw new IllegalStateException("McaCrimeApi did not expose wanted or custody methods");
+        }
         NeoForge.EVENT_BUS.register(new QuestsCrimeEvents());
-        CrimeBridge.setQueries(new QuestsCrimeCompat());
-        McaQuests.LOGGER.info("[MCA: Quests] MCA: Crime integration: registered the wanted/custody queries "
-                + "and the jail event subscriber.");
+        CrimeBridge.setQueries(new QuestsCrimeCompat(), wanted, custody);
+        McaQuests.LOGGER.info("[MCA: Quests] MCA: Crime integration: registered (wanted={}, custody={}).",
+                wanted, custody);
+    }
+
+    private static boolean probeMethod(String name) {
+        try {
+            McaCrimeApi.class.getMethod(name, ServerPlayer.class);
+            return true;
+        } catch (NoSuchMethodException | LinkageError missing) {
+            return false;
+        }
     }
 
     @Override

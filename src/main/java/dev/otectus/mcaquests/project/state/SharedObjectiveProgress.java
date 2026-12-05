@@ -85,6 +85,9 @@ public final class SharedObjectiveProgress {
 
     public boolean markPlaced(net.minecraft.core.BlockPos pos) { return placedPositions.add(pos.asLong()); }
 
+    /** Whether this position has already been credited, without recording anything (1.9.0). */
+    public boolean hasPlaced(net.minecraft.core.BlockPos pos) { return placedPositions.contains(pos.asLong()); }
+
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putInt("count", count);

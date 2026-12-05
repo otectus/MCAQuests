@@ -49,6 +49,38 @@
           "count": 24
         }
       ],
+      "guidance": {
+        "schema_version": 1,
+        "objectives": [
+          {
+            "objective": 0,
+            "key": "cobblestone",
+            "hints": [
+              {
+                "translate": "mcaquests.guide.walls_before_winter.donate"
+              }
+            ]
+          },
+          {
+            "objective": 1,
+            "key": "iron",
+            "hints": [
+              {
+                "translate": "mcaquests.guide.walls_before_winter.donate"
+              }
+            ]
+          },
+          {
+            "objective": 2,
+            "key": "lanterns",
+            "hints": [
+              {
+                "translate": "mcaquests.guide.walls_before_winter.donate"
+              }
+            ]
+          }
+        ]
+      },
       "rewards": [
         {
           "reward": {
@@ -89,6 +121,32 @@
           "border_margin": 32
         }
       ],
+      "guidance": {
+        "schema_version": 1,
+        "objectives": [
+          {
+            "objective": 0,
+            "key": "walls",
+            "hints": [
+              {
+                "translate": "mcaquests.guide.walls_before_winter.walls"
+              },
+              {
+                "translate": "mcaquests.guide.walls_before_winter.no_blueprint"
+              }
+            ]
+          },
+          {
+            "objective": 1,
+            "key": "lanterns",
+            "hints": [
+              {
+                "translate": "mcaquests.guide.walls_before_winter.walls"
+              }
+            ]
+          }
+        ]
+      },
       "rewards": [
         {
           "reward": {
@@ -136,6 +194,38 @@
           "border_margin": 32
         }
       ],
+      "guidance": {
+        "schema_version": 1,
+        "objectives": [
+          {
+            "objective": 0,
+            "key": "pillagers",
+            "hints": [
+              {
+                "translate": "mcaquests.guide.walls_before_winter.watch"
+              }
+            ]
+          },
+          {
+            "objective": 1,
+            "key": "zombies",
+            "hints": [
+              {
+                "translate": "mcaquests.guide.walls_before_winter.watch"
+              }
+            ]
+          },
+          {
+            "objective": 2,
+            "key": "skeletons",
+            "hints": [
+              {
+                "translate": "mcaquests.guide.walls_before_winter.watch"
+              }
+            ]
+          }
+        ]
+      },
       "rewards": [
         {
           "reward": {

@@ -37,6 +37,26 @@ public final class McaQuestsApi {
         return ObjectiveTypes.register(id, codec);
     }
 
+    /**
+     * Registers how an objective type is explained to the player (1.9.0): the verb, what its counter
+     * counts, how the task is done and what counts, and any live detail. Without one, an add-on
+     * objective is shown through the legacy adapter: its description, the place its {@code guidance}
+     * method returns, and a plain statement that its description is all the mod can say about what
+     * counts. A provider is read-only and is caught at the boundary if it throws.
+     */
+    public static <T extends QuestObjective> void registerObjectiveGuide(QuestObjectiveType<T> type,
+            dev.otectus.mcaquests.api.guide.ObjectiveGuideProvider<? super T> provider) {
+        dev.otectus.mcaquests.quest.guidance.ObjectiveGuides.register(type, provider);
+    }
+
+    /**
+     * Words a villager's answer to a player's question about a quest in that villager's own voice
+     * (1.9.0). The facts are the guide's; a resolver chooses the words. See {@link QuestHintResolver}.
+     */
+    public static void registerHintResolver(String id, QuestHintResolver resolver) {
+        QuestDialogueHooks.addHintResolver(id, resolver);
+    }
+
     public static <T extends QuestReward> QuestRewardType<T> registerReward(ResourceLocation id, MapCodec<T> codec) {
         return RewardTypes.register(id, codec);
     }
@@ -74,6 +94,7 @@ public final class McaQuestsApi {
                                                                       ResourceLocation consumerId,
                                                                       int limit) {
         if (player == null || consumerId == null) throw new NullPointerException("player and consumerId");
+        requireServerThread(player);
         if (limit < 1 || limit > 64) throw new IllegalArgumentException("limit must be between 1 and 64");
         return QuestCapabilities.get(player).map(data -> {
             CompletionReceiptDurability.flushPending(player, data);
@@ -95,6 +116,7 @@ public final class McaQuestsApi {
         if (player == null || consumerId == null || providerEpoch == null || receiptId == null) {
             throw new NullPointerException("completion receipt acknowledgement argument");
         }
+        requireServerThread(player);
         return QuestCapabilities.get(player).map(data -> {
             boolean alreadyAcknowledged = data.completionReceiptWasAcknowledged(consumerId, receiptId);
             if (!data.acknowledgeCompletionReceipt(consumerId, providerEpoch, receiptId)) return false;
@@ -114,9 +136,16 @@ public final class McaQuestsApi {
      */
     public static String completionReceiptStatus(ServerPlayer player) {
         if (player == null) throw new NullPointerException("player");
+        requireServerThread(player);
         return QuestCapabilities.get(player).map(data -> {
             CompletionReceiptDurability.flushPending(player, data);
             return data.completionReceiptStatus();
         }).orElse("unavailable");
+    }
+
+    private static void requireServerThread(ServerPlayer player) {
+        if (player.getServer() == null || !player.getServer().isSameThread()) {
+            throw new IllegalStateException("completion receipt API requires server thread");
+        }
     }
 }

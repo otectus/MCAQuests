@@ -6,6 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.compat.TownsteadBridge;
 import dev.otectus.mcaquests.compat.TownsteadCapability;
+import dev.otectus.mcaquests.compat.TownsteadMutationResult;
 import dev.otectus.mcaquests.compat.TownsteadTarget;
 import dev.otectus.mcaquests.data.StrictCodecs;
 import net.minecraft.network.chat.Component;
@@ -70,14 +71,23 @@ public record TownsteadReactionReward(TownsteadTarget target, ResourceLocation t
     }
 
     @Override
-    public void grant(ServerPlayer player, @Nullable Entity villager) {
-        if (!enabledByConfig() || !(player.level() instanceof ServerLevel level)) {
-            return;
+    public TownsteadMutationResult apply(ServerPlayer player, Entity subject) {
+        if (!(subject instanceof LivingEntity living) || !(living.level() instanceof ServerLevel level)) {
+            return TownsteadMutationResult.failed(TownsteadMutationResult.Reason.TARGET_MISSING);
         }
-        Entity subject = resolveTarget(player, villager).orElse(null);
-        if (subject instanceof LivingEntity living) {
-            TownsteadBridge.Holder.get().dispatchTransition(level, living, task, phase);
-        }
+        return TownsteadBridge.Holder.get().dispatchTransition(level, living, task, phase);
+    }
+
+    /** Reactions belong to Townstead's reactions system (1.8.2). */
+    @Override
+    public java.util.Set<String> requiredSystems() {
+        return java.util.Set.of(dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.REACTIONS);
+    }
+
+    /** A flourish: one that did not play is not worth a message, and is never held for a retry. */
+    @Override
+    public boolean reportsOutcome() {
+        return false;
     }
 
     @Override

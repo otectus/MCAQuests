@@ -63,14 +63,7 @@ public record TownsteadSkillReward(TownsteadTarget target, ResourceLocation skil
     }
 
     @Override
-    public void grant(ServerPlayer player, @Nullable Entity villager) {
-        if (!enabledByConfig()) {
-            return;
-        }
-        Entity subject = resolveTarget(player, villager).orElse(null);
-        if (subject == null) {
-            return;
-        }
+    public TownsteadMutationResult apply(ServerPlayer player, Entity subject) {
         TownsteadBridge bridge = TownsteadBridge.Holder.get();
         // Spec 5.2: prove the id before mutating. Townstead's skill calls report success for an id it
         // does not know, so without this the player is told a skill was taught and nothing happened.
@@ -78,22 +71,25 @@ public record TownsteadSkillReward(TownsteadTarget target, ResourceLocation skil
             McaQuests.LOGGER.warn("[MCA: Quests] Skipping a townstead_skill reward for unknown skill "
                     + "'{}'; Townstead's registry does not contain it, so granting it would report a "
                     + "success that changed nothing.", skill);
-            return;
+            return TownsteadMutationResult.failed(TownsteadMutationResult.Reason.INVALID_VALUE);
         }
-        TownsteadMutationResult result = forget
+        return forget
                 ? bridge.forgetSkill(subject, skill)
                 : bridge.learnSkill(subject, skill,
                         force && McaQuestsConfig.COMMON.townsteadAllowUncappedProfessionXp.get());
-        if (!result.succeeded()) {
-            reportFailure(result);
-        }
+    }
+
+    /** Skills belong to Townstead's careers system (1.8.2). */
+    @Override
+    public java.util.Set<String> requiredSystems() {
+        return java.util.Set.of(dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.CAREERS);
     }
 
     @Override
     public Component describe() {
-        return Component.translatable(forget
+        return describeWithAvailability(Component.translatable(forget
                 ? "mcaquests.reward.townstead_skill.forget"
                 : "mcaquests.reward.townstead_skill.learn",
-                dev.otectus.mcaquests.quest.TownsteadNames.skill(skill));
+                dev.otectus.mcaquests.quest.TownsteadNames.skill(skill)));
     }
 }

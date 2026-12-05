@@ -70,6 +70,12 @@
         "type": "mcaquests:fish_item",
         "item": "{catch}",
         "count": "{count}"
+      },
+      {
+        "type": "mcaquests:item_delivery",
+        "item": "{catch}",
+        "count": "{count}",
+        "consume": true
       }
     ],
     "rewards": [

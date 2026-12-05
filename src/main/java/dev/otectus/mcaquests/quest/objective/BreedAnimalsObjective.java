@@ -33,6 +33,28 @@ public record BreedAnimalsObjective(EntityTarget animal, Optional<LocationAnchor
             StrictCodecs.strictOptional(ExtraCodecs.POSITIVE_INT, "count", 1).forGetter(BreedAnimalsObjective::count)
     ).apply(instance, BreedAnimalsObjective::new));
 
+    /**
+     * Never offered while the animal's tag is bound and empty, and paused — progress kept — if it empties
+     * after acceptance (1.8.1, {@code TagAvailability}). An exact id is unaffected.
+     */
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unofferableReason(
+            dev.otectus.mcaquests.quest.condition.QuestContext context) {
+        return animal.unresolved().map(id -> dev.otectus.mcaquests.compat.CompatRegistry.get().describeMissing(id))
+                .or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unofferable(
+                        dev.otectus.mcaquests.quest.template.RegistryKind.ENTITY, animal.tag()))
+                .or(() -> near.flatMap(anchor -> anchor.unofferableReason(context)));
+    }
+
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unavailableReason(
+            net.minecraft.server.level.ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+            net.minecraft.server.level.ServerLevel level) {
+        return animal.unresolved().map(id -> dev.otectus.mcaquests.compat.CompatRegistry.get().describeMissing(id))
+                .or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unavailable(
+                        dev.otectus.mcaquests.quest.template.RegistryKind.ENTITY, animal.tag()));
+    }
+
     @Override
     public QuestObjectiveType<?> type() {
         return ObjectiveTypes.BREED_ANIMALS;
@@ -85,8 +107,13 @@ public record BreedAnimalsObjective(EntityTarget animal, Optional<LocationAnchor
             return;
         }
         if (near.isPresent()) {
-            Optional<BlockPos> anchor = near.get().resolve(player, active, level);
-            if (anchor.isEmpty() || !ObjectiveSupport.withinRadius(child, anchor.get(), radius)) {
+            // The shared area (1.8.1): horizontal around a village anchor, a sphere around a point, and
+            // only in the bound destination's own world.
+            boolean inside = near.get().area(player, active, radius)
+                    .map(area -> area.evaluatePoint(child.level().dimension().location(),
+                            child.getX(), child.getY(), child.getZ()).inside())
+                    .orElse(false);
+            if (!inside) {
                 return;
             }
         }

@@ -35,6 +35,17 @@ import dev.otectus.mcaquests.compat.TownsteadScheduleView;
 import dev.otectus.mcaquests.compat.TownsteadSpiritView;
 import dev.otectus.mcaquests.compat.TownsteadStatus;
 import dev.otectus.mcaquests.compat.TownsteadVillagerView;
+import dev.otectus.mcaquests.compat.TownsteadAuthorityView;
+import dev.otectus.mcaquests.compat.TownsteadCareerProgressView;
+import dev.otectus.mcaquests.compat.TownsteadCareerView;
+import dev.otectus.mcaquests.compat.TownsteadChronicleOutcome;
+import dev.otectus.mcaquests.compat.TownsteadFactionView;
+import dev.otectus.mcaquests.compat.TownsteadHangoutVisitView;
+import dev.otectus.mcaquests.compat.TownsteadOrderView;
+import dev.otectus.mcaquests.compat.TownsteadProfessionDefView;
+import dev.otectus.mcaquests.compat.TownsteadSettingsView;
+import dev.otectus.mcaquests.compat.TownsteadVillageBuilding;
+import dev.otectus.mcaquests.compat.TownsteadWorksiteView;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -47,6 +58,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -65,13 +77,19 @@ import java.util.function.Supplier;
  *
  * <h2>Capabilities</h2>
  *
- * <p>Every {@link TownsteadCapability} maps to a method that is part of the v1 contract
- * ({@code TownsteadApiV1} promises methods are never removed), so all of them bind when the
- * installed API is generation 1. What the contract does <em>not</em> promise is that a write will
- * be accepted: a server can refuse writes from this mod's source id in Townstead's config, and
- * Townstead gates thirst and temperature behind other mods. Those come back per call as
- * {@link TownsteadMutationResult.Reason#FEATURE_GATED}, never as a missing capability, because
- * they are policy rather than breakage and can change without a restart.
+ * <p>Since 1.8.2 a capability is bound only when every {@code api.v1} member it stands on is present in
+ * the <em>installed</em> Townstead ({@link ApiCapabilityProbe}): the members are probed once when the
+ * bridge is built, a default method that only returns a permissive fallback does not count, and a member
+ * that later raises a {@link LinkageError} takes down the capabilities that need it -- and turns
+ * {@code FULL} into {@code PARTIAL} -- instead of being logged and forgotten. A Townstead event this build
+ * cannot subscribe to removes the capability that needs it the same way. Before 1.8.2 every capability
+ * was reported bound whenever the API generation was 1, whatever actually linked.
+ *
+ * <p>What the contract does <em>not</em> promise is that a write will be accepted: a server can refuse
+ * writes from this mod's source id in Townstead's config, and Townstead gates thirst and temperature behind
+ * other mods. Those come back per call -- {@link TownsteadMutationResult.Reason#POLICY_DENIED} and
+ * {@link TownsteadMutationResult.Reason#FEATURE_GATED} -- never as a missing capability, because they are
+ * policy rather than breakage and can change without a restart.
  *
  * <h2>Result semantics</h2>
  *
@@ -105,6 +123,10 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
     private final TownsteadApiV1 api;
     private final String version;
     private final boolean supported;
+    /** What {@link ApiCapabilityProbe} found in the installed API when this bridge was built. */
+    private final ApiCapabilityProbe.Result probe;
+    /** Capabilities whose Townstead event could not be subscribed to. */
+    private final Set<TownsteadCapability> eventFailures = ConcurrentHashMap.newKeySet();
 
     /** Production: resolves the live API. Throws when Townstead's implementation is missing, which the caller reports. */
     public ApiTownsteadBridge() {
@@ -116,6 +138,8 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
         this.api = api;
         this.version = api.getModVersion();
         this.supported = api.getApiVersion() == SUPPORTED_API_VERSION;
+        this.probe = supported ? ApiCapabilityProbe.probe(api)
+                : new ApiCapabilityProbe.Result(Set.of(), List.of());
     }
 
     TownsteadApiV1 api() {
@@ -125,7 +149,7 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
     @Override
     public void onBound() {
         if (supported) {
-            ApiTownsteadEvents.start(api);
+            eventFailures.addAll(ApiTownsteadEvents.start(api, this::has));
         }
     }
 
@@ -136,12 +160,34 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
 
     @Override
     public TownsteadStatus status() {
-        return supported ? TownsteadStatus.FULL : TownsteadStatus.DISABLED;
+        if (!supported) {
+            return TownsteadStatus.DISABLED;
+        }
+        return capabilities().containsAll(offeredCapabilities()) ? TownsteadStatus.FULL : TownsteadStatus.PARTIAL;
     }
 
+    /**
+     * What the probe bound, less whatever has drifted since and whatever event could not be subscribed to.
+     * Recomputed on every call, so a drift reported from inside a quest tick is visible to the next gate.
+     */
     @Override
     public Set<TownsteadCapability> capabilities() {
-        return supported ? EnumSet.allOf(TownsteadCapability.class) : Set.of();
+        if (!supported) {
+            return Set.of();
+        }
+        EnumSet<TownsteadCapability> bound = probe.bound().isEmpty()
+                ? EnumSet.noneOf(TownsteadCapability.class) : EnumSet.copyOf(probe.bound());
+        for (String member : DRIFTED) {
+            bound.removeAll(ApiCapabilityProbe.dependents(member));
+        }
+        bound.removeAll(eventFailures);
+        return bound;
+    }
+
+    /** The typed path can offer every capability there is. */
+    @Override
+    public Set<TownsteadCapability> offeredCapabilities() {
+        return EnumSet.allOf(TownsteadCapability.class);
     }
 
     @Override
@@ -167,12 +213,25 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
         if (!supported) {
             out.add("api generation " + api.getApiVersion());
         }
+        for (String member : probe.missing()) {
+            out.add(member + " (absent)");
+        }
         out.addAll(DRIFTED);
+        for (TownsteadCapability capability : eventFailures) {
+            out.add("event for " + capability.name() + " (not subscribed)");
+        }
         return List.copyOf(out);
     }
 
-    /** Runs one API call, turning API drift into the fallback rather than an exception up the tick. */
+    /**
+     * Runs one API call, turning API drift into the fallback rather than an exception up the tick. A member
+     * that has already drifted is not called again: it would only raise the same error, and its
+     * capabilities are already gone.
+     */
     private static <T> T guarded(String member, Supplier<T> body, T fallback) {
+        if (DRIFTED.contains(member)) {
+            return fallback;
+        }
         try {
             return body.get();
         } catch (LinkageError drift) {
@@ -188,10 +247,16 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
 
     static void reportDrift(String member, LinkageError drift) {
         if (DRIFTED.add(member)) {
+            Set<TownsteadCapability> lost = ApiCapabilityProbe.dependents(member);
             McaQuests.LOGGER.warn("[MCA: Quests] Townstead's api.v1 no longer matches the revision this build was "
-                    + "compiled against at {} ({}); that feature is disabled until the mod is rebuilt against the "
-                    + "installed Townstead. Please report this with your Townstead version.", member, drift.toString());
+                    + "compiled against at {} ({}); {} until the mod is rebuilt against the installed Townstead, and "
+                    + "the content needing it pauses. Please report this with your Townstead version.", member,
+                    drift.toString(), lost.isEmpty() ? "that feature is disabled" : "capabilities " + lost + " are unbound");
         }
+    }
+
+    private boolean live(TownsteadCapability capability) {
+        return supported && has(capability);
     }
 
     // --- reads -----------------------------------------------------------------------------------
@@ -319,6 +384,196 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
         return supported ? guarded("professions.skillIds", () -> api.professions().skillIds(), Set.of()) : Set.of();
     }
 
+    // --- Townstead 0.8 reads (1.8.2) ---------------------------------------------------------------
+
+    @Override
+    public Optional<TownsteadSettingsView> settings(MinecraftServer server) {
+        if (!live(TownsteadCapability.READ_SETTINGS)) {
+            return Optional.empty();
+        }
+        return guarded("settings.systems", () -> ApiReads.settings(api), Optional.empty());
+    }
+
+    @Override
+    public boolean contentEnabled(ResourceLocation blockOrItem) {
+        if (!live(TownsteadCapability.READ_SETTINGS) || blockOrItem == null) {
+            return true;
+        }
+        return guarded("settings.contentEnabled", () -> ApiReads.contentEnabled(api, blockOrItem), true);
+    }
+
+    /**
+     * Career definitions only change on a datapack reload, so they are kept until {@link #invalidateDataCaches}
+     * -- the reload generation -- rather than rebuilt, rank names and all, on every poll that names a career.
+     */
+    private final Map<String, Optional<TownsteadProfessionDefView>> professionDefs = new ConcurrentHashMap<>();
+    private volatile List<String> professionIds;
+
+    @Override
+    public void invalidateDataCaches() {
+        professionDefs.clear();
+        professionIds = null;
+    }
+
+    @Override
+    public Optional<TownsteadProfessionDefView> professionDefinition(String careerId) {
+        if (!live(TownsteadCapability.READ_CAREERS) || careerId == null || careerId.isBlank()) {
+            return Optional.empty();
+        }
+        Optional<TownsteadProfessionDefView> cached = professionDefs.get(careerId);
+        if (cached != null) {
+            return cached;
+        }
+        Optional<TownsteadProfessionDefView> read = guarded("professions.profession",
+                () -> ApiReads.profession(api, careerId), Optional.empty());
+        if (professionDefs.size() < 512) {
+            professionDefs.put(careerId, read);
+        }
+        return read;
+    }
+
+    @Override
+    public List<String> professionIds() {
+        if (!live(TownsteadCapability.READ_CAREERS)) {
+            return List.of();
+        }
+        List<String> cached = professionIds;
+        if (cached == null) {
+            cached = guarded("professions.professionIds", () -> ApiReads.professionIds(api), List.of());
+            professionIds = cached;
+        }
+        return cached;
+    }
+
+    @Override
+    public Optional<TownsteadCareerProgressView> careerProgress(Entity entity, String careerId) {
+        if (!live(TownsteadCapability.READ_CAREERS) || entity == null || careerId == null || careerId.isBlank()) {
+            return Optional.empty();
+        }
+        return guarded("professions.progress", () -> ApiReads.progress(api, entity, careerId), Optional.empty());
+    }
+
+    @Override
+    public Optional<TownsteadCareerView> career(Entity entity) {
+        if (!live(TownsteadCapability.READ_CAREERS) || entity == null) {
+            return Optional.empty();
+        }
+        return guarded("professions.career", () -> ApiReads.career(api, entity), Optional.empty());
+    }
+
+    @Override
+    public Optional<TownsteadNeedsView> needs(Entity entity) {
+        if (!live(TownsteadCapability.READ_NEED_LEVELS) || entity == null) {
+            return Optional.empty();
+        }
+        return guarded("villagers.needs", () -> api.villagers().needs(entity).map(ApiTownsteadBridge::needsView),
+                Optional.empty());
+    }
+
+    @Override
+    public Optional<List<TownsteadVillageBuilding>> villageBuildings(MinecraftServer server, ResourceLocation dimension,
+                                                                     int villageId) {
+        if (!live(TownsteadCapability.READ_BUILDING) || server == null || dimension == null || villageId < 0) {
+            return Optional.empty();
+        }
+        VillageId id = new VillageId(dimension, villageId);
+        return guarded("villages.buildings", () -> ApiReads.buildings(api, server, id), Optional.empty());
+    }
+
+    @Override
+    public List<TownsteadWorksiteView> worksites(MinecraftServer server, ResourceLocation dimension, int villageId) {
+        if (!live(TownsteadCapability.READ_WORK) || server == null || dimension == null || villageId < 0) {
+            return List.of();
+        }
+        VillageId id = new VillageId(dimension, villageId);
+        return guarded("work.worksites", () -> ApiReads.worksites(api, server, id), List.of());
+    }
+
+    @Override
+    public Optional<TownsteadWorksiteView> worksite(MinecraftServer server, long worksiteId) {
+        if (!live(TownsteadCapability.READ_WORK) || server == null) {
+            return Optional.empty();
+        }
+        return guarded("work.worksite", () -> ApiReads.worksite(api, server, worksiteId), Optional.empty());
+    }
+
+    @Override
+    public List<TownsteadOrderView> orders(MinecraftServer server, long worksiteId) {
+        if (!live(TownsteadCapability.READ_WORK) || server == null) {
+            return List.of();
+        }
+        return guarded("work.orders", () -> ApiReads.orders(api, server, worksiteId), List.of());
+    }
+
+    /**
+     * Townstead's count resolves the village by its integer id within whatever level it is handed, so the
+     * {@link VillageId} is built from that very level's dimension: a count can never be taken for village 3
+     * of the Nether inside the Overworld's storage.
+     */
+    @Override
+    public OptionalInt stockCount(ServerLevel level, int villageId, ResourceLocation id, boolean tag) {
+        if (!live(TownsteadCapability.READ_STOCK) || level == null || villageId < 0 || id == null) {
+            return OptionalInt.empty();
+        }
+        VillageId village = new VillageId(level.dimension().location(), villageId);
+        Integer count = tag
+                ? guarded("work.countTag", () -> api.work().countTag(level, village, id), null)
+                : guarded("work.countItem", () -> api.work().countItem(level, village, id), null);
+        return count == null ? OptionalInt.empty() : OptionalInt.of(Math.max(0, count));
+    }
+
+    @Override
+    public Optional<TownsteadHangoutVisitView> hangoutVisit(Entity villager) {
+        if (!live(TownsteadCapability.READ_HANGOUTS) || villager == null) {
+            return Optional.empty();
+        }
+        return guarded("hangouts.visit", () -> api.hangouts().visit(villager).map(ApiReads::visitView), Optional.empty());
+    }
+
+    @Override
+    public List<ResourceLocation> hangoutVenueIds() {
+        if (!live(TownsteadCapability.READ_HANGOUTS)) {
+            return List.of();
+        }
+        return guarded("hangouts.venueIds", () -> List.copyOf(api.hangouts().venueIds()), List.of());
+    }
+
+    @Override
+    public TownsteadChronicleOutcome recordChronicle(ServerLevel level, LivingEntity actor, LivingEntity other,
+                                                     String triggerKey, float magnitude, Map<String, String> params) {
+        if (!live(TownsteadCapability.RECORD_CHRONICLES) || level == null || actor == null || triggerKey == null) {
+            return TownsteadChronicleOutcome.UNAVAILABLE;
+        }
+        java.util.OptionalLong story = guarded("chronicles.emit", () -> api.chronicles().emit(level, actor, other,
+                triggerKey, magnitude, params == null ? Map.of() : params), null);
+        if (story == null) {
+            return TownsteadChronicleOutcome.UNAVAILABLE;
+        }
+        return story.isPresent() ? TownsteadChronicleOutcome.RECORDED : TownsteadChronicleOutcome.NO_STORY;
+    }
+
+    @Override
+    public Optional<TownsteadFactionView> settlementFaction(MinecraftServer server, ResourceLocation dimension,
+                                                            int villageId) {
+        if (!live(TownsteadCapability.READ_POLITICS) || server == null || dimension == null || villageId < 0) {
+            return Optional.empty();
+        }
+        VillageId id = new VillageId(dimension, villageId);
+        return guarded("politics.faction", () -> ApiReads.faction(api, server, id), Optional.empty());
+    }
+
+    @Override
+    public Optional<TownsteadAuthorityView> mayAct(MinecraftServer server, UUID person, ResourceLocation faction,
+                                                   ResourceLocation capability) {
+        if (!live(TownsteadCapability.READ_POLITICS) || server == null || person == null || faction == null
+                || capability == null) {
+            return Optional.empty();
+        }
+        return guarded("politics.mayAct",
+                () -> Optional.of(ApiReads.authority(api.politics().mayAct(server, person, faction, capability))),
+                Optional.empty());
+    }
+
     // --- mutations -------------------------------------------------------------------------------
 
     @Override
@@ -368,7 +623,9 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
                 yield TownsteadMutationResult.success(requested, applied, before, after);
             }
             case NO_CHANGE -> TownsteadMutationResult.noChange(before);
-            case GATED, DISABLED -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.FEATURE_GATED);
+            // Not simulated for this villager (thirst without a thirst mod) is a gate; a refused source is policy.
+            case GATED -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.FEATURE_GATED);
+            case DISABLED -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.POLICY_DENIED);
             case UNKNOWN_NEED -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.INVALID_VALUE);
             case NOT_A_VILLAGER -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.TARGET_MISSING);
             default -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.INTERNAL_ERROR);
@@ -389,6 +646,32 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
         }
         XpResult result = guarded("professions.awardXp",
                 () -> api.professions().awardXp(villager, professionId, requestedXp, respectDailyCap, SOURCE), null);
+        return xpResult(result, requestedXp);
+    }
+
+    /**
+     * Career experience for a player (1.8.2). Townstead keeps one career profile shape for villagers and
+     * players and its {@code awardXp} accepts either; this is the only mutation MCA: Quests extends to a
+     * player.
+     */
+    @Override
+    public TownsteadMutationResult awardPlayerCareerXp(net.minecraft.server.level.ServerPlayer player, String careerId,
+                                                       int requestedXp, boolean respectDailyCap) {
+        if (!live(TownsteadCapability.READ_CAREERS) || !live(TownsteadCapability.AWARD_PROFESSION_XP)) {
+            return TownsteadMutationResult.failed(TownsteadMutationResult.Reason.CAPABILITY_MISSING);
+        }
+        if (requestedXp <= 0 || careerId == null || careerId.isBlank()) {
+            return TownsteadMutationResult.failed(TownsteadMutationResult.Reason.INVALID_VALUE);
+        }
+        if (player == null) {
+            return TownsteadMutationResult.failed(TownsteadMutationResult.Reason.TARGET_MISSING);
+        }
+        XpResult result = guarded("professions.awardXp",
+                () -> api.professions().awardXp(player, careerId, requestedXp, respectDailyCap, SOURCE), null);
+        return xpResult(result, requestedXp);
+    }
+
+    private static TownsteadMutationResult xpResult(XpResult result, int requestedXp) {
         if (result == null) {
             return TownsteadMutationResult.failed(TownsteadMutationResult.Reason.INTERNAL_ERROR);
         }
@@ -397,10 +680,10 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
             case APPLIED -> TownsteadMutationResult.xp(requestedXp, result.applied(), result.xpBefore(),
                     result.xpAfter(), result.tierBefore(), result.tierAfter());
             case DAILY_CAP -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.DAILY_CAP);
-            case AT_MAX, INVALID, NO_PROGRESSION ->
-                    TownsteadMutationResult.failed(TownsteadMutationResult.Reason.INVALID_VALUE);
+            case AT_MAX -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.AT_LIMIT);
+            case INVALID, NO_PROGRESSION -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.INVALID_VALUE);
             case NOT_A_VILLAGER -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.TARGET_MISSING);
-            case DISABLED -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.FEATURE_GATED);
+            case DISABLED -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.POLICY_DENIED);
             default -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.INTERNAL_ERROR);
         };
     }
@@ -454,8 +737,9 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
             case APPLIED -> TownsteadMutationResult.success(1, 1, before, after);
             case ALREADY -> TownsteadMutationResult.noChange(after);
             case UNKNOWN_SKILL -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.INVALID_VALUE);
-            case PREREQUISITES_UNMET, LOCKED, DISABLED ->
-                    TownsteadMutationResult.failed(TownsteadMutationResult.Reason.FEATURE_GATED);
+            case PREREQUISITES_UNMET -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.PREREQUISITES_UNMET);
+            // A retraining lock and a refused source are both Townstead's policy, not something a retry fixes.
+            case LOCKED, DISABLED -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.POLICY_DENIED);
             case NOT_A_VILLAGER -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.TARGET_MISSING);
             default -> TownsteadMutationResult.failed(TownsteadMutationResult.Reason.INTERNAL_ERROR);
         };
@@ -479,8 +763,15 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
         if (n == null) {
             return new TownsteadNeedsView(0, 0f, 0f, 0, 0, 0f, TownsteadNeedsView.FATIGUE_MAX, false, true);
         }
+        // The structured levels and the temperature readings are 0.8's; guarded on their own so a Townstead
+        // whose NeedsSnapshot predates them still yields the classic needs.
+        Map<String, dev.otectus.mcaquests.compat.TownsteadNeedLevelView> levels = guarded("needs.levels",
+                () -> ApiReads.levels(n), Map.of());
+        int body = guarded("needs.bodyTemperatureTenths", n::bodyTemperatureTenths, TownsteadNeedsView.NO_TEMPERATURE);
+        int ambient = guarded("needs.ambientTemperatureTenths", n::ambientTemperatureTenths,
+                TownsteadNeedsView.NO_TEMPERATURE);
         return new TownsteadNeedsView(n.hunger(), n.saturation(), n.hungerExhaustion(), n.thirst(), n.quenched(),
-                n.thirstExhaustion(), fatigueOf(n.energy()), n.collapsed(), !n.thirstSimulated());
+                n.thirstExhaustion(), fatigueOf(n.energy()), n.collapsed(), !n.thirstSimulated(), levels, body, ambient);
     }
 
     /**
@@ -494,11 +785,17 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
         NeedLevel thirst = levels.get(NeedsSnapshot.THIRST);
         NeedLevel energy = levels.get(NeedsSnapshot.ENERGY);
         boolean thirstSimulated = thirst != null && thirst.enabled();
+        Map<String, dev.otectus.mcaquests.compat.TownsteadNeedLevelView> structured = new java.util.LinkedHashMap<>();
+        levels.forEach((id, level) -> structured.put(id, new dev.otectus.mcaquests.compat.TownsteadNeedLevelView(
+                level.needId(), level.value(), level.min(), level.max(), level.neutral(), level.band(),
+                level.crisis(), level.enabled())));
+        NeedLevel temperature = levels.get(NeedsSnapshot.TEMPERATURE);
+        int body = temperature != null && temperature.enabled() ? temperature.value() : TownsteadNeedsView.NO_TEMPERATURE;
         TownsteadNeedsView needs = new TownsteadNeedsView(
                 hunger == null ? 0 : hunger.value(), 0f, 0f,
                 thirst == null ? 0 : thirst.value(), 0, 0f,
                 energy == null ? TownsteadNeedsView.FATIGUE_MAX : fatigueOf(energy.value()),
-                r.collapsed(), !thirstSimulated);
+                r.collapsed(), !thirstSimulated, structured, body, TownsteadNeedsView.NO_TEMPERATURE);
         return new TownsteadResidentRecordView(r.uuid(), r.name(),
                 r.village().map(VillageId::dimension).orElse(null),
                 r.village().map(VillageId::villageId).orElse(-1),

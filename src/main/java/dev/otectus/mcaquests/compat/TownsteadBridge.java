@@ -7,7 +7,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 
 /**
@@ -130,6 +132,142 @@ public interface TownsteadBridge {
         return Optional.empty();
     }
 
+    // ------------------------------------------------- Townstead 0.8 api.v1 reads (1.8.2)
+    //
+    // Every one of these answers empty, or the permissive default, on a bridge that cannot read it -- the
+    // reflective 0.7.x binding, the disabled and absent bridges -- so callers gate on the capability named
+    // in each javadoc rather than reading meaning into an empty answer.
+
+    /**
+     * The world's Townstead settings ({@link TownsteadCapability#READ_SETTINGS}). Empty when this Townstead
+     * has no settings API or its settings could not be read -- which callers must treat as "unknown", not as
+     * "everything is off".
+     */
+    default Optional<TownsteadSettingsView> settings(MinecraftServer server) {
+        return Optional.empty();
+    }
+
+    /**
+     * Whether one of Townstead's blocks or items is usable in this world. Anything that is not Townstead's
+     * reads as enabled, as does everything when settings are unreadable.
+     */
+    default boolean contentEnabled(ResourceLocation blockOrItem) {
+        return true;
+    }
+
+    /** A career's definition by any of its ids ({@link TownsteadCapability#READ_CAREERS}). */
+    default Optional<TownsteadProfessionDefView> professionDefinition(String careerId) {
+        return Optional.empty();
+    }
+
+    /** Every registered career's canonical id ({@link TownsteadCapability#READ_CAREERS}). */
+    default List<String> professionIds() {
+        return List.of();
+    }
+
+    /**
+     * One named career's own stored progress for a villager or player, whether or not it is the career they
+     * practise now ({@link TownsteadCapability#READ_CAREERS}). Empty when the career has no track or the
+     * entity keeps no career profile.
+     */
+    default Optional<TownsteadCareerProgressView> careerProgress(Entity entity, String careerId) {
+        return Optional.empty();
+    }
+
+    /** A villager's or player's career profile ({@link TownsteadCapability#READ_CAREERS}). */
+    default Optional<TownsteadCareerView> career(Entity entity) {
+        return Optional.empty();
+    }
+
+    /**
+     * Just the needs, with every need's structured level ({@link TownsteadCapability#READ_NEED_LEVELS}) --
+     * cheaper than the full villager snapshot when nothing else is wanted.
+     */
+    default Optional<TownsteadNeedsView> needs(Entity entity) {
+        return Optional.empty();
+    }
+
+    /**
+     * Every building Townstead's own view of a village holds, with its completeness
+     * ({@link TownsteadCapability#READ_BUILDING} on the typed path). Empty when the village could not be read,
+     * which is never the same answer as an empty list.
+     */
+    default Optional<List<TownsteadVillageBuilding>> villageBuildings(MinecraftServer server, ResourceLocation dimension,
+                                                                      int villageId) {
+        return Optional.empty();
+    }
+
+    /** The worksites Townstead files under one village ({@link TownsteadCapability#READ_WORK}). */
+    default List<TownsteadWorksiteView> worksites(MinecraftServer server, ResourceLocation dimension, int villageId) {
+        return List.of();
+    }
+
+    /** One worksite by id, while it exists ({@link TownsteadCapability#READ_WORK}). */
+    default Optional<TownsteadWorksiteView> worksite(MinecraftServer server, long worksiteId) {
+        return Optional.empty();
+    }
+
+    /** A worksite's orders, top priority first ({@link TownsteadCapability#READ_WORK}). */
+    default List<TownsteadOrderView> orders(MinecraftServer server, long worksiteId) {
+        return List.of();
+    }
+
+    /**
+     * Items of {@code id} -- an item id, or an item tag when {@code tag} -- counted across a village's
+     * recognised storage ({@link TownsteadCapability#READ_STOCK}).
+     *
+     * <p>Empty when the count cannot be taken at all: no capability, or {@code level} is not the village's
+     * dimension. A present zero is still weak evidence -- Townstead answers zero for an empty store, for
+     * storage that is not loaded and for an error alike -- so callers must not read it as a census.
+     */
+    default OptionalInt stockCount(ServerLevel level, int villageId, ResourceLocation id, boolean tag) {
+        return OptionalInt.empty();
+    }
+
+    /** The visit a villager is on, from setting out until it leaves ({@link TownsteadCapability#READ_HANGOUTS}). */
+    default Optional<TownsteadHangoutVisitView> hangoutVisit(Entity villager) {
+        return Optional.empty();
+    }
+
+    /** Every registered hangout venue id ({@link TownsteadCapability#READ_HANGOUTS}). */
+    default List<ResourceLocation> hangoutVenueIds() {
+        return List.of();
+    }
+
+    /**
+     * Records one moment in Townstead's Chronicles ({@link TownsteadCapability#RECORD_CHRONICLES}). Best
+     * effort: see {@link TownsteadChronicleOutcome} for why a {@code NO_STORY} answer is never retried.
+     */
+    default TownsteadChronicleOutcome recordChronicle(ServerLevel level, LivingEntity actor,
+                                                      @javax.annotation.Nullable LivingEntity other, String triggerKey,
+                                                      float magnitude, java.util.Map<String, String> params) {
+        return TownsteadChronicleOutcome.UNAVAILABLE;
+    }
+
+    /** The faction holding one settlement, with its governance ({@link TownsteadCapability#READ_POLITICS}). */
+    default Optional<TownsteadFactionView> settlementFaction(MinecraftServer server, ResourceLocation dimension,
+                                                             int villageId) {
+        return Optional.empty();
+    }
+
+    /**
+     * Whether a person may use a capability for a faction, with Townstead's reason
+     * ({@link TownsteadCapability#READ_POLITICS}). Empty when it cannot be asked.
+     */
+    default Optional<TownsteadAuthorityView> mayAct(MinecraftServer server, java.util.UUID person,
+                                                    ResourceLocation faction, ResourceLocation capability) {
+        return Optional.empty();
+    }
+
+    /**
+     * The capabilities this bridge's binding path can offer at all. A bridge is {@link TownsteadStatus#FULL}
+     * when it binds every one of these; the reflective 0.7.x binding offers only
+     * {@link TownsteadCapability#LEGACY}, so its install is not "partial" for lacking 0.8's features.
+     */
+    default Set<TownsteadCapability> offeredCapabilities() {
+        return TownsteadCapability.LEGACY;
+    }
+
     // ------------------------------------------------------------ mutations
 
     TownsteadMutationResult changeNeeds(Entity villager, NeedMutation mutation);
@@ -140,6 +278,17 @@ public interface TownsteadBridge {
     TownsteadMutationResult learnSkill(Entity villager, ResourceLocation skillId, boolean force);
 
     TownsteadMutationResult forgetSkill(Entity villager, ResourceLocation skillId);
+
+    /**
+     * Awards Townstead career experience to a <em>player</em> (1.8.2, {@link TownsteadCapability#READ_CAREERS}
+     * and {@link TownsteadCapability#AWARD_PROFESSION_XP}). Townstead keeps the same career profile for
+     * players as for villagers, so this is the one mutation MCA: Quests extends to players; needs, skills and
+     * reactions stay villager-only.
+     */
+    default TownsteadMutationResult awardPlayerCareerXp(net.minecraft.server.level.ServerPlayer player, String careerId,
+                                                        int requestedXp, boolean respectDailyCap) {
+        return TownsteadMutationResult.failed(TownsteadMutationResult.Reason.CAPABILITY_MISSING);
+    }
 
     /**
      * Play Townstead's reaction for a lifecycle transition. Called <em>after</em> the MCA: Quests

@@ -90,6 +90,27 @@ public final class CompletionReceiptDurability {
         }
     }
 
+    /**
+     * Forces a player save and marks every external-contract delivery receipt found in it durable (1.9.1): a delivery
+     * receipt is handed to its consumer only once the file holding it, and the inventory change that made it, is read
+     * back from disk.
+     */
+    public static boolean flushExternalDeliveries(ServerPlayer player, PlayerQuestData data) {
+        var pending = data.externalContracts().pendingDurability();
+        if (pending.isEmpty()) return true;
+        MinecraftServer server = player.getServer();
+        if (server == null || !server.isSameThread()) return false;
+        savePlayer(server, player);
+        PlayerQuestData disk = readPlayerQuestData(server, player);
+        if (disk == null) return false;
+        boolean all = true;
+        for (var delivery : pending) {
+            if (disk.externalContracts().contains(delivery.receiptId())) data.externalContracts().markDurable(delivery.receiptId());
+            else all = false;
+        }
+        return all;
+    }
+
     /** Immutable ack verification key, kept here so no mutable outbox state crosses the disk reread. */
     public record ResourceLocationAck(net.minecraft.resources.ResourceLocation consumer,
                                       java.util.UUID epoch, java.util.UUID receiptId) {

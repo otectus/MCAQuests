@@ -42,6 +42,12 @@
       "type": "mcaquests:craft_item",
       "item": "minecraft:white_carpet",
       "count": 6
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:white_carpet",
+      "count": 6,
+      "consume": true
     }
   ],
   "rewards": [

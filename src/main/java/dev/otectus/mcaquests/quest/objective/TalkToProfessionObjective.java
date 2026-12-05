@@ -155,7 +155,7 @@ public record TalkToProfessionObjective(ResourceLocation profession, int count, 
     }
 
     /** The sibling objective's frozen destination, when this objective names one and it has resolved. */
-    Optional<Destination> destination(ServerPlayer player, ActiveQuest active, ServerLevel level) {
+    public Optional<Destination> destination(ServerPlayer player, ActiveQuest active, ServerLevel level) {
         if (atLocationOf.isEmpty()) {
             return Optional.empty();
         }
@@ -165,7 +165,9 @@ public record TalkToProfessionObjective(ResourceLocation profession, int count, 
         }
         QuestObjective sibling = def.get().objectives().get(atLocationOf.get());
         return anchorOf(sibling).flatMap(anchor -> anchor.location().resolveTarget(player, active, level)
-                .map(resolved -> new Destination(resolved.villageId(), resolved.pos(), anchor.radius())));
+                .map(resolved -> new Destination(resolved.villageId(), resolved.pos(), anchor.radius(),
+                        dev.otectus.mcaquests.quest.target.ObjectiveArea.metricFor(anchor.location().type())
+                                == dev.otectus.mcaquests.quest.target.ObjectiveArea.Metric.HORIZONTAL)));
     }
 
     /** A sibling's location and how near it counts, for the objective types that have one. */
@@ -180,16 +182,29 @@ public record TalkToProfessionObjective(ResourceLocation profession, int count, 
         return Optional.empty();
     }
 
-    /** A resolved destination and the test a villager must pass to count there. */
-    record Destination(OptionalInt villageId, net.minecraft.core.BlockPos pos, int radius) {
-        boolean accepts(ServerLevel level, Entity villager) {
+    /**
+     * A resolved destination and the test a villager must pass to count there.
+     *
+     * @param horizontal the destination is a village anchor with no MCA village behind it (the vanilla
+     *                   fallback), so its Y is a locator's and the radius is measured on the ground (1.8.1)
+     */
+    public record Destination(OptionalInt villageId, net.minecraft.core.BlockPos pos, int radius, boolean horizontal) {
+        Destination(OptionalInt villageId, net.minecraft.core.BlockPos pos, int radius) {
+            this(villageId, pos, radius, false);
+        }
+
+        public boolean accepts(ServerLevel level, Entity villager) {
             if (villageId.isPresent()) {
                 OptionalInt home = McaCompat.getHomeVillageId(villager);
                 return (home.isPresent() && home.getAsInt() == villageId.getAsInt())
                         || McaCompat.isWithinVillage(level, villageId.getAsInt(), villager.blockPosition(), VILLAGE_MARGIN);
             }
-            int r = Math.max(radius, 1);
-            return villager.blockPosition().distSqr(pos) <= (long) r * r;
+            long r = Math.max(radius, 1);
+            net.minecraft.core.BlockPos at = villager.blockPosition();
+            long dx = (long) at.getX() - pos.getX();
+            long dy = horizontal ? 0L : (long) at.getY() - pos.getY();
+            long dz = (long) at.getZ() - pos.getZ();
+            return dx * dx + dy * dy + dz * dz <= r * r;
         }
     }
 

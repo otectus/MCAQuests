@@ -81,11 +81,6 @@ them.
 > jar, or use a mod that serves both halves). This is a Minecraft rule, not an MCA: Quests one. If you do
 > not want to deal with it, use inline `"text"` like sample 01 — nothing is lost except translatability.
 >
-> **That is also why this pack's `pack.mcmeta` declares two formats.** On 1.21.1 the *data* pack
-> format is `48` and the *resource* pack format is `34`; a folder that has to be accepted as both
-> declares `"pack_format": 48` with `"supported_formats": [34, 48]`. The other nine samples are
-> data-only and just say `48`.
->
 > `/mcaquests validate` only warns about missing translations for `mcaquests.*` keys — your own namespace
 > is assumed to belong to a language file the server may legitimately not have loaded.
 

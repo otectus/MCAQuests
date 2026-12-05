@@ -44,7 +44,22 @@ public record TownsteadMutationResult(
         /** The daily cap was already exhausted, so nothing could be awarded. */
         DAILY_CAP,
         /** Something threw inside the bridge. Logged once per session; never propagated. */
-        INTERNAL_ERROR
+        INTERNAL_ERROR,
+        /**
+         * Townstead refused the write by policy (1.8.2): the server denies writes from this mod's source in
+         * Townstead's own config, or a retraining lock holds the skill. Retrying cannot help until an operator
+         * changes that policy.
+         */
+        POLICY_DENIED,
+        /** A skill's prerequisites are not met (1.8.2). Distinct from a policy refusal: the villager can still get there. */
+        PREREQUISITES_UNMET,
+        /**
+         * The Townstead system the write belongs to is switched off in this world (1.8.2) -- careers for
+         * experience and skills, reactions for a reaction, a need's own switch for a need.
+         */
+        SYSTEM_DISABLED,
+        /** Nothing more can be given: the career is already at its ceiling (1.8.2). */
+        AT_LIMIT
     }
 
     /** True when the mutation was legal, whether or not it needed to change anything. */
@@ -55,6 +70,15 @@ public record TownsteadMutationResult(
     /** True when Townstead accepted less than was asked for. */
     public boolean capped() {
         return reason == Reason.SUCCESS && applied < requested;
+    }
+
+    /**
+     * True when the same request could succeed later without anyone changing a setting (1.8.2): the target
+     * was not loaded, or something failed inside the bridge. A refusal by policy, a switched-off system, an
+     * invalid value or a ceiling would only fail again, and a daily cap is Townstead's deliberate pacing.
+     */
+    public boolean transientFailure() {
+        return reason == Reason.TARGET_MISSING || reason == Reason.INTERNAL_ERROR;
     }
 
     public static TownsteadMutationResult success(int requested, int applied, double before, double after) {

@@ -25,6 +25,26 @@ public record VisitDimensionObjective(ResourceLocation dimension) implements Que
     }
 
     @Override
+    public java.util.Optional<Component> unofferableReason(
+            dev.otectus.mcaquests.quest.condition.QuestContext context) {
+        if (context.level().getServer().getLevel(ResourceKey.create(Registries.DIMENSION, dimension)) == null) {
+            return java.util.Optional.of(Component.translatable("mcaquests.unofferable.unknown_place",
+                    DisplayNames.name(dimension)));
+        }
+        return java.util.Optional.empty();
+    }
+
+    @Override
+    public java.util.Optional<Component> unavailableReason(ServerPlayer player, ActiveQuest active,
+                                                           ObjectiveProgress progress, ServerLevel level) {
+        if (level.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, dimension)) == null) {
+            return java.util.Optional.of(Component.translatable("mcaquests.objective.unavailable.unknown_place",
+                    DisplayNames.name(dimension)));
+        }
+        return java.util.Optional.empty();
+    }
+
+    @Override
     public Component describe() {
         return Component.translatable("mcaquests.objective.visit_dimension", DisplayNames.name(dimension));
     }
@@ -48,10 +68,17 @@ public record VisitDimensionObjective(ResourceLocation dimension) implements Que
             return java.util.Optional.empty();
         }
         ResourceKey<Level> destination = ResourceKey.create(Registries.DIMENSION, dimension);
-        return dev.otectus.mcaquests.quest.guidance.Portals.routeTo(level, player.blockPosition(), destination)
-                .map(pos -> dev.otectus.mcaquests.quest.guidance.GuidanceTarget.ofPos(pos, level, dev.otectus.mcaquests.quest.guidance.GuidanceKind.PORTAL,
-                        Component.translatable("mcaquests.guidance.route_to", DisplayNames.name(dimension)),
-                        ARRIVE_RADIUS, false));
+        // One route answer, shared with a dimension-qualified source (1.9.0). When there is no leg to
+        // point at this used to return nothing at all, so "go to the End" was silent where "kill an
+        // enderman in the End" at least said to find a stronghold. It now says what is known: a search
+        // running, no known way, or a dimension the mod cannot route to.
+        dev.otectus.mcaquests.quest.guidance.Portals.Route route = dev.otectus.mcaquests.quest.guidance.Portals
+                .route(level, player.blockPosition(), destination,
+                        dev.otectus.mcaquests.state.QuestCapabilities.get(player)
+                                .map(data -> data.knownPlaces()).orElse(null));
+        java.util.Optional<dev.otectus.mcaquests.quest.guidance.GuidanceTarget> leg = route.target(level, ARRIVE_RADIUS);
+        return leg.isPresent() ? leg : java.util.Optional.of(
+                dev.otectus.mcaquests.quest.guidance.GuidanceTarget.instruction(level.dimension(), route.explanation()));
     }
 
     /** How close counts as standing at the portal. */

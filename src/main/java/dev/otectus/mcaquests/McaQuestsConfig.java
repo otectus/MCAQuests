@@ -58,6 +58,7 @@ public final class McaQuestsConfig {
         public final ModConfigSpec.EnumValue<CurrencyProviderMode> currencyProvider;
         public final ModConfigSpec.ConfigValue<String> customCurrencyItem;
         public final ModConfigSpec.ConfigValue<String> numismaticsCurrencyItem;
+        public final ModConfigSpec.ConfigValue<String> numismaticOverhaulCurrencyItem;
         public final ModConfigSpec.EnumValue<CurrencyFallback> currencyFallback;
         public final ModConfigSpec.IntValue easyCurrencyMin;
         public final ModConfigSpec.IntValue easyCurrencyMax;
@@ -81,6 +82,11 @@ public final class McaQuestsConfig {
         public final ModConfigSpec.IntValue guidanceSearchesPerPass;
         public final ModConfigSpec.IntValue guidanceStructureSearchRadius;
         public final ModConfigSpec.BooleanValue autoTrackNewQuests;
+        public final ModConfigSpec.EnumValue<dev.otectus.mcaquests.quest.guidance.GuidanceMeta.Reveal> guidanceMostExplicitReveal;
+        public final ModConfigSpec.BooleanValue guidanceRememberWhereabouts;
+        public final ModConfigSpec.IntValue guidanceWhereaboutsMaxAgeDays;
+        public final ModConfigSpec.BooleanValue guidanceProgressFeedback;
+        public final ModConfigSpec.IntValue guidanceInspectDistance;
         public final ModConfigSpec.BooleanValue questChatMessages;
         public final ModConfigSpec.BooleanValue strictJsonValidation;
         public final ModConfigSpec.BooleanValue debugLogging;
@@ -128,7 +134,6 @@ public final class McaQuestsConfig {
         public final ModConfigSpec.BooleanValue capitalsEnabled;
         public final ModConfigSpec.BooleanValue capitalsEnableBuiltinContent;
         public final ModConfigSpec.IntValue capitalsPollIntervalTicks;
-
         public final ModConfigSpec.BooleanValue crimeResponderRefusesWanted;
         public final ModConfigSpec.BooleanValue crimeAllGiversRefuseWanted;
         public final ModConfigSpec.BooleanValue crimePauseWhileJailed;
@@ -136,6 +141,7 @@ public final class McaQuestsConfig {
         public final ModConfigSpec.BooleanValue townsteadEnabled;
         public final ModConfigSpec.BooleanValue townsteadContentEnabled;
         public final ModConfigSpec.BooleanValue townsteadReactionsEnabled;
+        public final ModConfigSpec.BooleanValue townsteadRecordChronicles;
         public final ModConfigSpec.BooleanValue townsteadNeedRewardsEnabled;
         public final ModConfigSpec.BooleanValue townsteadProfessionXpRewardsEnabled;
         public final ModConfigSpec.BooleanValue townsteadSkillRewardsEnabled;
@@ -166,7 +172,10 @@ public final class McaQuestsConfig {
 
         Common(ModConfigSpec.Builder b) {
             b.push("quests");
-            enableDefaultQuestPack = b.comment("Ship and enable the built-in default quest pack.")
+            enableDefaultQuestPack = b.comment("Load the content this mod ships with: its quests, projects, situations, "
+                            + "titles, tier ladders and voice pools, including its optional-mod packs. Set false to run "
+                            + "datapack content only; a datapack's override of a built-in file is kept. Read at every "
+                            + "datapack load (server start and /reload).")
                     .define("enableDefaultQuestPack", true);
             maxActiveQuestsPerPlayer = b.comment("Maximum simultaneously-active MCA quests per player.")
                     .defineInRange("maxActiveQuestsPerPlayer", 10, 1, 1000);
@@ -258,8 +267,9 @@ public final class McaQuestsConfig {
                     "Which item the semantic mcaquests:currency reward pays out in.",
                     "  VANILLA      - emeralds (default; always available)",
                     "  NUMISMATICS  - Create: Numismatics coins, resolved by registry id at runtime",
+                    "  NUMISMATIC_OVERHAUL - Numismatic Overhaul (Reforged / Reforged Again) coins, by registry id",
                     "  CUSTOM       - the item named by customCurrencyItem below",
-                    "MCA: Quests never links against Numismatics classes; the item is looked up by id, so an",
+                    "MCA: Quests never links against either mod's classes; the item is looked up by id, so an",
                     "absent mod is simply an unresolvable id, handled by currencyFallback.")
                     .defineEnum("currencyProvider", CurrencyProviderMode.VANILLA);
             customCurrencyItem = b.comment(
@@ -269,6 +279,11 @@ public final class McaQuestsConfig {
                     "Item id used when currencyProvider = NUMISMATICS. Defaults to the spur, Numismatics'",
                     "smallest denomination, so datapack amounts stay meaningful at small numbers.")
                     .define("numismaticsCurrencyItem", "numismatics:spur");
+            numismaticOverhaulCurrencyItem = b.comment(
+                    "Item id used when currencyProvider = NUMISMATIC_OVERHAUL. Defaults to the silver coin (100",
+                    "bronze): Numismatic Overhaul prices an emerald at 125 bronze, so a silver coin is about one",
+                    "emerald and the default currency bands keep their meaning. bronze_coin and gold_coin also work.")
+                    .define("numismaticOverhaulCurrencyItem", "numismaticoverhaul:silver_coin");
             currencyFallback = b.comment(
                     "What to do when the configured provider's item cannot be resolved (mod absent, id typo):",
                     "  EMERALDS - pay out vanilla emeralds instead (default; the reward still happens)",
@@ -377,7 +392,9 @@ public final class McaQuestsConfig {
                     "The default (false) highlights only the quest you are tracking, and within it only the",
                     "villager the objective you are actually on is about — plus the villager you hand the",
                     "quest back to, once it is ready. Highlighting everything meant a player holding five",
-                    "quests had five glowing villagers and no way to tell which one mattered.")
+                    "quests had five glowing villagers and no way to tell which one mattered. Either way, nothing",
+                    "is outlined while a player's guidance is Off, for a paused quest, or for a step whose",
+                    "place the quest's pack withholds or shows only as an area.")
                     .define("highlightAllActiveQuests", false);
             guidanceSearchIntervalTicks = b.comment(
                     "How long, in ticks, before the quest marker retries a world search that found nothing.",
@@ -399,11 +416,41 @@ public final class McaQuestsConfig {
                     "Does not limit strongholds, which use a finite list of concentric-ring positions.")
                     .defineInRange("guidanceStructureSearchRadius", 8, 0, 100);
             autoTrackNewQuests = b.comment(
-                    "If true (default), accepting a quest starts following it when you are not already",
-                    "following one, so the marker and the tracker point at it without you having to ask.",
-                    "Set false if you would rather pick what to follow yourself, with the pin in the quest",
-                    "log. This is a server setting because the server decides what to point you at.")
+                    "If true (default), a quest you have just accepted is the one recommendations put",
+                    "forward first. Since 1.9.0 accepting a quest no longer pins it: a player who is",
+                    "following another quest keeps following it, and a player with guidance off stays off.",
+                    "Set false to let recommendations rank a new quest with the rest. A server setting",
+                    "because the server decides what to point you at.")
                     .define("autoTrackNewQuests", true);
+            guidanceMostExplicitReveal = b.comment(
+                    "The most explicit place guidance any quest may give (1.9.0). STANDARD shows the place",
+                    "the mod resolves; REGION rounds every place to a wide area to search; WITHHELD sends no",
+                    "place at all, leaving the instructions and the pack's hints. A quest's own guidance",
+                    "block may ask for less than this and never more. Applied on the server before anything",
+                    "is sent, so a client setting cannot reveal what this withholds.")
+                    .defineEnum("guidanceMostExplicitReveal",
+                            dev.otectus.mcaquests.quest.guidance.GuidanceMeta.Reveal.STANDARD);
+            guidanceRememberWhereabouts = b.comment(
+                    "Remember where a player's own quest givers were last read while loaded, and which",
+                    "portals that player has walked through (1.9.0), so a finished quest whose giver is in",
+                    "an unloaded chunk can say 'last seen near...' and a dimension objective can point at a",
+                    "portal the player has used. Kept in that player's own quest data, at most 64 people and",
+                    "16 portals. Nothing is searched for or force-loaded. False records nothing new.")
+                    .define("guidanceRememberWhereabouts", true);
+            guidanceWhereaboutsMaxAgeDays = b.comment(
+                    "How many in-game days a remembered sighting or portal is kept before it is dropped.",
+                    "0 keeps them until the 64/16 limits push them out.")
+                    .defineInRange("guidanceWhereaboutsMaxAgeDays", 20, 0, 365);
+            guidanceProgressFeedback = b.comment(
+                    "Tell a player when something they did counted toward a quest ('2 / 3 people'), and",
+                    "keep the short per-player history the journal's detail page shows (1.9.0). Earned",
+                    "progress only: what a player is carrying and held conditions are never announced.")
+                    .define("guidanceProgressFeedback", true);
+            guidanceInspectDistance = b.comment(
+                    "How far away, in blocks, a villager or block may be for a player's Inspect Quest Task",
+                    "key to ask about it (1.9.0). The server checks this itself; the target must also be",
+                    "loaded and in the player's own dimension.")
+                    .defineInRange("guidanceInspectDistance", 12, 4, 32);
             questChatMessages = b.comment("Send a short chat confirmation when a quest is accepted or completed.")
                     .define("questChatMessages", true);
             b.pop();
@@ -611,6 +658,12 @@ public final class McaQuestsConfig {
                     "applaud, wave, and so on). Purely cosmetic: a reaction never affects quest state, and",
                     "a failed one never blocks a completion.")
                     .define("reactionsEnabled", true);
+            townsteadRecordChronicles = b.comment(
+                    "Record selected quest, project and situation outcomes in Townstead's Chronicles, the",
+                    "village's own history (Townstead 0.8+). Which outcomes are recorded is data-driven",
+                    "(data/<ns>/mcaquests/townstead_chronicles/). Narrative only and best effort: a story is",
+                    "written at most once per outcome, nothing is retried, and nothing is ever paid from it.")
+                    .define("recordChronicles", true);
             townsteadNeedRewardsEnabled = b.comment(
                     "Allow the mcaquests:townstead_needs reward to change a villager's hunger, thirst or",
                     "energy. Values are always clamped to Townstead's own ranges.")
@@ -735,6 +788,38 @@ public final class McaQuestsConfig {
         public final ModConfigSpec.IntValue projectTrackerMaxEntries;
         public final ModConfigSpec.BooleanValue showSituationToast;
         public final ModConfigSpec.IntValue showBuildAreaSeconds;
+        // Wayfinder (1.9.0)
+        public final ModConfigSpec.EnumValue<TrackerPreset> trackerPreset;
+        public final ModConfigSpec.IntValue questTrackerScale;
+        public final ModConfigSpec.BooleanValue guidanceAutoAdvance;
+        public final ModConfigSpec.BooleanValue showVerticalDirections;
+        public final ModConfigSpec.BooleanValue questMarkerVerbLabels;
+        public final ModConfigSpec.BooleanValue mapWaypointsSuggestedSources;
+        public final ModConfigSpec.EnumValue<LensMode> actionLensMode;
+        public final ModConfigSpec.BooleanValue actionLensShowUnrelated;
+        public final ModConfigSpec.BooleanValue showProgressFeedback;
+        public final ModConfigSpec.IntValue progressFeedbackSeconds;
+        public final ModConfigSpec.BooleanValue progressFeedbackSound;
+        public final ModConfigSpec.BooleanValue narrateGuidance;
+        public final ModConfigSpec.BooleanValue showQuestItemTooltips;
+
+        /** How much the tracker says. It changes what is drawn, never what the server allows to be known. */
+        public enum TrackerPreset {
+            /** One task in full, the rest as a line each: the default. */
+            HELPFUL,
+            /** Titles and the followed task's action only. */
+            QUIET,
+            /** Every task in full, with what follows and how each number behaves. */
+            DETAILED
+        }
+
+        /** How the Inspect Quest Task key behaves. */
+        public enum LensMode {
+            /** Active while the key is held. */
+            HOLD,
+            /** Press to turn on, press again to turn off. */
+            TOGGLE
+        }
 
         Client(ModConfigSpec.Builder b) {
             b.push("client");
@@ -877,6 +962,76 @@ public final class McaQuestsConfig {
                     "and kills in. 0 turns the outline off; the area is still described in chat.")
                     .defineInRange("showBuildAreaSeconds", 60, 0, 600);
 
+            b.push("tracking");
+            trackerPreset = b.comment(
+                    "How much the quest tracker says (1.9.0). HELPFUL shows the followed or recommended task",
+                    "in full -- what to do, progress, where, and one reason when something is in the way --",
+                    "and every other task as a single line. QUIET shows titles and the followed task's",
+                    "action. DETAILED shows every task in full, with what comes after and how each number",
+                    "behaves. This changes what is drawn; it cannot reveal anything the server withholds.")
+                    .defineEnum("trackerPreset", TrackerPreset.HELPFUL);
+            questTrackerScale = b.comment(
+                    "Size of the tracker's text, as a percentage of the normal GUI text size. Independent",
+                    "of the world marker's size and of the tracker background's opacity.")
+                    .defineInRange("questTrackerScale", 100, 50, 200);
+            guidanceAutoAdvance = b.comment(
+                    "When the quest or project you are following ends, hand guidance back to",
+                    "recommendations (true, the default) or leave it off until you pick again (false).",
+                    "Either way the focus is never moved to another task on its own.")
+                    .define("guidanceAutoAdvance", true);
+            b.pop();
+
+            b.push("directions");
+            showVerticalDirections = b.comment(
+                    "Say when a nearby target is well above or below you ('about 18 blocks below you').",
+                    "Only for a height that is a real reading -- a loaded person, a bed, a workstation, an",
+                    "authored point -- and never for a search result's or a last-known position's.")
+                    .define("showVerticalDirections", true);
+            questMarkerVerbLabels = b.comment(
+                    "Lead the world marker's label with what is done there: Talk, Deliver, Build, Protect,",
+                    "Search, Return. Shapes and words, so the marker does not rely on colour.")
+                    .define("questMarkerVerbLabels", true);
+            b.pop();
+
+            b.push("maps");
+            mapWaypointsSuggestedSources = b.comment(
+                    "Also put suggested sources and search areas on the map, labelled as such. With this",
+                    "off the map carries only the places a task requires. Manual pins are never affected.")
+                    .define("mapWaypointsSuggestedSources", true);
+            b.pop();
+
+            b.push("inspection");
+            actionLensMode = b.comment(
+                    "How the Inspect Quest Task key works: HOLD shows the answer while the key is held,",
+                    "TOGGLE turns it on and off with a press. The journal's detail page has a button that",
+                    "does the same for a player who would rather not use a key.")
+                    .defineEnum("actionLensMode", LensMode.HOLD);
+            actionLensShowUnrelated = b.comment(
+                    "Say so when the thing you are looking at has nothing to do with any of your tasks.",
+                    "Off, the lens stays silent until it has something to tell you.")
+                    .define("actionLensShowUnrelated", true);
+            showQuestItemTooltips = b.comment(
+                    "Add 'Needed for: <quest> · N remaining' to the tooltip of an item an active quest still",
+                    "needs handed over. Nothing is reserved or moved; at most two quests are named.")
+                    .define("showQuestItemTooltips", true);
+            showProgressFeedback = b.comment(
+                    "Show a short line under the tracker when something you did counted ('2 / 3 people').")
+                    .define("showProgressFeedback", true);
+            progressFeedbackSeconds = b.comment("How long such a line stays on screen, in seconds.")
+                    .defineInRange("progressFeedbackSeconds", 4, 1, 15);
+            progressFeedbackSound = b.comment(
+                    "Play a quiet sound with such a line: one per update, never one per item. Also needs",
+                    "playQuestSounds. Every sound has a line of text; nothing is told by sound alone.")
+                    .define("progressFeedbackSound", true);
+            b.pop();
+
+            b.push("accessibility");
+            narrateGuidance = b.comment(
+                    "Have the narrator read the followed task's action when it changes, and each line that",
+                    "says something counted. Distance is never narrated, and a repeated line is read once.")
+                    .define("narrateGuidance", false);
+            b.pop();
+
             // NeoForge's builder splits a dotted path into one level per segment, so this pushes two.
             b.push("marker.edge");
             b.comment(
@@ -1004,6 +1159,11 @@ public final class McaQuestsConfig {
         VANILLA,
         /** Create: Numismatics coins, resolved by registry id — never by linking against its classes. */
         NUMISMATICS,
+        /**
+         * Numismatic Overhaul Reforged / Reforged Again coins (mod id {@code numismaticoverhaul}), resolved by
+         * registry id like {@link #NUMISMATICS} (1.9.1).
+         */
+        NUMISMATIC_OVERHAUL,
         /** Whatever item {@code customCurrencyItem} names. */
         CUSTOM
     }

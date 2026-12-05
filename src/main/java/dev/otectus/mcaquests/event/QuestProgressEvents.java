@@ -43,6 +43,7 @@ import dev.otectus.mcaquests.quest.objective.VillagerTargeted;
 import dev.otectus.mcaquests.quest.objective.VisitBiomeObjective;
 import dev.otectus.mcaquests.quest.objective.VisitDimensionObjective;
 import dev.otectus.mcaquests.quest.situation.CapitalsSituationDetector;
+import dev.otectus.mcaquests.quest.objective.WorkOutcome;
 import dev.otectus.mcaquests.quest.situation.QuestDefinitions;
 import dev.otectus.mcaquests.quest.situation.SituationDetectors;
 import dev.otectus.mcaquests.quest.situation.SituationManager;
@@ -239,8 +240,17 @@ public final class QuestProgressEvents {
                     });
             forActiveObjectives(player, DefendVillagerObjective.class,
                     (objective, active, progress) -> objective.onKill(player, active, progress, dead, level));
-            forActiveObjectives(player, DefendLocationObjective.class,
-                    (objective, active, progress) -> objective.onKill(player, active, progress, dead, level));
+            QuestWorkFeedback feedback = new QuestWorkFeedback(true);
+            boolean[] counted = {false};
+            forActiveObjectives(player, DefendLocationObjective.class, null, (objective, active, index, progress) -> {
+                WorkOutcome outcome = objective.credit(player, active, progress, dead);
+                if (outcome.credited()) {
+                    counted[0] = true;
+                } else {
+                    feedback.offer(player, active, index, objective, outcome);
+                }
+            }, null);
+            feedback.send(player, counted[0]);
         }
     }
 
@@ -514,7 +524,9 @@ public final class QuestProgressEvents {
         }
         PlayerQuestData data = capability.get();
         Optional<LivingEntity> focused = GuidanceService.update(player, level, data);
-        if (!McaQuestsConfig.COMMON.highlightQuestTargets.get()) {
+        // Guidance off is off (1.9.0): no outline either, including the every-quest one below.
+        if (!McaQuestsConfig.COMMON.highlightQuestTargets.get()
+                || data.selection().mode() == dev.otectus.mcaquests.quest.guidance.GuidanceMode.OFF) {
             HighlightService.clear(player);
             return;
         }
@@ -546,9 +558,18 @@ public final class QuestProgressEvents {
         List<LivingEntity> targets = new ArrayList<>();
         for (ActiveQuest active : data.active()) {
             QuestDefinitions.resolve(active.questId()).ifPresent(base -> {
-                List<QuestObjective> objectives = active.resolve(base).objectives();
+                QuestDefinition def = active.resolve(base);
+                // The same limits the focused outline keeps (1.9.0): a paused quest advertises no work,
+                // and a person whose place the pack withheld or blurred is not outlined.
+                if (QuestManager.executionGate(player, def, active).isPresent()) {
+                    return;
+                }
+                dev.otectus.mcaquests.quest.guidance.GuidanceMeta meta = def.guidanceMeta();
+                List<QuestObjective> objectives = def.objectives();
                 for (int i = 0; i < objectives.size(); i++) {
-                    if (objectives.get(i) instanceof VillagerTargeted targeted) {
+                    if (objectives.get(i) instanceof VillagerTargeted targeted
+                            && dev.otectus.mcaquests.quest.guidance.ObjectiveGuides.effectiveReveal(meta, i)
+                            == dev.otectus.mcaquests.quest.guidance.GuidanceMeta.Reveal.STANDARD) {
                         targeted.highlightTarget(player, active, active.progress(i), level)
                                 .ifPresent(targets::add);
                     }
@@ -572,7 +593,7 @@ public final class QuestProgressEvents {
     @SubscribeEvent
     public static void onLoggedOutClearHighlights(PlayerEvent.PlayerLoggedOutEvent event) {
         HighlightService.forget(event.getEntity().getUUID());
-        GuidanceService.forget(event.getEntity().getUUID());
+        GuidanceService.forgetSession(event.getEntity().getUUID());
         // The two throttle stamps below are per player and were never cleared, so a long-running server
         // kept one entry per player who had ever logged in.
         lastTownsteadPoll.remove(event.getEntity().getUUID());
@@ -669,16 +690,26 @@ public final class QuestProgressEvents {
         if (event.isCanceled()) {
             return;
         }
-        if (event.getPlayer() instanceof ServerPlayer player) {
-            forActiveObjectives(player, BreakBlockObjective.class,
-                    (objective, progress) -> {
-                        // A block the player placed during the objective is not progress (1.7.0).
-                        if (objective.matches(event.getState())
-                                && !BreakBlockObjective.consumePlaced(progress, event.getPos())) {
-                            progress.add(1);
-                        }
-                    });
+        if (event.getPlayer() instanceof ServerPlayer player
+                && !(player instanceof net.neoforged.neoforge.common.util.FakePlayer)
+                && event.getLevel() instanceof ServerLevel level) {
+            creditBreakBlock(player, level, event.getPos(), event.getState());
         }
+    }
+
+    /** Credits active {@code break_block} objectives, enforcing self-placed exclusions when {@code pos != null}. */
+    public static void creditBreakBlock(ServerPlayer player, ServerLevel level,
+                                        @javax.annotation.Nullable BlockPos pos, BlockState state) {
+        ResourceLocation dimension = level.dimension().location();
+        forActiveObjectives(player, BreakBlockObjective.class,
+                (objective, progress) -> {
+                    // A block the player placed during the objective is not progress (1.7.0) — in
+                    // the world it was placed in (1.8.1).
+                    if (objective.matches(state)
+                            && (pos == null || !BreakBlockObjective.consumePlaced(progress, dimension, pos))) {
+                        progress.add(1);
+                    }
+                });
     }
 
     @SubscribeEvent
@@ -733,7 +764,6 @@ public final class QuestProgressEvents {
                     }
                     objective.poll(player, active, progress);
                 });
-        highlightTargets(player, level);
         accrueSuspendedTime(player);
         checkFailureTriggers(player);
         autoCompleteSelfQuests(player);
@@ -741,6 +771,9 @@ public final class QuestProgressEvents {
         maybePollProjects(player);
         maybeRetryBankedRewards(player, level);
         QuestManager.checkReadyTransitions(player);
+        // Mark guidance once after failures, completions and project polls settle so the end-of-tick
+        // flush runs a single guidance/highlight pass per tick instead of duplicating work mid-tick.
+        GuidanceService.markDirty(player);
         // Refresh the client quest log + HUD (~once per second) for players with active quests.
         QuestCapabilities.get(player).ifPresent(data -> {
             if (!data.active().isEmpty()) {
@@ -789,11 +822,26 @@ public final class QuestProgressEvents {
     private static boolean townsteadPollDue(ServerPlayer player, ServerLevel level) {
         long now = level.getGameTime();
         Long last = lastTownsteadPoll.get(player.getUUID());
-        if (last != null && !due(now, last, McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get())) {
+        boolean woken = WOKEN.remove(player.getUUID()) && last != null && due(now, last, WAKE_FLOOR_TICKS);
+        if (last != null && !woken && !due(now, last, McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get())) {
             return false;
         }
         lastTownsteadPoll.put(player.getUUID(), now);
         return true;
+    }
+
+    /** Players whose Townstead objectives asked to be looked at sooner than their interval (1.8.2). */
+    private static final java.util.Set<UUID> WOKEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** The closest two woken polls of one player may be, however often Townstead reports a meal. */
+    private static final long WAKE_FLOOR_TICKS = 5L;
+
+    /**
+     * Asks for this player's Townstead objectives to be polled at the next tick rather than the next interval
+     * (1.8.2): a villager one of them watches has just eaten or drunk. Bounded by {@link #WAKE_FLOOR_TICKS}, so
+     * a village of hungry residents cannot turn the throttle off.
+     */
+    public static void wakeTownsteadPoll(ServerPlayer player) {
+        WOKEN.add(player.getUUID());
     }
 
     /**
@@ -911,7 +959,8 @@ public final class QuestProgressEvents {
                     // must freeze too, or removing a mod for a week would expire every quest that
                     // needed it (1.5.4). The outage ledger credits that above when it is tracking the
                     // definition; this second-by-second accrual is the fallback for one it never saw.
-                    if (!ledgerTracks && QuestManager.compatSuspensionSubject(active.questId()).isPresent()) {
+                    if (!ledgerTracks && (QuestManager.compatSuspensionSubject(active.questId()).isPresent()
+                            || dev.otectus.mcaquests.data.QuestRegistry.isSwitchedOff(active.questId()))) {
                         active.addSuspendedTicks(POLL_INTERVAL_TICKS);
                     }
                 });
@@ -1067,34 +1116,66 @@ public final class QuestProgressEvents {
         }
     }
 
-    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
-    public static void onBlockPlaced(BlockEvent.EntityPlaceEvent event) {
-        // A canceled interaction never happened, so it never counts (QuestEventHandlers.onEntityInteract).
-        if (event.isCanceled()) {
-            return;
+    /**
+     * One player's verified placements for one tick (1.8.1), credited to their quests together.
+     *
+     * <p>Built by {@link PlacementEvidence} once a placement has survived every listener and still stands
+     * at the end of the tick. Each logical object is offered to the {@code place_block},
+     * {@code break_block} (as self-placed memory) and {@code build_near_location} objectives of the quest
+     * copies the player held when they placed it — never to a copy accepted since. Positions carry their
+     * world. The batch settles once, however many blocks it holds, and explains a refusal only when
+     * nothing in it counted.
+     */
+    static final class PlacementBatch {
+        private final ServerPlayer player;
+        private final QuestWorkFeedback feedback = new QuestWorkFeedback(false);
+        private boolean advanced;
+
+        PlacementBatch(ServerPlayer player) {
+            this.player = player;
         }
-        if (event.getEntity() instanceof ServerPlayer player) {
-            BlockState placed = event.getPlacedBlock();
-            BlockPos pos = event.getPos();
-            ServerLevel level = (ServerLevel) player.level();
-            // One credit per position (1.7.0): re-placing a block where one already counted does not count
-            // again. Positions are only recorded while the objective still needs them, so the set is
-            // bounded by the objective's own count.
-            forActiveObjectives(player, PlaceBlockObjective.class,
-                    (objective, progress) -> {
-                        if (objective.matches(placed) && progress.count() < objective.count()
-                                && progress.addVisited(pos)) {
-                            progress.add(1);
+
+        void add(ServerLevel level, PlacementEvidence.Placed placed, Set<UUID> instances) {
+            ResourceLocation dimension = level.dimension().location();
+            BlockState state = placed.state();
+            BlockPos pos = placed.pos();
+            // One credit per position and world (1.7.0, 1.8.1): re-placing a block where one already
+            // counted does not count again. Positions are only recorded while the objective still needs
+            // them, so the set is bounded by the objective's own count.
+            forActiveObjectives(player, PlaceBlockObjective.class, instances, (objective, active, index, progress) -> {
+                if (objective.matches(state) && progress.count() < objective.count()
+                        && progress.addVisited(dimension, pos)) {
+                    progress.add(1);
+                    advanced = true;
+                }
+            }, null);
+            forActiveObjectives(player, BreakBlockObjective.class, instances, (objective, active, index, progress) -> {
+                if (objective.matches(state) && progress.count() < objective.count()) {
+                    BreakBlockObjective.rememberPlaced(progress, dimension, pos);
+                }
+            }, null);
+            forActiveObjectives(player, BuildNearLocationObjective.class, instances,
+                    (objective, active, index, progress) -> {
+                        WorkOutcome outcome = objective.credit(player, active, progress, state, pos, dimension);
+                        if (outcome.credited()) {
+                            advanced = true;
+                        } else {
+                            feedback.offer(player, active, index, objective, outcome);
+                        }
+                    },
+                    (objective, active, index, reason) -> {
+                        // A paused quest counts nothing; say so for the material it is waiting on.
+                        if (objective.block().matches(state) && active.progress(index).count() < objective.count()) {
+                            feedback.offer(player, active, index, objective, WorkOutcome.refused(reason));
                         }
                     });
-            forActiveObjectives(player, BreakBlockObjective.class,
-                    (objective, progress) -> {
-                        if (objective.matches(placed) && progress.count() < objective.count()) {
-                            BreakBlockObjective.rememberPlaced(progress, pos);
-                        }
-                    });
-            forActiveObjectives(player, BuildNearLocationObjective.class,
-                    (objective, active, progress) -> objective.onPlace(player, active, progress, placed, pos, level));
+        }
+
+        void commit() {
+            if (advanced) {
+                QuestManager.settleProgress(player);
+            }
+            feedback.send(player, advanced);
         }
     }
 
@@ -1217,9 +1298,18 @@ public final class QuestProgressEvents {
      *
      * <p>Conversation credit is <em>not</em> done here: {@link QuestEventHandlers} owns that decision so
      * the empty-hand / non-canceled gate lives in exactly one place.
+     *
+     * <p>Since 1.8.1 tending and curing listen to both interaction routes, as conversations have since
+     * 1.7.0. MCA answers a right-click from {@code interactAt}, which Forge reports as
+     * {@code EntityInteractSpecific}; when that succeeds the client never sends the packet
+     * {@code EntityInteract} is fired for, so a remedy used on an MCA villager could reach neither
+     * objective. Both routes now queue the click ({@link #queueItemInteraction}); the second report of
+     * the same click is dropped, and credit is settled at the end of the tick, once every listener has
+     * had its say, so a cancelled click neither counts nor costs a remedy.
      */
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void onTalkToVillager(PlayerInteractEvent.EntityInteract event) {
+        queueItemInteraction(event, event.getTarget());
         // A canceled interaction never happened, so it never counts (QuestEventHandlers.onEntityInteract).
         if (event.isCanceled()) {
             return;
@@ -1230,24 +1320,101 @@ public final class QuestProgressEvents {
         if (!(event.getEntity() instanceof ServerPlayer player) || !McaCompat.isMcaVillager(event.getTarget())) {
             return;
         }
-        if (event.getTarget() instanceof LivingEntity villager) {
-            ServerLevel level = (ServerLevel) event.getLevel();
-            ItemStack held = player.getMainHandItem();
-            forActiveObjectives(player, HealEntityObjective.class,
-                    (objective, active, progress) -> objective.onInteract(player, active, progress, villager, held, level));
-            forActiveObjectives(player, CureVillagerObjective.class,
-                    (objective, active, progress) -> objective.onInteract(player, active, progress, villager, held, level));
-            if (McaQuestsConfig.COMMON.legacyInteractDelivery.get()) {
-                // Off by default. A right-click is also how a player opens a conversation, so taking a
-                // delivery payload from it takes goods the player never chose to hand over; the Deliver
-                // action and MCA's Gift are the routes that ask first. When a server does opt back in,
-                // it goes through DeliveryService like every other route, so the transaction, the slot
-                // policy and the ledger are the same ones - and a refusal is now explained rather than
-                // silent, which is what made this path so hard to diagnose.
-                forActiveObjectives(player, DeliverToVillagerObjective.class,
-                        (objective, active, progress) ->
-                                DeliveryService.legacyInteract(player, active, objective, progress, villager));
+        if (event.getTarget() instanceof LivingEntity villager
+                && McaQuestsConfig.COMMON.legacyInteractDelivery.get()) {
+            // Off by default. A right-click is also how a player opens a conversation, so taking a
+            // delivery payload from it takes goods the player never chose to hand over; the Deliver
+            // action and MCA's Gift are the routes that ask first. When a server does opt back in,
+            // it goes through DeliveryService like every other route, so the transaction, the slot
+            // policy and the ledger are the same ones - and a refusal is now explained rather than
+            // silent, which is what made this path so hard to diagnose.
+            forActiveObjectives(player, DeliverToVillagerObjective.class,
+                    (objective, active, progress) ->
+                            DeliveryService.legacyInteract(player, active, objective, progress, villager));
+        }
+    }
+
+    /** MCA's own right-click route (1.8.1). See {@link #onTalkToVillager}. */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onItemInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        queueItemInteraction(event, event.getTarget());
+    }
+
+    /**
+     * One click with an item on an MCA villager, captured as it happened: the hand and a copy of the
+     * stack in it, the villager, and the two facts the objectives read — how hurt they were and whether
+     * they were infected — before MCA's own handling of the click could change either. The event itself
+     * is kept for one tick so its final cancellation can be read once every listener has run.
+     */
+    record ItemInteraction(PlayerInteractEvent event, ServerPlayer player, LivingEntity target,
+                           InteractionHand hand, ItemStack held, double healthFraction, boolean infected,
+                           long tick) {
+    }
+
+    /** Whether a player-interaction event was vetoed; only its concrete subclasses are cancellable here. */
+    private static boolean canceled(PlayerInteractEvent event) {
+        return event instanceof net.neoforged.bus.api.ICancellableEvent cancellable && cancellable.isCanceled();
+    }
+
+    private static final List<ItemInteraction> PENDING_ITEM_INTERACTIONS = new ArrayList<>();
+    private static final int ITEM_INTERACTION_CAP = 512;
+
+    /** Drops every queued click; the server is stopping. */
+    public static void clearItemInteractions() {
+        PENDING_ITEM_INTERACTIONS.clear();
+    }
+
+    private static void queueItemInteraction(PlayerInteractEvent event, Entity target) {
+        if (canceled(event) || event.getLevel().isClientSide() || event.getHand() != InteractionHand.MAIN_HAND) {
+            return; // main hand only, as tending has always been; a canceled click is not a click
+        }
+        if (!(event.getEntity() instanceof ServerPlayer player)
+                || player instanceof net.neoforged.neoforge.common.util.FakePlayer
+                || !(target instanceof LivingEntity villager) || !McaCompat.isMcaVillager(target)) {
+            return;
+        }
+        ItemStack held = event.getItemStack();
+        if (held.isEmpty()) {
+            return; // tending and curing are done with something in hand
+        }
+        long tick = player.level().getGameTime();
+        for (ItemInteraction queued : PENDING_ITEM_INTERACTIONS) {
+            if (queued.player() == player && queued.target() == villager && queued.tick() == tick) {
+                return; // the second route reporting the same click
             }
+        }
+        if (PENDING_ITEM_INTERACTIONS.size() >= ITEM_INTERACTION_CAP) {
+            return;
+        }
+        PENDING_ITEM_INTERACTIONS.add(new ItemInteraction(event, player, villager, event.getHand(), held.copy(),
+                McaCompat.getHealthFraction(villager).orElse(1.0D), McaCompat.isInfected(villager), tick));
+    }
+
+    /** Settles the tick's item clicks, now that every listener has had the chance to veto them. */
+    @SubscribeEvent
+    public static void onServerTickItemInteractions(ServerTickEvent.Post event) {
+        if (PENDING_ITEM_INTERACTIONS.isEmpty()) {
+            return;
+        }
+        List<ItemInteraction> drained = new ArrayList<>(PENDING_ITEM_INTERACTIONS);
+        PENDING_ITEM_INTERACTIONS.clear();
+        for (ItemInteraction click : drained) {
+            ServerPlayer player = click.player();
+            if (canceled(click.event()) || player.hasDisconnected() || !click.target().isAlive()
+                    || player.level() != click.target().level() || !(player.level() instanceof ServerLevel level)) {
+                continue;
+            }
+            boolean[] charged = {false};
+            forActiveObjectives(player, HealEntityObjective.class,
+                    (objective, active, progress) -> {
+                        if (objective.tend(player, active, progress, click.target(), click.held(), click.hand(),
+                                click.healthFraction(), level, charged[0]) && objective.consume()) {
+                            charged[0] = true; // one remedy pays for one tending, however many quests ask
+                        }
+                    });
+            forActiveObjectives(player, CureVillagerObjective.class,
+                    (objective, active, progress) -> objective.onInteract(player, active, progress,
+                            click.target(), click.held(), click.infected(), level));
         }
     }
 
@@ -1265,7 +1432,13 @@ public final class QuestProgressEvents {
         ResourceLocation profession = McaCompat.getProfessionId(villager).orElse(null);
         UUID villagerUuid = villager.getUUID();
         boolean[] advanced = {false};
+        // The most useful refusal, for a conversation that was plausibly meant for a quest: the right
+        // trade, but somebody already counted or not from the quest's village (1.9.0). A conversation
+        // with a villager of another trade is not a refusal; it was simply not about the quest.
+        ActiveQuest[] refusedQuest = {null};
+        Component[] refusal = {null};
         ServerLevel level = (ServerLevel) player.level();
+        Component name = McaCompat.getVillagerDisplayName(villager);
         forActiveObjectives(player, TalkToProfessionObjective.class,
                 (objective, active, progress) -> {
                     if (progress.count() >= objective.required()) {
@@ -1279,10 +1452,16 @@ public final class QuestProgressEvents {
                     if (!objective.acceptsPlace(player, active, level, villager)) {
                         // The same test the guidance marker uses, so nobody is pointed at who would not count.
                         QuestEventHandlers.debugReject("not at the quest's destination", villager);
+                        if (refusal[0] == null) {
+                            refusedQuest[0] = active;
+                            refusal[0] = Component.translatable("mcaquests.work.talk.wrong_place", name);
+                        }
                         return;
                     }
                     if (!progress.markTalkedTo(villagerUuid)) {
                         QuestEventHandlers.debugReject("duplicate villager — already counted", villager);
+                        refusedQuest[0] = active;
+                        refusal[0] = Component.translatable("mcaquests.work.talk.already", name);
                         return;
                     }
                     progress.add(1);
@@ -1290,6 +1469,15 @@ public final class QuestProgressEvents {
                 });
         if (advanced[0]) {
             QuestManager.settleProgress(player);
+        } else if (refusal[0] != null) {
+            dev.otectus.mcaquests.quest.guidance.ProgressLog.rejected(player,
+                    QuestManager.logInstanceKey(refusedQuest[0]), refusal[0]);
+            // Said on screen only for the quest being followed: an unrelated quest's rule is not a
+            // complaint the player asked to hear.
+            boolean followed = QuestCapabilities.get(player).map(data -> data.isTracked(refusedQuest[0])).orElse(false);
+            if (followed) {
+                player.displayClientMessage(refusal[0], true);
+            }
         }
     }
 
@@ -1328,15 +1516,33 @@ public final class QuestProgressEvents {
      */
     static <T extends QuestObjective> void forActiveObjectives(
             ServerPlayer player, Class<T> type, ObjectiveAction<T> action) {
+        forActiveObjectives(player, type, null,
+                (objective, active, index, progress) -> action.accept(objective, active, progress), null);
+    }
+
+    /**
+     * The full form (1.8.1): each objective's index, only the quest copies named in {@code instances}
+     * when that is not null, and — for feedback — the objectives skipped because their quest or the
+     * objective itself is paused, with the reason.
+     */
+    static <T extends QuestObjective> void forActiveObjectives(
+            ServerPlayer player, Class<T> type, @Nullable Set<UUID> instances, IndexedAction<T> action,
+            @Nullable SkippedAction<T> skipped) {
         QuestCapabilities.get(player).ifPresent(data -> {
-            for (ActiveQuest active : data.active()) {
+            for (ActiveQuest active : new ArrayList<>(data.active())) {
+                if (instances != null && !instances.contains(active.instance())) {
+                    continue; // accepted after the action happened: it is not this copy's work
+                }
                 QuestDefinitions.resolve(active.questId()).ifPresent(base -> {
                     // Resolve template values so progress is tracked against this copy's concrete objectives.
                     ServerLevel level = (ServerLevel) player.level();
                     QuestDefinition def = active.resolve(base);
-                    if (CapitalsQuestRequirements.unavailableReason(def).isPresent()
-                            || dev.otectus.mcaquests.quest.QuestDrift.drifted(active, def)) {
-                        return; // drifted: paused until an operator accepts the new definition (1.7.0)
+                    dev.otectus.mcaquests.quest.objective.WorkOutcome.Reason paused = null;
+                    if (CapitalsQuestRequirements.unavailableReason(def).isPresent()) {
+                        paused = dev.otectus.mcaquests.quest.objective.WorkOutcome.Reason.REQUIRED_CONTENT_UNAVAILABLE;
+                    } else if (dev.otectus.mcaquests.quest.QuestDrift.drifted(active, def)) {
+                        // drifted: paused until an operator accepts the new definition (1.7.0)
+                        paused = dev.otectus.mcaquests.quest.objective.WorkOutcome.Reason.DEFINITION_CHANGED;
                     }
                     List<QuestObjective> objectives = def.objectives();
                     for (int i = 0; i < objectives.size(); i++) {
@@ -1344,14 +1550,24 @@ public final class QuestProgressEvents {
                         if (!type.isInstance(objective)) {
                             continue;
                         }
+                        if (paused != null) {
+                            if (skipped != null) {
+                                skipped.skipped(type.cast(objective), active, i, paused);
+                            }
+                            continue;
+                        }
                         ObjectiveProgress progress = active.progress(i);
                         // Skip per objective, not per quest: a Townstead objective sitting beside an
                         // ordinary "bring me six loaves" must not freeze the loaves too. This is also the
                         // one guard covering event credit as well as polling, since both route through here.
                         if (objective.unavailableReason(player, active, progress, level).isPresent()) {
+                            if (skipped != null) {
+                                skipped.skipped(type.cast(objective), active, i,
+                                        dev.otectus.mcaquests.quest.objective.WorkOutcome.Reason.REQUIRED_CONTENT_UNAVAILABLE);
+                            }
                             continue;
                         }
-                        action.accept(type.cast(objective), active, progress);
+                        action.accept(type.cast(objective), active, i, progress);
                     }
                 });
             }
@@ -1362,5 +1578,18 @@ public final class QuestProgressEvents {
     @FunctionalInterface
     interface ObjectiveAction<T extends QuestObjective> {
         void accept(T objective, ActiveQuest active, ObjectiveProgress progress);
+    }
+
+    /** As {@link ObjectiveAction}, with the objective's index in its quest (1.8.1). */
+    @FunctionalInterface
+    interface IndexedAction<T extends QuestObjective> {
+        void accept(T objective, ActiveQuest active, int index, ObjectiveProgress progress);
+    }
+
+    /** An objective {@link #forActiveObjectives} did not offer the work to, and why (1.8.1). */
+    @FunctionalInterface
+    interface SkippedAction<T extends QuestObjective> {
+        void skipped(T objective, ActiveQuest active, int index,
+                     dev.otectus.mcaquests.quest.objective.WorkOutcome.Reason reason);
     }
 }

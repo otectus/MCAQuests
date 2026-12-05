@@ -6,6 +6,7 @@ import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.compat.TownsteadBridge;
 import dev.otectus.mcaquests.compat.TownsteadCapability;
+import dev.otectus.mcaquests.compat.TownsteadFeatureAvailability;
 import dev.otectus.mcaquests.compat.TownsteadCounters;
 import dev.otectus.mcaquests.compat.TownsteadEvaluation;
 import dev.otectus.mcaquests.compat.TownsteadStatus;
@@ -71,13 +72,44 @@ public final class TownsteadCompatCommands {
                 bridge.detectedVersion(), bridge.variant().orElse("?")), false);
         source.sendSuccess(() -> Component.translatable("mcaquests.command.townstead.status.binding",
                 bridge.bindingPath()), false);
+        // Measured against what this binding path can offer at all (1.8.2): a 0.7.x install offers the fifteen
+        // legacy capabilities, and is not "partial" for lacking 0.8's.
+        long offeredBound = bridge.offeredCapabilities().stream().filter(bridge::has).count();
         source.sendSuccess(() -> Component.translatable(statusKey(bridge.status()),
-                bridge.capabilities().size(), TownsteadCapability.values().length), false);
+                offeredBound, bridge.offeredCapabilities().size()), false);
 
         List<String> missing = missingCapabilities(bridge);
         if (!missing.isEmpty()) {
             source.sendSuccess(() -> Component.translatable("mcaquests.command.townstead.status.missing",
                     String.join(", ", missing)), false);
+        }
+        List<String> notOffered = new ArrayList<>();
+        for (TownsteadCapability capability : TownsteadCapability.values()) {
+            if (!bridge.offeredCapabilities().contains(capability)) {
+                notOffered.add(capability.name());
+            }
+        }
+        if (!notOffered.isEmpty() && bridge.isAvailable()) {
+            source.sendSuccess(() -> Component.translatable("mcaquests.command.townstead.status.not_offered",
+                    String.join(", ", notOffered)), false);
+        }
+        // The world's own switches (1.8.2), which say what can run here, separately from what bound.
+        if (TownsteadFeatureAvailability.settingsKnown()) {
+            java.util.Set<String> off = TownsteadFeatureAvailability.settings().disabled();
+            source.sendSuccess(() -> off.isEmpty()
+                    ? Component.translatable("mcaquests.command.townstead.status.settings_all_on",
+                            TownsteadFeatureAvailability.knownSystems().size())
+                    : Component.translatable("mcaquests.command.townstead.status.settings_off",
+                            String.join(", ", off)), false);
+            java.util.List<String> needsOff = TownsteadFeatureAvailability.settings().needSwitch().entrySet().stream()
+                    .filter(e -> !e.getValue()).map(java.util.Map.Entry::getKey).toList();
+            if (!needsOff.isEmpty()) {
+                source.sendSuccess(() -> Component.translatable("mcaquests.command.townstead.status.needs_off",
+                        String.join(", ", needsOff)), false);
+            }
+        } else if (bridge.isAvailable()) {
+            source.sendSuccess(() -> Component.translatable("mcaquests.command.townstead.status.settings_unknown"),
+                    false);
         }
         List<String> unresolved = bridge.unresolvedMembers();
         if (!unresolved.isEmpty()) {
@@ -150,8 +182,44 @@ public final class TownsteadCompatCommands {
             OptionalInt village = McaCompat.getHomeVillageId(villager);
             report(source, TownsteadCapability.READ_SPIRIT,
                     village.isPresent() && evaluation.spirit(level, village.getAsInt()).isPresent());
+
+            // Townstead 0.8's reads (1.8.2). Every one is a read; nothing here writes to the villager.
+            report(source, TownsteadCapability.READ_CAREERS, bridge.career(villager).isPresent());
+            report(source, TownsteadCapability.READ_NEED_LEVELS,
+                    bridge.needs(villager).map(needs -> !needs.levels().isEmpty()).orElse(false));
+            report(source, TownsteadCapability.READ_HANGOUTS, !bridge.hangoutVenueIds().isEmpty());
+            if (village.isPresent()) {
+                net.minecraft.resources.ResourceLocation dimension = level.dimension().location();
+                report(source, TownsteadCapability.READ_WORK,
+                        !bridge.worksites(source.getServer(), dimension, village.getAsInt()).isEmpty());
+                report(source, TownsteadCapability.READ_STOCK, bridge.stockCount(level, village.getAsInt(),
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("minecraft", "bread"), false).isPresent());
+                report(source, TownsteadCapability.READ_POLITICS,
+                        bridge.settlementFaction(source.getServer(), dimension, village.getAsInt()).isPresent());
+            } else {
+                // Village-scoped reads say they were skipped rather than vanish from the report.
+                for (TownsteadCapability capability : List.of(TownsteadCapability.READ_WORK,
+                        TownsteadCapability.READ_STOCK, TownsteadCapability.READ_POLITICS)) {
+                    source.sendSuccess(() -> Component.translatable(TownsteadBridge.Holder.get().has(capability)
+                            ? "mcaquests.command.townstead.probe.no_village"
+                            : "mcaquests.command.townstead.probe.unbound", capability.name()), false);
+                }
+            }
         }
+        report(source, TownsteadCapability.READ_SETTINGS, bridge.settings(source.getServer()).isPresent());
+        // These are subscriptions and a write; a probe must not write to the world to prove one.
+        reportUnprobed(source, TownsteadCapability.OBSERVE_WORK);
+        reportUnprobed(source, TownsteadCapability.OBSERVE_CONVERSATIONS);
+        reportUnprobed(source, TownsteadCapability.RECORD_CHRONICLES);
         return 1;
+    }
+
+    /** A capability that can only be shown bound, never exercised, by a read-only probe (1.8.2). */
+    private static void reportUnprobed(CommandSourceStack source, TownsteadCapability capability) {
+        boolean bound = TownsteadBridge.Holder.get().has(capability);
+        source.sendSuccess(() -> Component.translatable(bound
+                ? "mcaquests.command.townstead.probe.not_exercised"
+                : "mcaquests.command.townstead.probe.unbound", capability.name()), false);
     }
 
     private static void report(CommandSourceStack source, TownsteadCapability capability, boolean live) {
@@ -211,6 +279,12 @@ public final class TownsteadCompatCommands {
         lines.add(path("needs.energy", view.needs().energy()));
         lines.add(path("needs.collapsed", view.needs().collapsed()));
         lines.add(path("needs.gated", view.needs().gated()));
+        // Townstead 0.8's structured needs (1.8.2), by the short names a path uses.
+        for (String need : java.util.List.of("hunger", "thirst", "energy", "temperature")) {
+            view.needs().level(need).ifPresent(level -> lines.add(path("needs.levels." + need + ".band",
+                    level.enabled() ? level.band() : "(not simulated)")));
+        }
+        lines.add(path("needs.temperature", view.needs().temperature()));
         lines.add(path("schedule.currentActivity", view.schedule().currentActivity()));
         lines.add(path("schedule.plannedActivity", view.schedule().plannedActivity()));
         lines.add(path("schedule.templateId", view.schedule().templateId()));
@@ -224,7 +298,7 @@ public final class TownsteadCompatCommands {
 
     private static List<String> missingCapabilities(TownsteadBridge bridge) {
         List<String> missing = new ArrayList<>();
-        for (TownsteadCapability capability : TownsteadCapability.values()) {
+        for (TownsteadCapability capability : bridge.offeredCapabilities()) {
             if (!bridge.has(capability)) {
                 missing.add(capability.name());
             }

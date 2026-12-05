@@ -115,8 +115,8 @@ The mod ships two conditional bounty packs, both optional:
 Three quests:
 
 - **board_discovery** (librarian/cartographer) — find and interact with a bounty board; gated on `bountiful.board_registry`
-- **contractor** (weaponsmith, toolsmith) — complete two bounties from the board; gated on `bountiful.cash_in_hook`
-- **specialist** (weaponsmith) — complete one high-rarity bounty; gated on both `bountiful.cash_in_hook` and `bountiful.read_rarity`
+- **contractor** (any profession) — complete two bounties from the board; gated on `bountiful.cash_in_hook`
+- **specialist** (any profession) — complete one high-rarity bounty; gated on both `bountiful.cash_in_hook` and `bountiful.read_rarity`
 
 The spec requires the board to exist and the completions to be observable.
 
@@ -171,7 +171,7 @@ Bountiful resolves pools and decrees by bare file name, so the shipped names car
 
 **Why don't my bounty-completion quests appear?** One of the reasons above. Run `/mcaquests compat bountiful status` to see which mode is in use and which capabilities bound. If the mode is DATA_ONLY or OFF, and you want the full integration, try `/mcaquests compat bountiful probe` to re-check (and then restart if nothing changed). If the mode is AUTO but the hook did not apply, check the startup log for a message naming the problem.
 
-**Why can't I find the decree in a board?** The decree is not wired into any board or loot table by MCA: Quests, so a server admin must provide it through Bountiful's own means (its commands or a datapack). See Bountiful's documentation for the exact method.
+**Why can't I find the decree in a board?** The decree is not wired into any board or loot table; it has to be placed manually. A server admin can add it to a board through Bountiful's own UI or commands (`/bountiful decree add ...`).
 
 **Does the client need Bountiful?** The mixin is applied wherever Bountiful's `BountyStack` class loads (both sides when Bountiful is installed), and the handler only acts for server-side players. A client without Bountiful sees no behaviour change; a client with Bountiful sees no change either because bounty-completion is a server-side observable.
 

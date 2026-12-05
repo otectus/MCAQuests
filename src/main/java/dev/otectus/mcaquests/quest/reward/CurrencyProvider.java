@@ -17,7 +17,7 @@ import java.util.function.Predicate;
 /**
  * Resolves the item that {@link CurrencyReward} pays out in, per the server's {@code currencyProvider}.
  *
- * <p>The Create: Numismatics provider is deliberately <b>id-based</b>: the coin is looked up in the item
+ * <p>The Create: Numismatics and Numismatic Overhaul providers are deliberately <b>id-based</b>: the coin is looked up in the item
  * registry by {@link ResourceLocation}, so MCA: Quests contains no reference to any Numismatics class,
  * needs no compile-time dependency on it, and cannot trigger a classload when the mod is absent. An
  * uninstalled Numismatics is therefore indistinguishable from a typo'd id — both are just "no such item"
@@ -78,6 +78,7 @@ public final class CurrencyProvider {
         return switch (McaQuestsConfig.COMMON.currencyProvider.get()) {
             case VANILLA -> EMERALD_ID;
             case NUMISMATICS -> McaQuestsConfig.COMMON.numismaticsCurrencyItem.get();
+            case NUMISMATIC_OVERHAUL -> McaQuestsConfig.COMMON.numismaticOverhaulCurrencyItem.get();
             case CUSTOM -> McaQuestsConfig.COMMON.customCurrencyItem.get();
         };
     }

@@ -1,0 +1,50 @@
+{
+  "schema": "townstead:chronicle_event/v1",
+  "category": "mcaquests.situation",
+  "weight": 10,
+  "rarity": "uncommon",
+  "keep": true,
+  "contexts": [
+    "live"
+  ],
+  "trigger": {
+    "type": "external",
+    "key": "mcaquests:situation_resolved"
+  },
+  "reach": "village",
+  "news_value": 3.0,
+  "cooldown_days": 1,
+  "roles": [
+    {
+      "id": "player",
+      "kind": "player"
+    }
+  ],
+  "witnesses": {
+    "radius": 16.0,
+    "max": 6
+  },
+  "display": {
+    "headline": {
+      "translate": "chronicle.mcaquests.situation_resolved"
+    },
+    "params": [
+      "player"
+    ]
+  },
+  "impact": {
+    "witness": {
+      "mood": 2.0,
+      "memory": {
+        "valence": 0.7,
+        "strength": 1.2
+      }
+    },
+    "on_learn": {
+      "memory": {
+        "valence": 0.4,
+        "strength": 0.6
+      }
+    }
+  }
+}

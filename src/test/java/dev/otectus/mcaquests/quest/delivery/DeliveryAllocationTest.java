@@ -86,6 +86,25 @@ class DeliveryAllocationTest {
     }
 
     @Test
+    @DisplayName("mixed matching stacks pay exactly the count; other goods and the surplus stay (1.8.0)")
+    void mixedMatchingStacksPayExactly() {
+        // The flower request's shape: any mixture of matching items, eight in all. Spelled out as a
+        // predicate because item tags are not bound in a unit test.
+        java.util.function.Predicate<ItemStack> flower = stack -> stack.is(Items.POPPY) || stack.is(Items.DANDELION)
+                || stack.is(Items.CORNFLOWER);
+        SimpleContainer source = new SimpleContainer(new ItemStack(Items.POPPY, 3), new ItemStack(Items.OAK_SAPLING, 5),
+                new ItemStack(Items.DANDELION, 4), new ItemStack(Items.CORNFLOWER, 6));
+        InventoryTransfer.Plan plan = new InventoryTransfer.Plan(source);
+
+        assertTrue(plan.reserve(flower, 8, null));
+        assertTrue(plan.commit());
+        assertTrue(source.getItem(0).isEmpty());
+        assertEquals(5, source.getItem(1).getCount(), "a sapling is not a flower");
+        assertTrue(source.getItem(2).isEmpty());
+        assertEquals(5, source.getItem(3).getCount(), "eight taken from thirteen flowers; five stay");
+    }
+
+    @Test
     @DisplayName("a second hand-in pays only what is still owed, and the total never exceeds it")
     void partialThenFinalNeverOvercharges() {
         ItemDeliveryObjective objective = new ItemDeliveryObjective(Items.CROSSBOW, 2, true);

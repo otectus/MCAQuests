@@ -138,6 +138,11 @@ public final class QuestWaypointSync {
             if (target.kind() == dev.otectus.mcaquests.quest.guidance.GuidanceKind.INSTRUCTION) {
                 continue;
             }
+            // A suggestion or a search area is exported only when the player wants those on the map;
+            // the task's required places always are.
+            if (guidance.advisory() && !McaQuestsConfig.CLIENT.mapWaypointsSuggestedSources.get()) {
+                continue;
+            }
             desired.add(specification(guidance, WaypointSpec.Ownership.AUTOMATIC));
         }
         return desired;
@@ -145,27 +150,60 @@ public final class QuestWaypointSync {
 
     public static WaypointSpec specification(ActiveGuidance guidance, WaypointSpec.Ownership ownership) {
         GuidanceTarget target = guidance.target();
-        var entry = ClientQuestData.active().stream().filter(q -> q.questId().equals(guidance.questId())
-                && q.villagerUuid().equals(guidance.villagerUuid())).findFirst();
-        boolean primary = ClientGuidanceData.primary().map(p -> p.isAbout(guidance.questId(), guidance.villagerUuid())).orElse(false);
+        var task = ClientGuidanceData.task(guidance.instanceKey());
+        boolean primary = ClientGuidanceData.primary()
+                .map(p -> p.instanceKey().equals(guidance.instanceKey())).orElse(false);
         boolean reliableY = !target.approximate() && !target.lastKnown() && (target.entityId().isPresent()
                 || target.kind() == dev.otectus.mcaquests.quest.guidance.GuidanceKind.HOME
                 || target.kind() == dev.otectus.mcaquests.quest.guidance.GuidanceKind.WORKSTATION);
-        return new WaypointSpec(key(guidance), target.pos(), target.dimension(), target.label().getString(),
+        return new WaypointSpec(key(guidance), target.pos(), target.dimension(), label(guidance),
                 target.kind(), ownership, new WaypointPresentation(target.approximate(), target.lastKnown(),
-                target.arriveRadius(), primary, reliableY, entry.map(q -> q.title().getString()).orElse(""),
-                entry.map(q -> q.ready()).orElse(false)));
+                target.arriveRadius(), primary, reliableY, task.map(t -> t.title().getString()).orElse(""),
+                task.map(t -> t.ready()).orElse(false)));
     }
 
     /**
-     * The waypoint id for one quest.
-     *
-     * <p>Quest id <em>and</em> giver, like {@code QuestLogEntry} and {@code ActiveGuidance}, because
-     * the same quest can be active from two different villagers and two waypoints stacked at one id
-     * would leave one of them unremovable.
+     * A map point's name, with what the place is to the task said first when it is not simply where
+     * to act. A map shows a name and a dot; without this a fortress suggested as a place to look and
+     * a recipient the quest requires would be indistinguishable there.
      */
-    private static String key(ActiveGuidance guidance) {
-        return guidance.questId() + "/" + guidance.villagerUuid();
+    static String label(ActiveGuidance guidance) {
+        String name = guidance.target().label().getString();
+        return switch (guidance.role()) {
+            case SUGGESTED_SOURCE -> net.minecraft.network.chat.Component
+                    .translatable("mcaquests.map.role.suggested_source", name).getString();
+            case SEARCH_REGION -> net.minecraft.network.chat.Component
+                    .translatable("mcaquests.map.role.search_region", name).getString();
+            case TRAVEL_LEG -> net.minecraft.network.chat.Component
+                    .translatable("mcaquests.map.role.travel_leg", name).getString();
+            default -> name;
+        };
+    }
+
+    /**
+     * The identity of a task's map point: the accepted copy's own key, or a project's instance key.
+     *
+     * <p>Since 1.9.0 it is the instance and not the quest id and giver, so a point belongs to one
+     * acceptance: two copies of a repeatable quest have two independently removable points, and a
+     * point from a copy that has ended cannot be mistaken for the next copy's.
+     */
+    public static String key(ActiveGuidance guidance) {
+        return (guidance.kind() == dev.otectus.mcaquests.quest.guidance.TaskGuide.Kind.PROJECT ? "project/" : "")
+                + guidance.instanceKey();
+    }
+
+    /** The guidance a map key names, when the snapshot still carries it. */
+    public static java.util.Optional<ActiveGuidance> byKey(String key) {
+        return ClientGuidanceData.all().stream().filter(g -> key(g).equals(key)).findFirst();
+    }
+
+    /** Follows the task a map point belongs to: the quest, or the project. */
+    public static void follow(ActiveGuidance guidance) {
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                guidance.kind() == dev.otectus.mcaquests.quest.guidance.TaskGuide.Kind.PROJECT
+                        ? dev.otectus.mcaquests.network.QuestTrackC2SPacket.project(guidance.instanceKey(), "")
+                        : dev.otectus.mcaquests.network.QuestTrackC2SPacket.focus(guidance.villagerUuid(),
+                        guidance.questId()));
     }
 
     /** The last pass, for the client waypoint diagnostic. */

@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -85,10 +86,16 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
                 .orElse(false);
     }
 
-    /** Never offered when this objective's destination is a place the giver does not have. */
+    /**
+     * Never offered when this objective's destination is a place the giver does not have — nor, since
+     * 1.8.1, when the villager it would walk is nobody: this override used to replace
+     * {@link VillagerTargeted}'s relative gate rather than add to it, so an escort of a relative who
+     * does not exist could still be offered and then sit at 0.
+     */
     @Override
     public Optional<Component> unofferableReason(QuestContext context) {
-        return destination.unofferableReason(context);
+        return destination.unofferableReason(context)
+                .or(() -> VillagerTargeted.super.unofferableReason(context));
     }
 
     @Override
@@ -203,6 +210,40 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
     }
 
     /**
+     * Where an escort stands, for the guide (1.9.0). Read-only: it reports what {@link #poll} has
+     * already recorded and never engages, freezes or moves anything.
+     */
+    public enum Stage {
+        /** The escortee is not loaded: go and find them. */
+        FIND,
+        /** A staged escort that has not begun: walk up to them to start it. */
+        APPROACH,
+        /** Under way, and the journey rule is not yet met: they are still at the destination they started on. */
+        SET_OUT,
+        /** Under way, led by the villager, who has stopped because the player fell behind. */
+        WAITING,
+        /** Under way. */
+        TRAVEL
+    }
+
+    /** The stage of this escort for {@code player}, given the escortee if they are loaded. */
+    public Stage stage(ServerPlayer player, ObjectiveProgress progress, @Nullable LivingEntity escortee) {
+        if (escortee == null) {
+            return Stage.FIND;
+        }
+        if (isStaged() && !progress.extra().getBoolean(K_ENGAGED)) {
+            return Stage.APPROACH;
+        }
+        if (ObjectiveSupport.journeyPending(progress)) {
+            return Stage.SET_OUT;
+        }
+        if (lead && !ObjectiveSupport.withinRadius(escortee, player, waitDistance + LEASH_BUFFER)) {
+            return Stage.WAITING;
+        }
+        return Stage.TRAVEL;
+    }
+
+    /**
      * A <em>staged</em> escort holds a non-giver escortee invulnerable and motionless at its spot until the
      * player reaches it, then engages — the escortee becomes mortal, the escort begins, and its death fails
      * the quest. Auto-enabled for a {@code lead} escort of a villager other than the giver;
@@ -210,6 +251,11 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
      */
     public boolean isStaged() {
         return stageUntilNear.orElse(lead && villager.mode() != VillagerTarget.Mode.SELF);
+    }
+
+    /** True while this staged escort still holds an un-engaged escortee in place. */
+    public boolean isHoldingUnengaged(ObjectiveProgress progress) {
+        return isStaged() && progress.count() < 1 && !progress.extra().getBoolean(K_ENGAGED);
     }
 
     // --- progress.extra() keys -------------------------------------------------------------------

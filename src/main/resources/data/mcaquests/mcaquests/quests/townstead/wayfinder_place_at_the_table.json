@@ -1,0 +1,157 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:wayfinder_place_at_the_table",
+  "enabled": true,
+  "weight": 5,
+  "priority": 3,
+  "category": "townstead",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 120000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.wayfinder_place_at_the_table.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.wayfinder_place_at_the_table.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.wayfinder_place_at_the_table.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.wayfinder_place_at_the_table.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.wayfinder_place_at_the_table.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.wayfinder_place_at_the_table.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.wayfinder_place_at_the_table.dialogue.complete"
+    }
+  },
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:townstead_available",
+        "capabilities": [
+          "READ_VILLAGER",
+          "READ_BUILDING"
+        ]
+      },
+      {
+        "type": "mcaquests:related_villager_status",
+        "relation": "parent",
+        "status": "same_village"
+      },
+      {
+        "not": {
+          "type": "mcaquests:townstead_building",
+          "building_type": "inn",
+          "minimum_level": 1,
+          "count": 1
+        }
+      }
+    ]
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:deliver_to_villager",
+      "recipient": {
+        "mode": "family",
+        "relation": "parent",
+        "require": "same_village"
+      },
+      "item": "minecraft:bread",
+      "count": 3
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:wheat",
+      "count": 16
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:carrot",
+      "count": 12
+    },
+    {
+      "type": "mcaquests:townstead_building_registered",
+      "building_type": "inn",
+      "count": 1
+    }
+  ],
+  "guidance": {
+    "schema_version": 1,
+    "objectives": [
+      {
+        "objective": 0,
+        "key": "bread_for_a_parent",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_place_at_the_table.parent"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 1,
+        "key": "wheat_for_the_kitchen",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_place_at_the_table.kitchen"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 2,
+        "key": "carrots_for_the_kitchen",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_place_at_the_table.kitchen"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 3,
+        "key": "a_table_for_everyone",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_place_at_the_table.inn"
+          },
+          {
+            "translate": "mcaquests.guide.wayfinder_place_at_the_table.inn_counts"
+          }
+        ],
+        "reveal": "standard"
+      }
+    ],
+    "navigation_order": [
+      "bread_for_a_parent",
+      "wheat_for_the_kitchen",
+      "carrots_for_the_kitchen",
+      "a_table_for_everyone"
+    ]
+  },
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 40
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 14
+    }
+  ]
+}

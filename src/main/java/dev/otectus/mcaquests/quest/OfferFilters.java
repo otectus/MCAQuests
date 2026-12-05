@@ -120,6 +120,9 @@ public final class OfferFilters {
         if (!def.enabled()) {
             return Result.fail("DISABLED");
         }
+        if (dev.otectus.mcaquests.quest.external.ExternalContracts.isExternalDefinition(def.id())) {
+            return Result.fail("EXTERNAL (an external contract's placeholder is never offered)");
+        }
         // A situation offer is only ever as live as its situation. Sessions remember a drawn card for up
         // to offerRefreshTicks, so without this a resolved situation stayed on the menu and Accept did
         // nothing at all (1.5.1).
@@ -155,6 +158,19 @@ public final class OfferFilters {
         }
         if (!TownsteadContentGate.allowsQuest(def.id(), def.category(), def.offerGroup())) {
             return Result.fail("CONTENT_DISABLED (a compat.townstead.content switch is off)");
+        }
+        // A Townstead system this world has switched off (1.8.2): the quest could be accepted and then never
+        // advance. Checked every pass, because a world can switch systems while the server runs.
+        Optional<dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.Blocker> switchedOff =
+                TownsteadFeatureGates.forQuest(def);
+        if (switchedOff.isPresent()) {
+            return Result.fail("TOWNSTEAD_SYSTEM_OFF (" + switchedOff.get().describe() + ")");
+        }
+        // A capability lost after the registries loaded (1.8.2) -- Townstead API drift found mid-session. The
+        // loader only judged the definition against what was bound when it was parsed.
+        Optional<IntegrationRequirements.Unavailable> unbound = IntegrationRequirements.unavailable(def);
+        if (unbound.isPresent()) {
+            return Result.fail("INTEGRATION_UNAVAILABLE (" + unbound.get().describe() + ")");
         }
         if (!CapitalsQuestRequirements.allowsOffer(def)) {
             return Result.fail("CAPITALS_UNAVAILABLE (required capability or bundled content is disabled)");

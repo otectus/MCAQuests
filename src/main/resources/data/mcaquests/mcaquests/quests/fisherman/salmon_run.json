@@ -42,6 +42,12 @@
       "type": "mcaquests:fish_item",
       "item": "minecraft:salmon",
       "count": 5
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:salmon",
+      "count": 5,
+      "consume": true
     }
   ],
   "rewards": [

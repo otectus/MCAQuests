@@ -21,7 +21,26 @@ public interface TownsteadProjectObjective extends PollingProjectObjective {
     /** Every Townstead capability {@link #poll} reads. */
     Set<TownsteadCapability> requiredCapabilities();
 
-    /** Village-bound, and every declared capability bound on the running Townstead. */
+    /** The Townstead systems this objective cannot advance without (1.8.2); see {@code TownsteadObjective}. */
+    default Set<String> requiredSystems() {
+        return Set.of();
+    }
+
+    /** The Townstead needs whose world switch this objective reads (1.8.2). */
+    default Set<String> requiredNeeds() {
+        return Set.of();
+    }
+
+    /** A switched-off system or need that stops this objective in this world (1.8.2). */
+    default java.util.Optional<dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.Blocker> featureBlocker() {
+        return dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.blocker(requiredSystems(), requiredNeeds());
+    }
+
+    /**
+     * Village-bound, every declared capability bound on the running Townstead, and -- since 1.8.2 -- every
+     * system and need it reads switched on in this world. Unavailable pauses the phase and its clock with the
+     * progress kept, which is what a world switching a system off mid-project should do.
+     */
     @Override
     default boolean isAvailable(ServerLevel level, ProjectState state) {
         TownsteadBridge bridge = TownsteadBridge.Holder.get();
@@ -33,6 +52,14 @@ public interface TownsteadProjectObjective extends PollingProjectObjective {
                 return false;
             }
         }
-        return true;
+        return featureBlocker().isEmpty();
+    }
+
+    /**
+     * The line a project card shows above an objective's own help when a switch stops it (1.8.2); empty when
+     * nothing does. Each Townstead project objective puts it first in its {@code explain}.
+     */
+    default java.util.List<net.minecraft.network.chat.Component> blockerLines() {
+        return featureBlocker().map(blocker -> java.util.List.of(blocker.reason())).orElse(java.util.List.of());
     }
 }

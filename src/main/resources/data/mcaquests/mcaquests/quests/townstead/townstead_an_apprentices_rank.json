@@ -1,0 +1,85 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:townstead_an_apprentices_rank",
+  "enabled": true,
+  "weight": 8,
+  "category": "townstead",
+  "offer_group": "townstead_work",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 72000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.townstead_an_apprentices_rank.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.townstead_an_apprentices_rank.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.townstead_an_apprentices_rank.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.townstead_an_apprentices_rank.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.townstead_an_apprentices_rank.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.townstead_an_apprentices_rank.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.townstead_an_apprentices_rank.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:townstead_profession_progress",
+      "target": "giver",
+      "target_tier": 2
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 30
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 8
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:townstead_available",
+        "capabilities": [
+          "READ_VILLAGER",
+          "READ_PROFESSION",
+          "READ_PROFESSION_SPEC"
+        ]
+      },
+      {
+        "type": "mcaquests:townstead_profession_track",
+        "target": "giver",
+        "minimum_max_tier": 2,
+        "missing": false
+      },
+      {
+        "type": "mcaquests:townstead_value",
+        "source": "villager",
+        "target": "giver",
+        "path": "professionLevel",
+        "operator": "lte",
+        "value": 1
+      }
+    ]
+  }
+}

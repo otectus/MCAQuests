@@ -8,6 +8,7 @@ import dev.otectus.mcaquests.quest.objective.ObjectiveProgress;
 import dev.otectus.mcaquests.quest.reputation.QuestReputation;
 import dev.otectus.mcaquests.quest.template.PlaceholderResolver;
 import dev.otectus.mcaquests.quest.target.FrozenLocation;
+import dev.otectus.mcaquests.quest.target.LocationSearch;
 import dev.otectus.mcaquests.quest.template.ResolvedTemplate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -86,6 +87,20 @@ public final class ActiveQuest {
      */
     private final Map<String, FrozenLocation> frozenLocations = new HashMap<>();
     /**
+     * Destination searches this copy started and has not finished, keyed like {@link #frozenLocations}
+     * (1.8.1). Pinned to where and in which world they started, so a player walking off cannot restart
+     * one from somewhere else. Absent on every copy that never needed one.
+     */
+    private final Map<String, LocationSearch> locationSearches = new HashMap<>();
+    /**
+     * Operator repairs applied to this copy, oldest first (1.8.1; {@code /mcaquests quest repair}): who,
+     * when, what changed and why, one line each. Bounded to {@link #REPAIR_LOG_LIMIT}. Absent on every
+     * copy nobody repaired.
+     */
+    private final List<String> repairLog = new ArrayList<>();
+    /** How many repair lines a copy keeps; the oldest are dropped first. */
+    public static final int REPAIR_LOG_LIMIT = 16;
+    /**
      * This copy's own identity, distinct from {@code questId} and from the giver.
      *
      * <p>A player can hold, abandon and re-accept the same quest, and two copies of a repeatable quest
@@ -99,6 +114,12 @@ public final class ActiveQuest {
      */
     @Nullable
     private UUID instance;
+    /** An external contract's owner (consumer id), opaque binding and frozen definition (1.9.1); empty otherwise. */
+    private boolean externalMarker;
+    private String externalConsumer = "";
+    private String externalBinding = "";
+    private String externalDefinitionJson = "";
+    private String externalDefinitionFingerprint = "";
     private boolean rewardClaimed;
     private boolean readyNotified;
     /**
@@ -142,6 +163,26 @@ public final class ActiveQuest {
      * written before 1.4.0 and on every quest that never reached a phase.
      */
     private final java.util.BitSet dispatchedPhases = new java.util.BitSet();
+
+    /**
+     * The reviewed bundled-content upgrades already applied to this copy (1.8.0; see
+     * {@code BundledObjectiveMigrations}), for example the 1.8.0 hand-in correction. Persisted so an
+     * upgrade runs once and so {@code /mcaquests debug delivery} can say a copy was upgraded rather than
+     * accepted as it now reads. Absent on every copy that never needed one.
+     */
+    private final Set<String> contentMigrations = new java.util.LinkedHashSet<>();
+
+    /**
+     * Why an item hand-over for this copy failed in a way that could not be verified undone (1.8.0), or
+     * {@code null}. While set, nothing more is taken for this copy and it cannot be turned in: the
+     * goods it may already have lost are not credited, and a retry could charge for them again. An
+     * operator clears it with {@code /mcaquests quest release}. Absent on every copy that never failed.
+     */
+    @Nullable
+    private String transactionFault;
+
+    /** The {@link QuestRegistry#generation()} the bundled-content check last ran against; not persisted. */
+    private transient int migrationCheckedGeneration = Integer.MIN_VALUE;
 
     /**
      * Quest ids already reported as having gained objectives since a player accepted them, so the
@@ -230,19 +271,42 @@ public final class ActiveQuest {
      * objectives -- see {@link #reconcile(QuestDefinition)}.
      */
     public QuestDefinition resolve(QuestDefinition base) {
-        reconcile(base);
-        if (template == null || base.template().isEmpty()) {
+        if (isExternal()) {
+            // An external contract's terms are its own frozen definition, never the placeholder it is filed under.
+            Optional<QuestDefinition> decoded = decodeExternalDefinition();
+            if (decoded.isPresent()) {
+                return decoded.get();
+            }
+            // Corrupt or missing snapshot: do not cache base as this quest's terms; execution gates fail closed.
             return base;
         }
-        int generation = QuestRegistry.generation();
-        if (resolvedCache == null || resolvedGeneration != generation) {
-            resolvedCache = base.template()
-                    .flatMap(spec -> spec.toConcrete(template))
-                    .map(base::withConcrete)
-                    .orElse(base);
-            resolvedGeneration = generation;
+        reconcile(base);
+        QuestDefinition resolved;
+        if (template == null || base.template().isEmpty()) {
+            resolved = base;
+        } else {
+            int generation = QuestRegistry.generation();
+            if (resolvedCache == null || resolvedGeneration != generation) {
+                resolvedCache = base.template()
+                        .flatMap(spec -> spec.toConcrete(template))
+                        .map(base::withConcrete)
+                        .orElse(base);
+                resolvedGeneration = generation;
+            }
+            resolved = resolvedCache;
         }
-        return resolvedCache;
+        // Every reader of a held quest comes through here first -- the drift check, completion, every
+        // delivery route, the menu and the log -- so a reviewed bundled upgrade lands before anything can
+        // pause this copy over it or read its progress against the new objectives (1.8.0). Once per
+        // catalogue generation; a copy that needs nothing costs one map lookup.
+        int generation = QuestRegistry.generation();
+        if (migrationCheckedGeneration != generation) {
+            migrationCheckedGeneration = generation;
+            dev.otectus.mcaquests.quest.BundledObjectiveMigrations.reconcile(this, base, resolved);
+            // 1.8.1: reviewed corrections a copy continues under with all of its progress.
+            dev.otectus.mcaquests.quest.BundledCompatibleMigrations.reconcile(this, resolved);
+        }
+        return resolved;
     }
 
     /**
@@ -255,9 +319,21 @@ public final class ActiveQuest {
                 : new PlaceholderResolver(template, playerName);
     }
 
-    /** {@link #textResolver(String)} using {@code player}'s MCA name (username fallback) for {@code {player}}. */
+    /**
+     * {@link #textResolver(String)} with the name read only if a text uses {@code {player}}
+     * ({@link PlaceholderResolver#deferringPlayerName}).
+     */
+    public PlaceholderResolver textResolver(java.util.function.Supplier<String> playerName) {
+        return PlaceholderResolver.deferringPlayerName(template == null ? new ResolvedTemplate(Map.of()) : template,
+                playerName);
+    }
+
+    /**
+     * {@link #textResolver(String)} using {@code player}'s MCA name (username fallback) for {@code {player}},
+     * read only when a text uses it.
+     */
     public PlaceholderResolver textResolver(ServerPlayer player) {
-        return textResolver(McaCompat.getPlayerName(player));
+        return textResolver(() -> McaCompat.getPlayerName(player));
     }
 
     public ResourceLocation questId() {
@@ -338,6 +414,81 @@ public final class ActiveQuest {
         return candidate != null && candidate.equals(instance);
     }
 
+    /**
+     * Binds this copy to an external contract (1.9.1) with its own concrete definition, frozen as codec JSON so a
+     * datapack can never reinterpret it. Returns the copy's instance id, or empty when the definition cannot be frozen.
+     */
+    public Optional<UUID> bindExternal(String consumer, String binding, QuestDefinition concrete) {
+        if (isExternal() || consumer == null || binding == null
+                || consumer.isEmpty() || binding.isEmpty() || consumer.length() > 48 || binding.length() > 64) {
+            return Optional.empty();
+        }
+        Optional<dev.otectus.mcaquests.quest.external.ExternalContracts.Snapshot> snapshot =
+                dev.otectus.mcaquests.quest.external.ExternalContracts.snapshot(concrete);
+        if (snapshot.isEmpty()) return Optional.empty();
+        externalMarker = true;
+        externalConsumer = consumer;
+        externalBinding = binding;
+        externalDefinitionJson = snapshot.get().json();
+        externalDefinitionFingerprint = snapshot.get().fingerprint();
+        resolvedCache = concrete;
+        return Optional.of(instance());
+    }
+
+    /** Re-freezes an external contract's definition (its reward states changed); false when it cannot be frozen. */
+    public boolean replaceExternalDefinition(QuestDefinition concrete) {
+        if (externalBinding.isEmpty()) return false;
+        Optional<dev.otectus.mcaquests.quest.external.ExternalContracts.Snapshot> snapshot =
+                dev.otectus.mcaquests.quest.external.ExternalContracts.snapshot(concrete);
+        if (snapshot.isEmpty()) return false;
+        externalDefinitionJson = snapshot.get().json();
+        externalDefinitionFingerprint = snapshot.get().fingerprint();
+        resolvedCache = concrete;
+        return true;
+    }
+
+    /** Migrates an active external contract's consumer id during an ownership adoption. */
+    public boolean adoptExternalConsumer(String from, String to) {
+        if (!isExternal() || from == null || to == null || to.isEmpty() || !externalConsumer.equals(from)) {
+            return false;
+        }
+        externalConsumer = to;
+        return true;
+    }
+
+    public boolean isExternal() {
+        return externalMarker || !externalBinding.isEmpty();
+    }
+
+    public Optional<QuestDefinition> decodeExternalDefinition() {
+        if (!isExternal() || externalConsumer.isEmpty() || externalBinding.isEmpty()) {
+            return Optional.empty();
+        }
+        if (resolvedCache != null) return Optional.of(resolvedCache);
+        Optional<QuestDefinition> decoded = dev.otectus.mcaquests.quest.external.ExternalContracts.decodeSnapshot(
+                externalDefinitionJson, externalDefinitionFingerprint);
+        decoded.ifPresent(def -> resolvedCache = def);
+        return decoded;
+    }
+
+    public String externalConsumer() {
+        return externalConsumer;
+    }
+
+    public String externalBinding() {
+        return externalBinding;
+    }
+
+    /** What a completion receipt carries as its binding: the external contract's binding, or empty otherwise. */
+    public String receiptBinding() {
+        return isExternal() ? "external:" + externalConsumer + "|" + externalBinding : "";
+    }
+
+    /** True only when an external contract's frozen snapshot decodes cleanly. */
+    public boolean externalShapeMatches(@Nullable QuestDefinition current) {
+        return !isExternal() || (current != null && decodeExternalDefinition().isPresent());
+    }
+
     public ObjectiveProgress progress(int index) {
         while (progress.size() <= index) {
             progress.add(new ObjectiveProgress());
@@ -348,6 +499,56 @@ public final class ActiveQuest {
     /** Every objective's progress, in order, as a read-only view. Never pads, unlike {@link #progress(int)}. */
     public List<ObjectiveProgress> allProgress() {
         return java.util.Collections.unmodifiableList(progress);
+    }
+
+    /**
+     * Replaces objective {@code index}'s progress with a fresh, empty one and returns it (1.8.0).
+     *
+     * <p>For an objective position this copy was never accepted with: the list is never trimmed, so a
+     * position a definition once had and lost can still hold that old objective's count or delivery
+     * ledger, and an objective appended there later must not inherit it.
+     */
+    public ObjectiveProgress resetProgress(int index) {
+        progress(index);
+        ObjectiveProgress fresh = new ObjectiveProgress();
+        progress.set(index, fresh);
+        return fresh;
+    }
+
+    /**
+     * Drops objective {@code index}'s progress and moves every later position up one place (1.8.0).
+     *
+     * <p>For a reviewed bundled upgrade that removes an objective from a quest a player may already be
+     * holding ({@code BundledObjectiveMigrations}). Progress is stored by position, so without this each
+     * objective after the removed one would read the progress of the objective before it. Does nothing
+     * when this copy never stored that position.
+     */
+    public void removeProgress(int index) {
+        if (index >= 0 && index < progress.size()) {
+            progress.remove(index);
+        }
+    }
+
+    /** The reviewed bundled-content upgrades applied to this copy, in the order they ran. */
+    public Set<String> contentMigrations() {
+        return java.util.Collections.unmodifiableSet(contentMigrations);
+    }
+
+    public boolean hasContentMigration(String id) {
+        return contentMigrations.contains(id);
+    }
+
+    public void addContentMigration(String id) {
+        contentMigrations.add(id);
+    }
+
+    /** Why a hand-over for this copy could not be verified undone, if one could not (1.8.0). */
+    public Optional<String> transactionFault() {
+        return Optional.ofNullable(transactionFault);
+    }
+
+    public void setTransactionFault(@Nullable String fault) {
+        this.transactionFault = fault;
     }
 
     /**
@@ -465,6 +666,68 @@ public final class ActiveQuest {
      */
     public void freezeLocation(String fingerprint, FrozenLocation location) {
         frozenLocations.putIfAbsent(fingerprint, location);
+        locationSearches.remove(fingerprint);
+    }
+
+    /**
+     * Adds what is now known about a destination already chosen — the MCA village a vanilla-located
+     * village turned out to be (1.8.1) — without moving it. Refused, returning false, unless the new
+     * record names exactly the same position in the same world: enriching may never become retargeting.
+     */
+    public boolean enrichLocation(String fingerprint, FrozenLocation enriched) {
+        FrozenLocation current = frozenLocations.get(fingerprint);
+        if (current == null || !current.samePlace(enriched)) {
+            return false;
+        }
+        frozenLocations.put(fingerprint, enriched);
+        return true;
+    }
+
+    /**
+     * Replaces a destination outright. Only {@code /mcaquests quest repair ... confirm} calls this, after
+     * an operator has previewed the exact old and new binding; the change is recorded in the repair log
+     * by the caller.
+     */
+    public void rebindLocation(String fingerprint, FrozenLocation location) {
+        frozenLocations.put(fingerprint, location);
+        locationSearches.remove(fingerprint);
+    }
+
+    /** Forgets a destination so it is chosen again; operator repair only. */
+    public void unbindLocation(String fingerprint) {
+        frozenLocations.remove(fingerprint);
+        locationSearches.remove(fingerprint);
+    }
+
+    /** Every destination this copy has bound, for diagnostics; unmodifiable. */
+    public Map<String, FrozenLocation> frozenLocations() {
+        return java.util.Collections.unmodifiableMap(frozenLocations);
+    }
+
+    /** The unfinished search for a destination, or null (1.8.1). */
+    @Nullable
+    public LocationSearch locationSearch(String fingerprint) {
+        return locationSearches.get(fingerprint);
+    }
+
+    /** Records (or replaces) the unfinished search for a destination that is not bound yet. */
+    public void recordLocationSearch(String fingerprint, LocationSearch search) {
+        if (!frozenLocations.containsKey(fingerprint)) {
+            locationSearches.put(fingerprint, search);
+        }
+    }
+
+    /** The operator repairs applied to this copy, oldest first; unmodifiable. */
+    public List<String> repairLog() {
+        return java.util.Collections.unmodifiableList(repairLog);
+    }
+
+    /** Appends one repair line, dropping the oldest beyond {@link #REPAIR_LOG_LIMIT}. */
+    public void recordRepair(String line) {
+        repairLog.add(line.length() <= 512 ? line : line.substring(0, 512));
+        while (repairLog.size() > REPAIR_LOG_LIMIT) {
+            repairLog.remove(0);
+        }
     }
 
     /**
@@ -525,6 +788,14 @@ public final class ActiveQuest {
         if (!dispatchedPhases.isEmpty()) {
             tag.putByteArray("townstead_phases", dispatchedPhases.toByteArray());
         }
+        if (!contentMigrations.isEmpty()) {
+            ListTag migrations = new ListTag();
+            contentMigrations.forEach(id -> migrations.add(net.minecraft.nbt.StringTag.valueOf(id)));
+            tag.put("content_migrations", migrations);
+        }
+        if (transactionFault != null) {
+            tag.putString("transaction_fault", transactionFault);
+        }
         ListTag list = new ListTag();
         for (ObjectiveProgress p : progress) {
             list.add(p.save());
@@ -540,6 +811,12 @@ public final class ActiveQuest {
             // Absent on every quest that never needed an identity, so an untouched save stays untouched.
             tag.putUUID("instance", instance);
         }
+        if (externalMarker || !externalBinding.isEmpty()) {
+            tag.putString("external_consumer", externalConsumer);
+            tag.putString("external_binding", externalBinding);
+            tag.putString("external_definition", externalDefinitionJson);
+            tag.putString("external_definition_fingerprint", externalDefinitionFingerprint);
+        }
         if (!frozenRewards.isEmpty()) {
             CompoundTag frozen = new CompoundTag();
             frozenRewards.forEach((index, amount) -> frozen.putInt(String.valueOf(index), amount));
@@ -549,6 +826,16 @@ public final class ActiveQuest {
             CompoundTag locations = new CompoundTag();
             frozenLocations.forEach((fingerprint, location) -> locations.put(fingerprint, location.save()));
             tag.put("frozen_locations", locations);
+        }
+        if (!locationSearches.isEmpty()) {
+            CompoundTag searches = new CompoundTag();
+            locationSearches.forEach((fingerprint, search) -> searches.put(fingerprint, search.save()));
+            tag.put("location_searches", searches);
+        }
+        if (!repairLog.isEmpty()) {
+            ListTag repairs = new ListTag();
+            repairLog.forEach(line -> repairs.add(net.minecraft.nbt.StringTag.valueOf(line)));
+            tag.put("repair_log", repairs);
         }
         return tag;
     }
@@ -585,6 +872,22 @@ public final class ActiveQuest {
         if (tag.hasUUID("instance")) {
             quest.instance = tag.getUUID("instance");
         }
+        boolean hasExternalMarker = tag.contains("external_binding") || tag.contains("external_consumer")
+                || tag.contains("external_definition") || tag.contains("external_definition_fingerprint");
+        if (hasExternalMarker) {
+            quest.externalMarker = true;
+            String consumer = tag.getString("external_consumer");
+            String binding = tag.getString("external_binding");
+            String definition = tag.getString("external_definition");
+            String fingerprint = tag.getString("external_definition_fingerprint");
+            if (consumer.length() <= 64 && binding.length() <= 64
+                    && definition.length() <= 131_072 && fingerprint.length() <= 128) {
+                quest.externalConsumer = consumer;
+                quest.externalBinding = binding;
+                quest.externalDefinitionJson = definition;
+                quest.externalDefinitionFingerprint = fingerprint;
+            }
+        }
         quest.rewardClaimed = tag.getBoolean("claimed");
         quest.readyNotified = tag.getBoolean("ready_notified");
         quest.suspendedTicks = Math.max(0L, tag.getLong("suspended_ticks")); // 0 when absent
@@ -601,6 +904,13 @@ public final class ActiveQuest {
         if (tag.contains("townstead_phases", Tag.TAG_BYTE_ARRAY)) {
             quest.dispatchedPhases.or(java.util.BitSet.valueOf(tag.getByteArray("townstead_phases")));
         }
+        ListTag migrations = tag.getList("content_migrations", Tag.TAG_STRING);
+        for (int i = 0; i < migrations.size(); i++) {
+            quest.contentMigrations.add(migrations.getString(i));
+        }
+        if (tag.contains("transaction_fault", Tag.TAG_STRING)) {
+            quest.transactionFault = tag.getString("transaction_fault");
+        }
         if (tag.contains("frozen_locations", Tag.TAG_COMPOUND)) {
             CompoundTag locations = tag.getCompound("frozen_locations");
             for (String fingerprint : locations.getAllKeys()) {
@@ -609,6 +919,19 @@ public final class ActiveQuest {
                     quest.frozenLocations.put(fingerprint, location);
                 }
             }
+        }
+        if (tag.contains("location_searches", Tag.TAG_COMPOUND)) {
+            CompoundTag searches = tag.getCompound("location_searches");
+            for (String fingerprint : searches.getAllKeys()) {
+                LocationSearch search = LocationSearch.load(searches.getCompound(fingerprint));
+                if (search != null && !quest.frozenLocations.containsKey(fingerprint)) {
+                    quest.locationSearches.put(fingerprint, search);
+                }
+            }
+        }
+        ListTag repairs = tag.getList("repair_log", Tag.TAG_STRING);
+        for (int i = 0; i < repairs.size() && i < REPAIR_LOG_LIMIT; i++) {
+            quest.recordRepair(repairs.getString(i));
         }
         if (tag.contains("frozen_rewards", Tag.TAG_COMPOUND)) {
             CompoundTag frozen = tag.getCompound("frozen_rewards");

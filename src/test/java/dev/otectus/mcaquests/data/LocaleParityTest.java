@@ -146,10 +146,13 @@ class LocaleParityTest {
      * day a Cyrillic, Greek, or CJK locale is added.
      */
     @Test
-    @DisplayName("no locale mixes in characters from a non-Latin writing system")
+    @DisplayName("no Latin-script locale mixes in characters from another writing system")
     void translationsStayInLatinScript() {
         List<String> problems = new ArrayList<>();
         for (String locale : translatedLocales()) {
+            if (NON_LATIN_LOCALES.contains(locale)) {
+                continue;
+            }
             load(locale).forEach((key, value) -> value.codePoints()
                     // Latin-1 Supplement + Latin Extended-A/B cover every accent Portuguese needs; the
                     // allow-list holds the punctuation and symbols the UI strings legitimately use.
@@ -161,6 +164,9 @@ class LocaleParityTest {
         }
         assertTrue(problems.isEmpty(), () -> "Stray non-Latin characters:\n  " + String.join("\n  ", problems));
     }
+
+    /** Shipped locales written in a script other than Latin, which the script check does not apply to. */
+    private static final java.util.Set<String> NON_LATIN_LOCALES = java.util.Set.of("zh_cn");
 
     /** Every shipped locale except the source one. */
     private static List<String> translatedLocales() {
@@ -221,6 +227,45 @@ class LocaleParityTest {
             return Files.readString(file, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read " + file, e);
+        }
+    }
+
+    @Test
+    @DisplayName("1.9.2 keys exist in every locale and 02_market_day_templates translations match en_us")
+    void release192KeysAndMarketDaySampleLocaleAreComplete() {
+        List<String> required192 = List.of(
+                "mcaquests.reward.resolve_incident",
+                "mcaquests.reward.resolve_incident.active",
+                "mcaquests.reward.resolve_incident.apologized",
+                "mcaquests.reward.resolve_incident.atoned",
+                "mcaquests.reward.resolve_incident.disproven",
+                "mcaquests.reward.resolve_incident.expired",
+                "mcaquests.reward.resolve_incident.forgiven",
+                "mcaquests.compat.mcakingdoms.name",
+                "mcaquests.target.capital_role.archduke",
+                "mcaquests.atlas.kind.instruction");
+        List<String> allLocales = new ArrayList<>();
+        allLocales.add(SOURCE_LOCALE);
+        allLocales.addAll(translatedLocales());
+        for (String locale : allLocales) {
+            Map<String, String> entries = load(locale);
+            for (String key : required192) {
+                assertTrue(entries.containsKey(key) && !entries.get(key).isBlank(),
+                        locale + " is missing or blank for key " + key);
+            }
+        }
+
+        Path sampleLang = TestPaths.of("datapack_samples", "02_market_day_templates", "assets", "marketday", "lang");
+        JsonObject sampleEn = JsonParser.parseString(read(sampleLang.resolve("en_us.json"))).getAsJsonObject();
+        for (String loc : List.of("es_es", "pt_br", "zh_cn")) {
+            JsonObject sampleLoc = JsonParser.parseString(read(sampleLang.resolve(loc + ".json"))).getAsJsonObject();
+            assertEquals(sampleEn.keySet(), sampleLoc.keySet(),
+                    "02_market_day_templates " + loc + ".json keys must match en_us.json");
+            for (String key : sampleEn.keySet()) {
+                assertEquals(placeholders(sampleEn.get(key).getAsString()),
+                        placeholders(sampleLoc.get(key).getAsString()),
+                        "placeholder mismatch in marketday sample " + loc + " key " + key);
+            }
         }
     }
 }

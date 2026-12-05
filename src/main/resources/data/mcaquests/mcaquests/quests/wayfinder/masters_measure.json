@@ -1,0 +1,101 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:wayfinder_masters_measure",
+  "enabled": true,
+  "weight": 6,
+  "priority": 2,
+  "category": "crafting",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 72000
+  },
+  "giver": {
+    "professions": [
+      "minecraft:toolsmith",
+      "minecraft:armorer",
+      "minecraft:weaponsmith"
+    ],
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.wayfinder_masters_measure.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.wayfinder_masters_measure.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.wayfinder_masters_measure.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.wayfinder_masters_measure.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.wayfinder_masters_measure.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.wayfinder_masters_measure.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.wayfinder_masters_measure.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:craft_item",
+      "item": "minecraft:iron_pickaxe",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:deliver_to_villager",
+      "recipient": {
+        "mode": "self"
+      },
+      "item": "minecraft:iron_pickaxe",
+      "count": 1
+    }
+  ],
+  "guidance": {
+    "schema_version": 1,
+    "objectives": [
+      {
+        "objective": 0,
+        "key": "make_it",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_masters_measure.make"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 1,
+        "key": "hand_it_over",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_masters_measure.hand_over"
+          }
+        ],
+        "reveal": "standard"
+      }
+    ],
+    "navigation_order": [
+      "make_it",
+      "hand_it_over"
+    ]
+  },
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 20
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 4
+    }
+  ]
+}

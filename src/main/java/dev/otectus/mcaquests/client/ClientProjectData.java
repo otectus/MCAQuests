@@ -22,7 +22,12 @@ public final class ClientProjectData {
     }
 
     public static void updateProjects(List<ProjectLogEntry> entries) {
-        projects = List.copyOf(entries);
+        List<ProjectLogEntry> next = List.copyOf(entries);
+        boolean changed = !next.equals(projects);
+        projects = next;
+        if (changed) {
+            ClientRevision.bump();
+        }
     }
 
     public static List<ProjectLogEntry> projects() {
@@ -77,5 +82,6 @@ public final class ClientProjectData {
     public static void clear() {
         projects = List.of();
         menus.clear();
+        ClientRevision.bump();
     }
 }

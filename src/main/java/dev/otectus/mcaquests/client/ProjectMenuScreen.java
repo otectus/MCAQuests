@@ -123,7 +123,10 @@ public class ProjectMenuScreen extends McaQuestsScreen {
             }
             if (card.buildArea() && !card.instanceKey().isEmpty()) {
                 strip.add(McaButton.create(Component.translatable("mcaquests.button.project.build_area"),
-                                b -> PacketDistributor.sendToServer(new ProjectScopeRequestC2SPacket(card.instanceKey())))
+                                b -> {
+                                    BuildAreaClient.expect(null);
+                                    PacketDistributor.sendToServer(new ProjectScopeRequestC2SPacket(card.instanceKey()));
+                                })
                         .tooltip(Component.translatable("mcaquests.tooltip.project.build_area")));
             }
             if (!strip.isEmpty()) {

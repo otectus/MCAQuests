@@ -86,7 +86,8 @@ public final class MarkerOcclusionSampler {
             if (nowMillis - lastSampleMillis < Math.max(intervalMs, 0L)) {
                 return false;
             }
-            if (!moved(cameraX, cameraY, cameraZ, lastCameraX, lastCameraY, lastCameraZ, CAMERA_MOVE)
+            if (!pending
+                    && !moved(cameraX, cameraY, cameraZ, lastCameraX, lastCameraY, lastCameraZ, CAMERA_MOVE)
                     && !turned(lookX, lookY, lookZ)
                     && !moved(anchorX, anchorY, anchorZ, lastAnchorX, lastAnchorY, lastAnchorZ,
                             ANCHOR_MOVE)) {

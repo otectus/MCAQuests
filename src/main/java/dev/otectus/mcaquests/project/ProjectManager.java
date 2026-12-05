@@ -116,7 +116,16 @@ public final class ProjectManager {
         PlacementFeedback.clearSessionState();
         ProjectMenuSessions.clearSessionState();
         dev.otectus.mcaquests.event.ConversationCredit.clearSessionState();
+        // 1.8.1: deferred placement evidence and item clicks, refusal feedback, repair previews and the
+        // tag answers are all per server; none may outlive it into the next world.
+        dev.otectus.mcaquests.event.PlacementEvidence.clearSessionState();
+        dev.otectus.mcaquests.event.QuestProgressEvents.clearItemInteractions();
+        dev.otectus.mcaquests.event.QuestWorkFeedback.clearSessionState();
+        dev.otectus.mcaquests.quest.QuestRepair.clearSessionState();
+        dev.otectus.mcaquests.quest.target.TagAvailability.clear();
         ProjectRecovery.clearSessionState();
+        dev.otectus.mcaquests.quest.guidance.ProgressLog.clearSessionState();
+        dev.otectus.mcaquests.quest.guidance.GuidanceService.clearSessionState();
     }
 
     private ProjectManager() {
@@ -337,7 +346,23 @@ public final class ProjectManager {
                 sponsorLabel(def, villager, scope, state), phaseLabel(def, phaseIdx), dialogue,
                 objectiveLines(player, def, state, phaseIdx), rewardLines(phase), status,
                 state == null ? "" : state.key().asString(), state == null ? 0L : state.revision(),
-                state != null && !state.status().isTerminal() && hasPositionalWork(def, phaseIdx));
+                state != null && !state.status().isTerminal() && hasPositionalWork(def, phaseIdx)
+                        && dev.otectus.mcaquests.quest.guidance.ObjectiveGuides.mostExplicitReveal()
+                        == dev.otectus.mcaquests.quest.guidance.GuidanceMeta.Reveal.STANDARD
+                        && hasStandardPositionalReveal(def.phase(phaseIdx)));
+    }
+
+    private static boolean hasStandardPositionalReveal(ProjectPhase phase) {
+        var meta = phase.guidanceMeta();
+        for (int i = 0; i < phase.objectives().size(); i++) {
+            ProjectObjective obj = phase.objectives().get(i);
+            if ((obj instanceof ProjectPlaceBlockObjective || obj instanceof ProjectKillObjective)
+                    && dev.otectus.mcaquests.quest.guidance.ObjectiveGuides.effectiveReveal(meta, i)
+                    == dev.otectus.mcaquests.quest.guidance.GuidanceMeta.Reveal.STANDARD) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -456,7 +481,9 @@ public final class ProjectManager {
             return false;
         }
         if (IntegrationRequirements.unavailable(def).isPresent()
-                || !TownsteadContentGate.allowsProject(def.id(), readsTownstead(def))) {
+                || !TownsteadContentGate.allowsProject(def.id(), readsTownstead(def))
+                // A Townstead system this world has switched off (1.8.2).
+                || dev.otectus.mcaquests.quest.TownsteadFeatureGates.forProject(def).isPresent()) {
             return false;
         }
         if (def.sponsor().adultOnly() && !McaCompat.isAdult(villager)) {
@@ -466,9 +493,13 @@ public final class ProjectManager {
             return true;
         }
         ResourceLocation profession = McaCompat.getProfessionId(villager).orElse(null);
-        return def.sponsor().isGeneric()
-                || ProfessionMatcher.matchesAny(def.sponsor().professions(), profession,
-                        McaQuestsConfig.COMMON.professionMatchingMode.get());
+        var matchMode = McaQuestsConfig.COMMON.professionMatchingMode.get();
+        boolean matchesSponsor = def.sponsor().isGeneric()
+                || ProfessionMatcher.matchesAny(def.sponsor().professions(), profession, matchMode);
+        boolean matchesScope = def.scope().scope() != ProjectScope.PROFESSION
+                || def.scope().professions().isEmpty()
+                || ProfessionMatcher.matchesAny(def.scope().professions(), profession, matchMode);
+        return matchesSponsor && matchesScope;
     }
 
     /**
@@ -669,6 +700,30 @@ public final class ProjectManager {
 
     public static void onProjectPlace(ServerPlayer player, BlockState placed, BlockPos pos) {
         PlacementFeedback feedback = new PlacementFeedback();
+        if (!creditPlacement(player, placed, pos, feedback)) {
+            feedback.send(player);
+        }
+    }
+
+    /**
+     * One player's verified placements for one tick (1.8.1, from {@code PlacementEvidence}), credited
+     * together. A refusal is explained only when nothing in the batch counted, so one block outside the
+     * area in a bulk placement does not talk over the ones that landed.
+     */
+    public static void onProjectPlacements(ServerPlayer player,
+                                           List<dev.otectus.mcaquests.event.PlacementEvidence.Placed> placements) {
+        PlacementFeedback feedback = new PlacementFeedback();
+        boolean any = false;
+        for (dev.otectus.mcaquests.event.PlacementEvidence.Placed placed : placements) {
+            any |= creditPlacement(player, placed.state(), placed.pos(), feedback);
+        }
+        if (!any) {
+            feedback.send(player);
+        }
+    }
+
+    private static boolean creditPlacement(ServerPlayer player, BlockState placed, BlockPos pos,
+                                           PlacementFeedback feedback) {
         boolean credited = creditEvent(player, pos, (state, def, phase, i, where, capped) -> {
             ProjectObjective objective = def.phase(phase).objectives().get(i);
             if (!(objective instanceof ProjectPlaceBlockObjective place) || !place.matches(placed)) {
@@ -692,8 +747,8 @@ public final class ProjectManager {
         });
         if (!credited) {
             collectInactivePlacement(player, placed, pos, feedback);
-            feedback.send(player);
         }
+        return credited;
     }
 
     /**
@@ -1187,6 +1242,51 @@ public final class ProjectManager {
     // ---------------------------------------------------------------- sync / login
 
     /** Pushes the player's participating-project snapshot for the quest log + HUD. */
+    /** Whether {@code player} takes part in the active project instance with this key (1.9.0). */
+    public static boolean isParticipant(ServerPlayer player, String instanceKey) {
+        MinecraftServer server = player.getServer();
+        if (!enabled() || server == null || instanceKey == null || instanceKey.isEmpty()) {
+            return false;
+        }
+        return ProjectSavedData.get(server).getInstance(instanceKey)
+                .filter(state -> state.status() == ProjectStatus.ACTIVE
+                        && state.participants().contains(player.getUUID()) && !isScopeStale(state))
+                .isPresent();
+    }
+
+    /** The active instances {@code player} takes part in, in the order the project log lists them (1.9.0). */
+    public static List<ProjectState> participating(ServerPlayer player) {
+        MinecraftServer server = player.getServer();
+        if (!enabled() || server == null) {
+            return List.of();
+        }
+        List<ProjectState> mine = new ArrayList<>();
+        for (ProjectState state : ProjectSavedData.get(server).allInstances()) {
+            if (state.status() == ProjectStatus.ACTIVE && state.participants().contains(player.getUUID())
+                    && !isScopeStale(state)) {
+                mine.add(state);
+            }
+        }
+        return mine;
+    }
+
+    /** The level an instance's scope is in, or null when that dimension is not loaded (1.9.0). */
+    @Nullable
+    public static ServerLevel levelOf(MinecraftServer server, ProjectState state) {
+        return server.getLevel(dimensionKey(state.anchorDimension()));
+    }
+
+    /** The per-player contribution cap that applies to {@code objective}; zero means uncapped (1.9.0). */
+    public static int contributionCap(ProjectObjective objective) {
+        return objective.perPlayerCap() > 0 ? objective.perPlayerCap()
+                : McaQuestsConfig.COMMON.defaultPerPlayerContributionCap.get();
+    }
+
+    /** The margin a conversation may be outside a village and still count for its project (1.9.0). */
+    public static int talkMargin() {
+        return TALK_VILLAGE_MARGIN;
+    }
+
     public static void syncProjects(ServerPlayer player) {
         if (!enabled() || player.getServer() == null) {
             return;
@@ -1464,6 +1564,57 @@ public final class ProjectManager {
      * <p>Guarded by the same eligibility ladder {@code creditEvent} uses -- status, stale scope, missing
      * definition, phase bounds -- so a quarantined or finished project costs one comparison.
      */
+    /**
+     * Offers one Townstead event to every active project instance once (1.8.2), however many players are
+     * online. Only the current phase's event-credited Townstead objectives see it, and only in an instance that
+     * is live, in the event's world, undrifted and with its objective available -- the same ladder the poll
+     * pass uses. A phase the event completes advances on the next poll pass, through the normal path.
+     */
+    public static void creditTownsteadEvent(MinecraftServer server,
+                                            dev.otectus.mcaquests.quest.townstead.TownsteadEventFact fact) {
+        if (!enabled() || server == null || fact == null) {
+            return;
+        }
+        ProjectSavedData data = ProjectSavedData.get(server);
+        boolean changed = false;
+        for (ProjectState state : data.allInstances()) {
+            if (state.status() != ProjectStatus.ACTIVE || isScopeStale(state)
+                    || !state.anchorDimension().equals(fact.dimension())) {
+                continue;
+            }
+            ProjectDefinition def = ProjectRegistry.get(state.projectId()).orElse(null);
+            if (def == null || !def.enabled() || state.currentPhase() < 0 || state.currentPhase() >= def.phaseCount()
+                    || ProjectDrift.drifted(state, def)) {
+                continue;
+            }
+            ServerLevel level = server.getLevel(dimensionKey(state.anchorDimension()));
+            if (level == null) {
+                continue;
+            }
+            var objectives = def.phase(state.currentPhase()).objectives();
+            for (int i = 0; i < objectives.size(); i++) {
+                if (objectives.get(i) instanceof dev.otectus.mcaquests.project.objective.TownsteadEventProjectObjective credited
+                        && !credited.isSatisfied(state.progress(i)) && credited.isAvailable(level, state)
+                        && credited.onTownsteadEvent(server, def, state, state.progress(i), fact)) {
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            data.setDirty();
+            long now = server.overworld().getGameTime();
+            // Work events can come several a second in a busy village; the card is refreshed at most once a second.
+            if (now - lastEventSync >= 20L || now < lastEventSync) {
+                lastEventSync = now;
+                for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+                    syncProjects(online);
+                }
+            }
+        }
+    }
+
+    private static long lastEventSync = Long.MIN_VALUE / 2;
+
     public static void pollProjects(MinecraftServer server) {
         boolean projectsEnabled = enabled();
         TownsteadCounters.projectPoll();
@@ -1629,6 +1780,12 @@ public final class ProjectManager {
         if (!state.participants().contains(player.getUUID()) && !near) {
             return;
         }
+        if (dev.otectus.mcaquests.quest.guidance.ObjectiveGuides.mostExplicitReveal()
+                != dev.otectus.mcaquests.quest.guidance.GuidanceMeta.Reveal.STANDARD
+                || !hasPositionalWork(def, state.currentPhase())
+                || !hasStandardPositionalReveal(def.phase(state.currentPhase()))) {
+            return;
+        }
         int margin = currentPhaseMargin(def, state);
         ScopeGeometry geometry = geometry(level, state, margin);
         Component village = (state.villageId().isPresent()
@@ -1638,7 +1795,8 @@ public final class ProjectManager {
         String key = switch (geometry.shape()) {
             case VILLAGE_BOX -> "mcaquests.project.buildarea.summary";
             case VILLAGE_APPROXIMATE -> "mcaquests.project.buildarea.summary_approximate";
-            case ANCHOR_RADIUS -> "mcaquests.project.buildarea.summary_anchor";
+            // A project never draws a horizontal radius; the case is here because the switch is exhaustive.
+            case ANCHOR_RADIUS, HORIZONTAL_RADIUS -> "mcaquests.project.buildarea.summary_anchor";
         };
         Component summary = Component.translatable(key, village, Component.literal(state.anchorDimension().toString()),
                 margin, geometry.anchor().getX(), geometry.anchor().getZ(), geometry.radius());

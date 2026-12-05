@@ -8,7 +8,11 @@ import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.quest.IntegrationRequirements;
 import dev.otectus.mcaquests.quest.QuestDefinition;
+import dev.otectus.mcaquests.quest.condition.ConditionTypes;
+import dev.otectus.mcaquests.quest.condition.QuestCondition;
 import dev.otectus.mcaquests.quest.reward.HeartsReward;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
@@ -47,7 +51,19 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
     protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
         // enableDefaultQuestPack: an owner who wants only their own content gets only their
         // own content. A datapack that overrides a bundled file keeps its override.
+        Map<ResourceLocation, JsonElement> unfiltered = files;
         files = BuiltinPack.filter(files, manager, DIRECTORY);
+        // What the switch skipped, by file id and declared id, so a copy a player still holds can say it is
+        // paused because the built-in content is off rather than blaming an optional mod (1.8.0).
+        java.util.Set<ResourceLocation> switchedOff = new java.util.LinkedHashSet<>();
+        if (files != unfiltered) {
+            for (Map.Entry<ResourceLocation, JsonElement> entry : unfiltered.entrySet()) {
+                if (!files.containsKey(entry.getKey())) {
+                    switchedOff.add(entry.getKey());
+                    declaredId(entry.getValue()).ifPresent(switchedOff::add);
+                }
+            }
+        }
         boolean strict = McaQuestsConfig.COMMON.strictJsonValidation.get();
         Map<ResourceLocation, QuestDefinition> loaded = new LinkedHashMap<>();
         Map<ResourceLocation, String> quarantined = new LinkedHashMap<>();
@@ -55,6 +71,7 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
         List<String> warnings = new ArrayList<>();
         Map<ResourceLocation, ResourceLocation> fileOf = new LinkedHashMap<>();
         Map<String, Integer> absentMods = new java.util.TreeMap<>();
+        UnavailableContent.Collector unavailable = new UnavailableContent.Collector(UnavailableContent.Kind.QUEST);
 
         for (Map.Entry<ResourceLocation, JsonElement> entry : files.entrySet()) {
             ResourceLocation fileId = entry.getKey();
@@ -68,6 +85,18 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
                     : StrictCodecs.parse(QuestDefinition.CODEC, JsonOps.INSTANCE, entry.getValue(),
                             message -> failure[0] = message);
             if (parsed.isEmpty()) {
+                Optional<QuestCondition> parsedConditions = parseConditions(entry.getValue());
+                Optional<IntegrationRequirements.Unavailable> missingCap = parsedConditions
+                        .flatMap(IntegrationRequirements::unavailable);
+                if (missingCap.isPresent()) {
+                    ResourceLocation declared = declaredId(entry.getValue()).orElse(fileId);
+                    unavailable.add(declared, missingCap.get(),
+                            UnavailableContent.sourceOf(manager, DIRECTORY, fileId),
+                            parseTitle(entry.getValue(), declared));
+                    quarantined.remove(fileId);
+                    quarantined.remove(declared);
+                    continue;
+                }
                 // Content for an optional mod that is not installed is excluded, not malformed (1.7.0);
                 // anything else that failed to parse is an error, as it always was.
                 boolean absentMod = OptionalModNamespaces.excludedForAbsentMod(failure[0], absentMods);
@@ -97,7 +126,6 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
         // entirely, not loaded and then hidden: nothing offers, assigns or chains into it. A copy a
         // player already accepted finds its descriptor and shows as paused (IntegrationRequirements).
         // This is a supported outcome, never a validation error, strict mode included.
-        UnavailableContent.Collector unavailable = new UnavailableContent.Collector(UnavailableContent.Kind.QUEST);
         Map<ResourceLocation, QuestDefinition> excluded = new LinkedHashMap<>();
         loaded.values().removeIf(def -> IntegrationRequirements.unavailable(def).map(why -> {
             unavailable.add(def.id(), why, UnavailableContent.sourceOf(manager, DIRECTORY, fileOf.get(def.id())),
@@ -114,6 +142,7 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
         TemplateValidator.validate(loaded, errors);
         FailureValidator.validate(loaded, errors);
         ObjectiveValidator.validate(loaded, errors, warnings);
+        GuidanceValidator.validate(loaded, warnings);
         AgeEligibilityValidator.validate(loaded, warnings);
         warnOnRewardless(loaded, warnings);
         warnOnProjectOnlyRewards(loaded, warnings);
@@ -130,10 +159,65 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
         excluded.keySet().forEach(quarantined::remove);
         unavailable.publish();
         OptionalModNamespaces.report("quest", absentMods);
-        QuestRegistry.replaceAll(loaded, errors, warnings, quarantined);
-        warnings.forEach(w -> McaQuests.LOGGER.warn("[MCA: Quests] {}", w));
+        // Which pack won each file, once per reload: a bundled upgrade must not be applied to a quest a
+        // datapack has overridden under the same id (1.8.0, BundledObjectiveMigrations).
+        Map<ResourceLocation, String> sources = new LinkedHashMap<>();
+        if (manager != null) {
+            loaded.keySet().forEach(id -> sources.put(id, UnavailableContent.sourceOf(manager, DIRECTORY, fileOf.get(id))));
+        }
+        loaded.keySet().forEach(switchedOff::remove);
+        QuestRegistry.replaceAll(loaded, errors, warnings, quarantined, sources, switchedOff);
+        warnings.stream()
+                .filter(w -> !isSuppressedBundledAnyRelativeWarning(w, fileOf, manager))
+                .forEach(w -> McaQuests.LOGGER.warn("[MCA: Quests] {}", w));
         McaQuests.LOGGER.info("Loaded {} MCA quest(s) with {} error(s), {} warning(s).",
                 loaded.size(), errors.size(), warnings.size());
+    }
+
+    private static Optional<QuestCondition> parseConditions(JsonElement element) {
+        if (!element.isJsonObject()) {
+            return Optional.empty();
+        }
+        JsonElement conds = element.getAsJsonObject().get("conditions");
+        if (conds == null || conds.isJsonNull()) {
+            return Optional.empty();
+        }
+        return ConditionTypes.CODEC.parse(JsonOps.INSTANCE, conds).result();
+    }
+
+    private static Component parseTitle(JsonElement element, ResourceLocation id) {
+        if (element.isJsonObject()) {
+            JsonElement title = element.getAsJsonObject().get("title");
+            if (title != null && !title.isJsonNull()) {
+                try {
+                    Component parsed = Component.Serializer.fromJson(title, RegistryAccess.EMPTY);
+                    if (parsed != null) {
+                        return parsed;
+                    }
+                } catch (RuntimeException ignored) {
+                    // Fall back to the conventional title key.
+                }
+            }
+        }
+        return Component.translatable("mcaquests.quest." + id.getPath().replace('/', '.') + ".title");
+    }
+
+    private static boolean isSuppressedBundledAnyRelativeWarning(String warning, Map<ResourceLocation, ResourceLocation> fileOf,
+                                                                 ResourceManager manager) {
+        if (McaQuestsConfig.COMMON.debugLogging.get() || !warning.contains("targets 'any' relative")
+                || !warning.startsWith("Quest '")) {
+            return false;
+        }
+        int end = warning.indexOf("': ", 7);
+        if (end <= 7) {
+            return false;
+        }
+        ResourceLocation questId = ResourceLocation.tryParse(warning.substring(7, end));
+        ResourceLocation fileId = questId == null ? null : fileOf.get(questId);
+        if (fileId == null) {
+            return false;
+        }
+        return BuiltinPack.isBundledSource(UnavailableContent.sourceOf(manager, DIRECTORY, fileId));
     }
 
     /**

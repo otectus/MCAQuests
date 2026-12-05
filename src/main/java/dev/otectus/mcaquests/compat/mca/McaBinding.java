@@ -295,7 +295,13 @@ public final class McaBinding {
             virtual(C_VILLAGE, "getBuildingsOfType", Object.class, 1);
     public static final Member BUILDING_GET_ID = virtual(C_BUILDING, "getId", int.class, 0);
     public static final Member BUILDING_GET_TYPE = virtual(C_BUILDING, "getType", Object.class, 0);
-    public static final Member BUILDING_GET_SIZE = virtual(C_BUILDING, "getSize", int.class, 0);
+    /**
+     * The building's floor footprint in cells. 7.8.0-beta.1 dropped {@code getSize()} (which held the scanned
+     * footprint's cell count) for {@code getFloorCells()}, the same cells as a set; both are optional since 1.9.1
+     * and {@code McaHandles.buildingSize} reads whichever bound. {@code McaBindingProbeTest} requires one.
+     */
+    public static final Member BUILDING_GET_SIZE = optionalVirtual(C_BUILDING, "getSize", int.class, 0);
+    public static final Member BUILDING_GET_FLOOR_CELLS = optionalVirtual(C_BUILDING, "getFloorCells", Object.class, 0);
     public static final Member BUILDING_GET_CENTER = virtual(C_BUILDING, "getCenter", Object.class, 0);
 
     // Build-area geometry and building completeness (1.7.0). All optional: each only sharpens what a
@@ -366,7 +372,7 @@ public final class McaBinding {
             VILLAGE_GET_ID, VILLAGE_GET_NAME, VILLAGE_GET_CENTER, VILLAGE_IS_WITHIN_BORDER,
             VILLAGE_RESIDENT_UUIDS, VILLAGE_GET_RESIDENTS, VILLAGE_HAS_RESIDENT, VILLAGE_STORAGE_BUFFER,
             VILLAGE_GET_BUILDINGS, VILLAGE_BUILDINGS_OF_TYPE,
-            BUILDING_GET_ID, BUILDING_GET_TYPE, BUILDING_GET_SIZE, BUILDING_GET_CENTER,
+            BUILDING_GET_ID, BUILDING_GET_TYPE, BUILDING_GET_SIZE, BUILDING_GET_FLOOR_CELLS, BUILDING_GET_CENTER,
             VILLAGE_GET_BOX, BUILDING_IS_COMPLETE, BUILDING_TYPES_GET, BUILDING_TYPES_GET_TYPE, BUILDING_TYPES_ALL,
             BUILDING_TYPE_GROUPS,
             VILLAGE_MANAGER_GET, VILLAGE_MANAGER_GET_OR_EMPTY, FIND_NEAREST_VILLAGE,

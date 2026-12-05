@@ -1,0 +1,5 @@
+{
+  "outcome": "project_completed",
+  "trigger": "mcaquests:project_completed",
+  "magnitude": 2.0
+}

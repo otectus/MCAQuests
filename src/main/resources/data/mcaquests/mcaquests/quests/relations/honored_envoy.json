@@ -40,9 +40,10 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "minecraft:paper",
-      "count": 8
+      "count": 8,
+      "consume": true
     }
   ],
   "rewards": [

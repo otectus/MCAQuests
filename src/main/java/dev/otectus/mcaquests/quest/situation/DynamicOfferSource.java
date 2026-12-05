@@ -64,7 +64,8 @@ public final class DynamicOfferSource {
         if (villageId.isEmpty()) {
             return List.of();
         }
-        List<SituationInstance> open = SituationSavedData.get(server).openInstancesInVillage(villageId.getAsInt());
+        List<SituationInstance> open = SituationSavedData.get(server)
+                .openInstancesInVillage(villager.level().dimension().location(), villageId.getAsInt());
         if (open.isEmpty()) {
             return List.of();
         }
@@ -120,7 +121,8 @@ public final class DynamicOfferSource {
         }
         OptionalInt villageId = McaCompat.getHomeVillageId(pass.villager());
         return villageId.isPresent()
-                && SituationSavedData.get(server).hasOpenOfDef(villageId.getAsInt(), defId.get());
+                && SituationSavedData.get(server).hasOpenOfDef(
+                        pass.villager().level().dimension().location(), villageId.getAsInt(), defId.get());
     }
 
     /**

@@ -39,24 +39,28 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "iceandfire:dragonarmor_netherite_head",
-      "count": 1
+      "count": 1,
+      "consume": true
     },
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "iceandfire:dragonarmor_netherite_neck",
-      "count": 1
+      "count": 1,
+      "consume": true
     },
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "iceandfire:dragonarmor_netherite_body",
-      "count": 1
+      "count": 1,
+      "consume": true
     },
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "iceandfire:dragonarmor_netherite_tail",
-      "count": 1
+      "count": 1,
+      "consume": true
     }
   ],
   "rewards": [

@@ -2,6 +2,8 @@ package dev.otectus.mcaquests.compat;
 
 import net.minecraft.core.BlockPos;
 
+import java.util.Optional;
+
 /**
  * One building MCA has registered for a village, as enumerated across the whole village rather than
  * looked up at a position.
@@ -16,7 +18,25 @@ import net.minecraft.core.BlockPos;
  * docks in a village is an MCA read cross-referenced against Townstead's ids rather than a Townstead
  * call. Tier parsing is shared with {@link TownsteadBuildingView} so the two can never disagree.
  */
-public record TownsteadVillageBuilding(int id, String type, int size, BlockPos center) {
+public record TownsteadVillageBuilding(int id, String type, int size, BlockPos center, Optional<Boolean> complete) {
+
+    public TownsteadVillageBuilding {
+        complete = complete == null ? Optional.empty() : complete;
+    }
+
+    /** The shape before 1.8.2, for a registry read that says nothing about completeness. */
+    public TownsteadVillageBuilding(int id, String type, int size, BlockPos center) {
+        this(id, type, size, center, Optional.empty());
+    }
+
+    /**
+     * True when the building is known to be complete (1.8.2). A read that could not say counts as complete,
+     * as every registered building did before MCA exposed the flag; {@code false} means MCA reported the
+     * building as missing blocks its type requires.
+     */
+    public boolean completeOrUnknown() {
+        return complete.orElse(true);
+    }
 
     /** The tier in a {@code _lN} suffix, or {@code 1} for an untiered building. */
     public int level() {

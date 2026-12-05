@@ -49,7 +49,8 @@ public final class SituationFocus {
         if (sourceId.isEmpty() || villageId.isEmpty()) {
             return Optional.empty();
         }
-        return SituationSavedData.get(server).openInstancesInVillage(villageId.getAsInt()).stream()
+        return SituationSavedData.get(server)
+                .openInstancesInVillage(giver.level().dimension().location(), villageId.getAsInt()).stream()
                 .filter(instance -> instance.defId().equals(sourceId.get()))
                 .findFirst();
     }

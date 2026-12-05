@@ -7,6 +7,7 @@ import dev.otectus.mcaquests.quest.guidance.GuidanceKind;
 import dev.otectus.mcaquests.quest.guidance.GuidanceTarget;
 import dev.otectus.mcaquests.quest.target.ItemTarget;
 import dev.otectus.mcaquests.quest.target.LocationAnchor;
+import dev.otectus.mcaquests.quest.target.ObjectiveArea;
 import dev.otectus.mcaquests.quest.target.VillagerTarget;
 import dev.otectus.mcaquests.state.ActiveQuest;
 import net.minecraft.core.BlockPos;
@@ -129,6 +130,9 @@ public final class ObjectiveSupport {
      */
     public static Optional<Component> boundTargetLost(VillagerTarget target, ActiveQuest active,
                                                       ObjectiveProgress progress, ServerLevel level) {
+        if (target == null || active == null || progress == null || level == null) {
+            return Optional.empty();
+        }
         UUID bound = progress.targetUuid();
         // An unbound office waits for an appointment. Once a person is bound, their former office's
         // vacancy is irrelevant: an escort still means that same villager after abdication.
@@ -217,21 +221,76 @@ public final class ObjectiveSupport {
      * A {@link LocationAnchor} as guidance the client can draw, or empty while it will not resolve.
      *
      * <p>Six objective types carry an anchor and none of them wanted a different answer, so they
-     * share this one rather than each growing a copy that could drift. Resolution is cheap here — an
-     * anchor reads a villager's residency or a village centre, it does not search the world — so
-     * unlike a structure or biome hint it is recomputed every pass and follows a village whose centre
-     * moves.
+     * share this one rather than each growing a copy that could drift.
      *
-     * <p>Empty rather than a fallback when the anchor cannot resolve: an unloaded giver or an
-     * unsurveyed building is a temporary "not yet", and drawing the player's own feet in the meantime
-     * would be a marker that means nothing.
+     * <p>Since 1.8.1 it reads the quest's {@link LocationAnchor#binding binding}, so the marker names the
+     * destination the job was accepted for, in its own world — a destination in another dimension is
+     * sent with that dimension, and the tracker says which world to go to instead of pointing through
+     * bedrock. A village anchor is a horizontal area: its target is marked {@code horizontal}, stood on
+     * the loaded terrain, and a vanilla-located centre is marked approximate. A destination still being
+     * searched for, or one an older quest never recorded, is a line of text saying so.
+     *
+     * <p>Empty while the provider cannot answer: an unloaded giver or an unsurveyed building is a
+     * temporary "not yet", and drawing the player's own feet in the meantime would be a marker that
+     * means nothing.
      */
     public static Optional<GuidanceTarget> anchorGuidance(LocationAnchor anchor, ServerPlayer player,
                                                           ActiveQuest active, ServerLevel level,
                                                           int arriveRadius) {
-        return anchor.resolveTarget(player, active, level).map(resolved -> GuidanceTarget.ofPos(
-                resolved.pos(), level, anchor.guidanceKind(resolved.villageId().isPresent()),
-                anchor.describe(player, active, level), arriveRadius, false));
+        LocationAnchor.Binding binding = anchor.binding(player, active);
+        switch (binding.status()) {
+            case PENDING -> {
+                return Optional.of(GuidanceTarget.instruction(level.dimension(), Component.translatable(
+                        "mcaquests.guidance.destination.searching", anchor.describe(player, active, level))));
+            }
+            case UNBOUND -> {
+                return Optional.of(GuidanceTarget.instruction(level.dimension(), Component.translatable(
+                        "mcaquests.guidance.destination.unbound", active.villagerName())));
+            }
+            case NOT_FOUND -> {
+                return Optional.of(GuidanceTarget.instruction(level.dimension(), Component.translatable(
+                        "mcaquests.guidance.destination.not_found", anchor.effectiveNearestRadius())));
+            }
+            default -> {
+            }
+        }
+        return binding.location().map(location -> {
+            net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension =
+                    net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
+                            location.dimension());
+            GuidanceTarget target = GuidanceTarget.ofPos(location.pos(), dimension,
+                    anchor.guidanceKind(location.villageId().isPresent()), anchor.describe(player, active, level),
+                    arriveRadius, location.approximate());
+            if (ObjectiveArea.metricFor(anchor.type()) != ObjectiveArea.Metric.HORIZONTAL) {
+                return target;
+            }
+            ServerLevel there = player.getServer() == null ? null : player.getServer().getLevel(dimension);
+            return target.asHorizontal(displayPosition(there, location.pos()));
+        });
+    }
+
+    /**
+     * Where to stand a marker for a horizontal area centred on {@code center}: on the terrain at its X/Z
+     * when that column is loaded, otherwise at {@code center} itself (which the client then labels
+     * approximate). Never loads or generates a chunk for a better number.
+     */
+    static BlockPos displayPosition(@javax.annotation.Nullable ServerLevel level, BlockPos center) {
+        if (level == null || !level.hasChunkAt(center)) {
+            return center;
+        }
+        int surface = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                center.getX(), center.getZ());
+        return new BlockPos(center.getX(), Math.max(level.getMinBuildHeight(), surface), center.getZ());
+    }
+
+    /**
+     * Where an anchored objective's positional work counts, and why it cannot be judged when it cannot
+     * (1.8.1). The one place build and defence objectives turn a binding into an area, so both measure
+     * the same way: horizontally around a village, in three dimensions around a point.
+     */
+    public static Optional<ObjectiveArea> area(LocationAnchor anchor, ServerPlayer player, ActiveQuest active,
+                                               int radius) {
+        return anchor.area(player, active, radius);
     }
 
     /**
@@ -289,7 +348,7 @@ public final class ObjectiveSupport {
         return a.distanceToSqr(b) <= radius * radius;
     }
 
-    /** Total count of items matching {@code item} in the player's inventory. */
+    /** Total count of items matching {@code item} in the player's inventory (including Numismatic purse coins). */
     public static int countMatching(ServerPlayer player, ItemTarget item) {
         int found = 0;
         Inventory inv = player.getInventory();
@@ -298,6 +357,10 @@ public final class ObjectiveSupport {
             if (item.matches(stack)) {
                 found += stack.getCount();
             }
+        }
+        if (item.item().isPresent() && item.tag().isEmpty()) {
+            int purse = dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, item.item().get());
+            return (int) Math.min(Integer.MAX_VALUE, (long) found + purse);
         }
         return found;
     }
@@ -386,6 +449,16 @@ public final class ObjectiveSupport {
                                          int arrivalRadius, int minJourney) {
         return isJourneyArmed(progress, level.getGameTime(), active.startGameTime(),
                 withinJourneyOf(subject, level, dest, arrivalRadius, minJourney));
+    }
+
+    /**
+     * Whether a journey objective is still waiting for its journey to begin (1.9.0): the quest was
+     * granted with the subject already at the destination, so arriving cannot count until they have
+     * been away. Read-only; it reports what {@link #isJourneyArmed} last recorded and changes nothing.
+     */
+    public static boolean journeyPending(ObjectiveProgress progress) {
+        CompoundTag extra = progress.extra();
+        return extra.contains(K_STARTED_AWAY) && !extra.getBoolean(K_STARTED_AWAY);
     }
 
     /**

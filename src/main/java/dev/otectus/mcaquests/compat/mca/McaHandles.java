@@ -151,6 +151,7 @@ public final class McaHandles {
     private static final MethodHandle H_BUILDING_ID = R.handle(McaBinding.BUILDING_GET_ID);
     private static final MethodHandle H_BUILDING_TYPE = R.handle(McaBinding.BUILDING_GET_TYPE);
     private static final MethodHandle H_BUILDING_SIZE = R.handle(McaBinding.BUILDING_GET_SIZE);
+    private static final MethodHandle H_BUILDING_FLOOR_CELLS = R.handle(McaBinding.BUILDING_GET_FLOOR_CELLS);
     private static final MethodHandle H_BUILDING_CENTER = R.handle(McaBinding.BUILDING_GET_CENTER);
     private static final MethodHandle H_VILLAGE_BOX = R.handle(McaBinding.VILLAGE_GET_BOX);
     private static final MethodHandle H_BUILDING_COMPLETE = R.handle(McaBinding.BUILDING_IS_COMPLETE);
@@ -686,8 +687,15 @@ public final class McaHandles {
         return type instanceof String s ? s : "";
     }
 
+    /** The building's floor footprint in cells: {@code getSize()} up to MCA 7.7, {@code getFloorCells().size()} from 7.8. */
     public static int buildingSize(Object building) {
-        return building == null ? 0 : intOf(H_BUILDING_SIZE, building);
+        if (building == null) {
+            return 0;
+        }
+        if (R.has(McaBinding.BUILDING_GET_SIZE)) {
+            return intOf(H_BUILDING_SIZE, building);
+        }
+        return ref(H_BUILDING_FLOOR_CELLS, building) instanceof java.util.Collection<?> cells ? cells.size() : 0;
     }
 
     public static int buildingId(Object building) {

@@ -154,16 +154,23 @@ public record SourceHint(Optional<ResourceLocation> structure, Optional<TagKey<S
                 return route;
             }
             case OTHER_DIMENSION_NO_ROUTE -> {
-                return Optional.of(GuidanceTarget.otherDimension(dimension.get()));
+                // The same typed answer a visit_dimension objective gives (1.9.0): searching, no known
+                // way, or a dimension the mod cannot route to, each in its own words.
+                ResourceKey<Level> destination = ResourceKey.create(Registries.DIMENSION, dimension.get());
+                return Optional.of(GuidanceTarget.instruction(destination, Portals.route(level,
+                        player.blockPosition(), destination,
+                        dev.otectus.mcaquests.state.QuestCapabilities.get(player)
+                                .map(data -> data.knownPlaces()).orElse(null)).explanation()));
             }
             case SAME_DIMENSION -> {
                 // Nothing to route; the searches below answer in the world the player is standing in.
             }
         }
-        Optional<GuidanceTarget> anchored = anchor.flatMap(a -> a.resolveTarget(player, active, level)
-                .map(resolved -> GuidanceTarget.ofPos(resolved.pos(), level,
-                        resolved.villageId().isPresent() ? GuidanceKind.VILLAGE : GuidanceKind.LOCATION,
-                        a.describe(player, active, level), AREA_ARRIVE_RADIUS, false)));
+        // The objectives' own anchor guidance (1.8.1), so a hint names the bound destination in its own
+        // world — and a village as a horizontal area — instead of three coordinates in whichever world the
+        // player happens to stand in.
+        Optional<GuidanceTarget> anchored = anchor.flatMap(a -> dev.otectus.mcaquests.quest.objective.ObjectiveSupport
+                .anchorGuidance(a, player, active, level, AREA_ARRIVE_RADIUS));
         if (anchored.isPresent()) {
             return anchored;
         }
@@ -229,11 +236,10 @@ public record SourceHint(Optional<ResourceLocation> structure, Optional<TagKey<S
         if (level.dimension().equals(destination)) {
             return Optional.empty();
         }
-        return Portals.routeTo(level, player.blockPosition(), destination)
-                .map(pos -> GuidanceTarget.ofPos(pos, level, GuidanceKind.PORTAL,
-                        Component.translatable("mcaquests.guidance.route_to",
-                                dev.otectus.mcaquests.quest.DisplayNames.name(dimension.get())),
-                        AREA_ARRIVE_RADIUS, false));
+        return Portals.route(level, player.blockPosition(), destination,
+                        dev.otectus.mcaquests.state.QuestCapabilities.get(player)
+                                .map(data -> data.knownPlaces()).orElse(null))
+                .target(level, AREA_ARRIVE_RADIUS);
     }
 
     /** How the HUD names this source when it has no resolved position to name instead. */

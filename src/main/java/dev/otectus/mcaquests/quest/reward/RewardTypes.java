@@ -71,6 +71,10 @@ public final class RewardTypes {
     public static final QuestRewardType<TownsteadReactionReward> TOWNSTEAD_REACTION =
             register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "townstead_reaction"),
                     TownsteadReactionReward.CODEC);
+    /** 1.8.2: Townstead career experience for the player, the only Townstead write made to a player. */
+    public static final QuestRewardType<TownsteadPlayerCareerXpReward> TOWNSTEAD_PLAYER_CAREER_XP =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "townstead_player_career_xp"),
+                    TownsteadPlayerCareerXpReward.CODEC);
 
     // v0.7.0 — grants a player title (village-scoped or global).
     public static final QuestRewardType<GrantTitleReward> GRANT_TITLE =
@@ -96,6 +100,10 @@ public final class RewardTypes {
     // M4 — grants FTB Quests progress for the player's team (complete task, complete quest, or reset task).
     public static final QuestRewardType<FtbqProgressReward> FTBQ_PROGRESS =
             register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "ftbq_progress"), FtbqProgressReward.CODEC);
+
+    /** Treasury-backed reward line for external contracts (1.9.1). */
+    public static final QuestRewardType<ExternalReward> EXTERNAL =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "external_reward"), ExternalReward.CODEC);
 
     public static final Codec<QuestRewardType<?>> TYPE_CODEC = ResourceLocation.CODEC.flatXmap(
             id -> {

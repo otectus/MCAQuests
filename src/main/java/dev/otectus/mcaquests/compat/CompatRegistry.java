@@ -75,13 +75,17 @@ public final class CompatRegistry {
     }
 
     public Optional<CompatProvider> provider(String providerId) {
-        return Optional.ofNullable(providers.get(providerId));
+        if (providerId == null) {
+            return Optional.empty();
+        }
+        String normalised = providerId.toLowerCase(java.util.Locale.ROOT);
+        CompatProvider exact = providers.get(providerId);
+        return Optional.ofNullable(exact != null ? exact : providers.get(normalised));
     }
 
     /** True when {@code providerId} is registered and declares {@code capabilityId} as present. */
     public boolean has(String providerId, String capabilityId) {
-        CompatProvider provider = providers.get(providerId);
-        return provider != null && provider.has(capabilityId);
+        return provider(providerId).map(p -> p.has(capabilityId)).orElse(false);
     }
 
     /** The provider that owns a resource namespace, if one claims it. */

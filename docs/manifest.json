@@ -1,0 +1,108 @@
+{
+  "project_slug": "mca-quests",
+  "project_title": "MCA: Quests",
+  "mod_id": "mcaquests",
+  "publish_to_site": true,
+  "versions": [
+    "1.20.1",
+    "1.21.1",
+    "26.2"
+  ],
+  "loaders": [
+    "Forge",
+    "NeoForge",
+    "Fabric"
+  ],
+  "guides": [
+    {
+      "file": "GETTING_STARTED.md",
+      "slug": "mca-quests-getting-started",
+      "title": "MCA: Quests: Getting Started",
+      "nav_title": "Getting Started",
+      "section": "players",
+      "order": 1,
+      "summary": "Install MCA: Quests across supported loaders, learn keybinds and controls, and complete your first villager quest in minutes."
+    },
+    {
+      "file": "QUESTS_AND_DELIVERY.md",
+      "slug": "mca-quests-quests-and-delivery",
+      "title": "MCA: Quests: Quests, Chains & Delivery",
+      "nav_title": "Quests & Delivery",
+      "section": "players",
+      "order": 2,
+      "summary": "How villager offers roll, Quest Log management, branching chains, deadlines, escorts, and multi-turn MCA Gift item delivery."
+    },
+    {
+      "file": "WAYFINDER_AND_MAPS.md",
+      "slug": "mca-quests-wayfinder-and-maps",
+      "title": "MCA: Quests: Wayfinder & Map Integrations",
+      "nav_title": "Wayfinder & Maps",
+      "section": "players",
+      "order": 3,
+      "summary": "Use the pinned HUD tracker, 3D Wayfinder markers, screen-edge arrows, Action Lens inspection, and JourneyMap, Xaero, or Map Atlases pins."
+    },
+    {
+      "file": "LIVING_VILLAGE_AND_PROGRESSION.md",
+      "slug": "mca-quests-villages-and-progression",
+      "title": "MCA: Quests: Village Projects, Situations & Reputation",
+      "nav_title": "Villages & Progression",
+      "section": "players",
+      "order": 4,
+      "summary": "Collaborate on multi-phase Village Projects, respond to emergent Situations, and climb Village Reputation tiers for titles and rewards."
+    },
+    {
+      "file": "COMMANDS.md",
+      "slug": "mca-quests-commands",
+      "title": "MCA: Quests: Commands Reference",
+      "nav_title": "Commands",
+      "section": "pack-makers",
+      "order": 5,
+      "summary": "Complete server and client command reference for quest inspection, active instance repair, projects, reputation, FTB Quests, and maps."
+    },
+    {
+      "file": "CONFIGURATION.md",
+      "slug": "mca-quests-configuration",
+      "title": "MCA: Quests: Configuration Reference",
+      "nav_title": "Configuration",
+      "section": "pack-makers",
+      "order": 6,
+      "summary": "Every key, default, range, and TOML section path across mcaquests-common.toml and mcaquests-client.toml."
+    },
+    {
+      "file": "COMPATIBILITY.md",
+      "slug": "mca-quests-compatibility",
+      "title": "MCA: Quests: Mod Compatibility",
+      "nav_title": "Compatibility",
+      "section": "pack-makers",
+      "order": 7,
+      "summary": "Integration details for Townstead, MCA Capitals, Bountiful, Ice and Fire, FTB Quests, map mods, currency mods, and MCA sister mods."
+    },
+    {
+      "file": "PACK_AUTHORS.md",
+      "slug": "mca-quests-pack-authors",
+      "title": "MCA: Quests: Pack Authors & Datapacks",
+      "nav_title": "Pack Authors",
+      "section": "pack-makers",
+      "order": 8,
+      "summary": "Copy-pasteable inline JSON examples and complete type tables for quests, templates, chains, projects, situations, and voice pools."
+    },
+    {
+      "file": "PORTS_AND_MIGRATION.md",
+      "slug": "mca-quests-ports-and-migration",
+      "title": "MCA: Quests: Ports & Migration",
+      "nav_title": "Ports & Migration",
+      "section": "pack-makers",
+      "order": 9,
+      "summary": "Compare Forge 1.20.1, NeoForge 1.21.1, and Fabric 1.20.1/26.2 feature parity, tag changes, and save migration steps."
+    },
+    {
+      "file": "FAQ.md",
+      "slug": "mca-quests-faq",
+      "title": "MCA: Quests: FAQ & Troubleshooting",
+      "nav_title": "FAQ & Troubleshooting",
+      "section": "players",
+      "order": 10,
+      "summary": "Solve common issues with villager offers, Gift item delivery, Map Atlases or Wayfinder visibility, held rewards, and config reloading."
+    }
+  ]
+}

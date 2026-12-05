@@ -9,6 +9,8 @@ The configuration system is now NeoForge `ModConfigSpec` (was Forge `ForgeConfig
 
 Edit with the game closed (or close the world), then relaunch / rejoin — these are loaded at startup, not via `/reload` (that command only reloads the quest **datapack**, not the config).
 
+> **Note on exact TOML headers (`1.20.1` Forge & `1.21.1` NeoForge):** Several nested subsections in `mcaquests-common.toml` serialize on disk under repeated parent prefixes (for example `[rewards.rewards.reputation]`, `[rewards.rewards.behavior]`, `[rewards.rewards.compat.compat.crime]`, and `[rewards.rewards.compat.compat.compat.townstead]`). The headings below use short names (`[behavior]`, `[compat.townstead]`); see [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for the full nested TOML path table.
+
 ---
 
 ## Common (`mcaquests-common.toml`)
@@ -16,7 +18,7 @@ Edit with the game closed (or close the world), then relaunch / rejoin — these
 ### `[quests]`
 | Option | Default | What it does |
 |---|---|---|
-| `enableDefaultQuestPack` | `true` | Load the built-in content this mod ships with. Set `false` to run only your own datapack's quests, projects, situations, titles and tier ladders. A datapack that *overrides* a bundled file keeps its override — what is skipped is decided by which pack won the merge, not by the namespace. |
+| `enableDefaultQuestPack` | `true` | Load the built-in content this mod ships with. Set `false` to run only your own datapacks' quests, projects, situations, titles, tier ladders and voice pools. That includes the quests and situations in the optional-mod packs it mounts for Ice and Fire, Bountiful and MCA Capitals; their own `enableBuiltinContent` switches only decide whether a pack is mounted at all. A datapack that *overrides* a bundled file keeps its override — what is skipped is decided by which pack won the merge, not by the namespace. Read at every datapack load (server start and `/reload`); while it is off, each loader logs how many built-in definitions it skipped. Quests players already hold from the built-in content stay in their log, paused with a line saying the built-in quests are turned off, and can be abandoned. Before 1.8.0 this switch had no effect on either loader. |
 | `maxActiveQuestsPerPlayer` | `10` | Hard cap on a player's simultaneously-active quests. |
 | `maxActiveQuestsPerVillager` | `1` | Cap on active quests per individual villager, per player. |
 | `offersPerVillager` | `3` | How many quest cards a villager shows at once. The cards scroll, so this is not limited by screen height. |
@@ -29,7 +31,7 @@ Edit with the game closed (or close the world), then relaunch / rejoin — these
 | Option | Default | What it does |
 |---|---|---|
 | `requireOriginalVillagerForTurnIn` | `true` | What a quest that states no `turn_in.mode` means: `true` hands it back to the villager who gave it, `false` to any MCA villager. A quest that *does* state a mode always wins; this only fills in the blank. |
-| `allowTurnInToSameProfessionIfOriginalMissing` | `false` | Let an `original_giver` quest be handed to any villager of the giver's trade, but only while the giver is **not** present in the world. A giver standing next to the player always takes their own quest back, flag or no flag. An unloaded giver cannot be told apart from a dead one — the quest stores no last-known position — so an unloaded giver also permits the fallback. |
+| `allowTurnInToSameProfessionIfOriginalMissing` | `false` | Let an `ORIGINAL_GIVER` quest be handed to any villager of the giver's trade, but only while the giver is **not present** in the world. A giver standing right there always takes their own quest back, flag or no flag. An unloaded giver cannot be told apart from a dead one — the quest stores no last-known position — so an unloaded giver also permits the fallback. |
 | `failQuestIfGiverDies` | `false` | If `true`, a quest fails when its giver dies; otherwise it waits / can be turned in elsewhere per its mode. |
 | `enableMcaGiftDelivery` | `true` | Let MCA's own **Gift** action pay a quest delivery: one item per gift, to the villager the quest actually named. A gift no quest asked for keeps MCA's ordinary behaviour untouched — hearts, mood, saturation and every special case. Turn it off to diagnose a compatibility problem; the **Deliver** button in the quest menu is unaffected either way. |
 | `legacyInteractDelivery` | `false` | Restore the pre-1.6.5 behaviour where simply right-clicking the recipient handed over a whole delivery payload. **Off by default, deliberately:** that click is also the click that opens a conversation, so a player who meant to talk could lose the goods without ever choosing to hand them over. When on, it uses exactly the same transaction as the **Deliver** button and explains a refusal instead of failing silently — except for a click on the wrong villager or on an already-finished delivery, which stay silent so an ordinary conversation click says nothing. |
@@ -58,8 +60,9 @@ The `mcaquests:currency` reward says *"pay the player some money"* and lets the 
 
 | Option | Default | What it does |
 |---|---|---|
-| `currencyProvider` | `VANILLA` | What currency is paid in: `VANILLA` (emeralds), `NUMISMATICS` (Create: Numismatics coins), or `CUSTOM`. |
+| `currencyProvider` | `VANILLA` | What currency is paid in: `VANILLA` (emeralds), `NUMISMATICS` (Create: Numismatics coins), `NUMISMATIC_OVERHAUL` (Numismatic Overhaul Reforged / Reforged Again coins), or `CUSTOM`. |
 | `numismaticsCurrencyItem` | `numismatics:spur` | Item id used when the provider is `NUMISMATICS`. The spur is the smallest denomination, so small datapack amounts stay meaningful. |
+| `numismaticOverhaulCurrencyItem` | `numismaticoverhaul:silver_coin` | Item id used when the provider is `NUMISMATIC_OVERHAUL`. Numismatic Overhaul prices an emerald at 125 bronze, so a silver coin (100 bronze) is about one emerald and the default bands keep their meaning. `bronze_coin` and `gold_coin` also work. |
 | `customCurrencyItem` | `minecraft:emerald` | Item id used when the provider is `CUSTOM`. |
 | `currencyFallback` | `EMERALDS` | What happens when the configured item cannot be resolved (mod not installed, id typo): `EMERALDS` pays emeralds instead, `DISABLE` grants nothing. Either way the problem is logged **once**, not once per turn-in. |
 | `easyCurrencyMin` / `easyCurrencyMax` | `1` / `2` | Payout range for a quest with `"difficulty": "easy"`. |
@@ -112,12 +115,17 @@ To pace it differently, use `heartsRewardMultiplier`: `0.5` roughly doubles the 
 | `minEscortDistanceFromVillage` | `500` | How far, in blocks measured horizontally, the giver villager must be from the **nearest village** before **any** `escort_entity` quest is offered — the check that stops a villager standing in the middle of town asking to be walked home. A village here means a vanilla or modded village structure in the `#mcaquests:villages` tag, an MCA Reborn village, or an MCA Capitals capital. Finding structure villages happens off the server thread, so while the answer is still pending escort quests are withheld rather than offered. Set `0` to disable the check entirely. Range `0`–`2048`. |
 | `villagePoiDetectionRadius` | `64` | Radius, in blocks, of the cheap meeting-point (village bell) check used by `minEscortDistanceFromVillage` above; the effective radius is the smaller of this and the gate distance. The lookup can read point-of-interest data from disk for chunks that are not loaded, so it is capped well below the gate distance to bound that cost; the structure scan covers the rest. Set `0` to skip the bell check. Range `0`–`128`. |
 | `extraVillageStructures` | *(empty)* | Extra structure ids, or `#tag` ids, counted as villages by the escort gate above, for village mods that do not join `#minecraft:village`. Entries that do not resolve are ignored. Example: `["somemod:big_town", "#somemod:settlements"]`. |
-| `highlightQuestTargets` | `true` | Outline, through walls, the villager the quest you are **following** currently wants you to reach — the delivery recipient, the escortee, the villager to heal/cure/protect/defend, or (once every objective is done) the villager you hand the quest back to. Sent to the quest owner only; other players never see your outlines. Through 1.4.3 this outlined a villager for *every* objective of *every* active quest, plus the giver of any quest that named nobody, for the quest's whole lifetime — see `highlightAllActiveQuests`. |
-| `highlightAllActiveQuests` | `false` | Restore the pre-1.5.0 behaviour: outline every active quest's target at once instead of only the quest you are following. The giver fallback is **not** restored — outlining somebody because they once gave you a quest carried no information. |
+| `highlightQuestTargets` | `true` | Outline, through walls, the villager the task guidance is on currently wants you to reach — the quest you follow, or under **Auto** the recommended one: the delivery recipient, the escortee, the villager to heal/cure/protect/defend, or (once every objective is done) the villager you hand the quest back to. Sent to the quest owner only; other players never see your outlines. Since 1.9.0 nothing is outlined while your guidance is **Off**, nor for a step whose place the quest's pack withholds or shows only as an area. Through 1.4.3 this outlined a villager for *every* objective of *every* active quest, plus the giver of any quest that named nobody, for the quest's whole lifetime — see `highlightAllActiveQuests`. |
+| `highlightAllActiveQuests` | `false` | Restore the pre-1.5.0 behaviour: outline every active quest's target at once instead of only the quest you are following. The giver fallback is **not** restored — outlining somebody because they once gave you a quest carried no information. Since 1.9.0 it keeps the same limits as the default outline: nothing while your guidance is **Off**, nothing for a paused quest, and nobody whose place the pack withholds or shows only as an area. |
 | `guidanceSearchIntervalTicks` | `200` | How long before an objective retries a completed world search that found nothing. Pending structure searches are polled without this delay; successful coordinates remain saved on the objective across restarts. The shared structure cache also retains completed misses for 200 ticks. Range `20`–`24000`. |
 | `guidanceSearchesPerPass` | `1` | How many synchronous searches one player's guidance pass may run. Since 1.7.0 the built-in biome and block searches no longer count against it — they run on the server-wide queue described below — so it limits only an add-on objective that searches through `LocateCache.resolve`. Other objectives retry next pass. Structure searches use a separate server-wide queue with one outstanding chunk request, at most eight queue steps per tick, and a soft 2 ms processing budget. Range `1`–`8`. |
 | `guidanceStructureSearchRadius` | `8` | Maximum random-spread structure search radius in **placement regions**, not chunks. A region spans the structure's configured spacing (27 chunks for a vanilla Nether fortress). The previous vanilla radius of 100 could examine up to 40,401 candidate regions per placement; 8 limits that to 289. Higher values reach farther but request more chunk data over time. Strongholds use their finite ring-position list instead. Range `0`–`100`. |
-| `autoTrackNewQuests` | `true` | Accepting a quest starts following it when you are not already following one, so the marker and the tracker point at it without being asked. Set `false` to choose with the pin in the quest log instead. A **server** setting, because the server decides what to point you at. |
+| `autoTrackNewQuests` | `true` | A quest you have just accepted is the one **recommendations** put forward first. Since 1.9.0 accepting a quest no longer pins it: a player following another task keeps following it, and a player with guidance **Off** stays off. Set `false` to let recommendations rank a new quest with the rest. A **server** setting, because the server decides what to point you at. |
+| `guidanceMostExplicitReveal` | `STANDARD` | The most explicit place guidance may give for any quest (1.9.0). `STANDARD` shows the place the mod resolves; `REGION` rounds every place to a 96-block area to search; `WITHHELD` sends no place at all, leaving the instructions and the pack's hints. A quest's own `guidance` block may ask for less than this and never more. Applied on the server before anything is sent, so no client setting can reveal what this withholds. |
+| `guidanceRememberWhereabouts` | `true` | Remember where a player's own quest givers were last seen while loaded, and the portals that player has actually walked through (1.9.0). A finished quest whose giver is in an unloaded chunk then says *last seen near…* instead of nothing, and a dimension objective can point at a portal the player has used. Kept in that player's own quest data — at most 64 people and 16 portals — so it belongs to one world. Nothing is searched for or force-loaded. `false` records nothing new. |
+| `guidanceWhereaboutsMaxAgeDays` | `20` | How many in-game days a remembered sighting or portal is kept. `0` keeps them until the 64/16 limits push the oldest out. Range `0`–`365`. |
+| `guidanceProgressFeedback` | `true` | Tell a player when something they did counted (*"The Fevered Word: 2 / 3 people"*), and keep the short history the journal's detail page shows under **Recent progress** (1.9.0). Earned progress only: what a player is carrying and conditions being held are never announced. |
+| `guidanceInspectDistance` | `12` | How far away, in blocks, a villager, creature or block may be for the **Inspect Quest Task** key (the Action Lens) to ask about it (1.9.0). The server checks this itself; the target must also be loaded and in the player's own dimension. Range `4`–`32`. |
 | `highlightUsesGlowingEffect` | `false` | Legacy highlighting mode. Applies the vanilla **Glowing status effect** to the villager itself instead of drawing a per-player outline. That effect is world state, so **every player on the server sees it** and it can appear in minimaps and shader outlines — which is why it is no longer the default. Only enable it if you want that behaviour back. |
 | `questChatMessages` | `true` | Send a short chat confirmation when a quest is accepted or completed. |
 
@@ -178,7 +186,7 @@ The project tracker's two client keys, `showProjectTrackerHud` and `projectTrack
 ### `[compat.validation]`
 | Option | Default | What it does |
 |---|---|---|
-| `logMissingOptionalContent` | `true` | Warn once per reload for each quest that could not be loaded because it names content from a mod that is not installed. Such a quest is quarantined either way — a copy a player already holds is paused rather than lost, and it comes back when the content does. Turn this off on a server that deliberately ships packs for mods it does not run. |
+| `logMissingOptionalContent` | `true` | Warn once per reload for each quest that could not be loaded because it names content from a mod that is not installed. Such a quest is quarantined either way — a copy a player already holds is paused rather than lost, and it comes back when the content does. Turn this off on a server that deliberately ships packs for mods it does not run. Suppressed for bundled packs when `enableDefaultQuestPack = false`, and relative load warnings require `debugLogging = true`. |
 
 ### `[compat.iceandfire]`
 | Option | Default | What it does |
@@ -198,7 +206,7 @@ The project tracker's two client keys, `showProjectTrackerHud` and `projectTrack
 |---|---|---|
 | `enabled` | `true` | Master switch for the optional MCA Capitals integration. When false, every Capitals capability reports unavailable, so gated quests are never offered and any a player already holds pause rather than break. The registry probe still runs, so `/mcaquests compat capitals status` keeps telling the truth about what is installed. Role gating is done through `capital_role` conditions in quest JSON, not through config. |
 | `enableBuiltinContent` | `true` | Whether MCA: Quests mounts its own MCA Capitals quest pack. Turn this off to keep the capability probing and the `compat_capability` condition, but author all court content yourself. |
-| `pollIntervalTicks` | `200` | How often (ticks) the capital situation poller samples thrones and diplomacy. This is the ceiling on how long a vacant throne or a fresh war can go unnoticed before a situation fires. Polled rather than event-driven because Capitals resolves a succession on its own death handler, and reading the throne from beside it would race. Clamp `20`–`6000`. |
+| `pollIntervalTicks` | `200` | How often (ticks) the capital situation poller samples thrones and diplomacy. Persistent changes are normally detected within this interval; a vacancy that starts and ends between samples can be missed. The first successful sample establishes the baseline without replaying existing events. Failed samples preserve the baseline. Polled because reading beside Capitals' own succession handler would race. Clamp `20`–`6000`. |
 
 ### `[compat.ftbquests]`
 | Option | Default | What it does |
@@ -227,6 +235,7 @@ Each of these is a no-op without MCA: Crime installed (1.7.1).
 | `enabled` | `true` | Master switch for the [Townstead integration](TOWNSTEAD.md) (1.4.0). When off (or Townstead isn't installed): no Townstead class is loaded and no Townstead state is read, `townstead_*` conditions answer false so the bundled content never becomes eligible, `townstead_*` rewards no-op, and an already-accepted Townstead quest **suspends** rather than failing — it keeps its progress and frozen baselines and resumes if Townstead comes back. Datapack **types stay registered** either way, so a pack always parses. Takes effect on restart. |
 | `contentEnabled` | `true` | Offer the quests, projects and situations MCA: Quests ships for Townstead. Turn off to keep the mechanics available to your own datapacks without the built-in content competing for menu slots. **Before 1.4.1 this only hid the situations**, despite the description; it now does what it says. Only affects *bundled* content — a third-party pack's Townstead quests are its author's to switch off, not this option's. |
 | `reactionsEnabled` | `true` | Let quest, project and situation transitions play Townstead reactions, and gate the `mcaquests:townstead_reaction` reward. Purely cosmetic: a reaction never affects quest state, and one that fails never blocks a completion. |
+| `recordChronicles` | `true` | (1.8.2) Record selected quest, project and situation outcomes in Townstead's Chronicles, the village's own history (Townstead 0.8 and later). Which outcomes are recorded is data-driven (`data/<ns>/mcaquests/townstead_chronicles/`, see `TOWNSTEAD.md`). Narrative only and best effort: each outcome is offered to Townstead once, nothing is retried, and nothing is ever paid from a story. Also stops on its own when a world switches Townstead's `chronicles` system off. |
 | `needRewardsEnabled` | `true` | Gates `mcaquests:townstead_needs`. Values are always clamped to Townstead's own range for that need, which differ (hunger `100`, thirst/quenched/energy `20`). |
 | `professionXpRewardsEnabled` | `true` | Gates `mcaquests:townstead_profession_xp`. |
 | `skillRewardsEnabled` | `true` | Gates `mcaquests:townstead_skill`. |
@@ -256,7 +265,7 @@ changed their mind about a theme.
 | `professions` | `true` | Profession progression, workplaces and apprenticeships. Offer group `townstead_work`. |
 | `calendarAndLife` | `true` | Seasons, the Townstead calendar, coming of age and later life. Offer groups `townstead_life` and `townstead_season`. |
 | `spiritAndBuildings` | `true` | Village character, registered buildings and the identity commissions. Offer group `townstead_spirit`. |
-| `projects` | `true` | The eleven village projects that read Townstead state. |
+| `projects` | `true` | The twelve village projects that read Townstead state. |
 | `situations` | `true` | The fourteen situations Townstead state can trigger. |
 
 See [TOWNSTEAD.md](TOWNSTEAD.md) for the full condition/objective/reward reference.
@@ -289,6 +298,32 @@ These keys live in `config/mcaquests-client.toml`, registered as a NeoForge `CLI
 | `questTrackerAnchor` | `TOP_LEFT` | Screen corner the tracker anchors to: `TOP_LEFT`, `TOP_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_RIGHT`. |
 | `questTrackerX` | `4` | Horizontal pixel offset from the anchored corner. |
 | `questTrackerY` | `4` | Vertical pixel offset from the anchored corner. |
+
+> The anchor + X/Y offset together make any on-screen tracker position reachable. Example: `TOP_RIGHT` with `questTrackerX = 4`, `questTrackerY = 28` tucks it under the top-right corner.
+
+### `[client.tracking]`, `[client.directions]`, `[client.maps]`, `[client.inspection]`, `[client.accessibility]` (1.9.0)
+
+These change what **you** see. None of them can reveal anything the server withholds, and hiding a
+surface is not the same as stopping guidance: **Off** is chosen in the quest log (or with the Follow
+Next Quest key), not here.
+
+| Option | Default | What it does |
+|---|---|---|
+| `trackerPreset` | `HELPFUL` | How much the tracker says. `HELPFUL` shows the followed or recommended task in full — what to do, progress in its own unit, where, and one line when something is in the way — and every other task as one line. `QUIET` shows titles and the followed task's action. `DETAILED` shows every task in full, with what comes after and how each number behaves (counted for good, carried now, held, shared). |
+| `questTrackerScale` | `100` | Size of the tracker's text as a percentage of normal, independent of the GUI scale, the world marker and the background opacity. Range `50`–`200`. |
+| `guidanceAutoAdvance` | `true` | When the task you follow ends, hand guidance back to **Auto** (`true`) or leave it **Off** until you pick again (`false`). The focus is never moved to another task on its own. Sent to the server when you join and when the file changes. |
+| `showVerticalDirections` | `true` | Say when a nearby target is well above or below you (*"about 18 blocks below you"*). Only for a height that is a real reading — a loaded person, a bed, a workstation, an authored point — never for a search result's or a last-known position's. |
+| `questMarkerVerbLabels` | `true` | Lead the world marker's label with what is done there: *Talk*, *Deliver*, *Build*, *Protect*, *Search*, *Return*. |
+| `actionLensMode` | `HOLD` | How the **Inspect Quest Task** key works: `HOLD` shows the Action Lens while held, `TOGGLE` turns it on and off. The key is unbound by default; the journal's detail page has an **Inspect in the world** button that does the same. |
+| `actionLensShowUnrelated` | `true` | Say so when what you look at has nothing to do with any of your tasks. Off, the lens stays silent until it has something to tell you. |
+| `showQuestItemTooltips` | `true` | Add *Needed for: Bread for the apprentice · 4 remaining* to the tooltip of an item an active quest still needs handed over. Nothing is reserved or moved; at most two quests are named, and the journal lists the rest. |
+| `showProgressFeedback` | `true` | Show a short line under the tracker when something you did counted. |
+| `progressFeedbackSeconds` | `4` | How long that line stays, in seconds. Range `1`–`15`. |
+| `progressFeedbackSound` | `true` | A quiet sound with that line — once per update, never once per item. Also needs `playQuestSounds`. Every sound has a line of text. |
+| `narrateGuidance` | `false` | Have the narrator read the followed task's action when it changes, and each line that says something counted. Distance is never narrated. |
+
+| Option | Default | What it does |
+|---|---|---|
 | `showQuestMarker` | `true` | Draw a marker in the world at the place the quest you are following is currently sending you: a diamond frame with a glyph, visible through walls, fading out as you arrive. Only ever one at a time, for the objective you are actually on. Turn it off for the tracker text alone. |
 | `questMarkerMaxDistance` | `256` | How far away the world marker is still drawn, in blocks. Past this only the tracker line names the target. Range `16`–`4096`. |
 | `questMarkerStyle` | `COMPACT` | Marker appearance: `COMPACT` (24 px diamond frame, glyph, ring, label), `ICON_ONLY` (glyph and ring only), `HIGH_VISIBILITY` (6-block solid column). |
@@ -316,13 +351,12 @@ The arrow at the edge of the screen that points at a target you are not looking 
 
 | Option | Default | What it does |
 |---|---|---|
-| `mapWaypoints` | `true` | Put your quest destinations on **JourneyMap**, **Xaero's Minimap** and **Map Atlases**, where any is installed. One waypoint per quest that has somewhere to send you, created when it resolves, moved as the quest advances, and taken away when it is done. They are not saved into your own waypoint list — they belong to the quest, not to you — so uninstalling this mod leaves nothing behind. A destination in another dimension gets no waypoint. Master switch; overrides `journeyMapWaypoints`, `xaeroWaypoints` and `mapAtlasesWaypoints` below. |
+| `mapWaypoints` | `true` | Put your quest destinations on **JourneyMap**, **Xaero's Minimap** and **Map Atlases**, where any is installed. One waypoint per quest that has somewhere to send you, created when it resolves, moved as the quest advances, and taken away when it is done. They are not saved into your own waypoint list — they belong to the quest, not to you — so uninstalling this mod leaves nothing behind. A destination in another dimension is put on a map only where that map can show it: JourneyMap and Map Atlases keep each waypoint in its own dimension, while Xaero's third-party waypoints carry none, so on Xaero's only destinations in the dimension you are standing in appear. Guidance **Off** puts nothing on the map. Master switch; overrides `journeyMapWaypoints`, `xaeroWaypoints` and `mapAtlasesWaypoints` below. |
+| `mapWaypointsSuggestedSources` | `true` | Also put a task's **suggested sources** and **areas to search** on the map, labelled *Suggested:* and *Search:* (1.9.0). With this off the map carries only the places a task requires. Manual pins are never affected. |
 | `journeyMapWaypoints` | `true` | Put quest destinations on **JourneyMap** (if installed). Only matters when `mapWaypoints=true`. |
 | `xaeroWaypoints` | `true` | Put quest destinations on **Xaero's Minimap** (if installed). Only matters when `mapWaypoints=true`. |
 | `mapAtlasesWaypoints` | `true` | Put quest destinations on **Map Atlases** (if installed), as automatic overlays on its atlas screen, minimap and, where allowed below, a held atlas's own map. Only matters when `mapWaypoints=true`. |
 | `mapWaypointsFollowedOnly` | `false` | Restrict those waypoints to the quest you are following, so the map carries one at a time rather than one per quest. The in-world marker shows only one quest at a time; this makes the map match it. |
-
-> The anchor + X/Y offset together make any on-screen tracker position reachable. Example: `TOP_RIGHT` with `questTrackerX = 4`, `questTrackerY = 28` tucks it under the top-right corner.
 
 ### Map Atlases
 

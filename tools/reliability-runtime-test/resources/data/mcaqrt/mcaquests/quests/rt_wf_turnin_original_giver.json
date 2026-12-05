@@ -1,0 +1,18 @@
+{
+  "id": "mcaqrt:rt_wf_turnin_original_giver",
+  "title": {
+    "text": "RT Wayfinder hand-in (original_giver)"
+  },
+  "giver": {},
+  "dialogue": {},
+  "objectives": [
+    {
+      "type": "mcaquests:talk_to_profession",
+      "profession": "minecraft:cartographer",
+      "count": 1
+    }
+  ],
+  "turn_in": {
+    "mode": "original_giver"
+  }
+}

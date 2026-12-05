@@ -178,7 +178,7 @@ public final class TownsteadCompat {
                             + "capabilities bound. Content needing the rest stays ineligible. Run "
                             + "'/mcaquests compat townstead status' to see which, and report it with "
                             + "your Townstead version.",
-                    version, binding, variant, bridge.capabilities().size(), TownsteadCapability.values().length);
+                    version, binding, variant, bridge.capabilities().size(), bridge.offeredCapabilities().size());
             case DISABLED -> McaQuests.LOGGER.warn(
                     "[MCA: Quests] Townstead {} is installed but the integration is disabled ({}). "
                             + "Townstead content stays ineligible. Run '/mcaquests compat townstead status' "

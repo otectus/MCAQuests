@@ -78,8 +78,8 @@ public final class ReputationTierLoader extends SimpleJsonResourceReloadListener
 
     private static void recordError(List<String> errors, boolean strict, String message) {
         errors.add(message);
-        McaQuests.LOGGER.error("[MCA: Quests] {}", message);
         if (strict) {
+            McaQuests.LOGGER.error("[MCA: Quests] {}", message);
             throw new QuestValidationException(message);
         }
     }

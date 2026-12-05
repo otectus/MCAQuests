@@ -1,5 +1,7 @@
 package dev.otectus.mcaquests.quest;
 
+import dev.otectus.mcaquests.compat.CompatProvider;
+import dev.otectus.mcaquests.compat.CompatRegistry;
 import dev.otectus.mcaquests.compat.CompatStatus;
 import dev.otectus.mcaquests.compat.TownsteadBridge;
 import dev.otectus.mcaquests.compat.TownsteadCapability;
@@ -191,23 +193,35 @@ public final class IntegrationRequirements {
      * Why a definition cannot be played here: the first integration it needs that is missing, and the
      * capabilities it needs from it that are not bound (empty when the mod itself is absent).
      */
-    public record Unavailable(Integration integration, Set<String> missingCapabilities) {
+    public record Unavailable(@javax.annotation.Nullable Integration integration, Set<String> missingCapabilities,
+                              @javax.annotation.Nullable String customDisplayName) {
 
         public Unavailable {
             missingCapabilities = Set.copyOf(missingCapabilities);
         }
 
+        public Unavailable(Integration integration, Set<String> missingCapabilities) {
+            this(integration, missingCapabilities, null);
+        }
+
+        public String displayName() {
+            if (customDisplayName != null) {
+                return customDisplayName;
+            }
+            return integration != null ? integration.displayName() : "Optional mod";
+        }
+
         /** The player-facing reason, in the words "Quest paused" has used since 1.6.0. */
         public Component reason() {
             return Component.translatable("mcaquests.quest.suspended.compat",
-                    Component.literal(integration.displayName()));
+                    Component.literal(displayName()));
         }
 
         /** One line for logs and operator diagnostics. */
         public String describe() {
             return missingCapabilities.isEmpty()
-                    ? integration.displayName() + " is not installed or not bound"
-                    : integration.displayName() + " is missing " + String.join(", ", new TreeSet<>(missingCapabilities));
+                    ? displayName() + " is not installed or not bound"
+                    : displayName() + " is missing " + String.join(", ", new TreeSet<>(missingCapabilities));
         }
     }
 
@@ -224,6 +238,95 @@ public final class IntegrationRequirements {
 
     public static Optional<Unavailable> unavailable(SituationDefinition def) {
         return unavailable(def, Availability.live());
+    }
+
+    /**
+     * Checks a parsed top-level condition tree against the live installation and all registered
+     * {@link CompatRegistry} capability providers (e.g. IAFCE-only capabilities when only original Ice &amp; Fire is present).
+     */
+    public static Optional<Unavailable> unavailable(QuestCondition condition) {
+        if (condition == null) {
+            return Optional.empty();
+        }
+        Availability availability = Availability.live();
+        Optional<Unavailable> core = firstMissing(
+                integration -> conditionAvailable(condition, Availability.onlyRestricting(integration, availability), false),
+                integration -> {
+                    Set<String> caps = new TreeSet<>();
+                    conditionCapabilities(condition, integration, false, caps);
+                    return missingCapabilities(caps, integration, availability);
+                },
+                availability);
+        if (core.isPresent()) {
+            return core;
+        }
+        return unavailableCompatCondition(condition, false);
+    }
+
+    private static Optional<Unavailable> unavailableCompatCondition(QuestCondition condition, boolean negated) {
+        if (condition instanceof NotCondition not) {
+            return unavailableCompatCondition(not.condition(), !negated);
+        }
+        if (condition instanceof AllOfCondition all) {
+            if (!negated) {
+                for (QuestCondition child : all.conditions()) {
+                    Optional<Unavailable> found = unavailableCompatCondition(child, false);
+                    if (found.isPresent()) {
+                        return found;
+                    }
+                }
+                return Optional.empty();
+            }
+            Optional<Unavailable> first = Optional.empty();
+            for (QuestCondition child : all.conditions()) {
+                Optional<Unavailable> found = unavailableCompatCondition(child, true);
+                if (found.isEmpty()) {
+                    return Optional.empty();
+                }
+                if (first.isEmpty()) {
+                    first = found;
+                }
+            }
+            return first;
+        }
+        if (condition instanceof AnyOfCondition any) {
+            if (!negated) {
+                Optional<Unavailable> first = Optional.empty();
+                for (QuestCondition child : any.conditions()) {
+                    Optional<Unavailable> found = unavailableCompatCondition(child, false);
+                    if (found.isEmpty()) {
+                        return Optional.empty();
+                    }
+                    if (first.isEmpty()) {
+                        first = found;
+                    }
+                }
+                return first;
+            }
+            for (QuestCondition child : any.conditions()) {
+                Optional<Unavailable> found = unavailableCompatCondition(child, true);
+                if (found.isPresent()) {
+                    return found;
+                }
+            }
+            return Optional.empty();
+        }
+        if (condition instanceof CompatCapabilityCondition compat) {
+            if (Integration.byModId(compat.provider()).isPresent() || compat.present() == negated) {
+                return Optional.empty();
+            }
+            Optional<CompatProvider> provider = CompatRegistry.get().provider(compat.provider().toLowerCase(Locale.ROOT));
+            if (provider.isPresent() && !provider.get().has(compat.capability())) {
+                String label = switch (provider.get().id()) {
+                    case "iceandfire" -> "Ice & Fire";
+                    case "bountiful" -> "Bountiful";
+                    case "mcacrime" -> "MCA: Crime";
+                    default -> provider.get().id();
+                };
+                return Optional.of(new Unavailable(null, Set.of(compat.capability()), label));
+            }
+        }
+        return Optional.empty();
     }
 
     public static Optional<Unavailable> unavailable(QuestDefinition def, Availability availability) {
@@ -592,6 +695,14 @@ public final class IntegrationRequirements {
         } else if (condition instanceof CompatCapabilityCondition compat && compat.present() != negated
                 && Integration.byModId(compat.provider()).filter(i -> i == integration).isPresent()) {
             out.add(normalise(integration, compat.capability()));
+        } else if (integration == Integration.TOWNSTEAD && !negated) {
+            if (condition instanceof dev.otectus.mcaquests.quest.condition.leaf.TownsteadFactionCondition
+                    || condition instanceof dev.otectus.mcaquests.quest.condition.leaf.TownsteadAuthorityCondition) {
+                out.add(TownsteadCapability.READ_POLITICS.name().toLowerCase(Locale.ROOT));
+            }
+            if (condition instanceof TownsteadProfessionTrackCondition) {
+                out.add(TownsteadCapability.READ_PROFESSION_SPEC.name().toLowerCase(Locale.ROOT));
+            }
         } else if (integration == Integration.CAPITALS) {
             if (condition instanceof CapitalPresentCondition) out.add(CapitalsCapability.REGISTRY.id());
             if (condition instanceof CapitalInterregnumCondition) out.add(CapitalsCapability.INTERREGNUM.id());
@@ -609,7 +720,9 @@ public final class IntegrationRequirements {
                 || condition instanceof TownsteadProfessionTrackCondition
                 || condition instanceof TownsteadSkillCondition
                 || condition instanceof TownsteadSpiritCondition
-                || condition instanceof TownsteadValueCondition;
+                || condition instanceof TownsteadValueCondition
+                || condition instanceof dev.otectus.mcaquests.quest.condition.leaf.TownsteadFactionCondition
+                || condition instanceof dev.otectus.mcaquests.quest.condition.leaf.TownsteadAuthorityCondition;
     }
 
     private static boolean capital(Availability availability, CapitalsCapability capability) {

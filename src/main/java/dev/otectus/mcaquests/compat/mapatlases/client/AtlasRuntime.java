@@ -193,7 +193,7 @@ public final class AtlasRuntime implements MapAtlasesWaypointBackend.Actions {
             // The giver UUID is authoritative and already transmitted. For targets without a proven
             // UUID relationship we deliberately retain the latest server position.
             if (entity != null && entity.getUUID().equals(guidance.villagerUuid()))
-                liveTargets.put(guidance.questId() + "/" + guidance.villagerUuid(),
+                liveTargets.put(dev.otectus.mcaquests.client.QuestWaypointSync.key(guidance),
                         new LiveTarget(entity.getId(), entity.getUUID(), store.snapshot().epoch()));
         }
     }

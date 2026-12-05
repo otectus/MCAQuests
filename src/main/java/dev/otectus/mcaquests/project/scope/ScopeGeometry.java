@@ -25,13 +25,18 @@ import java.util.Optional;
  *   <li>{@link Shape#VILLAGE_APPROXIMATE}: a village whose box this MCA does not expose. The server still
  *       asks MCA, so credit is exact, but the outline can only be drawn as a circle around the village
  *       centre and is labelled approximate rather than drawn with false confidence.</li>
+ *   <li>{@link Shape#HORIZONTAL_RADIUS} (1.8.1): a personal quest's village-anchored area, a radius
+ *       measured on X and Z only around the bound village centre ({@code ObjectiveArea}). Exact: the
+ *       circle drawn is the predicate the server credits, at any height.</li>
  * </ul>
+ *
+ * <p>The shape's ordinal is on the wire, so shapes are appended, never reordered.
  */
 public record ScopeGeometry(ResourceLocation dimension, Shape shape, BlockPos anchor, int radius,
                             Optional<BoundingBox> box, int margin, boolean exact) {
 
     public enum Shape {
-        VILLAGE_BOX, ANCHOR_RADIUS, VILLAGE_APPROXIMATE
+        VILLAGE_BOX, ANCHOR_RADIUS, VILLAGE_APPROXIMATE, HORIZONTAL_RADIUS
     }
 
     /** MCA's building box inflated by {@code margin}. */
@@ -45,6 +50,11 @@ public record ScopeGeometry(ResourceLocation dimension, Shape shape, BlockPos an
 
     public static ScopeGeometry villageApproximate(ResourceLocation dimension, BlockPos center, int radius, int margin) {
         return new ScopeGeometry(dimension, Shape.VILLAGE_APPROXIMATE, center, radius, Optional.empty(), margin, false);
+    }
+
+    /** An exact radius around {@code center} on X and Z only (1.8.1, personal village areas). */
+    public static ScopeGeometry horizontalRadius(ResourceLocation dimension, BlockPos center, int radius) {
+        return new ScopeGeometry(dimension, Shape.HORIZONTAL_RADIUS, center, radius, Optional.empty(), 0, true);
     }
 
     /** The inflated box actually tested, when there is one. */
@@ -64,6 +74,7 @@ public record ScopeGeometry(ResourceLocation dimension, Shape shape, BlockPos an
             case VILLAGE_BOX -> effectiveBox().map(b -> b.isInside(pos)).orElse(false);
             case ANCHOR_RADIUS -> anchor.distSqr(pos) <= (long) radius * radius;
             case VILLAGE_APPROXIMATE -> horizontalDistance(anchor, pos) <= radius + margin;
+            case HORIZONTAL_RADIUS -> horizontalSquared(anchor, pos) <= (long) radius * radius;
         };
     }
 
@@ -77,6 +88,8 @@ public record ScopeGeometry(ResourceLocation dimension, Shape shape, BlockPos an
             }).orElse(0);
             case ANCHOR_RADIUS -> Math.max(0, (int) Math.ceil(Math.sqrt(anchor.distSqr(pos))) - radius);
             case VILLAGE_APPROXIMATE -> Math.max(0, (int) Math.ceil(horizontalDistance(anchor, pos)) - radius - margin);
+            case HORIZONTAL_RADIUS -> horizontalSquared(anchor, pos) <= (long) radius * radius ? 0
+                    : Math.max(1, (int) Math.ceil(Math.sqrt((double) horizontalSquared(anchor, pos)) - radius));
         };
     }
 
@@ -84,6 +97,13 @@ public record ScopeGeometry(ResourceLocation dimension, Shape shape, BlockPos an
         double dx = a.getX() - b.getX();
         double dz = a.getZ() - b.getZ();
         return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    /** Squared X/Z distance in {@code long}, so world-border coordinates cannot overflow. */
+    static long horizontalSquared(BlockPos a, BlockPos b) {
+        long dx = (long) a.getX() - b.getX();
+        long dz = (long) a.getZ() - b.getZ();
+        return dx * dx + dz * dz;
     }
 
     public void encode(FriendlyByteBuf buf) {

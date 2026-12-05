@@ -170,19 +170,21 @@ public class QuestMenuScreen extends McaQuestsScreen {
         int centerX = centerX();
         boolean hasProject = ClientProjectData.hasMenuFor(data.villagerUuid());
         if (hasProject) {
+            int footerW = Math.min(120, Math.max(40, (contentWidth() - 8) / 2));
             addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.project.view"),
                             b -> QuestClientHandlers.openProjectMenu(data.villagerUuid()))
-                    .bounds(centerX - 128, footerButtonY(), 120, 20)
+                    .bounds(centerX - footerW - 4, footerButtonY(), footerW, 20)
                     .tooltip(Component.translatable("mcaquests.tooltip.project.view"))
                     .build());
             addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"),
                             b -> onClose())
-                    .bounds(centerX + 8, footerButtonY(), 120, 20)
+                    .bounds(centerX + 4, footerButtonY(), footerW, 20)
                     .build());
         } else {
+            int backW = Math.min(100, Math.max(40, contentWidth()));
             addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"),
                             b -> onClose())
-                    .bounds(centerX - 50, footerButtonY(), 100, 20)
+                    .bounds(centerX - backW / 2, footerButtonY(), backW, 20)
                     .build());
         }
     }
@@ -307,8 +309,10 @@ public class QuestMenuScreen extends McaQuestsScreen {
      */
     private static int buttonRowCount(QuestCard card) {
         return switch (card.state()) {
-            case OFFER, READY -> 1;
-            case IN_PROGRESS -> (deliveryActions(card).size() + 1) / 2 + 1;
+            case OFFER -> 1;
+            // READY and IN_PROGRESS carry one more row on top: Ask about this quest (1.9.0).
+            case READY -> askable(card) ? 2 : 1;
+            case IN_PROGRESS -> (deliveryActions(card).size() + 1) / 2 + 1 + (askable(card) ? 1 : 0);
             case NO_QUESTS, BLOCKED -> 0;
         };
     }
@@ -421,19 +425,31 @@ public class QuestMenuScreen extends McaQuestsScreen {
                             () -> PacketDistributor.sendToServer(new QuestDecisionC2SPacket(data.villagerUuid(), questId, true))),
                     button("mcaquests.button.decline", "mcaquests.tooltip.decline",
                             () -> PacketDistributor.sendToServer(new QuestDecisionC2SPacket(data.villagerUuid(), questId, false))));
-            case READY -> addRow(rowY(cardBottom, rows, 0),
-                    button("mcaquests.button.complete", "mcaquests.tooltip.complete",
-                            () -> PacketDistributor.sendToServer(new QuestTurnInC2SPacket(data.villagerUuid(), questId))),
-                    abandonButton(card));
+            case READY -> {
+                int first = 0;
+                if (askable(card)) {
+                    addRow(rowY(cardBottom, rows, 0), 150, askButton(card));
+                    first = 1;
+                }
+                addRow(rowY(cardBottom, rows, first),
+                        button("mcaquests.button.complete", "mcaquests.tooltip.complete",
+                                () -> PacketDistributor.sendToServer(new QuestTurnInC2SPacket(data.villagerUuid(), questId))),
+                        abandonButton(card));
+            }
             case IN_PROGRESS -> {
                 List<Integer> deliveries = deliveryActions(card);
+                int offset = 0;
+                if (askable(card)) {
+                    addRow(rowY(cardBottom, rows, 0), 150, askButton(card));
+                    offset = 1;
+                }
                 for (int i = 0; i < deliveries.size(); i += 2) {
                     List<McaButton.Builder> row = new ArrayList<>();
                     row.add(deliverButton(card, deliveries.get(i)));
                     if (i + 1 < deliveries.size()) {
                         row.add(deliverButton(card, deliveries.get(i + 1)));
                     }
-                    addRow(rowY(cardBottom, rows, i / 2), row.toArray(new McaButton.Builder[0]));
+                    addRow(rowY(cardBottom, rows, offset + i / 2), row.toArray(new McaButton.Builder[0]));
                 }
                 List<McaButton.Builder> last = new ArrayList<>();
                 if (card.deliverCompletes() && !deliveries.isEmpty()) {
@@ -514,6 +530,29 @@ public class QuestMenuScreen extends McaQuestsScreen {
      * the tooltip says how much is at stake rather than warning vaguely on every quest; a proof
      * objective is excluded because nothing was ever taken for it.
      */
+    /** Whether this card is one of the player's own accepted quests, which a villager can be asked about. */
+    private static boolean askable(QuestCard card) {
+        return card.state() == QuestMenuStatus.IN_PROGRESS || card.state() == QuestMenuStatus.READY;
+    }
+
+    /**
+     * Ask this villager about the quest (1.9.0): where to go, what is needed, how, why something did not
+     * count, who can help, what next. The answer comes back on this screen, in the villager's voice.
+     */
+    private McaButton.Builder askButton(QuestCard card) {
+        String instanceKey = card.instance().map(java.util.UUID::toString)
+                .or(() -> ClientQuestData.active().stream()
+                        .filter(entry -> entry.questId().equals(card.questId())
+                                && entry.villagerUuid().equals(data.villagerUuid()))
+                        .map(dev.otectus.mcaquests.quest.QuestLogEntry::instanceKey)
+                        .findFirst())
+                .orElseGet(() -> card.questId() + "@" + data.villagerUuid());
+        return McaButton.create(Component.translatable("mcaquests.button.ask"),
+                        b -> this.minecraft.setScreen(new QuestAskScreen(this, data.villagerUuid(), instanceKey,
+                                card.title())))
+                .tooltip(Component.translatable("mcaquests.tooltip.ask"));
+    }
+
     private McaButton.Builder abandonButton(QuestCard card) {
         ResourceLocation questId = card.questId();
         int deposited = depositedUnits(card);
@@ -554,13 +593,18 @@ public class QuestMenuScreen extends McaQuestsScreen {
 
     /** As above, with a wider button — "Deliver &amp; complete" does not fit the standard 90px. */
     private void addRow(int contentY, int width, McaButton.Builder... builders) {
+        if (builders.length == 0) {
+            return;
+        }
         int gap = 6;
-        int total = builders.length * width + (builders.length - 1) * gap;
+        int maxTotal = Math.max(40, contentWidth());
+        int each = Math.min(width, Math.max(20, (maxTotal - (builders.length - 1) * gap) / builders.length));
+        int total = builders.length * each + (builders.length - 1) * gap;
         int x = centerX() - total / 2;
         for (McaButton.Builder builder : builders) {
-            McaButton built = builder.bounds(x, view.screenY(contentY), width, 20).build();
+            McaButton built = builder.bounds(x, view.screenY(contentY), each, 20).build();
             addScrolledWidget(built, contentY, 20);
-            x += width + gap;
+            x += each + gap;
         }
     }
 

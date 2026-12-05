@@ -67,6 +67,21 @@ public enum RegistryKind {
         };
     }
 
+    /** Whether {@code id} exists in the live world registries. */
+    public boolean existsIn(@javax.annotation.Nullable net.minecraft.core.RegistryAccess access, ResourceLocation id) {
+        return switch (this) {
+            case ITEM -> BuiltInRegistries.ITEM.containsKey(id);
+            case BLOCK -> BuiltInRegistries.BLOCK.containsKey(id);
+            case ENTITY -> BuiltInRegistries.ENTITY_TYPE.containsKey(id);
+            case BIOME -> access == null || access.registry(Registries.BIOME)
+                    .map(r -> r.containsKey(ResourceKey.create(Registries.BIOME, id)))
+                    .orElse(true);
+            case DIMENSION -> access == null || access.registry(Registries.LEVEL_STEM)
+                    .map(r -> r.containsKey(ResourceKey.create(Registries.LEVEL_STEM, id)))
+                    .orElse(true);
+        };
+    }
+
     /** Player-readable name for a resolved id, preferring the registry object's own translated name. */
     public Component display(ResourceLocation id) {
         return switch (this) {

@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:torch",
+    "minecraft:wall_torch",
+    { "id": "hardcore_torches:lit_torch", "required": false },
+    { "id": "hardcore_torches:lit_wall_torch", "required": false },
+    { "id": "hardcore_torches:smoldering_torch", "required": false },
+    { "id": "hardcore_torches:smoldering_wall_torch", "required": false },
+    { "id": "hardcore_torches:unlit_torch", "required": false },
+    { "id": "hardcore_torches:unlit_wall_torch", "required": false }
+  ]
+}

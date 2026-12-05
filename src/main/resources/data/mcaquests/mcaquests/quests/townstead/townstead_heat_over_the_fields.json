@@ -94,6 +94,14 @@
       },
       {
         "type": "mcaquests:townstead_value",
+        "source": "villager",
+        "target": "giver",
+        "path": "needs.gated",
+        "operator": "eq",
+        "value": false
+      },
+      {
+        "type": "mcaquests:townstead_value",
         "source": "calendar",
         "path": "season",
         "operator": "eq",

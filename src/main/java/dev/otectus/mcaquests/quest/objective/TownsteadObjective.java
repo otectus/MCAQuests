@@ -1,5 +1,6 @@
 package dev.otectus.mcaquests.quest.objective;
 
+import dev.otectus.mcaquests.compat.TownsteadFeatureAvailability;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.compat.TownsteadBridge;
 import dev.otectus.mcaquests.compat.TownsteadCapability;
@@ -40,6 +41,29 @@ public interface TownsteadObjective extends QuestObjective {
      */
     Set<TownsteadCapability> requiredCapabilities();
 
+    /**
+     * The Townstead systems this objective cannot advance without (1.8.2), by Townstead's own ids --
+     * {@code careers} for a profession goal, {@code shifts} for a shift streak. A world that switches one off
+     * pauses the objective with that reason and withholds new offers of it; switching it back on resumes the
+     * objective where it stopped. Empty by default: most objectives depend on no switch.
+     */
+    default Set<String> requiredSystems() {
+        return Set.of();
+    }
+
+    /**
+     * The Townstead needs whose world switch this objective reads (1.8.2), by Townstead id
+     * ({@code townstead:hunger}). There is no single "needs" system: each need is switched on its own.
+     */
+    default Set<String> requiredNeeds() {
+        return Set.of();
+    }
+
+    /** What stops this objective in this world right now, beyond binding: a switched-off system or need. */
+    default Optional<TownsteadFeatureAvailability.Blocker> featureBlocker() {
+        return TownsteadFeatureAvailability.blocker(requiredSystems(), requiredNeeds());
+    }
+
     @Override
     default Optional<Component> unavailableReason(ServerPlayer player, ActiveQuest active,
                                                   ObjectiveProgress progress, ServerLevel level) {
@@ -53,7 +77,7 @@ public interface TownsteadObjective extends QuestObjective {
                         "mcaquests.objective.townstead.capability_missing"));
             }
         }
-        return Optional.empty();
+        return featureBlocker().map(TownsteadFeatureAvailability.Blocker::reason);
     }
 
     /**
@@ -134,6 +158,6 @@ public interface TownsteadObjective extends QuestObjective {
                 return false;
             }
         }
-        return true;
+        return featureBlocker().isEmpty();
     }
 }

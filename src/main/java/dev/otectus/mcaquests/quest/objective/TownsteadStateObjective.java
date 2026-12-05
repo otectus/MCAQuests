@@ -78,6 +78,29 @@ public record TownsteadStateObjective(TownsteadQuery query, int holdTicks,
     }
 
     @Override
+    public Set<String> requiredSystems() {
+        return TownsteadObjectives.systemsFor(query);
+    }
+
+    @Override
+    public Set<String> requiredNeeds() {
+        return TownsteadObjectives.needsFor(query);
+    }
+
+    /** Also pauses while Townstead is not simulating a need this reads for its subject (1.8.2). */
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unavailableReason(
+            ServerPlayer player, ActiveQuest active, ObjectiveProgress progress, ServerLevel level) {
+        java.util.Optional<net.minecraft.network.chat.Component> base =
+                TownsteadObjective.super.unavailableReason(player, active, progress, level);
+        if (base.isPresent() || requiredNeeds().isEmpty()) {
+            return base;
+        }
+        return TownsteadObjectives.needNotSimulated(requiredNeeds(),
+                TownsteadObjectives.subjectEntity(query, player, active, progress, level));
+    }
+
+    @Override
     public int required() {
         return Math.max(1, holdTicks / TICKS_PER_SECOND);
     }
@@ -106,7 +129,7 @@ public record TownsteadStateObjective(TownsteadQuery query, int holdTicks,
         TownsteadEvaluation evaluation = new TownsteadEvaluation();
         Entity target = TownsteadObjectives.subjectEntity(query, player, quest, progress, level);
         if (target == null && !query.source().isGlobal()) {
-            return handleFalse(progress);
+            return false;
         }
         boolean holds = query.testResolved(evaluation.subject(query, target),
                 TownsteadEvaluation.effectivePath(query));

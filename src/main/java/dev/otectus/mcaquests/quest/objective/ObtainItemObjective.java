@@ -39,6 +39,25 @@ public record ObtainItemObjective(ItemTarget target, int count,
             SourceHint.FIELD.forGetter(ObtainItemObjective::source)
     ).apply(instance, ObtainItemObjective::new));
 
+    /**
+     * Never offered while the target's tag is bound and empty, and paused — progress kept — if it empties
+     * after acceptance (1.8.1, {@code TagAvailability}). An exact id is unaffected.
+     */
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unofferableReason(
+            dev.otectus.mcaquests.quest.condition.QuestContext context) {
+        return dev.otectus.mcaquests.quest.target.TagAvailability.unofferable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.ITEM, target.tag());
+    }
+
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unavailableReason(
+            net.minecraft.server.level.ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+            net.minecraft.server.level.ServerLevel level) {
+        return dev.otectus.mcaquests.quest.target.TagAvailability.unavailable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.ITEM, target.tag());
+    }
+
     @Override
     public QuestObjectiveType<?> type() {
         return ObjectiveTypes.OBTAIN_ITEM;
@@ -95,6 +114,10 @@ public record ObtainItemObjective(ItemTarget target, int count,
             if (target.matches(stack)) {
                 found += stack.getCount();
             }
+        }
+        if (target.item().isPresent() && target.tag().isEmpty()) {
+            int purse = dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, target.item().get());
+            return (int) Math.min(Integer.MAX_VALUE, (long) found + purse);
         }
         return found;
     }

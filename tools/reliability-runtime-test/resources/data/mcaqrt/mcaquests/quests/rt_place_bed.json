@@ -1,0 +1,21 @@
+{
+  "id": "mcaqrt:rt_place_bed",
+  "title": {
+    "text": "RT Beds"
+  },
+  "giver": {},
+  "dialogue": {},
+  "objectives": [
+    {
+      "type": "mcaquests:place_block",
+      "block": "minecraft:white_bed",
+      "count": 4
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:xp",
+      "amount": 1
+    }
+  ]
+}

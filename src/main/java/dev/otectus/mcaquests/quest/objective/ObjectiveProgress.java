@@ -5,9 +5,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -23,6 +26,17 @@ import java.util.UUID;
  * rare flag. Every extra field is written to NBT only
  * when it carries a non-default value, so old saves (which only have {@code "count"}) load unchanged
  * and a plain counting objective serialises to exactly the same tag it always did.
+ *
+ * <h2>Placed positions carry their world (1.8.1)</h2>
+ *
+ * <p>A placement used to be remembered as {@code BlockPos.asLong()} alone, so a brick counted at
+ * {@code (10, 64, 10)} in the Overworld blocked a legitimate brick at {@code (10, 64, 10)} in the Nether.
+ * New entries are kept per dimension ({@code "visited_dim"}). Entries written before 1.8.1
+ * ({@code "visited"}) have no world and none is guessed for them: they are kept as <b>legacy
+ * tombstones</b> that refuse the same coordinates in every world, which can never award a position
+ * twice and costs at most one position per old entry. The count is never derived from either set — it
+ * is only ever incremented — so a copy saved with a count and no positions keeps its count. An operator
+ * who knows which world an old copy was built in can assign it ({@code /mcaquests quest repair}).
  */
 public final class ObjectiveProgress {
 
@@ -30,8 +44,12 @@ public final class ObjectiveProgress {
     private long elapsedTicks;
     @Nullable
     private UUID targetUuid;
+    /** Positions credited before 1.8.1, with no world recorded: legacy tombstones. */
     @Nullable
     private Set<Long> visitedPositions;
+    /** Positions credited since 1.8.1, by dimension id. */
+    @Nullable
+    private Map<String, Set<Long>> visitedByDimension;
     @Nullable
     private Set<UUID> talkedTo;
     @Nullable
@@ -88,21 +106,115 @@ public final class ObjectiveProgress {
 
     // --- Deduped block positions (build_near_location anti-farming) -------------------------------
 
-    /** True if {@code pos} has already been credited. */
-    public boolean hasVisited(BlockPos pos) {
-        return visitedPositions != null && visitedPositions.contains(pos.asLong());
+    /**
+     * True if {@code pos} in {@code dimension} has already been credited — or a legacy entry with no
+     * world names the same coordinates, which is refused in every world (1.8.1).
+     */
+    public boolean hasVisited(ResourceLocation dimension, BlockPos pos) {
+        long key = pos.asLong();
+        if (visitedPositions != null && visitedPositions.contains(key)) {
+            return true;
+        }
+        Set<Long> inWorld = visitedByDimension == null ? null : visitedByDimension.get(dimension.toString());
+        return inWorld != null && inWorld.contains(key);
     }
 
-    /** Records {@code pos}; returns true only on the first insert (so re-placing a block never re-credits). */
+    /**
+     * Records {@code pos} in {@code dimension}; true only on the first insert, so re-placing a block
+     * never re-credits. False, recording nothing, for a position a legacy tombstone already covers.
+     */
+    public boolean addVisited(ResourceLocation dimension, BlockPos pos) {
+        if (hasVisited(dimension, pos)) {
+            return false;
+        }
+        if (visitedByDimension == null) {
+            visitedByDimension = new HashMap<>();
+        }
+        return visitedByDimension.computeIfAbsent(dimension.toString(), ignored -> new HashSet<>())
+                .add(pos.asLong());
+    }
+
+    /**
+     * True if {@code pos} has been credited in any world, or by a legacy entry.
+     *
+     * @deprecated since 1.8.1: a position means nothing without its world. Use
+     *             {@link #hasVisited(ResourceLocation, BlockPos)}.
+     */
+    @Deprecated
+    public boolean hasVisited(BlockPos pos) {
+        long key = pos.asLong();
+        if (visitedPositions != null && visitedPositions.contains(key)) {
+            return true;
+        }
+        if (visitedByDimension != null) {
+            for (Set<Long> inWorld : visitedByDimension.values()) {
+                if (inWorld.contains(key)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Records {@code pos} with no world, as every caller did before 1.8.1. The entry is a legacy
+     * tombstone: it refuses those coordinates in every world.
+     *
+     * @deprecated since 1.8.1. Use {@link #addVisited(ResourceLocation, BlockPos)}.
+     */
+    @Deprecated
     public boolean addVisited(BlockPos pos) {
+        if (hasVisited(pos)) {
+            return false;
+        }
         if (visitedPositions == null) {
             visitedPositions = new HashSet<>();
         }
         return visitedPositions.add(pos.asLong());
     }
 
+    /** Every credited position, legacy and per-world. Never used to derive {@link #count}. */
     public int visitedCount() {
+        int total = visitedPositions == null ? 0 : visitedPositions.size();
+        if (visitedByDimension != null) {
+            for (Set<Long> inWorld : visitedByDimension.values()) {
+                total += inWorld.size();
+            }
+        }
+        return total;
+    }
+
+    /** How many credited positions have no world recorded (written before 1.8.1). */
+    public int legacyVisitedCount() {
         return visitedPositions == null ? 0 : visitedPositions.size();
+    }
+
+    /** Credited positions per dimension id, for diagnostics; counts only, never the positions. */
+    public Map<String, Integer> visitedCountsByDimension() {
+        Map<String, Integer> out = new java.util.TreeMap<>();
+        if (visitedByDimension != null) {
+            visitedByDimension.forEach((dimension, inWorld) -> out.put(dimension, inWorld.size()));
+        }
+        return out;
+    }
+
+    /**
+     * Gives every legacy entry the world an operator has established it was credited in, and returns
+     * how many moved (1.8.1, {@code /mcaquests quest repair ... legacy-dimension}). Idempotent: a
+     * second call finds nothing left to move.
+     */
+    public int assignLegacyVisited(ResourceLocation dimension) {
+        if (visitedPositions == null || visitedPositions.isEmpty()) {
+            return 0;
+        }
+        if (visitedByDimension == null) {
+            visitedByDimension = new HashMap<>();
+        }
+        Set<Long> inWorld = visitedByDimension.computeIfAbsent(dimension.toString(), ignored -> new HashSet<>());
+        int moved = visitedPositions.size();
+        inWorld.addAll(visitedPositions);
+        visitedPositions = null;
+        return moved;
     }
 
     // --- Deduped villagers (talk_to_profession counts *distinct* villagers) ------------------------
@@ -130,6 +242,17 @@ public final class ObjectiveProgress {
         return extra;
     }
 
+    /**
+     * True when nothing has ever been recorded here: no count, no time, no bound target, no visited
+     * positions or villagers, and no scratch data (1.8.0). Reading it creates nothing.
+     */
+    public boolean isEmpty() {
+        return count == 0 && elapsedTicks == 0L && targetUuid == null
+                && visitedCount() == 0
+                && (talkedTo == null || talkedTo.isEmpty())
+                && (extra == null || extra.isEmpty());
+    }
+
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putInt("count", count);
@@ -141,6 +264,17 @@ public final class ObjectiveProgress {
         }
         if (visitedPositions != null && !visitedPositions.isEmpty()) {
             tag.putLongArray("visited", visitedPositions.stream().mapToLong(Long::longValue).toArray());
+        }
+        if (visitedByDimension != null) {
+            CompoundTag byDimension = new CompoundTag();
+            visitedByDimension.forEach((dimension, inWorld) -> {
+                if (!inWorld.isEmpty()) {
+                    byDimension.putLongArray(dimension, inWorld.stream().mapToLong(Long::longValue).toArray());
+                }
+            });
+            if (!byDimension.isEmpty()) {
+                tag.put("visited_dim", byDimension);
+            }
         }
         if (talkedTo != null && !talkedTo.isEmpty()) {
             ListTag list = new ListTag();
@@ -165,6 +299,31 @@ public final class ObjectiveProgress {
                 visited.add(packed);
             }
             progress.visitedPositions = visited;
+        }
+        if (tag.contains("visited_dim", Tag.TAG_COMPOUND)) {
+            CompoundTag byDimension = tag.getCompound("visited_dim");
+            for (String dimension : byDimension.getAllKeys()) {
+                if (!byDimension.contains(dimension, Tag.TAG_LONG_ARRAY)) {
+                    continue; // malformed: not a position list
+                }
+                Set<Long> inWorld = new HashSet<>();
+                for (long packed : byDimension.getLongArray(dimension)) {
+                    inWorld.add(packed);
+                }
+                if (ResourceLocation.tryParse(dimension) == null) {
+                    // A world name this build cannot read still refuses its coordinates: kept as
+                    // tombstones rather than dropped, so it can never let a position count twice.
+                    if (progress.visitedPositions == null) {
+                        progress.visitedPositions = new HashSet<>();
+                    }
+                    progress.visitedPositions.addAll(inWorld);
+                    continue;
+                }
+                if (progress.visitedByDimension == null) {
+                    progress.visitedByDimension = new HashMap<>();
+                }
+                progress.visitedByDimension.put(dimension, inWorld);
+            }
         }
         if (tag.contains("talked_to", Tag.TAG_LIST)) {
             Set<UUID> talked = new HashSet<>();

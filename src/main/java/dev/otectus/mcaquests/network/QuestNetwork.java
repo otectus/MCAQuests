@@ -10,12 +10,30 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  */
 public final class QuestNetwork {
 
-    // Bumped to 18 — the 1.7.0 reliability update. ProjectObjectiveLine carries a status and expanded
+    // Bumped to 21 — 1.9.0, Wayfinder. QuestGuidanceS2CPacket carries a task guide for every active quest and
+    // followed project (spatial or not), the guidance mode and the primary task, where 20 carried only the
+    // quests that had a place; ActiveGuidance names its accepted copy, objective, verb and role;
+    // QuestTrackC2SPacket says AUTO, FOCUS or OFF, an objective key and a project key, where 20 had a quest or
+    // nothing; and GuideDetailRequestC2SPacket, GuideDetailS2CPacket, ProgressAckS2CPacket,
+    // InspectTargetC2SPacket, InspectResultS2CPacket and QuestHintC2SPacket are new. A 1.8 client would read a
+    // task guide as the old destination record, so client and server must match.
+    // (20 was 1.8.2. QuestLogEntry carries a stable key for each accepted copy, the giver's request as
+    // a description, the reward lines and the sentence a paused quest is paused with, and JournalArchiveEntry
+    // carries the quest id it aggregates -- what a journal outside this mod (Townstead's) needs to show a quest
+    // and keep it keyed. A 19 client would read the new fields as the start of the next entry, so client and
+    // server must match.)
+    // (19 was 1.8.1. GuidanceTarget says whether a destination is a horizontal area (a village's
+    // build or defence area, whose Y is only a display height), QuestLogEntry carries the rule lines the
+    // server applies and whether the quest has an area to outline, ScopeGeometry gains the exact
+    // HORIZONTAL_RADIUS shape, and QuestAreaRequestC2SPacket is new. An 18 client would read the new
+    // GuidanceTarget field as the start of the next target and the new shape ordinal as nothing it knows,
+    // so client and server must match.)
+    // (18 was the 1.7.0 reliability update. ProjectObjectiveLine carries a status and expanded
     // help, ProjectCard names its live instance, revision and whether it has a build area,
     // ProjectLogEntry names its instance and why it is paused, and ProjectScopeRequestC2SPacket /
     // ProjectScopeS2CPacket and QuestMenusStaleS2CPacket (a /reload refreshes an open Quests menu) are
     // new. A protocol-17 client would decode each of those as the old shape,
-    // so client and server must match.
+    // so client and server must match.)
     // (17 was item delivery. QuestDeliverC2SPacket is new, CardObjective carries what has been
     // handed over, what the player is carrying, whether this villager may take it and why not,
     // QuestCard names the active copy and its own per-card state, and the menu packet carries the
@@ -53,9 +71,14 @@ public final class QuestNetwork {
     // 3 was v0.7.0: the reputation tier-up toast and journal request/sync packets; 2 was v0.4.0: the
     // community-project menu/log/contribute packets.)
     // The handshake requires matching client+server (save data is unaffected).
-    private static final String PROTOCOL_VERSION = "18";
+    private static final String PROTOCOL_VERSION = "21";
 
     private QuestNetwork() {
+    }
+
+    /** The channel's protocol, for operator diagnostics (1.8.1). */
+    public static String protocolVersion() {
+        return PROTOCOL_VERSION;
     }
 
     /**
@@ -145,5 +168,23 @@ public final class QuestNetwork {
         // v1.7.0 — a /reload refreshes an open Quests menu.
         registrar.playToClient(QuestMenusStaleS2CPacket.TYPE, QuestMenusStaleS2CPacket.STREAM_CODEC,
                 (payload, context) -> ClientPayloadHandlers.handleQuestMenusStale(payload, context));
+
+        // v1.8.1 — a personal quest's area, answered with ProjectScopeS2CPacket.
+        registrar.playToServer(QuestAreaRequestC2SPacket.TYPE,
+                QuestAreaRequestC2SPacket.STREAM_CODEC, QuestAreaRequestC2SPacket::handle);
+
+        // v1.9.0 — Wayfinder: detail pages, acknowledgements, the Action Lens and villager directions.
+        registrar.playToServer(GuideDetailRequestC2SPacket.TYPE,
+                GuideDetailRequestC2SPacket.STREAM_CODEC, GuideDetailRequestC2SPacket::handle);
+        registrar.playToClient(GuideDetailS2CPacket.TYPE, GuideDetailS2CPacket.STREAM_CODEC,
+                (payload, context) -> ClientPayloadHandlers.handleGuideDetail(payload, context));
+        registrar.playToClient(ProgressAckS2CPacket.TYPE, ProgressAckS2CPacket.STREAM_CODEC,
+                (payload, context) -> ClientPayloadHandlers.handleProgressAck(payload, context));
+        registrar.playToServer(InspectTargetC2SPacket.TYPE,
+                InspectTargetC2SPacket.STREAM_CODEC, InspectTargetC2SPacket::handle);
+        registrar.playToClient(InspectResultS2CPacket.TYPE, InspectResultS2CPacket.STREAM_CODEC,
+                (payload, context) -> ClientPayloadHandlers.handleInspectResult(payload, context));
+        registrar.playToServer(QuestHintC2SPacket.TYPE,
+                QuestHintC2SPacket.STREAM_CODEC, QuestHintC2SPacket::handle);
     }
 }

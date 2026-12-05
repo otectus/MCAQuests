@@ -119,7 +119,7 @@ class GuidanceDirtyDispatchTest {
         GuidanceTarget target = new GuidanceTarget(GuidanceKind.VILLAGER, OptionalInt.empty(),
                 new BlockPos(x, y, z), Level.OVERWORLD, Component.literal("Anna"),
                 3, false, false, 1.95F);
-        return new GuidanceSnapshot(
-                List.of(new ActiveGuidance(ResourceLocation.parse(questId), new UUID(1L, 2L), target)), 0);
+        return GuidanceSnapshot.select(List.of(dev.otectus.mcaquests.support.Guides.task(
+                ResourceLocation.parse(questId).getPath(), target)), GuidanceMode.FOCUS, 0, -1);
     }
 }

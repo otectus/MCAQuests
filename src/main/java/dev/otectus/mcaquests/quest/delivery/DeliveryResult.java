@@ -42,7 +42,17 @@ public enum DeliveryResult {
     /** Malformed or unauthorized request; the server did not mutate anything. */
     INVALID_REQUEST(false, false),
     /** The MCA Gift bridge is not available on this artifact, so use the quest menu instead. */
-    BRIDGE_UNAVAILABLE(false, false);
+    BRIDGE_UNAVAILABLE(false, false),
+    /**
+     * An inventory did not hold what the hand-over wrote, and every inventory was verified back to how
+     * it was (1.8.0). Nothing was taken and nothing was credited.
+     */
+    TRANSFER_FAILED(false, false),
+    /**
+     * A hand-over failed and could not be verified undone (1.8.0). Nothing was credited, and the quest
+     * copy is held until an operator checks it rather than charged again on a retry.
+     */
+    TRANSFER_UNRESOLVED(false, false);
 
     private final boolean success;
     private final boolean consumedUnits;

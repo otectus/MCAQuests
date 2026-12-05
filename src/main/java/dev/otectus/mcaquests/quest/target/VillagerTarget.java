@@ -321,7 +321,9 @@ public record VillagerTarget(Mode mode, Optional<ResourceLocation> profession,
             case SELF -> candidate.getUUID().equals(active.villagerUuid());
             case UUID -> uuid.map(candidate.getUUID()::equals).orElse(false);
             case PROFESSION -> profession
-                    .map(p -> McaCompat.getProfessionId(candidate).map(p::equals).orElse(false))
+                    .map(p -> McaCompat.getProfessionId(candidate)
+                            .map(actual -> dev.otectus.mcaquests.profession.ProfessionMatcher.matches(p, actual))
+                            .orElse(false))
                     .orElse(false);
             // Filtered by require for the same reason the selector is: a quest that may not be ABOUT a
             // dead relative must not be CREDITED by one either -- but by the IDENTITY half of require,
@@ -428,11 +430,24 @@ public record VillagerTarget(Mode mode, Optional<ResourceLocation> profession,
      * it means either MCA data went unreadable or a gate was skipped.
      */
     private void warnUnnamedFamilyTarget(ActiveQuest active) {
-        if (mode == Mode.FAMILY) {
+        // One line per quest. This is asked whenever the quest's text is drawn, which the guidance pass
+        // and the journal do every second, and one line already says everything the log can.
+        if (mode == Mode.FAMILY && warnedUnnamed(active.questId())) {
             McaQuests.LOGGER.debug("[MCA: Quests] Quest '{}' names a {} of its giver that cannot be "
                             + "resolved to anyone; falling back to the generic label.",
                     active.questId(), effectiveRelation());
         }
+    }
+
+    /** Quests already reported by {@link #warnUnnamedFamilyTarget}, so each is reported once a run. */
+    private static final java.util.Set<net.minecraft.resources.ResourceLocation> WARNED_UNNAMED =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static boolean warnedUnnamed(net.minecraft.resources.ResourceLocation questId) {
+        if (WARNED_UNNAMED.size() >= 1024) {
+            return false; // a pack with this many is reported enough already
+        }
+        return WARNED_UNNAMED.add(questId);
     }
 
     /** Cross-field validation surfaced by the owning objective's validator. */

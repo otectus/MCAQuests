@@ -1,0 +1,36 @@
+{
+  "marketday.quest.butcher_order.title": "Encomenda de Mercado: %1$s",
+  "marketday.quest.butcher_order.offer": "Amanhã é dia de feira e meu balcão está vazio. Traga-me %1$s de %2$s, %3$s, e pagarei bem por isso.",
+  "marketday.quest.butcher_order.accept": "Ótimo. Bem embalado e fresco, se puder.",
+  "marketday.quest.butcher_order.decline": "Então só vai sobrar pão seco e lamento para a praça inteira.",
+  "marketday.quest.butcher_order.in_progress": "Alguma novidade sobre aquele pedido de %1$s?",
+  "marketday.quest.butcher_order.ready": "O balcão está abastecido. Pode entregar pelos fundos.",
+  "marketday.quest.butcher_order.complete": "Aqui estão — %1$s esmeraldas, e o melhor corte desta manhã.",
+
+  "marketday.quest.mason_haul.title": "Pedido de Pedra: %1$s",
+  "marketday.quest.mason_haul.offer": "Estou sem %1$s. Consiga-me %2$s blocos disso e terminamos o muro antes da geada.",
+  "marketday.quest.mason_haul.accept": "Leve uma boa picareta. As baratas quebram fácil.",
+  "marketday.quest.mason_haul.decline": "O muro espera. Ele sempre espera.",
+  "marketday.quest.mason_haul.in_progress": "Ainda está quebrando pedra por aí?",
+  "marketday.quest.mason_haul.ready": "A carga chegou. Deixe tudo junto do andaime.",
+  "marketday.quest.mason_haul.complete": "Isso sim é pedra que vale assentar. Meus agradecimentos.",
+
+  "marketday.quest.ranger_cull.title": "Recompensa: %1$s",
+  "marketday.quest.ranger_cull.offer": "A estrada do mercado não está segura. Dê conta de %1$s %2$s e pegue a recompensa no cofre.",
+  "marketday.quest.ranger_cull.accept": "Siga a linha das lanternas e você os encontrará.",
+  "marketday.quest.ranger_cull.decline": "Então teremos de dobrar a vigília e perder mais uma noite de sono.",
+  "marketday.quest.ranger_cull.in_progress": "Pelo barulho, ainda restam %1$s lá fora.",
+  "marketday.quest.ranger_cull.ready": "A estrada voltou a ficar quieta. Deu para ouvir quando tudo parou.",
+  "marketday.quest.ranger_cull.complete": "Os mercadores vão dormir em paz esta noite. E eu também.",
+
+  "marketday.quest.wanderer_route.title": "Levantamento de Rota: %1$s",
+  "marketday.quest.wanderer_route.offer": "Estou traçando novas rotas comerciais. Vá até %1$s com os próprios olhos e passe por %2$s no caminho — %3$s.",
+  "marketday.quest.wanderer_route.accept": "Caminhe pelo trajeto, não chute no mapa. Mapas chutados matam viajantes.",
+  "marketday.quest.wanderer_route.decline": "Então essa borda do mapa continua em branco por mais um tempo.",
+  "marketday.quest.wanderer_route.in_progress": "Já chegou a avistar %1$s?",
+  "marketday.quest.wanderer_route.ready": "Dá para ver pelas suas botas que você foi lá mesmo.",
+  "marketday.quest.wanderer_route.complete": "Agora a rota existe de verdade. Alguém ainda vai enriquecer com ela.",
+
+  "marketday.flavor.rumour.tall_tale": "embora eu só acredite na metade das histórias",
+  "marketday.flavor.rumour.old_map": "há um mapa antigo que discorda de mim"
+}

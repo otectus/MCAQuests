@@ -53,7 +53,8 @@ class SaveFixtureRoundTripTest {
 
     /** Top-level keys {@link PlayerQuestData#save()} writes unconditionally, old fixture or not. */
     private static final Set<String> ALWAYS_WRITTEN =
-            Set.of("active", "history", "titles", "stats", "offers");
+            // "guidance" since 1.9.0: the player's guidance choice, written whether or not it changed.
+            Set.of("active", "history", "titles", "stats", "offers", "guidance");
 
     private static final List<String> FIXTURES = List.of(
             "active_quest_ordinary.snbt",

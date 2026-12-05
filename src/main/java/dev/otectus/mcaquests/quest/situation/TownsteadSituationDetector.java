@@ -411,6 +411,23 @@ public final class TownsteadSituationDetector {
     private static void scanSchedules(MinecraftServer server, ServerLevel level, int villageId,
                                       long rotation, TownsteadSignalStateSavedData state,
                                       TownsteadEvaluation evaluation) {
+        List<dev.otectus.mcaquests.quest.situation.trigger.TownsteadScheduleDisruptionTrigger> triggers =
+                SituationRegistry.all().stream()
+                        .filter(SituationDefinition::enabled)
+                        .map(SituationDefinition::trigger)
+                        .filter(dev.otectus.mcaquests.quest.situation.trigger.TownsteadScheduleDisruptionTrigger.class::isInstance)
+                        .map(dev.otectus.mcaquests.quest.situation.trigger.TownsteadScheduleDisruptionTrigger.class::cast)
+                        .toList();
+        int minObserved = triggers.stream()
+                .mapToInt(dev.otectus.mcaquests.quest.situation.trigger.TownsteadScheduleDisruptionTrigger::minimumObserved)
+                .min().orElse(DISRUPTION_MINIMUM_OBSERVED);
+        double minFraction = triggers.stream()
+                .mapToDouble(dev.otectus.mcaquests.quest.situation.trigger.TownsteadScheduleDisruptionTrigger::minimumFraction)
+                .min().orElse(DISRUPTION_FRACTION);
+        long minHoldTicks = triggers.stream()
+                .mapToInt(dev.otectus.mcaquests.quest.situation.trigger.TownsteadScheduleDisruptionTrigger::holdTicks)
+                .min().orElse((int) DISRUPTION_HOLD_TICKS);
+
         List<Entity> residents = window(McaCompat.loadedVillageResidents(level, villageId), rotation);
         int observed = 0;
         int adrift = 0;
@@ -426,7 +443,7 @@ public final class TownsteadSituationDetector {
         }
         String holdKey = TownsteadSignalKeys.village(level, villageId) + "|schedule_hold";
         String firedKey = TownsteadSignalKeys.village(level, villageId) + "|schedule_fired";
-        if (observed < DISRUPTION_MINIMUM_OBSERVED) {
+        if (observed < minObserved) {
             state.observeChanged(holdKey, 0);
             return;
         }
@@ -435,13 +452,13 @@ public final class TownsteadSituationDetector {
         boolean alreadyFired = state.lastReading(firedKey, 0) == 1;
         if (alreadyFired) {
             // Recovery: only once the village is comfortably back on its feet does this re-arm.
-            if (fraction < DISRUPTION_FRACTION - DISRUPTION_RECOVERY_GAP) {
+            if (fraction < Math.max(0.0D, minFraction - DISRUPTION_RECOVERY_GAP)) {
                 state.observeChanged(firedKey, 0);
                 state.observeChanged(holdKey, 0);
             }
             return;
         }
-        if (fraction < DISRUPTION_FRACTION) {
+        if (fraction < minFraction) {
             state.observeChanged(holdKey, 0);
             return;
         }
@@ -451,7 +468,7 @@ public final class TownsteadSituationDetector {
         // Consecutive observations x the sweep interval is how much game time the disruption has
         // actually persisted for, so a server configured to scan less often still holds for as long.
         long scanInterval = Math.max(1, McaQuestsConfig.COMMON.situationDetectionIntervalTicks.get());
-        if ((long) held * scanInterval < DISRUPTION_HOLD_TICKS) {
+        if ((long) held * scanInterval < minHoldTicks) {
             return;
         }
         state.observeChanged(firedKey, 1);

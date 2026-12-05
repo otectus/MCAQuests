@@ -63,10 +63,13 @@ public interface CompatProvider {
         return List.of();
     }
 
-    /** True when this provider declares {@code capabilityId} and it is present. */
+    /** True when this provider declares {@code capabilityId} and it is present (case-insensitive). */
     default boolean has(String capabilityId) {
+        if (capabilityId == null) {
+            return false;
+        }
         for (CompatCapability capability : capabilities()) {
-            if (capability.id().equals(capabilityId)) {
+            if (capability.id().equalsIgnoreCase(capabilityId)) {
                 return capability.present();
             }
         }

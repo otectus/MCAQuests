@@ -1,0 +1,61 @@
+{
+  "schema": "townstead:chronicle_event/v1",
+  "category": "mcaquests.project",
+  "weight": 10,
+  "rarity": "uncommon",
+  "keep": true,
+  "contexts": [
+    "live"
+  ],
+  "trigger": {
+    "type": "external",
+    "key": "mcaquests:project_completed"
+  },
+  "reach": "village",
+  "news_value": 4.0,
+  "roles": [
+    {
+      "id": "player",
+      "kind": "player"
+    },
+    {
+      "id": "sponsor",
+      "kind": "villager"
+    }
+  ],
+  "witnesses": {
+    "radius": 16.0,
+    "max": 8
+  },
+  "display": {
+    "headline": {
+      "translate": "chronicle.mcaquests.project_completed"
+    },
+    "params": [
+      "player",
+      "project"
+    ]
+  },
+  "impact": {
+    "sponsor": {
+      "mood": 4.0,
+      "memory": {
+        "valence": 0.8,
+        "strength": 1.5
+      }
+    },
+    "witness": {
+      "mood": 2.0,
+      "memory": {
+        "valence": 0.6,
+        "strength": 1.0
+      }
+    },
+    "on_learn": {
+      "memory": {
+        "valence": 0.4,
+        "strength": 0.6
+      }
+    }
+  }
+}

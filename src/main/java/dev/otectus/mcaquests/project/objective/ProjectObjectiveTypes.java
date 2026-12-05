@@ -29,6 +29,12 @@ public final class ProjectObjectiveTypes {
             register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "townstead_spirit_project"), TownsteadSpiritProjectObjective.CODEC);
     public static final ProjectObjectiveType<TownsteadWorkforceProjectObjective> TOWNSTEAD_WORKFORCE =
             register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "townstead_workforce_project"), TownsteadWorkforceProjectObjective.CODEC);
+    /** 1.8.2: work the village's residents report doing while the phase is open, counted once per report. */
+    public static final ProjectObjectiveType<TownsteadWorkProjectObjective> TOWNSTEAD_WORK =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "townstead_work_project"), TownsteadWorkProjectObjective.CODEC);
+    /** 1.8.2: the village's recognised storage holds enough of an item for a stretch. Observed, never taken. */
+    public static final ProjectObjectiveType<TownsteadStockProjectObjective> TOWNSTEAD_STOCK =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "townstead_stock_project"), TownsteadStockProjectObjective.CODEC);
     public static final ProjectObjectiveType<TownsteadResidentWellbeingProjectObjective>
             TOWNSTEAD_RESIDENT_WELLBEING = register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "townstead_resident_wellbeing_project"),
                     TownsteadResidentWellbeingProjectObjective.CODEC);

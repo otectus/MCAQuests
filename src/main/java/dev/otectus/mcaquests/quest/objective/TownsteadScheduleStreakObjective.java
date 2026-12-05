@@ -130,6 +130,12 @@ public record TownsteadScheduleStreakObjective(TownsteadTarget target, String ac
                 TownsteadCapability.READ_CALENDAR);
     }
 
+    /** Shifts are only kept while Townstead's shifts system runs in this world (1.8.2). */
+    @Override
+    public Set<String> requiredSystems() {
+        return Set.of(dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.SHIFTS);
+    }
+
     @Override
     public int required() {
         return requiredShifts;

@@ -470,20 +470,24 @@ tasks.register('townsteadProbeTest', Test) {
     // The SKIPPED report lives in onlyIf rather than doFirst: onlyIf is evaluated first, and a
     // doFirst on a skipped task never runs.
     onlyIf {
-        def supplied = ['townsteadModernJar', 'townsteadFloorJar'].findAll { project.hasProperty(it) }
+        def supplied = ['townsteadModernJar', 'townsteadLegacyJar', 'townsteadFloorJar'].findAll { project.hasProperty(it) }
         if (!supplied.isEmpty()) {
             return true
         }
         if (project.findProperty('requireTownsteadJar')?.toString() == 'true') {
             throw new GradleException('No Townstead jar supplied, but -PrequireTownsteadJar=true. Pass ' +
-                    '-PtownsteadModernJar=<path> and/or -PtownsteadFloorJar=<path>.')
+                    '-PtownsteadModernJar=<path> and/or -PtownsteadLegacyJar=<path>.')
         }
-        logger.lifecycle('SKIPPED: no Townstead jar supplied (-PtownsteadModernJar/-PtownsteadFloorJar)')
+        logger.lifecycle('SKIPPED: no Townstead jar supplied (-PtownsteadModernJar/-PtownsteadLegacyJar/-PtownsteadFloorJar)')
         false
     }
     doFirst {
+        def legacyJar = project.findProperty('townsteadLegacyJar') ?: project.findProperty('townsteadFloorJar')
+        systemProperty 'mcaquests.townstead.legacy.jars', legacyJar?.toString() ?: ''
+        systemProperty 'mcaquests.townstead.modern.jars',
+                project.findProperty('townsteadModernJar')?.toString() ?: ''
         systemProperty 'mcaquests.townstead.probe.jars',
-                ['townsteadModernJar', 'townsteadFloorJar']
+                ['townsteadModernJar', 'townsteadLegacyJar', 'townsteadFloorJar']
                         .findAll { project.hasProperty(it) }
                         .collect { project.property(it).toString() }
                         .join(File.pathSeparator)
@@ -755,7 +759,8 @@ def verifyNeoQuestArchive = { File archive ->
          'mcaquests.mca.mixins.json', 'mcaquests.mapatlases.mixins.json',
          'pack.mcmeta', 'compatpacks/iafce_quests/pack.mcmeta', 'compatpacks/bountiful_core/pack.mcmeta',
          'compatpacks/bountiful_iafce/pack.mcmeta', 'assets/mcaquests/lang/en_us.json',
-         'assets/mcaquests/lang/pt_br.json'].each { required ->
+         'assets/mcaquests/lang/es_es.json', 'assets/mcaquests/lang/pt_br.json',
+         'assets/mcaquests/lang/zh_cn.json'].each { required ->
             def entry = zip.getEntry(required)
             if (entry == null) throw new GradleException("${archive.name}: missing ${required}")
             zip.getInputStream(entry).withCloseable { input ->
@@ -884,6 +889,12 @@ def apiReadModel = [
         'dev/otectus/mcaquests/state/QuestAttachments',
         'dev/otectus/mcaquests/state/QuestCapabilities',
         'dev/otectus/mcaquests/state/QuestHistory',
+        // --- reached through the signatures above (1.9.0, Wayfinder) ---
+        'dev/otectus/mcaquests/quest/guidance/GuidanceMeta',
+        'dev/otectus/mcaquests/quest/guidance/GuidanceMode',
+        'dev/otectus/mcaquests/state/GuidanceSelection',
+        'dev/otectus/mcaquests/state/KnownPlaces',
+        'dev/otectus/mcaquests/quest/target/SourceHint',
         // --- reached through the signatures above (1.7.0) ---
         'dev/otectus/mcaquests/compat/IncidentSelector',
         'dev/otectus/mcaquests/compat/McaVillagerSnapshot',
@@ -899,6 +910,7 @@ def apiReadModel = [
         'dev/otectus/mcaquests/compat/TownsteadGeneVariantView',
         'dev/otectus/mcaquests/compat/TownsteadGeneView',
         'dev/otectus/mcaquests/compat/TownsteadLifeStageView',
+        'dev/otectus/mcaquests/compat/TownsteadNeedLevelView',
         'dev/otectus/mcaquests/compat/TownsteadNeedsView',
         'dev/otectus/mcaquests/compat/TownsteadPeriod',
         'dev/otectus/mcaquests/compat/TownsteadProfessionTrackView',
@@ -959,6 +971,9 @@ def apiReadModel = [
         'dev/otectus/mcaquests/quest/situation/TriggerSignal',
         'dev/otectus/mcaquests/quest/target/FrozenLocation',
         'dev/otectus/mcaquests/quest/target/LocationAnchor',
+        // 1.8.1: named by LocationAnchor#area and the destination-search accessors on ActiveQuest.
+        'dev/otectus/mcaquests/quest/target/LocationSearch',
+        'dev/otectus/mcaquests/quest/target/ObjectiveArea',
         'dev/otectus/mcaquests/quest/target/VillagerTarget',
         'dev/otectus/mcaquests/quest/template/RegistryKind',
         'dev/otectus/mcaquests/quest/template/ResolvedTemplate',
@@ -967,6 +982,8 @@ def apiReadModel = [
         'dev/otectus/mcaquests/quest/template/TemplateVariable',
         'dev/otectus/mcaquests/quest/title/TitleScope',
         'dev/otectus/mcaquests/state/ContentOutageData',
+        'dev/otectus/mcaquests/state/ExternalContractLedger',
+        'dev/otectus/mcaquests/state/ExternalContractLedger$Delivery',
         'dev/otectus/mcaquests/state/HeldQuestReward',
         'dev/otectus/mcaquests/state/OfferSession',
         'dev/otectus/mcaquests/state/OfferSessions',

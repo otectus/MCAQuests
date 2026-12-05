@@ -1,0 +1,14 @@
+{
+  "id": "mcaqrt:rt_wf_nowhere",
+  "title": {
+    "text": "RT Wayfinder visit mcaqrt:nowhere"
+  },
+  "giver": {},
+  "dialogue": {},
+  "objectives": [
+    {
+      "type": "mcaquests:visit_dimension",
+      "dimension": "mcaqrt:nowhere"
+    }
+  ]
+}

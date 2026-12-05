@@ -37,6 +37,19 @@ public final class QuestRegistry {
      * a reload that fixes the pack empties this by itself.
      */
     private static volatile Map<ResourceLocation, String> quarantine = Map.of();
+    /**
+     * The pack each loaded quest's winning file came from, by quest id (1.8.0): {@code mod/mcaquests} or
+     * {@code mod:mcaquests} for the jar, {@code mcaquests/<id>} for an embedded compat pack, the pack's
+     * own name for a datapack. Recorded once per reload, never per tick. It is what tells a bundled
+     * definition from a datapack that overrides it under the same {@code mcaquests:} id.
+     */
+    private static volatile Map<ResourceLocation, String> sources = Map.of();
+    /**
+     * Quest ids the last load skipped because {@code enableDefaultQuestPack} is off, by file id and by the id
+     * each file declares (1.8.0). A copy a player still holds of one of these is paused because the owner
+     * turned the built-in content off, not because an optional mod is missing, and its log entry says so.
+     */
+    private static volatile Set<ResourceLocation> switchedOff = Set.of();
 
     private QuestRegistry() {
     }
@@ -47,11 +60,51 @@ public final class QuestRegistry {
 
     static void replaceAll(Map<ResourceLocation, QuestDefinition> loaded, List<String> errors,
                            List<String> warnings, Map<ResourceLocation, String> quarantined) {
+        replaceAll(loaded, errors, warnings, quarantined, Map.of());
+    }
+
+    static void replaceAll(Map<ResourceLocation, QuestDefinition> loaded, List<String> errors,
+                           List<String> warnings, Map<ResourceLocation, String> quarantined,
+                           Map<ResourceLocation, String> packSources) {
+        replaceAll(loaded, errors, warnings, quarantined, packSources, Set.of());
+    }
+
+    static void replaceAll(Map<ResourceLocation, QuestDefinition> loaded, List<String> errors,
+                           List<String> warnings, Map<ResourceLocation, String> quarantined,
+                           Map<ResourceLocation, String> packSources, Set<ResourceLocation> switchedOffIds) {
         quests = Map.copyOf(loaded);
+        sources = Map.copyOf(packSources);
+        switchedOff = Set.copyOf(switchedOffIds);
         generation++;
         lastErrors = List.copyOf(errors);
         lastWarnings = List.copyOf(warnings);
         quarantine = Map.copyOf(quarantined);
+    }
+
+    /**
+     * The pack a loaded quest's definition came from, when it is known. Empty for a quest that is not
+     * loaded and for one whose source the resource manager could not name.
+     */
+    public static Optional<String> sourceOf(ResourceLocation id) {
+        String source = sources.get(id);
+        return source == null || source.isEmpty() || "?".equals(source) ? Optional.empty() : Optional.of(source);
+    }
+
+    /**
+     * True when the last load skipped this quest id because {@code enableDefaultQuestPack} is off and nothing
+     * else defines it (1.8.0).
+     */
+    public static boolean isSwitchedOff(ResourceLocation id) {
+        return switchedOff.contains(id);
+    }
+
+    /**
+     * Test seam: installs a catalogue and its pack sources as one reload would, bumping the generation.
+     * Production loads only through {@link QuestDataLoader}.
+     */
+    public static void replaceAllForTest(Map<ResourceLocation, QuestDefinition> loaded,
+                                         Map<ResourceLocation, String> packSources) {
+        replaceAll(loaded, List.of(), List.of(), Map.of(), packSources);
     }
 
     /** True when this id was seen at the last load but could not be parsed. */

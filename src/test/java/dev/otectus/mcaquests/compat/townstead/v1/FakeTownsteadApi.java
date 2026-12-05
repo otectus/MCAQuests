@@ -4,9 +4,11 @@ import com.aetherianartificer.townstead.api.v1.CalendarApi;
 import com.aetherianartificer.townstead.api.v1.ChroniclesApi;
 import com.aetherianartificer.townstead.api.v1.EventsApi;
 import com.aetherianartificer.townstead.api.v1.HangoutsApi;
+import com.aetherianartificer.townstead.api.v1.PoliticsApi;
 import com.aetherianartificer.townstead.api.v1.ProfessionsApi;
 import com.aetherianartificer.townstead.api.v1.RegistriesApi;
 import com.aetherianartificer.townstead.api.v1.SchedulesApi;
+import com.aetherianartificer.townstead.api.v1.SettingsApi;
 import com.aetherianartificer.townstead.api.v1.SocialApi;
 import com.aetherianartificer.townstead.api.v1.TownsteadApiV1;
 import com.aetherianartificer.townstead.api.v1.VillagersApi;
@@ -51,6 +53,11 @@ final class FakeTownsteadApi implements TownsteadApiV1 {
     final ScriptedVillagers villagers = new ScriptedVillagers();
     final ScriptedProfessions professions = new ScriptedProfessions();
     final RecordingEvents events = new RecordingEvents();
+    final ScriptedSettings settings = new ScriptedSettings();
+    /** False to behave like a Townstead whose settings API is only the permissive default. */
+    boolean settingsImplemented = true;
+    final PoliticsApi politics = new PoliticsApi() {
+    };
 
     @Override
     public int getApiVersion() {
@@ -120,6 +127,49 @@ final class FakeTownsteadApi implements TownsteadApiV1 {
     @Override
     public RegistriesApi registries() {
         return refusing(RegistriesApi.class);
+    }
+
+    @Override
+    public SettingsApi settings() {
+        return settingsImplemented ? settings : SettingsApi.EMPTY;
+    }
+
+    @Override
+    public PoliticsApi politics() {
+        return politics;
+    }
+
+    /** World settings as a test scripts them: which systems exist, which are off, and the need switches. */
+    static final class ScriptedSettings implements SettingsApi {
+        List<String> systems = List.of("careers", "work", "farming", "shifts", "hangouts", "reactions", "roots",
+                "chronicles", "politics", "spirit", "calendar", "quests");
+        final java.util.Set<String> off = new java.util.HashSet<>();
+        final java.util.Map<String, Boolean> flags = new java.util.LinkedHashMap<>();
+
+        @Override
+        public List<String> systems() {
+            return systems;
+        }
+
+        @Override
+        public boolean systemEnabled(String system) {
+            return !off.contains(system);
+        }
+
+        @Override
+        public List<String> keys() {
+            return List.copyOf(flags.keySet());
+        }
+
+        @Override
+        public boolean flag(String key, boolean fallback) {
+            return flags.getOrDefault(key, fallback);
+        }
+
+        @Override
+        public boolean contentEnabled(ResourceLocation blockOrItem) {
+            return true;
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -275,11 +325,16 @@ final class FakeTownsteadApi implements TownsteadApiV1 {
     static final class RecordingEvents implements EventsApi {
         final List<Recorded<?>> subscriptions = new ArrayList<>();
         int failOnSubscribe = -1;
+        /** When set, subscribing to this event type raises what a missing event class would. */
+        Class<?> failOnType;
 
         @Override
         public <E extends TownsteadEvent> Subscription subscribe(Class<E> type, Consumer<E> listener) {
             if (subscriptions.size() == failOnSubscribe) {
                 throw new IllegalStateException("scripted failure on subscription " + failOnSubscribe);
+            }
+            if (type == failOnType) {
+                throw new NoClassDefFoundError(type.getName());
             }
             Recorded<E> recorded = new Recorded<>(type, listener);
             subscriptions.add(recorded);

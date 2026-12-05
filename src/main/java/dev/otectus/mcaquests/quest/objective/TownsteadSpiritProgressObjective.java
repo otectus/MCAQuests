@@ -101,6 +101,12 @@ public record TownsteadSpiritProgressObjective(Optional<String> spirit, Optional
         return Set.of(TownsteadCapability.READ_SPIRIT);
     }
 
+    /** Spirit only moves while Townstead's spirit system runs in this world (1.8.2). */
+    @Override
+    public Set<String> requiredSystems() {
+        return Set.of(dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.SPIRIT);
+    }
+
     @Override
     public int required() {
         return pointsDelta.orElseGet(() -> targetTier.orElse(1));

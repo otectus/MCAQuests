@@ -35,6 +35,12 @@ public record ProjectDefinition(
         Optional<ResourceLocation> followUp,
         Optional<FailureSpec> failure) {
 
+    /** Returns a copy of this project with {@code phases} replaced (used to strip invalid guidance blocks). */
+    public ProjectDefinition withPhases(List<ProjectPhase> updatedPhases) {
+        return new ProjectDefinition(id, enabled, weight, title, category, scope, sponsor,
+                List.copyOf(updatedPhases), conditions, reputation, followUp, failure);
+    }
+
     public static final Codec<ProjectDefinition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             ResourceLocation.CODEC.fieldOf("id").forGetter(ProjectDefinition::id),
             StrictCodecs.strictOptional(Codec.BOOL, "enabled", true).forGetter(ProjectDefinition::enabled),

@@ -62,6 +62,57 @@
       "count": 6
     }
   ],
+  "guidance": {
+    "schema_version": 1,
+    "objectives": [
+      {
+        "objective": 0,
+        "key": "enter_nether",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.nether_relay.portal"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 1,
+        "key": "defeat_blazes",
+        "sources": [
+          {
+            "key": "fortress",
+            "provider": "mcaquests:source_hint",
+            "role": "suggested_source",
+            "source": {
+              "dimension": "minecraft:the_nether",
+              "structure": "minecraft:fortress"
+            }
+          }
+        ],
+        "hints": [
+          {
+            "translate": "mcaquests.guide.nether_relay.blazes"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 2,
+        "key": "deliver_rods",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.nether_relay.delivery"
+          }
+        ],
+        "reveal": "standard"
+      }
+    ],
+    "navigation_order": [
+      "enter_nether",
+      "defeat_blazes",
+      "deliver_rods"
+    ]
+  },
   "rewards": [
     {
       "type": "mcaquests:currency"

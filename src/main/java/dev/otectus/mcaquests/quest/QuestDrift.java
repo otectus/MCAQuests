@@ -60,6 +60,12 @@ public final class QuestDrift {
     /**
      * True when {@code resolved} is not the definition {@code active} was accepted against. A quest with
      * no record takes this one; a pure append is adopted.
+     *
+     * <p>An adopted append starts from fresh progress at every new position (1.8.0). Progress is stored
+     * by position and the list is never trimmed, so a position a definition once had and lost — through
+     * an operator rebase, say — can still hold that old objective's count or delivery ledger, and the
+     * objective appended there now must not inherit it. Nothing can have credited a new position before
+     * this point: every progress path asks this question first.
      */
     public static boolean drifted(ActiveQuest active, QuestDefinition resolved) {
         List<String> accepted = active.objectiveFingerprints();
@@ -72,6 +78,11 @@ public final class QuestDrift {
             return true;
         }
         if (current.size() > accepted.size()) {
+            for (int i = accepted.size(); i < current.size(); i++) {
+                if (i < active.allProgress().size() && !active.allProgress().get(i).isEmpty()) {
+                    active.resetProgress(i);
+                }
+            }
             active.setObjectiveFingerprints(current);
         }
         return false;

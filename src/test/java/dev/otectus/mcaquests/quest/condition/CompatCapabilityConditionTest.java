@@ -117,4 +117,11 @@ class CompatCapabilityConditionTest {
     void registered() {
         assertEquals("mcaquests:compat_capability", ConditionTypes.COMPAT_CAPABILITY.id().toString());
     }
+
+    @Test
+    @DisplayName("provider and capability names match case-insensitively")
+    void caseInsensitiveProviderAndCapabilityLookup() {
+        assertTrue(parse("{\"provider\":\"FAKEMOD\",\"capability\":\"CORE\"}").test(null));
+        assertFalse(parse("{\"provider\":\"FAKEMOD\",\"capability\":\"EXTRAS\"}").test(null));
+    }
 }

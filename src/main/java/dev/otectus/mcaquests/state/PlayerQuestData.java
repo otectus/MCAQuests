@@ -29,12 +29,36 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     private final OfferSessions offers = new OfferSessions();
     private final PendingItemRewards pendingItems = new PendingItemRewards();
     private final CompletionReceiptOutbox completionReceipts = new CompletionReceiptOutbox();
+    private final ExternalContractLedger externalContracts = new ExternalContractLedger();
+
+    /** External contracts' delivery receipts and outcomes (1.9.1). */
+    public ExternalContractLedger externalContracts() {
+        return externalContracts;
+    }
+
+    /**
+     * Adds {@code to} to the frozen cohort of every receipt still owed to {@code from} that carries an institutional or
+     * external binding (1.9.1): the consumer rename {@code ExternalContractApi} documents. Returns how many it adopted.
+     */
+    public int adoptCompletionConsumer(ResourceLocation from, ResourceLocation to, long now) {
+        int count = completionReceipts.adoptConsumer(from.toString(), to.toString(), now);
+        externalContracts.adoptConsumer(from.toString(), to.toString());
+        for (ActiveQuest quest : active) {
+            quest.adoptExternalConsumer(from.toString(), to.toString());
+        }
+        return count;
+    }
 
     public PendingItemRewards pendingItems() { return pendingItems; }
 
     /** Internal completion pipeline hook. Add-ons read the immutable API through {@code McaQuestsApi}. */
     public boolean canCaptureCompletionReceipt(long now) {
         return completionReceipts.canAppend(now);
+    }
+
+    /** Variant that also checks capacity/validity for an active quest's external consumer. */
+    public boolean canCaptureCompletionReceipt(ActiveQuest active, long now) {
+        return completionReceipts.canAppendFor(active, now);
     }
 
     /** True only while at least one add-on is actively polling for future completion evidence. */
@@ -93,8 +117,24 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         return completionReceipts.status();
     }
 
-    /** The quest the marker, the guidance line and the villager outline are all about. */
-    private TrackedQuest tracked;
+    /**
+     * What this player has chosen to be guided by (1.9.0): recommendations, one exact task, or nothing.
+     *
+     * <p>Replaces the single nullable {@code tracked} reference, whose null had to mean both "pick for
+     * me" and "show nothing". A player with no saved data starts on recommendations.
+     */
+    private GuidanceSelection selection = GuidanceSelection.AUTO;
+    /**
+     * Whether finishing the followed task hands guidance back to recommendations (the default) or
+     * leaves it off until the player picks again. The player's own preference, sent by their client.
+     */
+    private boolean autoAdvance = true;
+    /**
+     * Set when a pre-1.9.0 save was migrated to guidance off, until the player has been told once. Not
+     * saved: it is consumed on the first guidance pass after the load that set it, seconds later.
+     */
+    private boolean guidanceNotice;
+    private final KnownPlaces knownPlaces = new KnownPlaces();
 
     /** True once {@link ForgeCapsMigration} has pulled this player's 1.20.1 Forge capability data in. */
     private boolean migratedFromForge;
@@ -115,50 +155,90 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         return stats;
     }
 
-    /**
-     * What each villager is currently offering this player, and what they have already turned down.
-     *
-     * <p>Lives with the player rather than the villager because an offer set is a fact about a pair: two
-     * players talking to the same villager see, and refuse, different things.
-     */
     public OfferSessions offers() {
         return offers;
     }
 
+    /** The player's guidance choice. A focus on a quest that is no longer held reads as recommendations. */
+    public GuidanceSelection selection() {
+        if (selection.focusesQuest() && active.stream().noneMatch(selection::matches)) {
+            return GuidanceSelection.AUTO;
+        }
+        return selection;
+    }
+
+    public void setSelection(GuidanceSelection chosen) {
+        selection = chosen == null ? GuidanceSelection.AUTO : chosen;
+    }
+
+    public boolean autoAdvance() {
+        return autoAdvance;
+    }
+
+    public void setAutoAdvance(boolean value) {
+        autoAdvance = value;
+    }
+
+    /** True once, for a player whose pre-1.9.0 save was migrated to guidance off. */
+    public boolean consumeGuidanceNotice() {
+        boolean pending = guidanceNotice;
+        guidanceNotice = false;
+        return pending;
+    }
+
+    /** Where this player's quest people and portals were last read. */
+    public KnownPlaces knownPlaces() {
+        return knownPlaces;
+    }
+
     /**
-     * The quest this player is following, if it is still active.
+     * The quest the player is following, when they are focused on one and still hold it.
      *
-     * <p>Filtered against {@link #active} on every read rather than cleared when a quest ends, so no
-     * caller has to remember to tidy up at the moment a quest completes, fails, is abandoned, or
-     * disappears in a datapack reload. A dangling reference simply stops being an answer.
+     * <p>A focus carried over from a pre-1.9.0 save names a quest and its giver only; the first time it
+     * is resolved it is bound to that copy's instance id, so it cannot later attach itself to another
+     * acceptance of the same quest.
      */
-    public Optional<TrackedQuest> tracked() {
-        if (tracked == null) {
+    public Optional<ActiveQuest> trackedQuest() {
+        if (!selection.focusesQuest()) {
             return Optional.empty();
         }
-        return active.stream().anyMatch(tracked::matches) ? Optional.of(tracked) : Optional.empty();
+        Optional<ActiveQuest> found = active.stream().filter(selection::matches).findFirst();
+        // Bound only to an instance id the copy already has. Reading the followed quest must never mint
+        // one: that would write to a save nobody changed (the same rule logInstanceKey keeps).
+        if (found.isPresent() && selection.instance() == null && found.get().instanceIfPresent().isPresent()) {
+            selection = new GuidanceSelection(selection.mode(), selection.questId(), selection.villagerUuid(),
+                    found.get().instanceIfPresent().get(), selection.objectiveKey(), selection.projectKey());
+        }
+        return found;
     }
 
-    /** The active quest this player is following, if any. */
-    public Optional<ActiveQuest> trackedQuest() {
-        return tracked().flatMap(ref -> active.stream().filter(ref::matches).findFirst());
+    /** The followed quest as the pre-1.9.0 reference, for the callers and saves that still read one. */
+    public Optional<TrackedQuest> tracked() {
+        return trackedQuest().map(quest -> new TrackedQuest(quest.questId(), quest.villagerUuid()));
     }
 
-    /** Follows {@code quest}; pass {@code null} to follow nothing. */
+    /** Follows {@code quest}, or returns to recommendations when it is {@code null}. */
     public void setTracked(ActiveQuest quest) {
-        tracked = quest == null ? null : new TrackedQuest(quest.questId(), quest.villagerUuid());
+        selection = quest == null ? GuidanceSelection.AUTO : GuidanceSelection.quest(quest, "");
     }
 
-    /** Follows {@code quest} only if nothing valid is being followed already. */
+    /**
+     * Follows {@code quest} when the player is on recommendations and following nothing. Kept for add-ons
+     * built against 1.8; since 1.9.0 acceptance itself no longer pins a quest, and a player who chose
+     * guidance off stays off.
+     *
+     * @deprecated since 1.9.0; set a {@link GuidanceSelection} instead
+     */
+    @Deprecated
     public void trackIfNothingTracked(ActiveQuest quest) {
-        if (tracked().isEmpty()) {
+        if (selection.mode() == dev.otectus.mcaquests.quest.guidance.GuidanceMode.AUTO && quest != null) {
             setTracked(quest);
         }
     }
 
     /** True when {@code quest} is the one being followed. */
     public boolean isTracked(ActiveQuest quest) {
-        return tracked().map(ref -> ref.matches(quest)).orElse(false);
+        return selection.matches(quest);
     }
 
     public int activeCount() {
@@ -196,8 +276,10 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
 
     public void remove(ActiveQuest quest) {
         active.remove(quest);
-        if (tracked != null && tracked.matches(quest)) {
-            tracked = null;
+        if (selection.matches(quest)) {
+            // The followed task is over. Recommendations take over, or guidance goes quiet until the
+            // player picks again, by their own preference; the focus is never moved to another quest.
+            selection = autoAdvance ? GuidanceSelection.AUTO : GuidanceSelection.OFF;
         }
     }
 
@@ -221,8 +303,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void copyFrom(PlayerQuestData other) {
-        // Player cloning must not share mutable objective/offer state with the dead entity.
-        load(other.save());
+        // Player cloning must not share mutable objective/offer state with the dead entity,
+        // and must preserve in-memory receipt durability flags rather than treating cloned saves as disk-flushed.
+        load(other.save(), false);
         migratedFromForge = other.migratedFromForge;
     }
 
@@ -241,7 +324,11 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
                 && titles.isEmpty()
                 && stats.isEmpty()
                 && offers.isEmpty()
-                && tracked == null;
+                && !completionReceipts.shouldSave()
+                && externalContracts.isEmpty()
+                && heldRewards.isEmpty()
+                && GuidanceSelection.AUTO.equals(selection)
+                && knownPlaces.isEmpty();
     }
 
     /** True when this state came from a 1.20.1 Forge player file rather than being written natively. */
@@ -252,6 +339,25 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     /** Records that the legacy import has run, so it never runs again for this player. */
     public void markMigratedFromForge() {
         this.migratedFromForge = true;
+    }
+
+    /**
+     * The guidance choice of a save written before 1.9.0, which had one nullable followed quest.
+     *
+     * <ul>
+     *   <li>A followed quest stays followed: FOCUS.</li>
+     *   <li>No followed quest while holding quests means the player had cleared the pin, because
+     *       accepting a quest with nothing followed pinned it automatically. That intent is kept: OFF,
+     *       and the player is told once that Auto now exists.</li>
+     *   <li>No followed quest and no quests is a player with nothing to have chosen about: AUTO, the
+     *       same as a new player.</li>
+     * </ul>
+     */
+    static GuidanceSelection migrateSelection(Optional<TrackedQuest> legacy, boolean holdsQuests) {
+        if (legacy.isPresent()) {
+            return GuidanceSelection.legacy(legacy.get());
+        }
+        return holdsQuests ? GuidanceSelection.OFF : GuidanceSelection.AUTO;
     }
 
     public CompoundTag save() {
@@ -268,6 +374,7 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         tag.put("offers", offers.save());
         if (!pendingItems.isEmpty()) { tag.put("pending_items", pendingItems.save()); }
         if (completionReceipts.shouldSave()) { tag.put("completion_receipts", completionReceipts.save()); }
+        if (!externalContracts.isEmpty()) { tag.put("external_contracts", externalContracts.save()); }
         if (!heldRewards.isEmpty()) {
             ListTag held = new ListTag();
             heldRewards.forEach(entry -> held.add(entry.save()));
@@ -275,13 +382,26 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         }
         // Written only when something is tracked, so a save that never used the feature is byte-for-byte
         // what it was — the same discipline ActiveQuest applies to its own optional fields.
-        if (tracked != null) {
-            tag.put("tracked", tracked.save());
+        tag.put("guidance", selection.save());
+        if (!autoAdvance) {
+            tag.putBoolean("guidance_no_auto_advance", true);
+        }
+        if (!knownPlaces.isEmpty()) {
+            tag.put("known_places", knownPlaces.save());
+        }
+        // The pre-1.9.0 reference is still written for a quest focus, so a world opened once on 1.9.0
+        // and then on an older build keeps its followed quest.
+        if (selection.focusesQuest()) {
+            tag.put("tracked", new TrackedQuest(selection.questId(), selection.villagerUuid()).save());
         }
         return tag;
     }
 
     public void load(CompoundTag tag) {
+        load(tag, true);
+    }
+
+    public void load(CompoundTag tag, boolean fromDisk) {
         active.clear();
         unreadableActive.clear();
         ListTag list = tag.getList("active", Tag.TAG_COMPOUND);
@@ -300,14 +420,25 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         stats.load(tag.getCompound("stats")); // absent on pre-1.0.0 saves -> empty
         offers.load(tag.getCompound("offers")); // absent on pre-1.4.3 saves -> empty, so offers redraw
         pendingItems.load(tag.getCompound("pending_items"));
-        completionReceipts.load(tag.getCompound("completion_receipts"));
+        completionReceipts.load(tag.getCompound("completion_receipts"), fromDisk);
+        externalContracts.load(tag.getCompound("external_contracts"), fromDisk); // absent before 1.9.1 -> none
         heldRewards.clear();
         ListTag held = tag.getList("held_rewards", Tag.TAG_COMPOUND); // absent before 1.7.0 -> none held
         for (int i = 0; i < held.size(); i++) {
             HeldQuestReward.load(held.getCompound(i)).ifPresent(heldRewards::add);
         }
         // Absent on pre-1.5.0 saves -> nothing tracked, and the next quest accepted picks itself up.
-        tracked = TrackedQuest.load(tag.getCompound("tracked")).orElse(null);
+        autoAdvance = !tag.getBoolean("guidance_no_auto_advance");
+        knownPlaces.load(tag.getCompound("known_places")); // absent before 1.9.0 -> nothing recorded yet
+        Optional<GuidanceSelection> saved = tag.contains("guidance", Tag.TAG_COMPOUND)
+                ? GuidanceSelection.load(tag.getCompound("guidance")) : Optional.empty();
+        if (saved.isPresent()) {
+            selection = saved.get();
+        } else {
+            selection = migrateSelection(TrackedQuest.load(tag.getCompound("tracked")), !active.isEmpty()
+                    || !unreadableActive.isEmpty());
+            guidanceNotice = selection.mode() == dev.otectus.mcaquests.quest.guidance.GuidanceMode.OFF;
+        }
     }
 
     /**

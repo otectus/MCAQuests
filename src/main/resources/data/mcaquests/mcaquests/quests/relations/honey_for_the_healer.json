@@ -62,6 +62,12 @@
       },
       "item": "minecraft:honey_bottle",
       "count": 8
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:honey_block",
+      "count": 4,
+      "consume": true
     }
   ],
   "rewards": [

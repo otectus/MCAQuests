@@ -80,4 +80,16 @@ public final class ClientPayloadHandlers {
     public static void handleQuestGuidance(QuestGuidanceS2CPacket msg, IPayloadContext context) {
         QuestClientHandlers.setGuidance(msg.snapshot());
     }
+
+    public static void handleGuideDetail(GuideDetailS2CPacket msg, IPayloadContext context) {
+        QuestClientHandlers.setGuideDetail(msg.detail());
+    }
+
+    public static void handleProgressAck(ProgressAckS2CPacket msg, IPayloadContext context) {
+        QuestClientHandlers.showProgress(msg.lines());
+    }
+
+    public static void handleInspectResult(InspectResultS2CPacket msg, IPayloadContext context) {
+        QuestClientHandlers.setLensResult(msg.sequence(), msg.result());
+    }
 }

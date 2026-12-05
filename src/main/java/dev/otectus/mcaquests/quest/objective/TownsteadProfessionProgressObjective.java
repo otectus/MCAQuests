@@ -11,6 +11,7 @@ import dev.otectus.mcaquests.compat.TownsteadProfessionTrackView;
 import dev.otectus.mcaquests.compat.TownsteadTarget;
 import dev.otectus.mcaquests.compat.TownsteadVillagerView;
 import dev.otectus.mcaquests.data.StrictCodecs;
+import dev.otectus.mcaquests.quest.TownsteadCareers;
 import dev.otectus.mcaquests.quest.TownsteadNames;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.target.TownsteadTargetResolver;
@@ -137,6 +138,92 @@ public record TownsteadProfessionProgressObjective(TownsteadTarget target,
                 TownsteadCapability.READ_PROFESSION_SPEC);
     }
 
+    /** Careers only advance while Townstead's careers system runs in this world (1.8.2). */
+    @Override
+    public Set<String> requiredSystems() {
+        return Set.of(dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.CAREERS);
+    }
+
+    // --- the bound career (1.8.2) ------------------------------------------------------------------
+    //
+    // Before 1.8.2 the goal was read off whatever career the villager practised at each poll: a named
+    // farmer goal with require_current_profession=false could be met by butcher experience, and an absolute
+    // goal with no named career followed the villager into any new trade. Now the career is bound, once, at
+    // acceptance -- for every goal form -- and every reading is that career's own.
+
+    /** {@code progress.extra()}: the canonical career this copy is bound to. */
+    static final String K_CAREER = "townstead_career";
+    /** {@code progress.extra()}: binding schema; absent on copies accepted before 1.8.2. */
+    static final String K_BINDING = "townstead_career_binding";
+    /** {@code progress.extra()}: how the career was bound -- declared, current, frozen, migrated. */
+    static final String K_SOURCE = "townstead_career_source";
+    static final int BINDING_VERSION = 2;
+
+    /**
+     * Binds the career this copy is about. An explicit {@code profession} is the declared career, canonical;
+     * an implicit one is the career the subject practises now. Never re-binds a bound copy.
+     */
+    private void bindCareer(ObjectiveProgress progress, @Nullable Entity subject, String source) {
+        if (progress.extra().getInt(K_BINDING) >= BINDING_VERSION && !progress.extra().getString(K_CAREER).isEmpty()) {
+            return;
+        }
+        String career;
+        if (profession.isPresent()) {
+            career = TownsteadCareers.canonical(profession.get());
+            source = "declared";
+        } else {
+            career = TownsteadCareers.current(subject, null).orElse("");
+        }
+        if (career.isEmpty()) {
+            return; // nothing practised yet: bound on the first reading that has one
+        }
+        progress.extra().putString(K_CAREER, career);
+        progress.extra().putInt(K_BINDING, BINDING_VERSION);
+        progress.extra().putString(K_SOURCE, source);
+        if (profession.isEmpty()) {
+            // Kept for anything that still reads the 1.4-era key.
+            progress.extra().putString(K_PROFESSION, career);
+        }
+    }
+
+    /**
+     * The career this copy is about, binding it when it can. A copy accepted before 1.8.2 is migrated once and
+     * by evidence: a declared career is the career; a career frozen by the old code is kept; otherwise the
+     * career is unresolved until the subject is next read, when the career they practise <em>then</em> is
+     * bound -- once, logged, and never moved again -- because no record of the career at acceptance exists to
+     * recover, and re-reading it on every poll is the defect being fixed.
+     */
+    Optional<String> boundCareer(ObjectiveProgress progress, @Nullable Entity subject) {
+        String bound = progress.extra().getString(K_CAREER);
+        if (!bound.isEmpty() && progress.extra().getInt(K_BINDING) >= BINDING_VERSION) {
+            return Optional.of(bound);
+        }
+        if (profession.isPresent()) {
+            bindCareer(progress, subject, "declared");
+        } else {
+            String frozen = progress.extra().getString(K_PROFESSION);
+            if (!frozen.isEmpty()) {
+                progress.extra().putString(K_CAREER, TownsteadCareers.canonical(frozen));
+                progress.extra().putInt(K_BINDING, BINDING_VERSION);
+                progress.extra().putString(K_SOURCE, "migrated_frozen");
+            } else if (subject != null) {
+                Optional<String> now = TownsteadCareers.current(subject, null);
+                if (now.isPresent()) {
+                    progress.extra().putString(K_CAREER, now.get());
+                    progress.extra().putInt(K_BINDING, BINDING_VERSION);
+                    progress.extra().putString(K_SOURCE, "migrated_current");
+                    progress.extra().putString(K_PROFESSION, now.get());
+                    dev.otectus.mcaquests.McaQuests.LOGGER.info("[MCA: Quests] A townstead_profession_progress "
+                            + "objective accepted before 1.8.2 named no career and recorded none; it is now bound to "
+                            + "'{}', the career its villager practises today, and will not follow them into another.",
+                            now.get());
+                }
+            }
+        }
+        String after = progress.extra().getString(K_CAREER);
+        return after.isEmpty() ? Optional.empty() : Optional.of(after);
+    }
+
     /**
      * Suspends when the goal has become unreachable in the loaded registry — a datapack reload that
      * removed a profession track, most plainly. Progress and the frozen baseline are kept and the
@@ -152,13 +239,18 @@ public record TownsteadProfessionProgressObjective(TownsteadTarget target,
             return capability;
         }
         Entity villager = resolve(player, active, progress, level);
-        TownsteadVillagerView view = read(villager);
-        if (view == null) {
+        if (villager == null) {
             return Optional.empty(); // unloaded: the ordinary polling pause, not a track problem
         }
-        String trade = wantedProfession(progress).orElseGet(view::professionId);
-        if (trade.isEmpty()) {
+        Optional<String> career = boundCareer(progress, villager);
+        if (career.isEmpty()) {
             return Optional.empty();
+        }
+        String trade = career.get();
+        // A career a datapack removed or renamed: resolved through a genuine alias, or paused with its name.
+        if (TownsteadCareers.careersReadable() && TownsteadCareers.definition(trade).isEmpty()) {
+            return Optional.of(Component.translatable("mcaquests.objective.townstead.career_missing",
+                    TownsteadNames.profession(trade)));
         }
         TownsteadProfessionTrackView track = new TownsteadEvaluation().professionTrack(trade);
         if (!track.progressive()) {
@@ -169,6 +261,16 @@ public record TownsteadProfessionProgressObjective(TownsteadTarget target,
             return Optional.of(Component.translatable(
                     "mcaquests.objective.townstead.track_tier_unreachable",
                     TownsteadNames.profession(trade), targetTier.getAsInt()));
+        }
+        if (targetXp.isPresent() && targetXp.getAsInt() > track.maxXp()) {
+            return Optional.of(Component.translatable("mcaquests.objective.townstead.track_xp_unreachable",
+                    TownsteadNames.profession(trade), targetXp.getAsInt()));
+        }
+        // A career Townstead 0.7.x can only read while it is practised.
+        if (!TownsteadCareers.careersReadable() && !requireCurrentProfession
+                && !TownsteadCareers.current(villager, null).map(trade::equals).orElse(false)) {
+            return Optional.of(Component.translatable("mcaquests.objective.townstead.career_not_practised",
+                    TownsteadNames.profession(trade)));
         }
         return Optional.empty();
     }
@@ -194,37 +296,51 @@ public record TownsteadProfessionProgressObjective(TownsteadTarget target,
         return progress.count() >= required();
     }
 
+    /**
+     * Binds the subject, the career and -- for an XP delta -- that career's own starting XP, once, at
+     * acceptance (1.8.2: for every goal form, not only {@code xp_delta}).
+     */
     @Override
     public void freezeBaseline(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                                ServerLevel level) {
-        if (xpDelta.isEmpty()) {
-            return; // absolute goals need no starting point
-        }
         Entity villager = resolve(player, active, progress, level);
-        TownsteadVillagerView view = read(villager);
-        if (view == null) {
+        if (villager == null) {
             return;
         }
-        if (profession.isEmpty() && view.hasProfession()) {
-            // The definition did not name a trade, so it means "whatever they do now" -- recorded once
-            // so a villager who is retrained mid-quest still pauses rather than silently switching the
-            // goal to their new trade.
-            progress.extra().putString(K_PROFESSION, view.professionId());
-        }
-        TownsteadBaseline.freeze(progress, "villager", K_PATH, villager.getUUID(),
-                view.professionXp(), level.getGameTime());
         progress.setTargetUuid(villager.getUUID());
+        bindCareer(progress, villager, "current");
+        if (xpDelta.isEmpty() || TownsteadBaseline.isFrozen(progress)) {
+            return;
+        }
+        Optional<String> career = boundCareer(progress, villager);
+        if (career.isEmpty()) {
+            return;
+        }
+        Optional<TownsteadCareers.Reading> reading = TownsteadCareers.read(villager, career.get(), null);
+        if (reading.isEmpty()) {
+            return; // the baseline is taken from the career's own reading, never from another career's
+        }
+        TownsteadBaseline.freeze(progress, "villager", K_PATH, villager.getUUID(), reading.get().xp(),
+                level.getGameTime());
     }
 
     @Override
     public boolean poll(ServerPlayer player, ActiveQuest quest, ObjectiveProgress progress) {
         ServerLevel level = (ServerLevel) player.level();
         Entity villager = resolve(player, quest, progress, level);
-        TownsteadVillagerView view = read(villager);
-        if (view == null) {
+        if (villager == null) {
             return false;
         }
-        if (requireCurrentProfession && !matchesProfession(view, progress)) {
+        Optional<String> career = boundCareer(progress, villager);
+        if (career.isEmpty()) {
+            return false;
+        }
+        Optional<TownsteadCareers.Reading> reading = TownsteadCareers.read(villager, career.get(), null);
+        if (reading.isEmpty()) {
+            return false;
+        }
+        // require_current_profession pauses while another career is practised; it never redefines the career.
+        if (requireCurrentProfession && !reading.get().practised()) {
             return false; // retrained: pause, keeping every point of what they already earned
         }
         if (xpDelta.isPresent() && !TownsteadBaseline.isFrozen(progress)) {
@@ -232,7 +348,7 @@ public record TownsteadProfessionProgressObjective(TownsteadTarget target,
             return false;
         }
 
-        int reached = reached(view, progress);
+        int reached = reached(reading.get(), progress);
         if (reached <= progress.count()) {
             return false; // never walk progress backwards, whatever Townstead now reports
         }
@@ -240,37 +356,21 @@ public record TownsteadProfessionProgressObjective(TownsteadTarget target,
         return true;
     }
 
-    /** How far along the goal this reading puts them, in the units {@link #required()} counts in. */
-    private int reached(TownsteadVillagerView view, ObjectiveProgress progress) {
+    /** How far along the goal the bound career's reading puts them, in the units {@link #required()} counts in. */
+    private int reached(TownsteadCareers.Reading reading, ObjectiveProgress progress) {
         if (targetTier.isPresent()) {
-            return view.professionLevel();
+            return reading.tier();
         }
         if (targetXp.isPresent()) {
-            return view.professionXp();
+            return reading.xp();
         }
         OptionalDouble baseline = TownsteadBaseline.number(progress);
-        return baseline.isEmpty() ? 0 : (int) Math.max(0, view.professionXp() - baseline.getAsDouble());
+        return baseline.isEmpty() ? 0 : (int) Math.max(0, reading.xp() - baseline.getAsDouble());
     }
 
-    /**
-     * True when the villager is still practising the trade this objective is about.
-     *
-     * <p>With no {@code profession} in the definition the objective is about whatever they were doing
-     * when it was accepted, taken from the frozen record rather than re-read -- otherwise retraining
-     * would quietly move the goalposts to the new trade instead of pausing.
-     */
-    private boolean matchesProfession(TownsteadVillagerView view, ObjectiveProgress progress) {
-        String wanted = wantedProfession(progress).orElse(null);
-        return wanted == null
-                || view.professionId().toLowerCase(Locale.ROOT).equals(wanted.toLowerCase(Locale.ROOT));
-    }
-
-    private Optional<String> wantedProfession(ObjectiveProgress progress) {
-        if (profession.isPresent()) {
-            return profession;
-        }
-        String frozen = progress.extra().getString(K_PROFESSION);
-        return frozen.isEmpty() ? Optional.empty() : Optional.of(frozen);
+    /** The career this definition names, canonical, or empty for "whatever they practise". */
+    private Optional<String> declaredCareer() {
+        return profession.map(TownsteadCareers::canonical);
     }
 
     @Nullable
@@ -280,24 +380,26 @@ public record TownsteadProfessionProgressObjective(TownsteadTarget target,
                 .orElse(null);
     }
 
-    @Nullable
-    private static TownsteadVillagerView read(@Nullable Entity villager) {
-        return villager == null ? null : new TownsteadEvaluation().villager(villager).orElse(null);
-    }
-
     /**
      * Withholds the offer when it would be free money — and, since 1.4.1, when it would be a trap.
      *
      * <p>An unreachable goal is filtered here rather than by a condition alone so that a datapack
      * which forgets the {@code townstead_profession_track} gate still cannot ship an unwinnable quest.
-     * The two failure modes are opposite in spirit but identical in effect: the quest must not be
-     * offered, and the player must never find out by waiting.
+     * Since 1.8.2 the subject is the one the objective will actually be about -- a quest about a related
+     * villager no longer tests the giver's track -- and the career read is the bound one.
      */
     @Override
     public boolean isTriviallySatisfied(QuestContext context) {
         TownsteadEvaluation evaluation = context.mca().townstead();
-        TownsteadVillagerView view = read(context.villager());
-        String trade = profession.orElseGet(() -> view == null ? "" : view.professionId());
+        Entity subject = context.level() == null ? context.villager()
+                : TownsteadTargetResolver.resolveForOffer(target, context.player(), context.villager(), context.level())
+                        .orElse(null);
+        if (subject == null) {
+            return false; // the subject is not here to judge; unofferableReason decides whether it exists
+        }
+        String trade = declaredCareer().orElseGet(() -> TownsteadCareers.current(subject, evaluation).orElse(""));
+        Optional<TownsteadCareers.Reading> reading = trade.isEmpty() ? Optional.empty()
+                : TownsteadCareers.read(subject, trade, evaluation);
         if (!trade.isEmpty() && TownsteadEvaluation.has(TownsteadCapability.READ_PROFESSION_SPEC)) {
             TownsteadProfessionTrackView track = evaluation.professionTrack(trade);
             if (!track.progressive()) {
@@ -309,26 +411,22 @@ public record TownsteadProfessionProgressObjective(TownsteadTarget target,
             if (targetXp.isPresent() && targetXp.getAsInt() > track.maxXp()) {
                 return true;
             }
-            if (xpDelta.isPresent() && view != null
-                    && !track.supportsXpDelta(view.professionXp(), xpDelta.getAsInt())) {
+            if (xpDelta.isPresent() && reading.isPresent()
+                    && !track.supportsXpDelta(reading.get().xp(), xpDelta.getAsInt())) {
                 return true;
             }
         }
         // An absolute goal a villager already meets really is free money, so withhold the offer. A
         // relative goal cannot be, because its baseline has not been taken yet.
-        if (xpDelta.isPresent()) {
+        if (xpDelta.isPresent() || reading.isEmpty()) {
             return false;
         }
-        if (view == null || !view.hasProfession()) {
-            return false;
-        }
-        if (requireCurrentProfession && profession.isPresent()
-                && !view.professionId().equalsIgnoreCase(profession.get())) {
+        if (requireCurrentProfession && !reading.get().practised()) {
             return false;
         }
         return targetTier.isPresent()
-                ? view.professionLevel() >= targetTier.getAsInt()
-                : view.professionXp() >= targetXp.orElse(Integer.MAX_VALUE);
+                ? reading.get().tier() >= targetTier.getAsInt()
+                : reading.get().xp() >= targetXp.orElse(Integer.MAX_VALUE);
     }
 
     /**
@@ -341,13 +439,13 @@ public record TownsteadProfessionProgressObjective(TownsteadTarget target,
         if (targetTier.isPresent()) {
             return trade.isEmpty()
                     ? Component.translatable("mcaquests.objective.townstead_profession_tier_any",
-                            targetTier.getAsInt())
+                            TownsteadCareers.rank(null, targetTier.getAsInt()))
                     : Component.translatable("mcaquests.objective.townstead_profession_tier",
-                            targetTier.getAsInt(), TownsteadNames.profession(trade));
+                            TownsteadCareers.rank(trade, targetTier.getAsInt()), TownsteadCareers.name(trade));
         }
         return trade.isEmpty()
                 ? Component.translatable("mcaquests.objective.townstead_profession_xp_any", required())
                 : Component.translatable("mcaquests.objective.townstead_profession_xp",
-                        required(), TownsteadNames.profession(trade));
+                        required(), TownsteadCareers.name(trade));
     }
 }

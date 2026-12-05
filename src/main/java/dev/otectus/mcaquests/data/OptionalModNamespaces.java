@@ -5,6 +5,7 @@ import net.neoforged.fml.ModList;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -13,7 +14,7 @@ import java.util.regex.Pattern;
  *
  * <p>A definition can name another mod's content in two ways: through one of this mod's own types, which
  * {@code IntegrationRequirements} judges after parsing, or directly — a condition or objective type that
- * the other mod registers itself ({@code ultima_kingdoms:kingdom}, {@code mcaconversations:talk_about}),
+ * the other mod registers itself ({@code mcakingdoms:kingdom}, {@code mcaconversations:talk_about}),
  * or an item or entity only that mod adds. Without the mod the second kind cannot even be parsed. It is
  * still content for a mod this installation does not have, not a malformed file, so under the 1.7.0
  * optional-dependency contract it is excluded rather than reported as an error — strict mode included.
@@ -21,12 +22,22 @@ import java.util.regex.Pattern;
  * <p>Only the namespaces listed here get that treatment. Any other unknown namespace keeps failing
  * loudly, because on a server without the mod a misspelt namespace and an absent one look the same, and
  * a typo must stay an error.
+ *
+ * <p>MCA: Kingdoms answers to two namespaces for one release: {@code mcakingdoms}, and
+ * {@code ultima_kingdoms} from before its 0.1.1 rename. Either id counts as installed when the mod is
+ * there under the other, so a file naming the old id beside the new jar is reported as an error the
+ * author can fix, not silently excluded as content for a missing mod.
  */
 public final class OptionalModNamespaces {
 
     private static final Set<String> KNOWN = Set.of(
-            "townstead", "mcacapitals", "ultima_kingdoms", "mcareputation", "mcaconversations",
+            "townstead", "mcacapitals", "mcakingdoms", "ultima_kingdoms", "mcareputation", "mcaconversations",
             "mcacrime", "ftbquests", "iceandfire", "bountiful");
+
+    /** Namespaces that are one mod under two loader ids; each counts as installed when the other is. */
+    private static final Map<String, String> ALIASES = Map.of(
+            "mcakingdoms", "ultima_kingdoms",
+            "ultima_kingdoms", "mcakingdoms");
 
     /** Exactly the characters a {@code ResourceLocation} allows, so it cannot run away over a long message. */
     private static final Pattern RESOURCE_ID = Pattern.compile("([a-z0-9_.-]+):[a-z0-9_./-]+");
@@ -80,12 +91,19 @@ public final class OptionalModNamespaces {
 
     /** True when {@code namespace} belongs to an optional integration that is not installed here. */
     public static boolean isAbsentOptionalMod(String namespace) {
-        return namespace != null && KNOWN.contains(namespace) && !loaded(namespace);
+        return isAbsentOptionalMod(namespace, OptionalModNamespaces::modLoaded);
     }
 
-    private static boolean loaded(String namespace) {
+    /** {@link #isAbsentOptionalMod(String)} against an explicit installation; a test seam. */
+    static boolean isAbsentOptionalMod(String namespace, Predicate<String> modLoaded) {
+        if (namespace == null || !KNOWN.contains(namespace) || modLoaded.test(namespace)) return false;
+        String alias = ALIASES.get(namespace);
+        return alias == null || !modLoaded.test(alias);
+    }
+
+    private static boolean modLoaded(String modId) {
         ModList mods = ModList.get();
-        return mods != null && mods.isLoaded(namespace);
+        return mods != null && mods.isLoaded(modId);
     }
 
     /** One INFO line per loader and kind, naming each absent mod and how many files needed it. */

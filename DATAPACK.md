@@ -255,16 +255,20 @@ middle, or their progress shifts onto the wrong objective. "Targets" accept **ei
 - entity target: `"entity": "minecraft:zombie"` or `"tag": "minecraft:skeletons"`
 - biome target: `"biome": "minecraft:plains"` or `"tag": "minecraft:is_forest"`
 
+One exception: **`mcaquests:item_delivery` takes a single `item` id, never a `tag`.** To ask for any
+mixture of a tag's items to be handed over, use `mcaquests:deliver_to_villager` (see
+[Possession, activity, hand-in and transfer](#possession-activity-hand-in-and-transfer)).
+
 | `type` | Fields | Meaning |
 |---|---|---|
-| `mcaquests:item_delivery` | item target, `count`, `consume` (bool, default `true`), `destination` (optional) | Bring items; consumed on turn-in unless `consume:false`. Since 1.6.5 the player may also hand them over **early** — the **Deliver** button on the quest card, or MCA's **Gift** gesture — and those units are recorded and never charged again, so completion is *deposits plus what is still carried*. Partial hand-ins are fine, and surplus is never taken. From 1.6.5 only the hotbar and main inventory count towards progress and may be taken: an item that is worn or in the offhand reads as short until it is moved into the pack, rather than being taken silently. (A pure **proof** objective takes nothing, so it still counts the whole inventory.) A `consume:false` objective with no `destination` is a pure **proof** objective: it is answered with **Show items**, nothing is taken, and it still asks whether all of the goods are carried right now. **`destination`** sends the goods somewhere instead of destroying them: `{"type": "townstead_villager_inventory", "target": "giver"}` puts them in the villager's own inventory, where [Townstead](TOWNSTEAD.md) lets them be eaten or used. A destination overrides `consume`, and a hand-over is **refused** rather than half-done when the goods will not fit. The default, `consume`, is the behaviour every existing pack already has. |
-| `mcaquests:obtain_item` | item target, `count` | Have the items in inventory. |
-| `mcaquests:craft_item` | item target, `count` | Craft that many. |
-| `mcaquests:fish_item` | item target, `count` | Fish up that many. |
+| `mcaquests:item_delivery` | `item` (one item id; **not** a tag), `count`, `consume` (bool, default `true`), `destination` (optional) | Bring items; consumed on turn-in unless `consume:false`, and only the units still owed are taken. Since 1.6.5 the player may also hand them over **early** — the **Deliver** button on the quest card, or MCA's **Gift** gesture — and those units are recorded and never charged again, so completion is *deposits plus what is still carried*. Partial hand-ins are fine, and surplus is never taken. From 1.6.5 only the hotbar and main inventory count towards progress and may be taken: an item that is worn or in the offhand reads as short until it is moved into the pack, rather than being taken silently. (A pure **proof** objective takes nothing, so it still counts the whole inventory.) A `consume:false` objective with no `destination` is a pure **proof** objective: it is answered with **Show items**, nothing is taken, and it still asks whether all of the goods are carried right now. **`destination`** sends the goods somewhere instead of destroying them: `{"type": "townstead_villager_inventory", "target": "giver"}` puts them in the villager's own inventory, where [Townstead](TOWNSTEAD.md) lets them be eaten or used. A destination overrides `consume`, and a hand-over is **refused** rather than half-done when the goods will not fit. The default, `consume`, is the behaviour every existing pack already has. |
+| `mcaquests:obtain_item` | item target, `count` | Have the items in inventory. **Possession only: nothing is taken**, and the player keeps the goods (the card says so). For goods the villager receives, use `item_delivery` or `deliver_to_villager`. |
+| `mcaquests:craft_item` | item target, `count` | Craft that many. **An activity only**: the crafted items stay with the player. Pair it with a hand-in when the villager receives them. |
+| `mcaquests:fish_item` | item target, `count` | Fish up that many. **An activity only**: the catch stays with the player. Pair it with a hand-in when the villager receives it. |
 | `mcaquests:use_item` | `item` (resource location), `count`, `require_success` (bool, default `false`), `source` (optional) | Use an item (right-click). `require_success:false` credits any use attempt; `require_success:true` credits only a finished use for items with a use duration (e.g., eating). Neither a **bow** nor a **crossbow** ever fires the finish event `require_success` otherwise relies on: a bow's use ends on release and a crossbow's use ends on loading, with the shot itself happening later, outside any use. Both are instead credited through the actual shot — a bow needs ammunition and a draw held long enough to loose an arrow, a crossbow (already charged) needs only ammunition. An item id that is not registered makes the quest unofferable/paused rather than failing to load. |
 | `mcaquests:kill_entity` | entity target, `count` | Player-credited kills. Credit follows the blow, the player's **tamed animal**, or — when something else lands the last hit (TNT, lava, a fall after the player struck) — vanilla's own kill credit, the same rule the death message uses. `defend_villager`, `defend_location` and the project kill objectives all read the same answer. |
-| `mcaquests:break_block` | block target, `count` | Player-broken blocks. A block the player placed while the objective was open does not count when they break it (1.7.0), so place-and-break cannot farm it. |
-| `mcaquests:place_block` | block target, `count` | Player-placed blocks. Each position counts once: breaking a counted block and placing another in the same spot does not count again (1.7.0). |
+| `mcaquests:break_block` | block target, `count` | Player-broken blocks. A block the player placed while the objective was open does not count when they break it (1.7.0), so place-and-break cannot farm it. Since 1.8.1 that memory carries the world: a block placed in the Overworld no longer suppresses a natural block at the same coordinates in the Nether. Automation (fake players) never earns credit. |
+| `mcaquests:place_block` | block target, `count` | Player-placed blocks. Each position counts once: breaking a counted block and placing another in the same spot does not count again (1.7.0). Since 1.8.1 a position is a position **in a world**, a placement counts only once it has survived every other mod's veto (a claim-protected or rolled-back placement counts nothing), and a placement that makes several blocks counts its **logical objects**: a bed or a door counts once at its foot / lower half, independent blocks placed together each count. Automation (fake players) never earns credit. |
 | `mcaquests:interact_block` | exactly one of `block` or `tag`, `count`, `source` (optional) | Right-click a block. The interaction is never cancelled and its result is never changed — credited only on server-side success. A block id that is not registered makes the quest unofferable/paused rather than failing to load; a tag is strict (a tag that resolves to nothing is always unmatched). |
 | `mcaquests:visit_biome` | biome target | Enter a matching biome. |
 | `mcaquests:visit_dimension` | `dimension` (resource location) | Enter that dimension, e.g. `minecraft:the_nether`. |
@@ -279,18 +283,18 @@ dimension change, villager/chunk unload, and dedicated-server restart. They neve
 | `mcaquests:escort_entity` | `villager` (default self), `destination` (anchor, req.), `radius` (1–64, def 6), `follow` (bool, def true), `lead` (bool, def false), `wait_distance` (1–64, def 6), `stage_until_near` (bool, optional), `min_journey` (0–512, optional) | Get a villager to a location; arrival sticks complete. With `follow` (default) the **player** leads and the villager trails. With `lead:true` the **villager** walks to the destination itself (re-pathed every tick), pausing whenever the player is farther than `wait_distance` blocks (so the player must stay close to guard it); `follow` is ignored. The destination is **resolved and frozen when the quest is accepted** — position and dimension both — so a `nearest_village`/relative target never drifts. When the player is in another dimension than the frozen destination, guidance shows a text-only instruction naming that dimension instead of a marker; arrival is likewise checked against the destination's own dimension, not whichever level happens to be evaluating the objective. **Arrival** is border-aware: for a `home_village`/`nearest_village` anchor the villager need only be **inside the village border**; for any other anchor it is a horizontal (Y-ignored) distance within `radius`. Pair with `failure.fail_on_giver_death` so it fails if the escorted villager dies.<br>**`min_journey`** is how far the escortee must **start** from the destination for the trip to count, defaulting to the `minEscortJourney` config (24). Below it the quest is **not offered at all**, and if it is granted some other way (a chain stage, a command) arrival is **not credited** until the escortee has genuinely been that far away — otherwise a villager standing at the destination completes the quest on the first poll and the reward is free. A quest already in flight when this was introduced is treated as having travelled, so it completes exactly as it always would have.<br>**Staged escort:** when `lead` is on and the escortee is **not the giver** (a relative/other villager), the escort is *staged* — the escortee waits **invulnerable and motionless** at its spot until the player comes within `wait_distance`, then the escort begins and from that point the escortee's **death fails the quest**. Auto-detected for `lead` + non-`self` villager; `stage_until_near` forces it on (`true`) or off (`false`). Every `escort_entity` quest is additionally gated by the `minEscortDistanceFromVillage` config: on top of `min_journey` above, it is not offered unless the giver villager is that far from any village — see [Village structure tag](#village-structure-tag). |
 | `mcaquests:protect_entity` | `villager` (default self), `duration_ticks` (≥20, def 2400), `require_near_player` (bool), `near_radius` (1–64, def 16), `fail_on_death` (bool, def true) | Keep a villager alive for a duration (shown in seconds). |
 | `mcaquests:defend_villager` | `villager` (default self), `threat` (entity target, req.), `radius` (1–64, def 16), `count` (def 5) | Kill hostile threats near a villager. |
-| `mcaquests:defend_location` | `location` (anchor, req.), `threat` (entity target, req.), `radius` (1–64, def 16), `count` (def 5) | Kill hostile threats near a fixed place (a gate, well, village center) — the place-anchored sibling of `defend_villager`. |
-| `mcaquests:trade_with_villager` | `villager` **or** `profession` (both optional), `count` (def 1) | Complete trades with a villager / profession. |
+| `mcaquests:defend_location` | `location` (anchor, req.), `threat` (entity target, req.), `radius` (1–64, def 16), `count` (def 5) | Kill hostile threats near a fixed place (a gate, well, village center) — the place-anchored sibling of `defend_villager`. The range is an [objective area](#where-area-work-counts-181): around a village anchor it is measured **horizontally**, at any height. |
+| `mcaquests:trade_with_villager` | `villager` **or** `profession` (both optional), `count` (def 1) | Complete trades with a villager / profession. A completed trade counts, not opening the trade screen. Since 1.8.1 `profession` is matched under `professionMatchingMode` exactly as `talk_to_profession` matches it, and a named or family `villager` is bound once (at acceptance) so the merchant the log names is the one whose trades count. A `profession` with no villager stays open: any such merchant will do. |
 | `mcaquests:bountiful_bounties` | `count`, `min_rarity` (optional, one of `COMMON`/`UNCOMMON`/`RARE`/`EPIC`/`LEGENDARY`), `source` (optional) | Cash in Bountiful bounties (hand them to a bounty board). Requires the Bountiful cash-in hook capability; when absent, the quest is not offered / pauses. When `min_rarity` is set, it additionally requires the rarity-reading capability — an objective with an unreadable rarity is also unavailable. |
-| `mcaquests:heal_entity` | `villager` (default self), item target (req.), `below_health_fraction` (0–1, def 1.0), `count` (def 1), `consume` (bool, def false) | Use a remedy item on a hurt villager. A villager at **full health never qualifies**, whatever `below_health_fraction` is set to — the default of `1.0` means "hurt at all", not "any health at or below full". A villager whose health cannot be read also does not qualify. |
-| `mcaquests:cure_villager` | `villager` (default self), `cure_item` (anchored item, def golden apple) | Cure an infected (zombifying) MCA villager. |
+| `mcaquests:heal_entity` | `villager` (default self), item target (req.), `below_health_fraction` (0–1, def 1.0), `count` (def 1), `consume` (bool, def false) | Use a remedy item on a hurt villager — a **tending** objective: it counts a main-hand right-click with the remedy on the bound villager while they are hurt enough, and does not itself heal anybody or measure health restored (a healing spell is not tending). A villager at **full health never credits**, whatever `below_health_fraction` is set to — the default of `1.0` means "hurt at all," not "any health." An unreadable health fraction is treated as full and does not credit either. Since 1.8.1 the click is read through both of MCA's interaction routes, once, and settled at the end of the tick: a cancelled click neither counts nor costs a remedy, and with `consume` one remedy is taken from the hand that was used, once, however many quests the click satisfied. |
+| `mcaquests:cure_villager` | `villager` (default self), `cure_item` (anchored item, def golden apple) | Cure an infected (zombifying) MCA villager. Since 1.8.1 the villager's infection is read the moment the quest is accepted and at the moment of each cure-item click, so curing straight after accepting is not lost. |
 | `mcaquests:breed_animals` | `animal` (entity target, req.), `near` (anchor, optional), `radius` (def 32), `count` (def 1) | Breed animals, optionally near a place. |
 | `mcaquests:tame_animal` | `animal` (entity target, req.), `near` (anchor, optional), `radius` (def 48), `count` (def 1) | Tame animals, optionally near a place. |
-| `mcaquests:sleep_or_rest` | `require_morning` (bool, def true) | Sleep, or rest. `require_morning:true` (default) credits when the night is skipped for everyone; `require_morning:false` credits when the player gets up after sleeping long enough, without waiting for morning. A bounce-out — disconnect, dimension change, a bed made unusable underneath the player — never credits either way. |
-| `mcaquests:build_near_location` | block target (req.), `location` (anchor, req.), `radius` (1–64, def 8), `count` (def 8) | Place blocks near a place (each position counts once). |
+| `mcaquests:sleep_or_rest` | `require_morning` (bool, def true) | Sleep, or rest. With `require_morning:true` (default) the credit comes when the night is actually skipped for everyone; with `require_morning:false` it comes when the player **gets out of bed** after sleeping long enough, whether or not morning has come — but a bounce-out (a disconnect, a dimension change, a bed made unusable underneath the player) never credits either way. Guidance points at the player's own respawn bed, and only calls it a bed when a loaded, unforced bed block is actually there; otherwise it gives a plain "sleep in a bed" instruction instead of pointing at a mined-out bed, a respawn anchor, or a forced `/spawnpoint` location. |
+| `mcaquests:build_near_location` | block target (req.), `location` (anchor, req.), `radius` (1–64, def 8), `count` (def 8) | Place blocks near a place (each position counts once, in its world). The range is an [objective area](#where-area-work-counts-181): around a village anchor it is measured **horizontally**, at any height; around a bed, workstation, villager or coordinates it stays a sphere. Nothing recognises a physical well, wall or gate — "the village well" in a quest's text means the area around the bound village centre, and the quest log says so. Placements follow the same logical-object, veto and automation rules as `place_block`. |
 | `mcaquests:enter_structure` | `structure` (id) **or** `structure_tag` (tag) | Enter a generated structure. |
 | `mcaquests:deliver_to_villager` | `recipient` (villager, req.), item target (req.), `count` (def 1), `consume` (bool, def true), `destination` (object, optional) | Hand an item to a specific villager. **Progress counts items, not the hand-off:** since 1.6.5 `required` is `count` rather than `1`, so "deliver two crossbows" reads 0/2, 1/2, 2/2 — anything that displayed `current/required` for this objective now shows items. Credited by an **explicit** hand-in: the **Deliver** button on the quest card, MCA's **Gift** gesture (one item per gift), or the old right-click, which is now opt-in behind `legacyInteractDelivery`. Partial deposits are kept and counted, surplus is never taken, and a committed unit is never charged again. Every route, turn-in included, draws only from the hotbar and main inventory — never worn armour or the offhand — and prefers plain stacks over named or enchanted ones. With `consume:false` and no `destination` the objective asks only to be **shown** the goods: **Show items** answers it and nothing is taken. Consumed at hand-off by default; with a `destination` of `townstead_villager_inventory` the goods go **into the recipient's own inventory** instead. That transfer is all-or-nothing — capacity is simulated before a single item leaves the player, a recipient with no room refuses rather than swallowing half a stack, and a replayed request cannot pay twice. Set `"target": "recipient"` on the destination; it is the only value that makes sense here and the validator rejects the others. **Goods already handed over are not returned if the quest is abandoned** — the player is warned before they confirm. |
-| `mcaquests:find_missing_relative` | `relative` (villager, req. — `family` mode), `biome` (biome target, optional), `structure` (structure target, optional), `min_distance` (0–4096, def 96), `discover_radius` (1–64, def 24), `spawn_distance` (1–64, def 12) | Search the wilds for a relative of the giver who has gone **missing**, and find them. MCA's `missing` means *in the family tree, not deceased, and no entity anywhere in the world* — so there is nobody to walk up to. This objective **materialises** them: once the player is inside the named `biome`/`structure` and at least `min_distance` from the giver, the relative appears `spawn_distance` blocks away with their real identity (same UUID, name, gender, profession — MCA's family tree keeps every link) and is highlighted. **Materialising is not finding them** — the objective completes the same way it does for a relative who was already in the world: only once the player is within `discover_radius` of them. If `spawn_distance` is greater than `discover_radius`, a load-time validator warning fires, since the player must walk toward the relative before the objective can complete. Never spawns twice, and never spawns a relative who is merely unloaded: an alive villager on any village's resident roll is skipped. Gate the quest on `related_villager_status <relation> missing`. Once found they are an ordinary villager, so later chain stages can `escort_entity` or `deliver_to_villager` them through the usual `"mode": "family"` path — and `missing` flips to false, so a `once` search quest stops being re-offered. **Finding someone is permanent:** abandoning or failing the quest drops the quest, never the villager. |
+| `mcaquests:find_missing_relative` | `relative` (villager, req. — `family` mode), `biome` (biome target, optional), `structure` (structure target, optional), `min_distance` (0–4096, def 96), `discover_radius` (1–64, def 24), `spawn_distance` (1–64, def 12) | Search the wilds for a relative of the giver who has gone **missing**, and find them. MCA's `missing` means *in the family tree, not deceased, and no entity anywhere in the world* — so there is nobody to walk up to. This objective **materialises** them: once the player is inside the named `biome`/`structure` and at least `min_distance` from the giver, the relative appears `spawn_distance` blocks away with their real identity (same UUID, name, gender, profession — MCA's family tree keeps every link) and is highlighted. **Spawning is not finding them** — the objective completes only once the player is within `discover_radius`, the same rule applied to a relative who was already in the world, so a `spawn_distance` greater than `discover_radius` means the player must walk the rest of the way in. A load-time validator warns when that is the case, since comparing the two numbers is the only way to notice it. Never spawns twice, and never spawns a relative who is merely unloaded: an alive villager on any village's resident roll is skipped. Gate the quest on `related_villager_status <relation> missing`. Once found they are an ordinary villager, so later chain stages can `escort_entity` or `deliver_to_villager` them through the usual `"mode": "family"` path — and `missing` flips to false, so a `once` search quest stops being re-offered. **Finding someone is permanent:** abandoning or failing the quest drops the quest, never the villager. |
 | `mcaquests:reach_location` | `location` (anchor, req.), `radius` (1–64, def 6), `min_journey` (0–512, optional) | The **player** travels to a location anchor; arrival sticks complete. Border-aware like `escort_entity`: a `home_village`/`nearest_village` anchor completes anywhere **inside the village border**; other anchors use a horizontal (Y-ignored) distance within `radius`. (Distinct from `enter_structure`, which keys off a named structure.) `min_journey` works exactly as it does for `escort_entity`, measured on the **player**: a quest whose destination the player is already standing in is not offered, and arrival is not credited until they have genuinely left and come back. |
 
 #### `talk_to_profession` at a destination (`at_location_of`, 1.7.0)
@@ -319,6 +323,41 @@ in hand; a sneak-click opens trading and is not a conversation; the editor book,
 potions are not conversations either. An add-on such as MCA: Conversations can also report one through
 `McaQuestsApi.notifyVillagerConversation`. One click reported by several routes counts once, and each
 villager counts once per objective.
+
+### Possession, activity, hand-in and transfer
+
+Four different promises can be made about a player's goods, and each has its own objective. Pick the one
+the quest's words actually describe: a quest that says "bring me six eggs" but is authored as possession
+completes and leaves the eggs with the player, which reads as a bug however the code is behaving.
+
+| The quest means | Use | What happens to the goods |
+|---|---|---|
+| "Show me you have them" | `obtain_item`, or a delivery with `"consume": false` and no `destination` (**Show items**) | Nothing is taken. `obtain_item` is a live check at turn-in; a shown `deliver_to_villager` stays answered once shown. |
+| "Make them" / "catch them" | `craft_item` / `fish_item` | Nothing is taken: these count the activity, not the goods. |
+| "Give them to me" | `item_delivery` (one `item`), or `deliver_to_villager` (an `item` **or** a `tag`) | Taken. `item_delivery` pays at turn-in or earlier through **Deliver** or **Gift**; `deliver_to_villager` pays through **Deliver** or **Gift** only. Only the units still owed are taken; extra stays with the player. |
+| "Put them into someone's inventory" | either delivery with a `destination` | Moved into that inventory, all at once or not at all. A `destination` takes the goods even with `"consume": false`. |
+
+**Making something and handing it over** is two objectives: the activity, then the hand-in, appended after
+it. Both must be satisfied, so a bought bow does not count as crafted, and crafting credit stays earned if
+the bow is lost before the hand-in.
+
+```json
+"objectives": [
+  { "type": "mcaquests:craft_item", "item": "minecraft:bow", "count": 1 },
+  { "type": "mcaquests:item_delivery", "item": "minecraft:bow", "count": 1, "consume": true }
+]
+```
+
+**Any mixture of a tag's items** is a `deliver_to_villager`, since `item_delivery` names one item:
+
+```json
+{ "type": "mcaquests:deliver_to_villager", "recipient": { "mode": "self" },
+  "tag": "minecraft:small_flowers", "count": 8, "consume": true }
+```
+
+`"mode": "self"` is the quest giver. Any matching flowers count toward the eight, exactly eight are taken,
+and the player hands them over with **Deliver** (or **Deliver & complete** when it is the last thing owed)
+or by giving them one at a time with MCA's **Gift**.
 
 ### Villager targets
 
@@ -432,11 +471,50 @@ Fields named `destination` / `location` / `near` resolve to a position via an `a
 { "anchor": "townstead_building", "building_type": "dock", "minimum_level": 2 }
 ```
 
-**Two of these are frozen; the rest resolve live.** A bed that moves with its owner should keep being the
+**Four of these are bound; the rest resolve live.** A bed that moves with its owner should keep being the
 right destination, so `bed` is re-resolved every poll. But `townstead_building` and
 `nearest_other_village` are *choices* among several valid answers, and a choice re-made every second is
 not a destination — the map marker would jump the moment a closer dock was built. Both are decided once
 when the quest is accepted and kept.
+
+**Since 1.8.1 `home_village` and `nearest_village` are bound too**, at acceptance, from the giver the
+player is talking to and the world they are both in. Before, they were resolved again on every poll
+through the giver — so an unloaded giver emptied a home-village job, and `nearest_village` then measured
+from the *player*: walking to another town changed which village the job meant. Now:
+
+- **The binding keeps its world.** Work, guidance and arrival are judged in the destination's own
+  dimension; the same coordinates in another world never count, and the tracker names the world to go to.
+- **The vanilla fallback is pinned and bounded.** When MCA knows no village near the giver, the nearest
+  `#minecraft:village` start is searched for from the giver's position at acceptance — not from wherever the
+  player walks — and accepted only if it lies within the anchor's `radius` (horizontally). Its position is a
+  structure locator's chunk corner, at Y 0, so it is marked *approximate*. While the search runs the quest
+  says it is finding the destination; a search that finds nothing within the radius says so and retries
+  every few minutes.
+- **MCA can enrich, never retarget.** A vanilla-located village that MCA later takes over gains its MCA
+  village id; the bound position does not move.
+- **Quests accepted before 1.8.1 recover only from evidence.** `home_village` binds to the giver's village
+  recorded at acceptance; `nearest_village` adopts the vanilla fallback 1.7.x recorded, or is chosen from
+  the giver the next time the giver is loaded. It is never chosen from the player's surroundings. An operator
+  can rebind one with `/mcaquests quest repair` (see the README).
+
+### Where area work counts (1.8.1)
+
+`build_near_location`, `defend_location` and the `near` of `breed_animals` / `tame_animal` count work in an
+**area** around their anchor, decided by what the anchor *means* — never by the value of a coordinate:
+
+| Anchor | Area | Why |
+|---|---|---|
+| `home_village`, `nearest_village`, `nearest_other_village` | a **horizontal** circle of `radius` around the bound village centre, at **any height** | A village centre's Y is not a place anyone builds: MCA's centre is an average of its buildings, and the vanilla locator's is Y 0. A village on a mountain is built at the height it stands. |
+| `bed`, `workstation`, `villager`, `giver_pos`, `coords`, `townstead_building` | a **sphere** of `radius` around the point | These are real points; their height means something. |
+
+The boundary is inclusive (a block exactly `radius` away counts) and measured block-centre to block-centre;
+a kill is measured from where the foe fell. The authored `radius` is never widened. The quest log states
+the rule under the objective ("within 12 blocks horizontally of the marked village centre … each new position
+counts once"), and the **Show area** button on the log outlines exactly the area the server credits, with a
+line above the hotbar saying whether the block you are looking at is inside. A placement or kill of the
+right kind that does not count is explained once on the action bar (outside the area, already counted,
+another world, destination still being found, quest paused), at most once every two seconds, and never when
+the same action counted for something.
 
 That freezing is also what makes two objectives agree. "Place six lanterns at the dock" and "place twelve
 chains at the dock" in the same quest are one instruction about one dock; they share a binding, so they
@@ -484,7 +562,7 @@ direction line point at while that objective is the one the player is on.
 | `structure` / `structure_tag` | Locate the nearest generated instance. Vanilla's `/locate`. |
 | `biome` / `biome_tag` | Locate the nearest matching biome. Vanilla's `/locatebiome`. |
 | `block` / `block_tag` | The nearest matching block within 48 blocks, searched outward from the player and **only in loaded chunks**. For the things a village errand is actually about: wheat comes from `minecraft:wheat`, iron from `minecraft:iron_ores`. Re-checked against the world each pass and dropped the moment it stops matching, because a berry bush gets picked and a marker on empty ground is worse than none. |
-| `dimension` | Point at **the way in** — the nearest lit nether portal, or the nearest stronghold for the End — and stop pointing once the player is through. Not the dimension itself, which is not a place you can walk to. When no portal can be found in the player's current world, this shows a text-only instruction naming the destination's dimension instead of falling back to search the anchor/block/structure/biome fields in the wrong world. |
+| `dimension` | Point at **the way in** — the nearest lit nether portal, a portal this player has walked through before (1.9.0), or the nearest stronghold for the End, labelled as a place to search rather than a portal — and stop pointing once the player is through. Not the dimension itself, which is not a place you can walk to. With no known way in, the player is told so in words ("Find or build a Nether portal", "This mod does not know how … is entered") instead of being shown nothing. A modded dimension is routed only through a portal the player has used whose block is in the `#mcaquests:route_portals` block tag; add your mod's portal block to that tag. |
 | `anchor` | Any [location anchor](#location-anchors). Use it to point at a **village**: `{"anchor": {"anchor": "nearest_village"}}` marks the nearest one, `home_village` the giver's own, `nearest_other_village` the next one along. There is no separate `village` field — the anchor language already says all three, and a second spelling would be a second thing to keep in step. |
 
 At least one must be set, or the pack fails to load: a `source` that names nothing is a marker that
@@ -499,13 +577,18 @@ whole instruction, exactly as before this field existed.
 
 **Cost.** A structure or biome `source` runs a real world search, once, on the first pass that needs it;
 the answer is written into the objective's own progress and survives a restart. A search that finds
-nothing is retried no more often than `guidanceSearchIntervalTicks`. Only the quest the player is
-following searches at all.
+nothing is retried no more often than `guidanceSearchIntervalTicks`. Searches are shared and budgeted
+server-wide, so many players and quests asking for the same fortress cost one search. Since 1.9.0 a
+search that is still running, one that is waiting for room on the server's queue, one that failed and
+one that genuinely found nothing are reported to the player in different words; only the last starts the
+retry interval.
 
-**`item_delivery` has a fallback.** With no `source`, it points at the villager the goods are for.
-That does not claim to say where the wheat is — nothing can — but where the quest wants you to end up is
-a true and useful answer to "where next", and for a village errand the fields are usually within sight of
-the villager anyway. Give it a `source` when you know better and the source wins.
+**Preparation comes before delivery (1.9.0).** While goods for an `item_delivery` or a
+`deliver_to_villager` are still missing, its next action is *Gather N more …*, pointed at the `source`
+when it has one and at nothing when it does not, with *Afterward: deliver them to …* as what follows.
+Once the player carries enough, the action becomes *Deliver …* and points at somebody the hand-in will
+actually accept — the same rule the hand-in itself uses for every turn-in mode. Rows of one quest that
+spend the same item are counted together: two rows of eight bread each need sixteen, and the quest says so.
 
 `visit_dimension`, `enter_structure`, `visit_biome`, `reach_location`, `defend_location`,
 `build_near_location`, `escort_entity`, `talk_to_profession`, `trade_with_villager`,
@@ -519,12 +602,67 @@ point at. `sleep_or_rest` points at the **player's own** bed, not the giver's: i
 who has to sleep, and sending them to somebody else's house would be a marker on a place the
 quest is not about.
 
+### `guidance` — keys, hints, suggested sources and order (1.9.0)
+
+A quest (and a project phase) may carry a top-level `guidance` block. It sits **beside** the objectives,
+never inside one, so adding, editing or removing it never changes an objective's drift fingerprint and
+never pauses an accepted copy. It never changes what counts either: it is how the quest is explained.
+
+```json
+"guidance": {
+  "schema_version": 1,
+  "objectives": [
+    { "objective": 0, "key": "enter_nether",
+      "hints": [ { "translate": "mypack.guide.relay.portal" } ] },
+    { "objective": 1, "key": "defeat_blazes",
+      "sources": [ { "key": "fortress", "provider": "mcaquests:source_hint", "role": "suggested_source",
+                     "source": { "dimension": "minecraft:the_nether", "structure": "minecraft:fortress" } } ],
+      "hints": [ { "translate": "mypack.guide.relay.blazes" } ],
+      "reveal": "standard" }
+  ],
+  "navigation_order": ["enter_nether", "defeat_blazes"]
+}
+```
+
+| Field | Contract |
+|---|---|
+| `schema_version` | `1`. Any other version is refused with a message, and the quest loads without the block. |
+| `objectives[].objective` | The objective's zero-based index, as written. Must exist. |
+| `objectives[].key` | A stable name for the objective: 1–48 characters of `a-z`, `0-9`, `_`, `-`, `.`, unique within the quest or phase. Players' "follow this step" choices are saved against it, so do not reuse a key for a different objective. An objective without one is keyed by its type and index. |
+| `objectives[].hints` | Up to four [text values](#text-values), shown in the quest's detail page in order and used for a villager's answers. Current quantities and names are generated by the mod; write the advice, not the numbers. |
+| `objectives[].sources` | Up to four suggestions for where the objective's goods or creatures may be found, each a `key`, the `provider` `mcaquests:source_hint` (the only one), the `role` `suggested_source` (the only one) and a [`source`](#source--where-a-thing-can-be-got). Used, in order, only while the objective has no place of its own, and always labelled as a suggestion. |
+| `objectives[].reveal` | `standard` (default): the place the mod resolves. `region`: the place rounded to a 96-block area to search, with no person to follow. `withheld`: no place at all — finding it is the task — and the hints are given one more at a time each time a villager is asked *Where should I go?*. A `withheld` objective must have at least one hint. Neither `region` nor `withheld` outlines the person in the world. The server's `guidanceMostExplicitReveal` caps every quest. |
+| `navigation_order` | Objective keys in the order guidance recommends them. Objectives it does not name follow in declared order. **Credit stays parallel**: an objective later in the order still counts the moment its own rule is met. |
+
+A mistake in a guidance block never refuses the quest. A block that does not parse is dropped with one
+log line; one that parses but would bind a hint to the wrong objective or to none (an index that does
+not exist, a key used twice, an unknown key in `navigation_order`) is dropped with a warning listed by
+`/mcaquests validate`. A key with no hint, source or reveal is accepted with a quality warning. A
+vanilla Nether or End structure named by a `source` without its `dimension` is warned about too, unless
+the quest's guidance block names the dimension for that objective: without it the mod searches the
+player's own world for a fortress that cannot be there.
+
+A project phase takes the same block, beside its `objectives`; its keys are scoped to the phase. Its
+`hints`, `reveal` and `navigation_order` apply as they do for a quest: a `withheld` or `region` step
+hides or blurs the phase's work area, its sponsor or the next resident to talk to, and nobody is
+outlined. `sources` are not used, because a phase's places are its own work area, sponsor and
+residents; a phase that lists them is warned about when it loads.
+
 ### Why is nothing marked?
 
-Run **`/mcaquests debug guidance`**. It lists every active quest, what each one would point at, and
-which one the marker actually chose — so "the objective has no place attached" is distinguishable from
-"a search found nothing in range" and from "the feature is off", which from inside the game look
-identical.
+Since 1.9.0 every quest's detail page (the scroll button on its card in the quest log) has a **Why is
+there no marker?** section that tells apart the player's own choices (guidance **Off**, another task
+followed or recommended, the marker or tracker hidden in the client settings), a missing map mod, a
+place that is unknown or still being searched for, a step that can be done anywhere, and a quest that is
+paused.
+
+For an operator, run **`/mcaquests debug guidance`**. It prints the player's guidance mode (Auto,
+Following, Off) and, for every quest and followed project, the objective its next action is about, the
+action, whether it can be worked on (actionable, waiting, blocked, unavailable, paused) and what is known
+about where (a live person, a fixed place, an approximate area, a last-known place, a search running or
+waiting its turn, nothing found, or no place needed) — so "the objective has no place attached",
+"a search is still queued", "the quest is paused" and "guidance is off" can be told apart. It also lists a
+reward waiting to be paid, and how many whereabouts and portals the player's quests remember.
 
 And **`/mcaquests debug waypoints`** for the map half: which of JourneyMap and Xaero bound, which
 members did not, and the result of a round-trip probe. Both mods can decline a waypoint without
@@ -551,6 +689,16 @@ minimap installed at all.
   relative produce exactly one villager: the second spawn is refused and both complete on proximity.
 - **Workstation/bed anchors** depend on the villager they name having an assigned job site / home in
   MCA; otherwise they resolve empty and the objective pauses.
+- **Empty tags** (1.8.1): an objective whose block, item or entity `tag` is bound and has no members can
+  never advance. It is now not offered, and a copy already accepted shows "Paused: nothing on this server is
+  in …" in place of its counter, keeps its progress and resumes by itself if a datapack or mod fills the tag.
+  Nothing is concluded before tags are bound. `interact_block` follows the same rule. A **structure** that
+  stops existing after a quest was accepted pauses an `enter_structure` the same way; one that is registered
+  but disabled by a pack's world generation still reads as present, because registration is all that can be
+  seen.
+- **`mcaquests:ordinary_torches`** (block tag, 1.8.1) is exactly `minecraft:torch` and
+  `minecraft:wall_torch` — a torch on a wall is a different block. Soul and redstone torches are not in it.
+  The bundled Torch the Dark uses it, so wall torches count.
 - **`source`** ids for structures and biomes belong to *dynamic* registries, so a name this world has
   never heard of cannot be caught at load. It produces no marker rather than an error, and the quest
   still says in words where to go.
@@ -574,17 +722,18 @@ rewards; arbitrary command or add-on side effects cannot be rolled back as an in
 | `mcaquests:hearts` | `amount` | MCA hearts with the giver. Clamped by `min/maxHeartsReward` and scaled by `heartsRewardMultiplier`. |
 | `mcaquests:loot_table` | `loot_table` (resource location) | Rolls a loot table. Requires `allowLootTableRewards` (on by default). |
 | `mcaquests:command` | `command` (string) | Runs a command. **Disabled** unless `allowCommandRewards = true`. |
+| `mcaquests:external_reward` | `label` (text), `amount`, `unit` (text), `state` | *(1.9.1 / 1.9.2)* A line another mod pays for an external contract ([External contracts](#external-contracts-191--192)). MCA: Quests grants nothing for it and shows its state (`reserved`, `payable`, `paid`, `waiting`, `failed`). Authored by that mod, not by datapacks. |
 | `mcaquests:village_reputation` | `amount` | Adds independent mod-side reputation to the giver's village (see Progression). |
 | `mcaquests:grant_title` | `title` (resource location), `scope` (`village`/`global`, default `village`) | Awards a player title (see Progression). |
-| `mcaquests:capital_title` | `title` (required; one of `knight`, `lord`, `duke`, `archduke`), `female_title` (optional) | Grants the player a noble title in the giver's capital. The gendered constants (KNIGHT/DAME, LORD/LADY, DUKE/DUCHESS, ARCHDUKE/ARCHDUCHESS) are chosen by `bridge().isPlayerFemale(level, player)` (empty → masculine), and `female_title` overrides the feminine constant. Requires the `capitals.title_grants` capability. |
-| `mcaquests:capital_chronicle` | `key` (required; a translation key), `herald` (bool, default `true`) | Writes a line to the capital's chronicle, reading the `key` as a translation (`Component.translatable(key, playerName, capitalName).getString()`) on the server side. When `herald=true`, the herald announces it; when false, it is recorded silently. Requires the `capitals.chronicle` capability. |
-| `mcaquests:capital_villager_title` | `villager` (villager target, defaults to `self`), `title` (required; one of `knight`, `lord`, `duke`) | Raises a villager in the giver's capital to a noble rank. The villager is resolved with `resolveFrom(player, giver, level, questId)`; `title` is mapped to gendered constants by `bridge().isVillagerFemale(level, uuid)`. Requires the `capitals.villager_titles` capability. |
+| `mcaquests:capital_title` | `title` (required; one of `knight`, `lord`, `duke`, `archduke`), `female_title` (optional; a title from either half of the gendered pairs) | Grants the player a noble title in the original giver's capital. The gendered constants (KNIGHT/DAME, LORD/LADY, DUKE/DUCHESS, ARCHDUKE/ARCHDUCHESS) follow player gender (unknown → masculine), and `female_title` overrides the feminine constant. Requires `capitals.title_grants`. |
+| `mcaquests:capital_chronicle` | `key` (required; a translation key), `herald` (bool, default `true`), `fallback` (optional string) | Writes a line to the original giver's capital's chronicle, rendered once on the server. The two `%s` arguments are the player and capital names. Bundled chronicle keys have an English fallback for dedicated servers; custom keys should supply `fallback` text when their client translations are unavailable there. When `herald=true`, the herald announces it; otherwise it is recorded silently. Requires `capitals.chronicle`. |
+| `mcaquests:capital_villager_title` | `villager` (villager target, defaults to `self`), `title` (required; one of `knight`, `lord`, `duke`) | Raises a villager in the original giver's capital to a noble rank, using the villager's gender. `self` uses the saved giver UUID and works while unloaded; `uuid` also needs no loaded entity. Other selectors resolve at reward time relative to the original giver or saved capital. A substitute turn-in villager never becomes the recipient. Requires `capitals.villager_titles`. |
 
 ### Currency rewards
 
 *(1.1.0)*
 
-`mcaquests:currency` asks for *money* without naming an item. The server decides what money is (emeralds by default, or Create: Numismatics coins, or any item) via `currencyProvider` — so your pack works on an economy modpack and a vanilla-ish server without being rewritten, and without depending on Numismatics.
+`mcaquests:currency` asks for *money* without naming an item. The server decides what money is (emeralds by default, or Create: Numismatics coins, **Numismatic Overhaul** coins, or any item) via `currencyProvider` — so your pack works on an economy modpack and a vanilla-ish server without being rewritten, and without depending on either currency mod. (When Numismatic Overhaul is installed, `NumismaticPurseBridge` also reads and debits coins from the player's purse during `item_delivery`, `deliver_to_villager`, `obtain_item`, and `donate_item`.)
 
 ```json
 { "type": "mcaquests:currency" }                        // range from the quest's difficulty
@@ -903,7 +1052,7 @@ When a datapack or a player's active quest names an item, entity, block, or mod 
 - `compat.iceandfire.enabled` — master switch for the Ice & Fire integration. When off, all iceandfire capabilities report unavailable and gated content pauses.
 - `compat.bountiful.mode` — how far the Bountiful integration goes (AUTO / DATA_ONLY / OFF). AUTO uses the full integration when Bountiful has the right hooks; DATA_ONLY reads pools and rarity but never tracks completions; OFF disables it entirely.
 
-When naming a capability in a `compat_capability` condition, the `capability` string must match exactly as listed below — some providers use bare ids (e.g. `read_needs`), while others prefix them with a namespace (e.g. `iceandfire.fire_dragon`). The wrong format never matches, because the string is compared byte-for-byte against the provider's registered id.
+When naming a capability in a `compat_capability` condition, capability and provider matching is case-insensitive (`1.9.2`), and the capability id must match one listed below (e.g. `read_needs` for Townstead, or `iceandfire.fire_dragon` for Ice & Fire).
 
 ### Available providers and capabilities
 
@@ -912,10 +1061,12 @@ The registry queried by `mcaquests:compat_capability` is populated at startup wi
 | `provider` | Loaded when | Capabilities | Example |
 |---|---|---|---|
 | `mca` | MCA Reborn is installed | `villagers` (MCA villagers are bindable) | `{"type": "mcaquests:compat_capability", "provider": "mca", "capability": "villagers"}` |
-| `townstead` | Townstead is installed | Data-driven; varies by configuration. Common: `read_schedule`, `read_building`, `read_needs`, `read_profession`, `read_spirit`, `mutate_needs`, `dispatch_reaction`. | `{"type": "mcaquests:compat_capability", "provider": "townstead", "capability": "read_needs"}` |
+| `townstead` | Townstead is installed | Data-driven; varies by configuration. Common: `read_villager`, `read_calendar`, `read_building`, `read_root`, `read_gene`, `read_needs`, `read_schedule`, `read_profession`, `read_profession_spec`, `read_skill_registry`, `read_spirit`, `mutate_needs`, `award_profession_xp`, `mutate_skills`, `dispatch_reaction`; on Townstead 0.8+ also `read_settings`, `read_careers`, `read_need_levels`, `read_work`, `observe_work`, `read_stock`, `read_hangouts`, `observe_conversations`, `record_chronicles` and `read_politics` (`1.8.2+`). | `{"type": "mcaquests:compat_capability", "provider": "townstead", "capability": "read_needs"}` |
 | `iceandfire` | Ice & Fire is installed | `iceandfire.core` (at least one dragon); `iceandfire.fire_dragon`, `iceandfire.ice_dragon`, `iceandfire.lightning_dragon`, `iceandfire.myrmex` (absent from Community Edition), `iceandfire.dread_mobs`, `iceandfire.dragon_seekers`, `iceandfire.netherite_dragon_armor`, `iceandfire.netherite_hippogryph_armor`, `iceandfire.structures`, `iceandfire.brush_scales` (Community Edition only), `iceandfire.dragon_forge_blood` (Community Edition only). | `{"type": "mcaquests:compat_capability", "provider": "iceandfire", "capability": "iceandfire.fire_dragon"}` |
 | `bountiful` | Bountiful is installed | `bountiful.data_pack` (our pools can be mounted), `bountiful.board_registry` (the bounty board block exists), `bountiful.cash_in_hook` (cash-ins are observable), `bountiful.read_rarity` (bounty rarity can be read), `bountiful.read_objectives` (bounty objective lists can be read). | `{"type": "mcaquests:compat_capability", "provider": "bountiful", "capability": "bountiful.cash_in_hook"}` |
+| `mcacapitals` | MCA Capitals is installed | `capitals.registry`, `capitals.roles`, `capitals.player_titles`, `capitals.title_grants`, `capitals.allegiance`, `capitals.diplomacy`, `capitals.interregnum`, `capitals.chronicle`, `capitals.villager_titles`. | `{"type": "mcaquests:compat_capability", "provider": "mcacapitals", "capability": "capitals.registry"}` |
 | `ftbquests` | FTB Quests is installed | `book` (FTB Quests is reachable), `progress` (reads/writes to the book are allowed). | `{"type": "mcaquests:compat_capability", "provider": "ftbquests", "capability": "progress"}` |
+| `mcacrime` | MCA: Crime is installed | `wanted`, `custody`. | `{"type": "mcaquests:compat_capability", "provider": "mcacrime", "capability": "wanted"}` |
 
 ---
 
@@ -1500,10 +1651,12 @@ the project's pool, not a single player's inventory or kill count. **Quest objec
 | `mcaquests:project_talk_to_profession` | `profession` (resource location), `count` | Talk to that many **distinct** villagers of a profession: a resident of the project's village counts wherever you meet them, anyone else inside the village. |
 | `mcaquests:townstead_building_project` | `building_type` (required), `minimum_level` (def `1`), `count` (def `1`) | *(optional [Townstead](TOWNSTEAD.md))* The village has that many buildings of the family at the tier. **Polled**, not banked: it reads the village's real building registry, so it is satisfied by whoever raises the dock, and it un-satisfies if the dock is lost. |
 | `mcaquests:townstead_spirit_project` | `spirit` (optional), `points_delta` **or** `target_tier`, `baseline` (`phase` default, or `project`) | *(optional Townstead)* The village's Townstead spirit has grown — by so many points, or up to a tier outright. `points_delta` is measured from a reading taken **when the phase opens** (`baseline: "phase"`) or **when the project began** (`baseline: "project"`, 1.7.0), so spirit the village already had does not count. |
-| `mcaquests:townstead_workforce_project` | `professions` (list, required), `minimum_tier` (def `1`), `count` (def `1`), `profession_policy` (`listed` default, or `any_progressive`) | *(optional Townstead)* That many residents of the village reach **Townstead profession tier** `minimum_tier` — Townstead's work tier, not the vanilla trading level. `listed` counts only the trades named; `any_progressive` (1.7.0) counts any trade whose Townstead track reaches the tier, and the list becomes an example. |
+| `mcaquests:townstead_workforce_project` | `professions` (list, required), `minimum_tier` (def `1`), `count` (def `1`), `profession_policy` (`listed` default, or `any_progressive`), `career_scope` (`current` default, or `any_acquired`), `count_mode` (`high_water` default, `current_roster` or `distinct_trained`), `last_known_max_age_days` (def `0`) | *(optional Townstead)* That many residents of the village reach **Townstead career rank** `minimum_tier` — Townstead's work rank, not the vanilla trading level. `listed` counts only the trades named; `any_progressive` (1.7.0) counts any trade whose Townstead track reaches the tier, and the list becomes an example. `career_scope` and `count_mode` (1.8.2) say which of a resident's careers count and whether the count is a high-water mark, the residents qualified now, or distinct residents trained during the project; see [TOWNSTEAD.md](TOWNSTEAD.md). |
+| `mcaquests:townstead_work_project` | `profession`, `verb`, `object`, `count` (required), `unit` (`work_events`), `systems` | *(optional Townstead 0.8+, 1.8.2)* The village's own residents finish that many units of matching work while the phase is open. Credited by Townstead's work reports, once each however many players watch; records no contributors. |
+| `mcaquests:townstead_stock_project` | `item` **or** `tag`, `minimum_count` (required), `hold_ticks` (def `20`), `reset_on_false` (def `true`) | *(optional Townstead 0.8+, 1.8.2)* The village's recognised storage holds at least that many for the hold. Observed, never taken; a zero or unloaded reading pauses rather than resets. |
 | `mcaquests:townstead_resident_wellbeing_project` | `minimum_observed` (def `3`), `minimum_fraction` (0–1), `hunger_min`, `energy_min`, `hold_ticks`, `last_known_max_age_days` (def `0`) | *(optional Townstead)* Enough of the village has been fed and rested for long enough. `minimum_observed` stops a one-resident village trivially satisfying a fraction. `last_known_max_age_days` (Townstead 0.8+) additionally counts a fresh-enough last-known record of an unloaded resident; `0` (default) counts only loaded residents. |
 
-The four `townstead_*` project objectives are **polled** rather than contributed to: they read village state on the project sweep instead of banking a player's donation. A project that uses one in **any** phase is Townstead content, and since 1.7.0 it is **not loaded at all** without Townstead — see [Content that needs an optional mod](#content-that-needs-an-optional-mod-is-not-loaded-without-it-170). See **[TOWNSTEAD.md](TOWNSTEAD.md)**.
+The `townstead_*` project objectives are **polled** rather than contributed to: they read village state on the project sweep instead of banking a player's donation. The exception is `townstead_work_project` (1.8.2), which is credited by Townstead's own work reports and banks no donation either. A project that uses one in **any** phase is Townstead content, and since 1.7.0 it is **not loaded at all** without Townstead — see [Content that needs an optional mod](#content-that-needs-an-optional-mod-is-not-loaded-without-it-170). See **[TOWNSTEAD.md](TOWNSTEAD.md)**.
 
 **Where positional work counts (`border_margin`, 1.7.0).** A village-bound project tests a placement or a
 kill against MCA's own village border: the box spanned by the village's **registered buildings**. With
@@ -1591,7 +1744,7 @@ Projects add a `projects` block to the common config plus two client keys (full 
 
 | Key | Default | Notes |
 |---|---|---|
-| `enableVillageProjects` | `true` | Master switch for creating and advancing projects. It does not stop delivery of rewards a player is already owed — a banked FTB-claim reward pays out even while this is off; only phase rewards are held until it is back on. |
+| `enableVillageProjects` | `true` | Master switch for creating and advancing projects — offers, contributions and phase advancement. It does not stop delivery of rewards already owed: a banked FTB-claim reward (reputation, hearts, titles) still pays out on login while this is off. A pending project-phase reward is held rather than paid until it is turned back on. |
 | `defaultScopeFallbackRadius` | `64` | Default `fallback_radius` for anchoring a village. |
 | `defaultSponsorDeathBehavior` | `PAUSE` | Default `sponsor.on_death`. |
 | `oneSponsorPerProjectPerDay` | `true` | Only one villager per village offers a given project per day. |
@@ -1610,6 +1763,8 @@ Projects add a `projects` block to the common config plus two client keys (full 
 | `/mcaquests project list` | 2 | List loaded projects and their state. |
 | `/mcaquests project info <id>` | 2 | Show a project's phases, scope, and progress. |
 | `/mcaquests project debug <id>` | 2 | Explain why a project is/isn't available from the nearest villager. |
+| `/mcaquests project pending <player>` | 2 | List a player's undelivered rewards, including any held after repeated delivery failures. |
+| `/mcaquests project pending <player> retry` | 3 | Clear the delivery attempt counts and retry — immediately if the player is online, on next login otherwise. |
 | `/mcaquests project validate` | 3 | Re-run project validation and report problems. |
 | `/mcaquests project instances <id>` | 2 | List every instance of a project, numbered, with its village, dimension, phase and revision. |
 | `/mcaquests project instance <id> <n> info` | 2 | Diagnose one instance: key, geometry, dependencies, and per objective its target, evidence, baselines and state (in progress / blocked / paused / not observed). Read-only. |
@@ -1622,8 +1777,6 @@ Projects add a `projects` block to the common config plus two client keys (full 
 | `/mcaquests project confirm <token>` | 3 | Apply a previewed repair. A token is single-use, belongs to whoever previewed it, expires after a minute, and is refused if the instance changed since. Logged. |
 | `/mcaquests project reset <id>` | 3 | Remove the instance of a project — only when exactly one exists; otherwise it refuses and lists them. `reset <id> all` previews removing every one. |
 | `/mcaquests project advance <id>` | 3 | Move a project past its phase without rewards — only when exactly one instance exists; `advance <id> all` previews advancing every one. |
-| `/mcaquests project pending <player>` | 2 | List a player's owed rewards, including any held after repeated delivery failures. |
-| `/mcaquests project pending <player> retry` | 3 | Clear that player's attempt counts and run an immediate delivery pass if they're online, otherwise queue it for next login. |
 
 ### Validation
 
@@ -1810,11 +1963,16 @@ player-proximity-driven (villages near players are scanned periodically) plus ev
 | `mcaquests:missing_kin` | `relation` (default `any`) | A resident has a missing relative of that relation. Narrowing it means the situation fires **only** for that kind of loss — `child` will not open on a missing spouse. |
 | `mcaquests:low_food` | `threshold` (default 16) | The village's banked edible items drop to the threshold. Closes as **cleared** if food recovers. |
 | `mcaquests:night` | `require_full_moon` (default false) | Nightfall in the village. |
+| `mcaquests:villager_stranded` | `minimum_distance`, `hold_ticks`, `require_night` | A resident is far outside their village after dark. |
+| `mcaquests:hostiles_near_home` | `count`, `radius`, `hold_ticks` | Hostile mobs gather near a resident's bed. |
 | `mcaquests:townstead_need` | `need` (required), `minimum_fraction` (0–1) | *(optional [Townstead](TOWNSTEAD.md))* That share of the village has crossed into a need crisis. Banded: it closes only once the village recovers past a margin (`needCrisisHysteresis`), so a village sitting on the line does not flap the same famine on and off. |
 | `mcaquests:townstead_collapse` | *(none)* | *(optional Townstead)* A resident has collapsed. |
 | `mcaquests:townstead_profession_tier` | `profession` (optional), `minimum_tier` | *(optional Townstead)* A resident **rises** to that tier. Edge-triggered from a persisted baseline, so an already-master blacksmith never fires it. |
-| `mcaquests:townstead_spirit` | `spirit` (optional), `minimum_tier` | *(optional Townstead)* The village gains a spirit tier, or its dominant character changes. |
+| `mcaquests:townstead_spirit` | `spirit` (optional), `minimum_tier`, `from_classification`, `to_classification`, `transition_only` | *(optional Townstead)* The village gains a spirit tier, or its dominant character changes. |
 | `mcaquests:townstead_building` | `building_type` (optional), `minimum_level` | *(optional Townstead)* A matching building is newly registered or upgraded. |
+| `mcaquests:townstead_calendar_transition` | `transition` (`week`/`season`/`year`), `from`, `to` | *(optional Townstead)* The Townstead calendar turns over. |
+| `mcaquests:townstead_life_transition` | `transition` (`canonical_stage`/`life_stage`/`senior`), `from`, `to` | *(optional Townstead)* A resident crosses a life-stage threshold. |
+| `mcaquests:townstead_schedule_disruption` | `minimum_observed`, `minimum_fraction`, `hold_ticks` | *(optional Townstead)* A village stops keeping to its routine. |
 | `mcaquests:capital_interregnum` | `sovereign` (`"any"`/`"villager"`/`"player"`, default `"any"`) | *(optional [MCA Capitals](CAPITALS.md))* A capital's throne becomes vacant. `sovereign=any` (default) fires when anyone held it; `sovereign=villager` fires only when a villager held it; `sovereign=player` only when a player was the sovereign. |
 | `mcaquests:capital_war` | *(none)* | *(optional MCA Capitals)* A capital declares war on another capital (diplomatic state changes to WAR). Fires once per pair of capitals per cycle. |
 
@@ -1918,17 +2076,18 @@ Gated by the `allowFtbqProgressRewards` config option (on by default) — when d
 
 ## Townstead integration (optional)
 
-*(1.4.0; requires the optional [Townstead](https://www.curseforge.com/minecraft/mc-mods/townstead) mod,
-version range `[0.7.5,0.9)`, reflective binding verified against **0.7.6** and a typed `api.v1`
-binding verified against a locally built 0.8.0 test jar — see [TOWNSTEAD.md](TOWNSTEAD.md) for the
+*(1.4.0+; requires the optional [Townstead](https://www.curseforge.com/minecraft/mc-mods/townstead) mod,
+version range `[0.7.5,0.9)`, reflective binding verified against **0.7.6** and **0.7.7**, and typed `api.v1`
+binding verified against **0.8.1+1.21.1** — see [TOWNSTEAD.md](TOWNSTEAD.md) for the
 full guide, including the bundled quests, projects and situations, the capability model, and what
 happens to a save when Townstead is removed.)*
 
 Townstead gives MCA villagers **needs** (hunger, thirst, energy), a **shift schedule**, **profession
 tiers**, **learned skills** and **ancestry**, and gives villages a **spirit** — a character built from
 what they have built and who lives there. This integration turns all of that into things a quest can
-read, wait for, and change: five conditions, six objectives, four project objectives, four rewards, five
-situation triggers, and a delivery destination.
+read, wait for, and change: eight conditions, fourteen objectives, six project objectives, five rewards,
+eight situation triggers, Chronicle recording (`data/<ns>/mcaquests/townstead_chronicles/` +
+`data/<ns>/chronicle_event/`), and a delivery destination.
 
 **They are registered whether or not Townstead is installed**, so a datapack using them parses and
 validates identically either way. What changes is the answer: with Townstead absent every
@@ -1982,6 +2141,9 @@ pastes straight into a condition.
 | `mcaquests:townstead_building` | `building_type` (required), `minimum_level`, `count`, `minimum_size` |
 | `mcaquests:townstead_spirit` | `spirit`, `minimum_points`, `minimum_tier`, `classification`, `primary`, `minimum_share` |
 | `mcaquests:townstead_skill` | `target`, `skill` (required), `has` (bool, default `true`) |
+| `mcaquests:townstead_profession_track` | `target`, `profession`, `minimum_max_tier`, `minimum_remaining_xp`, `missing` |
+| `mcaquests:townstead_faction` | `kinds`, `minimum_legitimacy`, `bands`, `missing` (`1.8.2+`, needs `READ_POLITICS`) |
+| `mcaquests:townstead_authority` | `capability` (required), `allowed`, `missing` (`1.8.2+`, needs `READ_POLITICS`) |
 
 `building_type` matches a **family**, so `dock` covers `dock_l1` through `dock_l3` and `minimum_level`
 picks the tier. On `townstead_spirit`, points and share are per-spirit when `spirit` names one and
@@ -1996,7 +2158,15 @@ village-wide when it does not.
 | `mcaquests:townstead_profession_progress` | `target`, `profession` (optional), `xp_delta` **or** `target_xp` **or** `target_tier`, `require_current_profession` (bool, def `true`) | Advance a trade. Leave `profession` out to mean *whatever they practise*, frozen at accept. |
 | `mcaquests:townstead_building_registered` | `building_type` (required), `minimum_level`, `count`, `minimum_size`, `require_new_or_upgraded` (bool, def `true`) | Get something built. |
 | `mcaquests:townstead_spirit_progress` | `spirit` (optional), `points_delta` **or** `target_tier` | Grow a village's character. |
-| `mcaquests:townstead_healthy_residents` | `minimum_observed`, `minimum_fraction`, `hunger_min`, `energy_min`, `require_not_collapsed`, `hold_ticks`, `last_known_max_age_days` (def `0`) | Keep a whole village well. `last_known_max_age_days` (Townstead 0.8+) additionally counts a fresh-enough last-known record of an unloaded resident; `0` (default) counts only loaded residents. |
+| `mcaquests:townstead_healthy_residents` | `minimum_observed`, `minimum_fraction`, `hunger_min`, `thirst_min`, `energy_min`, `require_not_collapsed`, `hold_ticks`, `last_known_max_age_days` (def `0`) | Keep a whole village well. `last_known_max_age_days` (Townstead 0.8+) additionally counts a fresh-enough last-known record of an unloaded resident; `0` (default) counts only loaded residents. |
+| `mcaquests:townstead_schedule_streak` | `target`, `activity`, `required_shifts` (required), `minimum_coverage`, `require_on_schedule`, `reset_on_miss` | Work whole shifts across days. |
+| `mcaquests:townstead_player_career` | `career` (required), `xp_delta` / `target_xp` / `target_tier`, `require_acquired` | Advance the player's own career (`1.8.2+`). |
+| `mcaquests:townstead_work_completed` | `target`, `profession`, `verb`, `object`, `count` (required), `unit`, `after_acceptance`, `systems` | Count completed worker jobs (`1.8.2+`). |
+| `mcaquests:townstead_order_configured` | `item`, `mode`, `minimum_target`, `require_unpaused`, `profession` | Verify a worksite production order is configured (`1.8.2+`). |
+| `mcaquests:townstead_stock` | `scope`, `item` or `tag`, `minimum_count` (required), `hold_ticks`, `reset_on_false` | Observe village storage stock held over `hold_ticks` (`1.8.2+`). |
+| `mcaquests:townstead_need_band` | `target`, `need` (required), `bands` (required), `require_enabled`, `hold_ticks`, `reset_on_false` | Keep a need within a two-sided comfort band (`1.8.2+`). |
+| `mcaquests:townstead_hangout_visit` | `target`, `venue`, `count` (required) | Completed hangout visits (`1.8.2+`). |
+| `mcaquests:townstead_villager_conversation` | `target`, `topic`, `outcome`, `count` (required) | Villager-to-villager conversations completed (`1.8.2+`). |
 
 **Baselines are frozen once, when the quest is accepted**, and stored with the quest. That is what makes
 "raise their hunger by 40" mean *forty from where they were when you took the job* rather than forty
@@ -2011,6 +2181,7 @@ absence without silently re-basing itself on resume.
 | `mcaquests:townstead_profession_xp` | `target`, `profession` (required), `amount` (required), `respect_daily_cap` (bool, def `true`) | Bypassing the cap needs **both** `respect_daily_cap: false` here **and** `allowUncappedProfessionXp` in config — a datapack alone should not undo a server's progression pacing. Gated by `professionXpRewardsEnabled`. |
 | `mcaquests:townstead_skill` | `target`, `skill` (required), `forget` (bool), `force` (bool) | Teaching an already-known skill is a **success that changes nothing**, not a failure. `force` skips prerequisites and also needs `allowUncappedProfessionXp`. Gated by `skillRewardsEnabled`. |
 | `mcaquests:townstead_reaction` | `target`, `task` (required), `phase` | Purely cosmetic. Quest, project and situation lifecycle reactions already play automatically; this is an *extra* flourish. Gated by `reactionsEnabled`. |
+| `mcaquests:townstead_player_career_xp` | `career` (required), `amount` (required), `respect_daily_cap` (bool, def `true`) | Grants career XP directly to the player (`1.8.2+`). |
 
 By default a Townstead reward that cannot be applied is **skipped and the quest still completes** — the
 player has already done the work, and trapping them with a finished quest they can never hand in is
@@ -2234,10 +2405,14 @@ happens to a save when Capitals is removed.)*
 MCA Capitals makes one MCA villager the sovereign of a capital, assigns offices in the hierarchy below them, and manages diplomatic relations between capitals. This integration turns that into things a quest can read and react to: five conditions for gating on capital state, three rewards for granting titles and writing chronicle entries, a new villager target mode for finding officeholders, and two situation triggers for succession and war.
 
 **They are registered whether or not Capitals is installed**, so a datapack using them parses and
-validates identically either way. What changes is the answer: with Capitals absent every
-`capital_*` condition is **not met** (so the content is never offered), every `capital_*` reward
-no-ops, and an already-accepted quest **suspends** — it keeps its progress,
-stays abandonable, and resumes exactly where it was if Capitals comes back. Nothing fails and nothing is lost.
+validates identically either way. With Capitals absent, its leaf conditions are **not met**, including
+their `present:false` forms: unavailable data does not prove absence. Use
+`compat_capability` with `present:false` to author an explicit missing-mod alternative.
+Required Capitals capabilities are also checked for objectives and rewards, so a quest needing
+only a title reward is withheld when that reward cannot be granted. Accepted quests **pause** their
+progress and deadlines while required capabilities are unavailable and resume when they return.
+This does not recheck changing court politics at completion: losing a player role is different from
+losing the ability to read roles. `any_of` alternatives retain their optional dependency semantics.
 
 **Open every Capitals quest with `capital_present`.** It is the most basic gate and ensures the giver has an active capital. Without it your content will be offered even when no capital can be found.
 
@@ -2251,7 +2426,12 @@ stays abandonable, and resumes exactly where it was if Capitals comes back. Noth
 
 `{ "mode": "capital_role", "role": "sovereign" }` names a villager who holds a specific court office in the giver's capital. The `role` field is required and must be one of: `sovereign`, `consort`, `dowager`, `heir`, `royal_child`, `hand`, `commander`, `herald`, `grand_maester`, `master_of_laws`, `ambassador`, `duke`, `lord`, `knight`, `royal_guard`, or `member` (any member of the court).
 
-The holder is **bound to one concrete villager when the quest is accepted** and never re-resolves, just like `family` targets — a quest accepted before this existed binds on its next tick. Because of that binding, the objective must deliver to **the villager the quest named**, not just anyone who holds that office.
+Direct villager objectives (delivery, escort, protection, healing, curing, defense, finding and trading)
+**bind one concrete villager when accepted**. Unbound saved quests bind on their next resolution,
+even if that villager is unloaded. Later succession never changes that UUID. Multiple holders are
+chosen deterministically. Location anchors remain live unless their anchor type freezes; reward
+selectors resolve when the reward is granted. The `capital_role` selector always uses the giver's
+capital and does not select an allied court.
 
 If the giver has no active capital, or if the office has no villager holder (it may be held by a player, or be empty), the objective is **unofferable** with reason `mcaquests.unofferable.no_capital_role` (using the role label and capital name as arguments). A quest that does not bind successfully suspends rather than failing; if Capitals is later installed or a new officeholder is appointed, the same quest picks up where it was.
 
@@ -2266,8 +2446,15 @@ a restart. When something changes under a record it is paused with a reason, nev
   open project phase remember a fingerprint of each objective as it was when accepted or opened, so an edit
   that is not a pure append pauses the record — *definition changed*, clock frozen, progress untouched —
   until the edit is reverted or an operator accepts it. **Appending** objectives after the existing ones is
-  fine. An owed project reward whose reward row was edited is held for an operator rather than paying the
-  new row.
+  fine, and each appended objective starts from fresh progress (1.8.0) rather than anything left at that
+  position by an objective the definition once had. An owed project reward whose reward row was edited is
+  held for an operator rather than paying the new row.
+- **A reviewed change to this mod's own quests (1.8.0).** When a release corrects a bundled quest's
+  objectives, a copy a player already holds is upgraded in place, not paused — but only when its definition
+  comes from MCA: Quests itself (a datapack overriding the same id keeps its own meaning) and the copy was
+  accepted with exactly the shape that release replaced. A position whose objective changed starts with
+  nothing paid, appended hand-ins start unpaid, and everything else the copy holds is kept. Anything else
+  keeps the protection above. `/mcaquests debug delivery` names a copy that was upgraded.
 - **A mod removed.** Content that needs it is left out at load and records already under way are paused
   (see [Content that needs an optional mod](#content-that-needs-an-optional-mod-is-not-loaded-without-it-170)).
   The world keeps a ledger of when each definition was missing, sampled at every start and `/reload`, so a
@@ -2284,6 +2471,8 @@ Operator commands:
 |---|---|---|
 | `/mcaquests quest rebase <player> <id>` | 3 | Preview accepting the current definition of a quest the player holds whose objectives changed. |
 | `/mcaquests quest rebase <player> <id> confirm` | 3 | Accept it: the objectives are re-fingerprinted, counts stay at their positions. |
+| `/mcaquests quest release <player> <id>` | 3 | Preview releasing a copy held after an item hand-over that failed and could not be verified undone (1.8.0). Nothing was credited for that hand-over; check the inventories first. |
+| `/mcaquests quest release <player> <id> confirm` | 3 | Release it: the copy can take deliveries and be turned in again. Nothing is refunded or charged by releasing. |
 | `/mcaquests rewards held <player>` | 2 | List quest rewards that threw at turn-in and are held. |
 | `/mcaquests rewards retry <player> <n>` | 3 | Pay held reward `n` again. Refused if its definition changed since. |
 | `/mcaquests rewards dismiss <player> <n>` | 3 | Drop held reward `n`. |
@@ -2338,14 +2527,18 @@ Follow this scheme and your keys will read the same way as the shipped ones:
 | Project phase line | `mcaquests.project.<project id path>.<phase key>.<state>` |
 | Situation offer | `mcaquests.situation.<situation id path>.offer.title` / `.offer.dialogue.<state>` |
 
+Also supports MCA: Reputation incident profiles under `data/<namespace>/mcareputation/incident_profiles/*.json` (`allowed_incidents`, `recognition`, `facets`, `credit_class`, `credit_policy`, `major_evidence`) for shared commission and reputation evidence.
+
 ### Shipped locales
 
 | Locale | Coverage |
 |---|---|
-| `en_us` | Source of truth — 2,891 keys |
-| `pt_br` (Português do Brasil) | Complete — all 2,891 keys |
+| `en_us` | Source of truth |
+| `es_es` (Español) | Complete parity with `en_us` |
+| `pt_br` (Português do Brasil) | Complete parity with `en_us` |
+| `zh_cn` (简体中文) | Complete parity with `en_us` |
 
-`LocaleParityTest` enforces the rules that keep this honest: every locale must cover all of `en_us` and define nothing `en_us` lacks, placeholders must agree between a translation and its source, no value may be blank or left as a `TODO` marker, no value may mix in a non-Latin writing system, and no built-in data file may go back to hard-coding English via `text`.
+`LocaleParityTest` enforces the rules that keep this honest: every locale must cover all of `en_us` and define nothing `en_us` lacks, placeholders must agree between a translation and its source, no value may be blank or left as a `TODO` marker, script consistency checks hold per locale, and no built-in data file may go back to hard-coding English via `text`.
 
 ### Contributing a translation
 
@@ -2366,3 +2559,22 @@ Two optional hooks let a conversation add-on such as **MCA: Conversations** driv
 
 - **Voiced dialogue** — register a `dev.otectus.mcaquests.api.QuestDialogueResolver` via `QuestDialogueHooks.setResolver(...)` to render a quest's lifecycle line (offer / in-progress / ready / complete / failed) in the villager's own voice instead of the static `dialogue` text. It runs server-side when the quest card is built and **falls back to the datapack text** whenever the resolver is absent, returns `null`, or throws.
 - **Conversation-driven objectives** — an objective that implements `dev.otectus.mcaquests.api.ExternalSignalObjective` advances when the add-on calls `QuestManager.notifyExternalObjective(player, signalId, villagerUuid)` — e.g. signalling that the player discussed a given topic with a villager — rather than relying on a built-in detector.
+
+## External contracts (1.9.1 / 1.9.2)
+
+`dev.otectus.mcaquests.api.ExternalContractApi` (contract version 1) lets another mod put its own work in the quest
+journal (on `1.20.1` Forge, MCA: Kingdoms 0.4.0 uses it for realm jobs under the consumer `mcakingdoms:realm_contracts`).
+The inputs are map-shaped so a mod can call it by reflection, and every call is total and runs on the server thread.
+
+- `start(player, consumer, binding, giver, titleJson, deliveries, rewards)`: one quest copy per `(consumer, binding)`,
+  given by a loaded MCA villager within 32 blocks. It has 1 to 6 item deliveries (`{item, count}`), consumed on
+  hand-over, and up to 6 reward lines (`{label, amount, unit}`, text as `{"text": ...}` or `{"translate": ...}`). The
+  terms are frozen at start; starting the same binding again answers `DUPLICATE`.
+- `deliveries(player, consumer, limit)` and `acknowledgeDelivery(player, consumer, receiptId)`: one receipt per
+  hand-over (`DELIVERY_BUTTON`, `DELIVERY_GIFT`, or `TURN_IN_DELIVERY`), released only after the player's save was read back holding it.
+- `status`, `cancel`, `failQuest` (`Status.FAILED`; goods already delivered stay delivered) and `rewardProgress(player, consumer, binding, index, state)`.
+- Completing at the giver writes the ordinary completion receipt, captured even without a prior lease and read through `McaQuestsApi.readCompletionReceipts`.
+  Its `institutionalBinding` is `external:<consumer>|<binding>`. `adoptConsumer(player, from, to)` hands a renamed
+  consumer's unacknowledged bound receipts over (migrating external ledger and outbox entries across `PlayerQuestData.copyFrom` and reloads).
+
+The placeholder `data/mcaquests/mcaquests/quests/external/contract.json` (`"turn_in": { "mode": "original_giver" }`) must not be removed (`BuiltinPack` preserves it even when `enableDefaultQuestPack = false`). It is never offered.

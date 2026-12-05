@@ -39,9 +39,10 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "minecraft:beef",
-      "count": 12
+      "count": 12,
+      "consume": true
     }
   ],
   "rewards": [

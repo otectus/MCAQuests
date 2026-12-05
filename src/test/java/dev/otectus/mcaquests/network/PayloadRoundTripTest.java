@@ -3,7 +3,15 @@ package dev.otectus.mcaquests.network;
 import dev.otectus.mcaquests.project.ProjectLogEntry;
 import dev.otectus.mcaquests.quest.QuestLogEntry;
 import dev.otectus.mcaquests.quest.QuestMenuStatus;
-import dev.otectus.mcaquests.quest.guidance.ActiveGuidance;
+import dev.otectus.mcaquests.api.guide.ExecutionStatus;
+import dev.otectus.mcaquests.api.guide.GuideVerb;
+import dev.otectus.mcaquests.api.guide.HintQuestion;
+import dev.otectus.mcaquests.api.guide.LocationState;
+import dev.otectus.mcaquests.api.guide.ObjectiveGuide;
+import dev.otectus.mcaquests.quest.guidance.ActionLens;
+import dev.otectus.mcaquests.quest.guidance.GuideDetail;
+import dev.otectus.mcaquests.quest.guidance.GuidanceMode;
+import dev.otectus.mcaquests.quest.guidance.TaskGuide;
 import dev.otectus.mcaquests.quest.guidance.GuidanceKind;
 import dev.otectus.mcaquests.quest.guidance.GuidanceSnapshot;
 import dev.otectus.mcaquests.quest.guidance.GuidanceTarget;
@@ -126,9 +134,19 @@ class PayloadRoundTripTest {
                 Level.NETHER, styled("A workstation"), 5, true, true, 1.95F);
     }
 
+    private static TaskGuide questTask() {
+        return TaskGuide.state(TaskGuide.Kind.QUEST, "quest-instance", QUEST, VILLAGER, styled("Well repair"),
+                GuideVerb.DELIVER, ExecutionStatus.ACTIONABLE, LocationState.LIVE, styled("Deliver 3 Bread"),
+                Optional.of(styled("Carrying 1")), Optional.of(guidanceTarget()), false);
+    }
+
     private static GuidanceSnapshot snapshot() {
-        return new GuidanceSnapshot(List.of(new ActiveGuidance(QUEST, VILLAGER, guidanceTarget()),
-                new ActiveGuidance(PROJECT, OTHER_VILLAGER, guidanceTarget())), 1);
+        TaskGuide project = TaskGuide.state(TaskGuide.Kind.PROJECT, "project-instance", PROJECT, OTHER_VILLAGER,
+                styled("Guardhouse"), GuideVerb.BUILD, ExecutionStatus.ACTIONABLE, LocationState.FIXED,
+                styled("Build the walls"), Optional.empty(), Optional.of(guidanceTarget()), false)
+                .withReason(styled("Nearby work"));
+        return new GuidanceSnapshot(List.of(questTask(), project), 1, GuidanceMode.FOCUS, 0,
+                List.of(styled("A reward is waiting")));
     }
 
     /** {@code n} distinct non-empty strings, so a truncated list shows up as a wrong element. */
@@ -392,10 +410,14 @@ class PayloadRoundTripTest {
     }
 
     @Test
-    @DisplayName("QuestTrackC2SPacket round-trips both present and both absent")
+    @DisplayName("QuestTrackC2SPacket round-trips every guidance request, and an absent quest as absent")
     void questTrack() {
-        QuestTrackC2SPacket following = QuestTrackC2SPacket.of(VILLAGER, QUEST);
-        assertEquals(following, roundTrip(QuestTrackC2SPacket.STREAM_CODEC, following));
+        for (QuestTrackC2SPacket request : List.of(QuestTrackC2SPacket.of(VILLAGER, QUEST),
+                QuestTrackC2SPacket.focus(VILLAGER, QUEST), QuestTrackC2SPacket.objective(VILLAGER, QUEST, "find_them"),
+                QuestTrackC2SPacket.project("project-instance", "walls"), QuestTrackC2SPacket.auto(),
+                QuestTrackC2SPacket.off(), QuestTrackC2SPacket.preference(false))) {
+            assertEquals(request, roundTrip(QuestTrackC2SPacket.STREAM_CODEC, request));
+        }
 
         // "Stop following" is a real message: an empty payload that must not decode as a present
         // Optional, or the pin would never come off.
@@ -403,6 +425,37 @@ class PayloadRoundTripTest {
         QuestTrackC2SPacket decoded = roundTrip(QuestTrackC2SPacket.STREAM_CODEC, none);
         assertEquals(Optional.empty(), decoded.villagerUuid());
         assertEquals(Optional.empty(), decoded.questId());
+        assertEquals(GuidanceMode.AUTO, decoded.mode(), "none() returns to recommendations; it never meant off");
+    }
+
+    @Test
+    @DisplayName("the Wayfinder payloads round-trip (1.9.0)")
+    void wayfinder() {
+        GuideDetailRequestC2SPacket request = new GuideDetailRequestC2SPacket("quest-instance");
+        assertEquals(request, roundTrip(GuideDetailRequestC2SPacket.STREAM_CODEC, request));
+
+        ObjectiveGuide objective = ObjectiveGuide.builder("find_them", 0).verb(GuideVerb.FIND)
+                .summary(styled("Find them")).instruction(styled("Look near the well")).progress(1, 3)
+                .counts(styled("Each villager counts once")).blocker(styled("Nobody is loaded nearby"))
+                .target(guidanceTarget()).location(LocationState.LIVE).after(styled("Then return")).build();
+        GuideDetail detail = new GuideDetail(questTask(), List.of(objective), List.of(styled("Counted: 1 / 3")),
+                List.of(styled("Shared with the village")));
+        assertEquals(detail, roundTrip(GuideDetailS2CPacket.STREAM_CODEC, new GuideDetailS2CPacket(detail)).detail());
+
+        ProgressAckS2CPacket ack = new ProgressAckS2CPacket(List.of(styled("2 / 3 people")));
+        assertEquals(ack, roundTrip(ProgressAckS2CPacket.STREAM_CODEC, ack));
+
+        InspectTargetC2SPacket entity = InspectTargetC2SPacket.entity(7, 9182);
+        assertEquals(entity, roundTrip(InspectTargetC2SPacket.STREAM_CODEC, entity));
+        InspectTargetC2SPacket block = InspectTargetC2SPacket.block(8, new BlockPos(1, 64, -3), net.minecraft.core.Direction.NORTH);
+        assertEquals(block, roundTrip(InspectTargetC2SPacket.STREAM_CODEC, block));
+
+        InspectResultS2CPacket result = new InspectResultS2CPacket(8, new ActionLens.Result(ActionLens.Verdict.UNRELATED,
+                styled("Not part of any task"), List.of(styled("Talk to a cartographer instead"))));
+        assertEquals(result, roundTrip(InspectResultS2CPacket.STREAM_CODEC, result));
+
+        QuestHintC2SPacket hint = new QuestHintC2SPacket(VILLAGER, "quest-instance", HintQuestion.WHERE);
+        assertEquals(hint, roundTrip(QuestHintC2SPacket.STREAM_CODEC, hint));
     }
 
     // ---------------------------------------------------------------- empty collections
@@ -488,11 +541,11 @@ class PayloadRoundTripTest {
         assertArrayEquals(entityIds, roundTrip(HighlightTargetsS2CPacket.STREAM_CODEC,
                 new HighlightTargetsS2CPacket(entityIds)).entityIds());
 
-        List<ActiveGuidance> guidances =
-                repeat(MAX_ELEMENTS, new ActiveGuidance(QUEST, VILLAGER, guidanceTarget()));
-        QuestGuidanceS2CPacket guidance =
-                new QuestGuidanceS2CPacket(new GuidanceSnapshot(guidances, MAX_ELEMENTS - 1));
+        List<TaskGuide> tasks = repeat(MAX_ELEMENTS, questTask());
+        QuestGuidanceS2CPacket guidance = new QuestGuidanceS2CPacket(
+                GuidanceSnapshot.select(tasks, GuidanceMode.FOCUS, MAX_ELEMENTS - 1, -1));
         QuestGuidanceS2CPacket decoded = roundTrip(QuestGuidanceS2CPacket.STREAM_CODEC, guidance);
+        assertEquals(MAX_ELEMENTS, decoded.snapshot().tasks().size());
         assertEquals(MAX_ELEMENTS, decoded.snapshot().all().size());
         assertEquals(MAX_ELEMENTS - 1, decoded.snapshot().primary());
     }

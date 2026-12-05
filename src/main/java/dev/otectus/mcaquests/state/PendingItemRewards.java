@@ -28,9 +28,22 @@ public final class PendingItemRewards {
         amounts.merge(item, amount, (before, delta) -> Math.addExact(before, delta));
     }
 
+    public static List<ItemStack> splitStacks(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) { return List.of(); }
+        int maxStack = Math.max(1, Math.min(64, stack.getMaxStackSize()));
+        int remaining = stack.getCount();
+        if (remaining <= maxStack) { return List.of(stack.copy()); }
+        List<ItemStack> parts = new ArrayList<>();
+        while (remaining > 0) {
+            int count = Math.min(maxStack, remaining);
+            parts.add(stack.copyWithCount(count));
+            remaining -= count;
+        }
+        return parts;
+    }
+
     public void addStack(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) { return; }
-        stacks.add(stack.copy());
+        stacks.addAll(splitStacks(stack));
     }
 
     public Map<ResourceLocation, Long> snapshot() { return new LinkedHashMap<>(amounts); }
@@ -87,7 +100,7 @@ public final class PendingItemRewards {
         amounts.forEach((item, amount) -> tag.putLong(item.toString(), amount));
         if (!stacks.isEmpty()) {
             ListTag list = new ListTag();
-            stacks.forEach(stack -> list.add(stack.save(registries)));
+            stacks.forEach(stack -> splitStacks(stack).forEach(part -> list.add(part.save(registries))));
             tag.put(STACKS_KEY, list);
         }
         return tag;

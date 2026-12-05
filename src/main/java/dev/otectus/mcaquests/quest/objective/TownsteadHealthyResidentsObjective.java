@@ -121,6 +121,22 @@ public record TownsteadHealthyResidentsObjective(int minimumObserved, double min
         return Set.of(TownsteadCapability.READ_VILLAGER, TownsteadCapability.READ_NEEDS);
     }
 
+    /** Every need this check has a threshold on, by its world switch (1.8.2); collapse is an energy reading. */
+    @Override
+    public Set<String> requiredNeeds() {
+        java.util.Set<String> needs = new java.util.LinkedHashSet<>();
+        if (hungerMin.isPresent()) {
+            needs.add(dev.otectus.mcaquests.compat.TownsteadNeedLevelView.HUNGER);
+        }
+        if (thirstMin.isPresent()) {
+            needs.add(dev.otectus.mcaquests.compat.TownsteadNeedLevelView.THIRST);
+        }
+        if (energyMin.isPresent() || requireNotCollapsed) {
+            needs.add(dev.otectus.mcaquests.compat.TownsteadNeedLevelView.ENERGY);
+        }
+        return java.util.Set.copyOf(needs);
+    }
+
     @Override
     public int required() {
         return Math.max(1, holdTicks / TICKS_PER_SECOND);
@@ -149,10 +165,9 @@ public record TownsteadHealthyResidentsObjective(int minimumObserved, double min
         Entity giver = level.getEntity(quest.villagerUuid());
         List<Entity> residents = TownsteadTargetResolver.residents(level, giver, level.getGameTime());
         if (!enoughOfTheVillageIsLoaded(level, giver, residents)) {
-            // Too little of the village visible to make a claim about it. Not a failure -- come back
-            // with more of the village loaded -- but not evidence of health either, so the timer does
-            // not run. Last-known records never relax this: they widen the judgement, not the gate.
-            return resetIfRunning(progress);
+            // Too little of the village visible to make a claim about it. Not a failure -- pause
+            // without resetting elapsed progress until enough of the village loads again.
+            return false;
         }
 
         // Loaded residents are read live. With last_known_max_age_days set, Townstead's last-known

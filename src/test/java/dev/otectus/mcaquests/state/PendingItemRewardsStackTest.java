@@ -80,4 +80,26 @@ class PendingItemRewardsStackTest {
         assertEquals(java.util.Set.of(ResourceLocation.parse("minecraft:emerald")), loaded.snapshot().keySet());
         assertTrue(loaded.hasStacks());
     }
+
+    @Test
+    @DisplayName("oversized stacks and multi-count unstackables are split to legal max stack sizes")
+    void oversizedAndUnstackableStacksAreSplit() {
+        var oversized = PendingItemRewards.splitStacks(new ItemStack(Items.BREAD, 150));
+        assertEquals(3, oversized.size());
+        assertEquals(64, oversized.get(0).getCount());
+        assertEquals(64, oversized.get(1).getCount());
+        assertEquals(22, oversized.get(2).getCount());
+
+        var swords = PendingItemRewards.splitStacks(new ItemStack(Items.IRON_SWORD, 3));
+        assertEquals(3, swords.size());
+        assertTrue(swords.stream().allMatch(s -> s.getCount() == 1));
+
+        PendingItemRewards pending = new PendingItemRewards();
+        pending.addStack(new ItemStack(Items.BREAD, 130));
+        PendingItemRewards reloaded = new PendingItemRewards();
+        reloaded.load(registries(), pending.save(registries()));
+        var drained = reloaded.drainStacks();
+        assertEquals(3, drained.size());
+        assertEquals(130, drained.stream().mapToInt(ItemStack::getCount).sum());
+    }
 }

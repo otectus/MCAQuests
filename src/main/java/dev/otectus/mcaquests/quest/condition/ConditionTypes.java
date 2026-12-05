@@ -128,6 +128,14 @@ public final class ConditionTypes {
      */
     public static final QuestConditionType<TownsteadProfessionTrackCondition> TOWNSTEAD_PROFESSION_TRACK =
             register("townstead_profession_track", TownsteadProfessionTrackCondition.CODEC);
+    /** 1.8.2: the faction holding the giver's settlement, read-only civic context. */
+    public static final QuestConditionType<dev.otectus.mcaquests.quest.condition.leaf.TownsteadFactionCondition>
+            TOWNSTEAD_FACTION = register("townstead_faction",
+            dev.otectus.mcaquests.quest.condition.leaf.TownsteadFactionCondition.CODEC);
+    /** 1.8.2: Townstead's own answer to whether the player may act for that faction. */
+    public static final QuestConditionType<dev.otectus.mcaquests.quest.condition.leaf.TownsteadAuthorityCondition>
+            TOWNSTEAD_AUTHORITY = register("townstead_authority",
+            dev.otectus.mcaquests.quest.condition.leaf.TownsteadAuthorityCondition.CODEC);
 
     public static final QuestConditionType<HeartsCondition> HEARTS = register("hearts", HeartsCondition.CODEC);
     public static final QuestConditionType<ProfessionCondition> PROFESSION = register("profession", ProfessionCondition.CODEC);
@@ -246,18 +254,17 @@ public final class ConditionTypes {
         return new Codec<QuestCondition>() {
             @Override
             public <T> DataResult<Pair<QuestCondition, T>> decode(DynamicOps<T> ops, T input) {
-                // Composites first (each fails cleanly when its key is absent), then a leaf "type".
-                DataResult<Pair<QuestCondition, T>> result = allOf.decode(ops, input);
-                if (result.result().isPresent()) {
-                    return result;
-                }
-                result = anyOf.decode(ops, input);
-                if (result.result().isPresent()) {
-                    return result;
-                }
-                result = not.decode(ops, input);
-                if (result.result().isPresent()) {
-                    return result;
+                java.util.Optional<com.mojang.serialization.MapLike<T>> map = ops.getMap(input).result();
+                if (map.isPresent()) {
+                    if (map.get().get("all_of") != null) {
+                        return allOf.decode(ops, input);
+                    }
+                    if (map.get().get("any_of") != null) {
+                        return anyOf.decode(ops, input);
+                    }
+                    if (map.get().get("not") != null) {
+                        return not.decode(ops, input);
+                    }
                 }
                 return leaf.decode(ops, input);
             }
