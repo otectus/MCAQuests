@@ -58,7 +58,7 @@ final class PanelGeometry {
     }
 
     int panelHeight() {
-        int available = Math.max(0, screenHeight - tabStrip);
+        int available = Math.max(0, screenHeight - effectiveTopInset());
         return Math.min(available, clamp(screenHeight - 32 - tabStrip, MIN_PANEL_H, MAX_PANEL_H));
     }
 
@@ -67,7 +67,13 @@ final class PanelGeometry {
     }
 
     int top() {
-        return tabStrip + Math.max(0, (screenHeight - tabStrip - panelHeight()) / 2);
+        int inset = effectiveTopInset();
+        return inset + Math.max(0, (screenHeight - inset - panelHeight()) / 2);
+    }
+
+    /** Leaves >= 24px above the panel/tab-strip on standard displays (>= 240px) so top tab bars stay clear. */
+    private int effectiveTopInset() {
+        return tabStrip + (screenHeight >= 240 ? 24 : 0);
     }
 
     int centerX() {

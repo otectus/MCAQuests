@@ -128,26 +128,27 @@ class GuidanceCodecTest {
     }
 
     @Test
-    @DisplayName("a full snapshot of five destinations stays under a kilobyte")
-    void fiveTargetSnapshotIsUnderOneKiB() {
-        // Five quests is a busy log, and this packet is resent whenever guidance changes. Labels are
-        // the expensive part -- a Component is JSON on the wire -- so they are as long as the quest
-        // log will ever show.
+    @DisplayName("a full snapshot of five tasks stays under two kilobytes")
+    void fiveTaskSnapshotStaysSmall() {
+        // Five quests is a busy log, and this packet is resent whenever guidance changes. Since 1.9.0
+        // each task carries its title and its next action as well as its place, so the bound is two
+        // kilobytes rather than the one a bare list of destinations fitted in. Labels are as long as
+        // the quest log will ever show, because a Component is JSON on the wire.
         String name = "x".repeat(64);
-        List<ActiveGuidance> all = new java.util.ArrayList<>();
+        List<dev.otectus.mcaquests.quest.guidance.TaskGuide> tasks = new java.util.ArrayList<>();
         for (int i = 0; i < 5; i++) {
             GuidanceTarget target = new GuidanceTarget(GuidanceKind.VILLAGER, OptionalInt.of(i),
                     new BlockPos(-2000 - i, 63, 3000 + i), Level.OVERWORLD, Component.literal(name),
                     3, false, false, 1.95F);
-            all.add(new ActiveGuidance(new ResourceLocation("mcaquests", "quest_" + i),
-                    UUID.randomUUID(), target));
+            tasks.add(dev.otectus.mcaquests.support.Guides.task("quest_" + i + "_" + name.substring(0, 20), target));
         }
 
         FriendlyByteBuf buf = buffer();
-        QuestGuidanceS2CPacket.encode(new QuestGuidanceS2CPacket(new GuidanceSnapshot(all, 0)), buf);
+        QuestGuidanceS2CPacket.encode(new QuestGuidanceS2CPacket(GuidanceSnapshot.select(tasks,
+                dev.otectus.mcaquests.quest.guidance.GuidanceMode.FOCUS, 0, -1)), buf);
 
-        assertTrue(buf.readableBytes() < 1024,
-                "the guidance packet grew to " + buf.readableBytes() + " bytes for five destinations");
+        assertTrue(buf.readableBytes() < 2048,
+                "the guidance packet grew to " + buf.readableBytes() + " bytes for five tasks");
     }
 
     @Test
@@ -168,18 +169,22 @@ class GuidanceCodecTest {
         GuidanceTarget fortress = new GuidanceTarget(GuidanceKind.STRUCTURE, OptionalInt.empty(),
                 new BlockPos(1024, 68, -330), Level.OVERWORLD, Component.literal("Fortress"),
                 24, true, false, 0.0F);
-        ActiveGuidance relay = new ActiveGuidance(
-                new ResourceLocation("mcaquests", "adventurer_nether_relay"), UUID.randomUUID(), portal);
-        ActiveGuidance trial = new ActiveGuidance(
-                new ResourceLocation("mcaquests", "adventurer_trial_by_fire"), UUID.randomUUID(), fortress);
+        dev.otectus.mcaquests.quest.guidance.TaskGuide relayTask =
+                dev.otectus.mcaquests.support.Guides.task("adventurer_nether_relay", portal);
+        dev.otectus.mcaquests.quest.guidance.TaskGuide trialTask =
+                dev.otectus.mcaquests.support.Guides.task("adventurer_trial_by_fire", fortress);
+        ActiveGuidance relay = relayTask.spatial().orElseThrow();
+        ActiveGuidance trial = trialTask.spatial().orElseThrow();
 
-        // Two quests, and the second one carries the marker: the pinned quest is not always the one
-        // that can answer, which is the whole reason the index travels rather than being inferred.
-        QuestGuidanceS2CPacket decoded =
-                roundTrip(new QuestGuidanceS2CPacket(new GuidanceSnapshot(List.of(relay, trial), 1)));
+        // Two quests, and the second one carries the marker: the index travels rather than being
+        // inferred, so the marker and the row it belongs to can never disagree.
+        QuestGuidanceS2CPacket decoded = roundTrip(new QuestGuidanceS2CPacket(GuidanceSnapshot.select(
+                List.of(relayTask, trialTask), dev.otectus.mcaquests.quest.guidance.GuidanceMode.FOCUS, 1, -1)));
 
         assertEquals(List.of(relay, trial), decoded.snapshot().all());
         assertEquals(Optional.of(trial), decoded.snapshot().primaryGuidance());
+        assertEquals(List.of(relayTask, trialTask), decoded.snapshot().tasks(),
+                "every field of a task guide survives the wire");
         // The quest travels with each destination because the tracker has to draw it under its own row.
         assertTrue(decoded.snapshot().all().get(0).isAbout(relay.questId(), relay.villagerUuid()));
         assertFalse(decoded.snapshot().all().get(0)
@@ -200,11 +205,11 @@ class GuidanceCodecTest {
         GuidanceTarget target = new GuidanceTarget(GuidanceKind.VILLAGE, OptionalInt.empty(),
                 new BlockPos(-40, 64, 512), Level.OVERWORLD, Component.literal("Riverbend"),
                 24, false, true, 0.0F);
-        ActiveGuidance guidance = new ActiveGuidance(
-                new ResourceLocation("mcaquests", "townstead_first_shift"), UUID.randomUUID(), target);
+        dev.otectus.mcaquests.quest.guidance.TaskGuide task =
+                dev.otectus.mcaquests.support.Guides.task("townstead_first_shift", target);
 
-        GuidanceSnapshot decoded =
-                roundTrip(new QuestGuidanceS2CPacket(new GuidanceSnapshot(List.of(guidance), 7))).snapshot();
+        GuidanceSnapshot decoded = roundTrip(new QuestGuidanceS2CPacket(new GuidanceSnapshot(List.of(task), 7,
+                dev.otectus.mcaquests.quest.guidance.GuidanceMode.FOCUS, 0))).snapshot();
 
         assertEquals(1, decoded.all().size());
         assertEquals(Optional.empty(), decoded.primaryGuidance(),
@@ -234,6 +239,19 @@ class GuidanceCodecTest {
         QuestTrackC2SPacket none = roundTrip(QuestTrackC2SPacket.none());
         assertTrue(none.villagerUuid().isEmpty());
         assertTrue(none.questId().isEmpty());
+        // 1.9.0: "follow nothing" is a return to recommendations, never "off"; off is its own request.
+        assertEquals(dev.otectus.mcaquests.quest.guidance.GuidanceMode.AUTO, none.mode());
+        assertEquals(dev.otectus.mcaquests.quest.guidance.GuidanceMode.OFF,
+                roundTrip(QuestTrackC2SPacket.off()).mode());
+        assertTrue(decoded.toggle(), "the pin button's request still un-follows the quest already followed");
+        QuestTrackC2SPacket objective = roundTrip(QuestTrackC2SPacket.objective(villager, quest, "deliver_rods"));
+        assertEquals("deliver_rods", objective.objectiveKey());
+        assertFalse(objective.toggle());
+        QuestTrackC2SPacket project = roundTrip(QuestTrackC2SPacket.project("mcaquests:library|village|7", ""));
+        assertEquals("mcaquests:library|village|7", project.projectKey());
+        QuestTrackC2SPacket preference = roundTrip(QuestTrackC2SPacket.preference(false));
+        assertTrue(preference.preference());
+        assertFalse(preference.autoAdvance());
     }
 
     private static QuestTrackC2SPacket roundTrip(QuestTrackC2SPacket packet) {

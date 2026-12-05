@@ -16,10 +16,22 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /** Persisted, bounded per-player completion outbox. Package-private; add-ons use {@code McaQuestsApi}. */
 final class CompletionReceiptOutbox {
-    static final int SCHEMA = 3;
+    /**
+     * 4: MCA: Kingdoms' consumer ids moved from {@code ultima_kingdoms:*} to {@code mcakingdoms:*} with its
+     * 0.1.1 rename. Loading an older outbox rewrites them (see {@link #renameKingdomsConsumers}).
+     */
+    static final int SCHEMA = 4;
+    static final String LEGACY_KINGDOMS_NAMESPACE = "ultima_kingdoms";
+    static final String KINGDOMS_NAMESPACE = "mcakingdoms";
+    /**
+     * True while the pre-rename Ultima Kingdoms jar is the one installed: it still polls under the old
+     * namespace, so its consumer ids must be left as they are. A seam so tests can choose.
+     */
+    static BooleanSupplier legacyKingdomsInstalled = dev.otectus.mcaquests.compat.KingdomIntegration::legacyInstalled;
     static final int MAX_RECEIPTS = 256;
     static final int MAX_ACK_TOMBSTONES = 512;
     static final int MAX_CONSUMERS = 32;
@@ -50,6 +62,17 @@ final class CompletionReceiptOutbox {
         return health == Health.READY && entries.size() < MAX_RECEIPTS;
     }
 
+    boolean canAppendFor(ActiveQuest active, long now) {
+        if (!canAppend(now)) return false;
+        if (active != null && active.isExternal()) {
+            String extConsumer = active.externalConsumer();
+            ResourceLocation id = extConsumer == null ? null : ResourceLocation.tryParse(extConsumer);
+            if (id == null || !id.toString().equals(extConsumer)) return false;
+            return registeredConsumers.containsKey(extConsumer) || registeredConsumers.size() < MAX_CONSUMERS;
+        }
+        return true;
+    }
+
     boolean shouldCapture(long now) {
         return health == Health.READY ? !activeConsumers(now).isEmpty() : unreadableRequiresFence;
     }
@@ -59,11 +82,60 @@ final class CompletionReceiptOutbox {
                 && activeConsumers(now).contains(consumer.toString());
     }
 
+    /**
+     * The consumer rename (1.9.1): replaces {@code from} with {@code to} across unacknowledged institutional and
+     * external receipts, transfers acknowledgements/tombstones, and retires {@code from}'s subscription lease so
+     * receipts can prune once acknowledged by {@code to}.
+     */
+    int adoptConsumer(String from, String to, long now) {
+        if (health != Health.READY || from == null || to == null || from.equals(to)) return 0;
+        ResourceLocation fromId = ResourceLocation.tryParse(from);
+        ResourceLocation toId = ResourceLocation.tryParse(to);
+        if (fromId == null || !fromId.toString().equals(from) || toId == null || !toId.toString().equals(to)) return 0;
+        if (!registeredConsumers.containsKey(to) && !registeredConsumers.containsKey(from)
+                && registeredConsumers.size() >= MAX_CONSUMERS) {
+            return 0;
+        }
+        long seen = Math.max(0L, now);
+        Long existingTo = registeredConsumers.get(to);
+        Long previousFrom = registeredConsumers.remove(from);
+        if (previousFrom != null || existingTo != null) {
+            registeredConsumers.put(to, Math.max(seen, existingTo == null ? 0L : existingTo));
+        } else {
+            registeredConsumers.put(to, seen);
+        }
+        int adopted = 0;
+        for (Entry entry : entries.values()) {
+            if (!entry.intendedConsumers.contains(from)) continue;
+            boolean institutional = !entry.receipt.institutionalBinding().isEmpty();
+            boolean wasAckedByFrom = entry.acknowledgedBy.remove(from);
+            boolean wasAckedByTo = entry.acknowledgedBy.contains(to);
+            entry.intendedConsumers.remove(from);
+            entry.intendedConsumers.add(to);
+            if (wasAckedByFrom) {
+                entry.acknowledgedBy.add(to);
+            } else if (institutional && !wasAckedByTo) {
+                adopted++;
+            }
+        }
+        for (AckTombstone tombstone : ackTombstones.values()) {
+            if (tombstone.intendedConsumers.remove(from)) {
+                tombstone.intendedConsumers.add(to);
+            }
+        }
+        return adopted;
+    }
+
     QuestCompletionReceipt append(UUID playerId, ActiveQuest active, long completedGameTime) {
-        if (!canAppend(completedGameTime)) {
+        if (!canAppendFor(active, completedGameTime)) {
             throw new IllegalStateException("completion receipt outbox is not writable: " + status());
         }
         Set<String> intendedConsumers = activeConsumers(completedGameTime);
+        if (active.isExternal()) {
+            String extConsumer = active.externalConsumer();
+            registeredConsumers.putIfAbsent(extConsumer, Math.max(0L, completedGameTime));
+            intendedConsumers.add(extConsumer);
+        }
         if (intendedConsumers.isEmpty()) {
             throw new IllegalStateException("completion receipt outbox has no active consumer subscription");
         }
@@ -87,7 +159,7 @@ final class CompletionReceiptOutbox {
                 active.civicBuildingBinding().map(binding -> new QuestCompletionReceipt.CivicBuildingBinding(
                         binding.bindingId(), binding.settlementId(), binding.dimension(), binding.villageId(),
                         binding.buildingId(), binding.family(), binding.typeAtBinding())),
-                active.institutionalBinding());
+                active.receiptBinding());
         if (entries.putIfAbsent(receipt.receiptId(), new Entry(receipt, intendedConsumers)) != null) {
             throw new IllegalStateException("duplicate completion receipt id " + receipt.receiptId());
         }
@@ -232,7 +304,7 @@ final class CompletionReceiptOutbox {
         if (providerEpoch != null) tag.putUUID("provider_epoch", providerEpoch);
         tag.putLong("revision", revision);
         ListTag receipts = new ListTag();
-        entries.values().forEach(entry -> receipts.add(entry.save()));
+        entries.values().forEach(entry -> receipts.add(entry.save(durable.contains(entry.receipt.receiptId()))));
         tag.put("receipts", receipts);
         ListTag tombstones = new ListTag();
         ackTombstones.values().forEach(value -> tombstones.add(value.save()));
@@ -252,6 +324,10 @@ final class CompletionReceiptOutbox {
     }
 
     void load(CompoundTag tag) {
+        load(tag, true);
+    }
+
+    void load(CompoundTag tag, boolean fromDisk) {
         clear();
         if (tag == null || tag.isEmpty()) return;
         int schema = tag.getInt("schema");
@@ -275,15 +351,20 @@ final class CompletionReceiptOutbox {
                 throw new IllegalArgumentException("invalid epoch/revision");
             }
             LinkedHashMap<UUID, Entry> loadedEntries = new LinkedHashMap<>();
+            Set<UUID> loadedDurable = new HashSet<>();
             long greatestRevision = 0L;
             ListTag receipts = tag.getList("receipts", Tag.TAG_COMPOUND);
             if (receipts.size() > MAX_RECEIPTS) throw new IllegalArgumentException("receipt capacity exceeded");
             for (int i = 0; i < receipts.size(); i++) {
-                Entry entry = Entry.load(receipts.getCompound(i));
+                CompoundTag receiptTag = receipts.getCompound(i);
+                Entry entry = Entry.load(receiptTag);
                 QuestCompletionReceipt receipt = entry.receipt;
                 if (loadedEpoch == null || !loadedEpoch.equals(receipt.providerEpoch())
                         || loadedEntries.putIfAbsent(receipt.receiptId(), entry) != null) {
                     throw new IllegalArgumentException("receipt epoch or identity mismatch");
+                }
+                if (fromDisk || receiptTag.getBoolean("durable")) {
+                    loadedDurable.add(receipt.receiptId());
                 }
                 greatestRevision = Math.max(greatestRevision, receipt.completionRevision());
             }
@@ -328,6 +409,9 @@ final class CompletionReceiptOutbox {
                     loadedConsumers.put(id.toString(), lastSeen);
                 }
             }
+            if (!legacyKingdomsInstalled.getAsBoolean()) {
+                renameKingdomsConsumers(loadedEntries.values(), loadedTombstones.values(), loadedConsumers);
+            }
             for (Entry entry : loadedEntries.values()) {
                 if (schema == 1) entry.intendedConsumers.addAll(loadedConsumers.keySet());
                 if (!loadedConsumers.keySet().containsAll(entry.intendedConsumers)
@@ -345,11 +429,45 @@ final class CompletionReceiptOutbox {
             entries.putAll(loadedEntries);
             ackTombstones.putAll(loadedTombstones);
             registeredConsumers.putAll(loadedConsumers);
-            durable.addAll(loadedEntries.keySet());
+            durable.addAll(loadedDurable);
         } catch (RuntimeException malformed) {
             clear();
             markCorrupt(tag);
         }
+    }
+
+    /** {@code ultima_kingdoms:path} becomes {@code mcakingdoms:path}; every other consumer id is unchanged. */
+    static String renamedConsumer(String id) {
+        String legacy = LEGACY_KINGDOMS_NAMESPACE + ':';
+        return id.startsWith(legacy) ? KINGDOMS_NAMESPACE + ':' + id.substring(legacy.length()) : id;
+    }
+
+    /**
+     * Moves Kingdoms' pre-rename consumer ids to the new namespace in every cohort field: registrations
+     * and their leases, each receipt's intended consumers and acknowledgements, and each tombstone. An id
+     * present under both names becomes one: its lease is the later of the two, and a receipt counts as
+     * acknowledged when either name acknowledged it, because the same consumer read it under one of them
+     * (the other was a lease nobody polled). Idempotent, so it simply runs on every load.
+     */
+    private static void renameKingdomsConsumers(Iterable<Entry> entries, Iterable<AckTombstone> tombstones,
+                                                Map<String, Long> consumers) {
+        Map<String, Long> renamed = new LinkedHashMap<>();
+        consumers.forEach((id, lastSeen) -> renamed.merge(renamedConsumer(id), lastSeen, Long::max));
+        consumers.clear();
+        consumers.putAll(renamed);
+        for (Entry entry : entries) {
+            renameAll(entry.intendedConsumers);
+            renameAll(entry.acknowledgedBy);
+        }
+        for (AckTombstone tombstone : tombstones) {
+            renameAll(tombstone.intendedConsumers);
+        }
+    }
+
+    private static void renameAll(Set<String> ids) {
+        List<String> renamed = ids.stream().map(CompletionReceiptOutbox::renamedConsumer).distinct().toList();
+        ids.clear();
+        ids.addAll(renamed);
     }
 
     private void clear() {
@@ -400,8 +518,9 @@ final class CompletionReceiptOutbox {
             this.intendedConsumers.addAll(intendedConsumers);
         }
 
-        private CompoundTag save() {
+        private CompoundTag save(boolean isDurable) {
             CompoundTag tag = saveReceipt(receipt);
+            tag.putBoolean("durable", isDurable);
             ListTag acknowledgements = new ListTag();
             acknowledgedBy.forEach(value -> acknowledgements.add(StringTag.valueOf(value)));
             tag.put("acknowledged_by", acknowledgements);

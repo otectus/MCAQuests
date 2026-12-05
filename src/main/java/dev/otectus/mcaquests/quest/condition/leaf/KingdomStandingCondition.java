@@ -17,7 +17,10 @@ import java.util.LinkedHashSet;
 import java.util.UUID;
 import net.minecraft.resources.ResourceLocation;
 
-/** Native local/faction/effective/either/both standing condition under the Ultima namespace. */
+/**
+ * Native local/faction/effective/either/both standing condition under MCA: Kingdoms' namespace
+ * ({@code mcakingdoms:standing}; {@code ultima_kingdoms:standing} is read as an alias for one release).
+ */
 public record KingdomStandingCondition(KingdomGateSpec gate) implements QuestCondition {
     private static final Codec<UUID> UUID_CODEC = Codec.STRING.xmap(UUID::fromString, UUID::toString);
     public static final Codec<KingdomStandingCondition> CODEC = RecordCodecBuilder

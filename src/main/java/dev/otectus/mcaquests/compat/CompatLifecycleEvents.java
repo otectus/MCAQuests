@@ -50,19 +50,60 @@ public final class CompatLifecycleEvents {
             dev.otectus.mcaquests.state.ContentOutageData.sampleNow(server);
             // And every open view built from the old catalogue is refreshed, not left to go stale until
             // it is closed: project menus, the log and tracker, and any open Quests menu (1.7.0).
-            dev.otectus.mcaquests.project.ProjectMenuSessions.refreshAll(server);
-            for (net.minecraft.server.level.ServerPlayer player : event.getPlayerList().getPlayers()) {
-                dev.otectus.mcaquests.quest.QuestManager.syncLog(player);
-                dev.otectus.mcaquests.project.ProjectManager.syncProjects(player);
-                dev.otectus.mcaquests.network.QuestNetwork.CHANNEL.send(
-                        net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> player),
-                        new dev.otectus.mcaquests.network.QuestMenusStaleS2CPacket());
-            }
+            refreshOpenViews(server);
+        }
+    }
+
+    /**
+     * Refreshes every open view built from an answer that just changed: project menus, each player's log and
+     * tracker, and any open Quests menu. Used after a reload (1.7.0) and, since 1.8.2, when a world's Townstead
+     * settings switch a system on or off, so a paused quest says why at once instead of on its next push.
+     */
+    public static void refreshOpenViews(net.minecraft.server.MinecraftServer server) {
+        if (server == null) {
+            return;
+        }
+        dev.otectus.mcaquests.project.ProjectMenuSessions.refreshAll(server);
+        for (net.minecraft.server.level.ServerPlayer player : server.getPlayerList().getPlayers()) {
+            dev.otectus.mcaquests.quest.QuestManager.syncLog(player);
+            dev.otectus.mcaquests.quest.JournalService.markDirty(player.getUUID());
+            dev.otectus.mcaquests.project.ProjectManager.syncProjects(player);
+            dev.otectus.mcaquests.network.QuestNetwork.CHANNEL.send(
+                    net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> player),
+                    new dev.otectus.mcaquests.network.QuestMenusStaleS2CPacket());
+        }
+    }
+
+    /**
+     * Townstead does not report the settings a world loads with (1.8.2), so they are read here: once the
+     * server has started, and again when the Overworld loads, which on an integrated server is also where a
+     * different world's settings arrive.
+     */
+    @SubscribeEvent
+    public static void onServerStarted(net.minecraftforge.event.server.ServerStartedEvent event) {
+        TownsteadFeatureAvailability.refresh(event.getServer());
+    }
+
+    @SubscribeEvent
+    public static void onLevelLoad(net.minecraftforge.event.level.LevelEvent.Load event) {
+        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
+                && level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
+            TownsteadFeatureAvailability.refresh(level.getServer());
+        }
+    }
+
+    /** The slow reconciliation pass for a settings change Townstead's event did not deliver (1.8.2). */
+    @SubscribeEvent
+    public static void onServerTick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
+        if (event.phase == net.minecraftforge.event.TickEvent.Phase.END
+                && event.getServer().getTickCount() % TownsteadFeatureAvailability.RECONCILE_TICKS == 0) {
+            TownsteadFeatureAvailability.reconcile(event.getServer());
         }
     }
 
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         TownsteadBridge.Holder.get().invalidateDataCaches();
+        TownsteadFeatureAvailability.clear();
     }
 }

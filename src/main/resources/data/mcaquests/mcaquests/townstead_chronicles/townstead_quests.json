@@ -1,0 +1,6 @@
+{
+  "outcome": "quest_completed",
+  "trigger": "mcaquests:quest_completed",
+  "categories": ["townstead"],
+  "magnitude": 1.0
+}

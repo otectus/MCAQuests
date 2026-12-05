@@ -13,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.fml.ModList;
 
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -47,7 +48,7 @@ public final class ProjectValidator {
         boolean mcaLoaded = ModList.get() != null && ModList.get().isLoaded("mca");
         boolean allowCommands = McaQuestsConfig.COMMON.allowProjectCommandRewards.get();
 
-        for (ProjectDefinition def : loaded.values()) {
+        for (ProjectDefinition def : List.copyOf(loaded.values())) {
             ResourceLocation id = def.id();
 
             if (def.phases().isEmpty()) {
@@ -69,14 +70,25 @@ public final class ProjectValidator {
             // follow-up must resolve.
             def.followUp().ifPresent(target -> validateLink(def, target, "follow_up", loaded, excluded, errors));
 
+            List<ProjectPhase> updatedPhases = null;
             for (int i = 0; i < def.phases().size(); i++) {
-                validatePhase(def, i, errors, allowCommands);
-                for (SharedReward reward : def.phase(i).rewards()) {
+                ProjectPhase original = def.phase(i);
+                ProjectPhase validated = validatePhase(def, i, errors, allowCommands);
+                if (validated != original) {
+                    if (updatedPhases == null) {
+                        updatedPhases = new ArrayList<>(def.phases());
+                    }
+                    updatedPhases.set(i, validated);
+                }
+                for (SharedReward reward : validated.rewards()) {
                     if (reward.reward() instanceof UnlockReward unlock) {
-                        validateLink(def, unlock.target(), "phase '" + def.phase(i).keyOr(i) + "' unlock",
+                        validateLink(def, unlock.target(), "phase '" + validated.keyOr(i) + "' unlock",
                                 loaded, excluded, errors);
                     }
                 }
+            }
+            if (updatedPhases != null) {
+                loaded.put(id, def.withPhases(updatedPhases));
             }
         }
 
@@ -85,7 +97,8 @@ public final class ProjectValidator {
                 errors.add("Projects contain a circular follow_up reference: " + describeCycle(cycle)));
     }
 
-    private static void validatePhase(ProjectDefinition def, int index, List<String> errors, boolean allowCommands) {
+    private static ProjectPhase validatePhase(ProjectDefinition def, int index, List<String> errors,
+                                              boolean allowCommands) {
         ResourceLocation id = def.id();
         ProjectPhase phase = def.phase(index);
         String key = phase.keyOr(index);
@@ -100,6 +113,23 @@ public final class ProjectValidator {
         // strands one player, an unfinishable project phase strands a whole village.
         for (int i = 0; i < phase.objectives().size(); i++) {
             phase.objectives().get(i).validate(id, key, i, errors);
+        }
+        // Guidance metadata (1.9.0): a mistake costs guidance, never the project, so invalid guidance is
+        // surfaced as validation warnings and stripped so the phase falls back cleanly to built-in guidance.
+        if (phase.guidance().isPresent()) {
+            List<String> guidanceWarnings = new ArrayList<>();
+            List<String> problems = dev.otectus.mcaquests.data.GuidanceValidator.validatePhase(
+                    "Project '" + id + "' phase '" + key + "':", phase.guidance().get(),
+                    phase.objectives().size(), guidanceWarnings);
+            for (String problem : problems) {
+                errors.add(WARNING_PREFIX + problem + " The guidance block is ignored.");
+            }
+            for (String warning : guidanceWarnings) {
+                errors.add(WARNING_PREFIX + warning);
+            }
+            if (!problems.isEmpty()) {
+                phase = phase.withGuidance(java.util.Optional.empty());
+            }
         }
 
         for (SharedReward reward : phase.rewards()) {
@@ -119,6 +149,7 @@ public final class ProjectValidator {
                         + "' but the phase has no objectives, so there are no contributors"));
             }
         }
+        return phase;
     }
 
     static void validateLink(ProjectDefinition source, ResourceLocation targetId, String kind,

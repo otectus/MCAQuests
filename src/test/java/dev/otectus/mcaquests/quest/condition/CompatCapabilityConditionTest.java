@@ -119,4 +119,16 @@ class CompatCapabilityConditionTest {
     void registered() {
         assertEquals("mcaquests:compat_capability", ConditionTypes.COMPAT_CAPABILITY.id().toString());
     }
+
+    @Test
+    @DisplayName("provider and capability names match case-insensitively and KingdomCompatProvider resolves both ids")
+    void caseInsensitiveAndKingdomsProvider() {
+        assertTrue(parse("{\"provider\":\"FAKEMOD\",\"capability\":\"CORE\"}").test(null));
+        assertFalse(parse("{\"provider\":\"FAKEMOD\",\"capability\":\"EXTRAS\"}").test(null));
+
+        CompatRegistry.get().register(new dev.otectus.mcaquests.compat.KingdomCompatProvider());
+        assertEquals("mcakingdoms", CompatRegistry.get().provider("mcakingdoms").orElseThrow().id());
+        assertEquals("mcakingdoms", CompatRegistry.get().provider("ultima_kingdoms").orElseThrow().id());
+        assertFalse(parse("{\"provider\":\"MCAKINGDOMS\",\"capability\":\"Institutions\"}").test(null));
+    }
 }

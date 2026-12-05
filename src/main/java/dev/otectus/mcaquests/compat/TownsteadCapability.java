@@ -62,7 +62,56 @@ public enum TownsteadCapability {
     /** Learning and forgetting profession skills. */
     MUTATE_SKILLS,
     /** Playing a Townstead reaction on a quest, project or situation transition. */
-    DISPATCH_REACTION;
+    DISPATCH_REACTION,
+
+    // ---- Townstead 0.8 api.v1 only (1.8.2). The reflective 0.7.x binding never offers these. ----
+
+    /**
+     * The world's Townstead settings: which systems run in this world ({@code careers}, {@code work},
+     * {@code shifts}, ...), the per-need switches and whether a Townstead block or item is enabled.
+     * Bound only when the installed Townstead actually implements its settings API -- a build whose
+     * {@code settings()} is the permissive default answers "everything is on" and is not evidence.
+     */
+    READ_SETTINGS,
+    /**
+     * Career profiles: a named career's own stored progress whether or not it is practised now, the
+     * careers a villager or player has held or acquired, and each career's definition -- canonical id,
+     * aliases and rank names. Without it a profession goal can only read the career practised now.
+     */
+    READ_CAREERS,
+    /**
+     * Each need with its own scale: value, range, neutral point, Townstead's band word, the crisis flag
+     * and whether the need is simulated for this villager at all -- temperature included.
+     */
+    READ_NEED_LEVELS,
+    /** Worksites and their production orders. Orders are a reorderable list, never an identity. */
+    READ_WORK,
+    /** Townstead's report that a worker finished a unit of work, the only evidence of production. */
+    OBSERVE_WORK,
+    /** Items counted across a village's recognised storage. A count is an observation, not a donation. */
+    READ_STOCK,
+    /** Hangout visits: where a villager is spending its free time, and whether a visit succeeded. */
+    READ_HANGOUTS,
+    /** Townstead's report that two villagers held a conversation. Never a player's conversation. */
+    OBSERVE_CONVERSATIONS,
+    /** Recording a moment in Townstead's Chronicles. Narrative only; nothing is ever paid from it. */
+    RECORD_CHRONICLES,
+    /** Factions, governance and Townstead-scoped authority. Read-only: MCA: Quests writes no politics. */
+    READ_POLITICS;
+
+    /**
+     * The fifteen capabilities Townstead 0.7.x can offer through the reflective binding, which is also
+     * every capability that existed before 1.8.2. A bridge reports {@code FULL} when it binds every
+     * capability <em>its</em> binding path can offer, so a 0.7.x install is not called partial for lacking
+     * features its Townstead never had.
+     */
+    public static final java.util.Set<TownsteadCapability> LEGACY =
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.range(READ_VILLAGER, DISPATCH_REACTION));
+
+    /** True for a capability only Townstead's public {@code api.v1} can provide. */
+    public boolean requiresApi() {
+        return !LEGACY.contains(this);
+    }
 
     private static final Map<String, TownsteadCapability> BY_NAME = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(c -> c.name().toLowerCase(Locale.ROOT), Function.identity()));

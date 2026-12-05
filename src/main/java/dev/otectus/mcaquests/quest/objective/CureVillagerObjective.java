@@ -40,6 +40,29 @@ public record CureVillagerObjective(VillagerTarget villager, ItemTarget cureItem
             StrictCodecs.strictOptional(ItemTarget.MAP_CODEC.codec(), "cure_item", DEFAULT_CURE_ITEM).forGetter(CureVillagerObjective::cureItem)
     ).apply(instance, CureVillagerObjective::new));
 
+    /**
+     * Never offered while the cureItem's tag is bound and empty, and paused — progress kept — if it empties
+     * after acceptance (1.8.1, {@code TagAvailability}). An exact id is unaffected.
+     */
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unofferableReason(
+            dev.otectus.mcaquests.quest.condition.QuestContext context) {
+        // The villager gate first: a quest about nobody is never offered, whatever its item.
+        return VillagerTargeted.super.unofferableReason(context)
+                .or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unofferable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.ITEM, cureItem.tag()));
+    }
+
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unavailableReason(
+            net.minecraft.server.level.ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+            net.minecraft.server.level.ServerLevel level) {
+        // A lost villager first (VillagerTargeted), then an impossible tag.
+        return VillagerTargeted.super.unavailableReason(player, active, progress, level)
+                .or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unavailable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.ITEM, cureItem.tag()));
+    }
+
     @Override
     public QuestObjectiveType<?> type() {
         return ObjectiveTypes.CURE_VILLAGER;
@@ -115,13 +138,30 @@ public record CureVillagerObjective(VillagerTarget villager, ItemTarget cureItem
     /** Arm the cure when the player uses the cure item on an infected target. */
     public void onInteract(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                            LivingEntity target, ItemStack held, ServerLevel level) {
+        onInteract(player, active, progress, target, held, McaCompat.isInfected(target), level);
+    }
+
+    /**
+     * As above, with the infection read when the click happened (1.8.1) — before MCA's handling of that
+     * same click could cure the villager and leave nothing infected to see.
+     */
+    public void onInteract(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+                           LivingEntity target, ItemStack held, boolean infectedAtClick, ServerLevel level) {
         if (progress.count() >= 1 || !cureItem.matches(held)) {
             return;
         }
-        if (ObjectiveSupport.matchesLocked(villager, target, player, active, progress, level)
-                && McaCompat.isInfected(target)) {
+        if (infectedAtClick && ObjectiveSupport.matchesLocked(villager, target, player, active, progress, level)) {
             progress.extra().putBoolean(SEEN_INFECTED, true);
         }
+    }
+
+    /**
+     * Binds the villager and reads their infection the moment the quest is accepted (1.8.1). The poll
+     * runs once a second, so a player who accepted and cured within that second left the objective
+     * having never seen the infection, and the cure could not complete it.
+     */
+    public void prime(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress, ServerLevel level) {
+        poll(player, active, progress, level);
     }
 
     @Override

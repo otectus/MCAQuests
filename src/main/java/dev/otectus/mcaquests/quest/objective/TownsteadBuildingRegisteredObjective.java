@@ -45,6 +45,19 @@ import java.util.Set;
  * existing building raised to a higher tier — counts. Without it the objective asks merely that the
  * village <em>have</em> the building, which is the right shape for "make sure we still have a dock"
  * but would otherwise complete instantly in a village that already did.
+ *
+ * <p><b>The village is the one the quest was accepted for (1.8.2).</b> Before 1.8.2 the village was the
+ * giver's <em>current</em> home, read through a giver who had to be loaded in the player's current world: an
+ * unloaded giver, or a player in another dimension, stopped all progress, and a giver who moved towns took
+ * the quest with them. The village is now the giver's village frozen at acceptance, as a world and an id
+ * together, read whether or not the giver is loaded or the player is elsewhere. A copy accepted before
+ * MCA: Quests recorded that village (1.5.1) is bound once, from the giver's home the first time the giver is
+ * loaded in the acceptance world, and says so in the log; until then it pauses with that reason.
+ *
+ * <p><b>Complete buildings (1.8.2).</b> A copy accepted on 1.8.2 or later counts only buildings MCA considers
+ * complete -- the rule Townstead's spirit and the building project already use -- and an incomplete registered
+ * building is reported as such. A copy accepted earlier keeps counting every registered building, as it was
+ * accepted under, so no quest already under way changes meaning.
  */
 public record TownsteadBuildingRegisteredObjective(String buildingType, int minimumLevel, int count,
                                                    OptionalInt minimumSize,
@@ -53,6 +66,12 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
 
     /** {@code progress.extra()} sub-tag: building id -> the tier it was at when the quest was accepted. */
     private static final String K_PRE_EXISTING = "townstead_buildings_at_accept";
+    /** {@code progress.extra()}: the counting rule; 2 counts complete buildings only (1.8.2). Absent: every registered one. */
+    static final String K_RULE = "townstead_building_rule";
+    /** {@code progress.extra()}: the village bound for a copy accepted before its village was recorded (1.8.2). */
+    static final String K_VILLAGE = "townstead_building_village";
+    static final String K_VILLAGE_DIMENSION = "townstead_building_village_dimension";
+    static final int RULE_COMPLETE_ONLY = 2;
 
     public static final Codec<TownsteadBuildingRegisteredObjective> CODEC = RecordCodecBuilder.create(
             instance -> instance.group(
@@ -115,10 +134,15 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
         }
         /* A building is a place you arrive at, not a block you stand on. */
         final int arriveRadius = 12;
-        return qualifyingIgnoringLevel(player, active, level).stream()
+        Optional<TownsteadVillageRef> village = boundVillage(player, active, progress);
+        ServerLevel villageLevel = village.map(v -> v.level(player.getServer())).orElse(null);
+        if (villageLevel == null) {
+            return TownsteadObjective.super.guidance(player, active, progress, level);
+        }
+        return qualifyingIgnoringLevel(player, village.get()).orElse(List.of()).stream()
                 .min(Comparator.comparingDouble(b -> b.center().distSqr(player.blockPosition())))
                 .map(building -> dev.otectus.mcaquests.quest.guidance.GuidanceTarget.ofPos(
-                        building.center(), level,
+                        building.center(), villageLevel,
                         dev.otectus.mcaquests.quest.guidance.GuidanceKind.STRUCTURE,
                         TownsteadNames.building(buildingType), arriveRadius, false))
                 .or(() -> TownsteadObjective.super.guidance(player, active, progress, level));
@@ -142,11 +166,20 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
     @Override
     public void freezeBaseline(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                                ServerLevel level) {
+        // A fresh acceptance -- nothing snapshotted, nothing counted -- is held to the 1.8.2 rule.
+        if (!progress.extra().contains(K_RULE) && !progress.extra().contains(K_PRE_EXISTING) && progress.count() == 0) {
+            progress.extra().putInt(K_RULE, RULE_COMPLETE_ONLY);
+        }
         if (!requireNewOrUpgraded || progress.extra().contains(K_PRE_EXISTING)) {
             return;
         }
+        Optional<TownsteadVillageRef> village = boundVillage(player, active, progress);
+        Optional<List<TownsteadVillageBuilding>> buildings = village.flatMap(v -> qualifyingIgnoringLevel(player, v));
+        if (buildings.isEmpty()) {
+            return; // the village could not be read: snapshot on the first poll that can, never "none existed"
+        }
         CompoundTag existing = new CompoundTag();
-        for (TownsteadVillageBuilding building : qualifyingIgnoringLevel(player, active, level)) {
+        for (TownsteadVillageBuilding building : buildings.get()) {
             existing.putInt(String.valueOf(building.id()), building.level());
         }
         // Written even when empty: its presence is what records that the snapshot was taken, so a
@@ -154,21 +187,48 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
         progress.extra().put(K_PRE_EXISTING, existing);
     }
 
+    /** Pauses, with the reason, while the village this copy is about cannot be named or read (1.8.2). */
+    @Override
+    public Optional<Component> unavailableReason(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+                                                 ServerLevel level) {
+        Optional<Component> base = TownsteadObjective.super.unavailableReason(player, active, progress, level);
+        if (base.isPresent()) {
+            return base;
+        }
+        if (boundVillage(player, active, progress).isEmpty()) {
+            return Optional.of(Component.translatable("mcaquests.objective.townstead.building_village_unknown"));
+        }
+        return Optional.empty();
+    }
+
     @Override
     public boolean poll(ServerPlayer player, ActiveQuest quest, ObjectiveProgress progress) {
         ServerLevel level = (ServerLevel) player.level();
+        Optional<TownsteadVillageRef> village = boundVillage(player, quest, progress);
+        if (village.isEmpty()) {
+            return false;
+        }
         if (requireNewOrUpgraded && !progress.extra().contains(K_PRE_EXISTING)) {
             freezeBaseline(player, quest, progress, level);
+            return false;
+        }
+        Optional<List<TownsteadVillageBuilding>> buildings = qualifyingIgnoringLevel(player, village.get());
+        if (buildings.isEmpty()) {
+            return false; // unreadable: the count stays where it was rather than dropping to zero
         }
         CompoundTag existing = progress.extra().getCompound(K_PRE_EXISTING);
+        boolean completeOnly = progress.extra().getInt(K_RULE) >= RULE_COMPLETE_ONLY;
 
         int qualifying = 0;
-        for (TownsteadVillageBuilding building : qualifyingIgnoringLevel(player, quest, level)) {
+        for (TownsteadVillageBuilding building : buildings.get()) {
             if (building.level() < minimumLevel) {
                 continue;
             }
             if (minimumSize.isPresent() && building.size() < minimumSize.getAsInt()) {
                 continue;
+            }
+            if (completeOnly && !building.completeOrUnknown()) {
+                continue; // registered but missing blocks its type requires
             }
             if (requireNewOrUpgraded) {
                 String key = String.valueOf(building.id());
@@ -187,20 +247,40 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
         return true;
     }
 
-    /** Every building of the wanted family in the giver's village, before tier and size filtering. */
-    private List<TownsteadVillageBuilding> qualifyingIgnoringLevel(ServerPlayer player, ActiveQuest active,
-                                                                   ServerLevel level) {
-        Entity giver = level.getEntity(active.villagerUuid());
-        if (giver == null) {
-            return List.of();
+    /**
+     * The village this copy is about: the giver's village frozen at acceptance; for a copy accepted before that
+     * was recorded, the one bound to it by this objective; failing both, the giver's home the first time the
+     * giver is loaded in the acceptance world -- bound once, logged, never followed again.
+     */
+    Optional<TownsteadVillageRef> boundVillage(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress) {
+        if (active.villageId().isPresent()) {
+            return Optional.of(new TownsteadVillageRef(active.dimension(), active.villageId().getAsInt()));
         }
-        OptionalInt village = McaCompat.getHomeVillageId(giver);
-        if (village.isEmpty()) {
-            return List.of();
+        CompoundTag extra = progress.extra();
+        if (extra.contains(K_VILLAGE)) {
+            net.minecraft.resources.ResourceLocation dimension =
+                    net.minecraft.resources.ResourceLocation.tryParse(extra.getString(K_VILLAGE_DIMENSION));
+            return dimension == null ? Optional.empty() : Optional.of(new TownsteadVillageRef(dimension, extra.getInt(K_VILLAGE)));
         }
-        return new TownsteadEvaluation().buildingsIn(level, village.getAsInt()).stream()
-                .filter(building -> building.matches(buildingType))
-                .toList();
+        TownsteadVillageRef acceptance = new TownsteadVillageRef(active.dimension(), -1);
+        ServerLevel level = acceptance.level(player.getServer());
+        Entity giver = level == null ? null : level.getEntity(active.villagerUuid());
+        OptionalInt home = giver == null ? OptionalInt.empty() : McaCompat.getHomeVillageId(giver);
+        if (home.isEmpty()) {
+            return Optional.empty();
+        }
+        extra.putInt(K_VILLAGE, home.getAsInt());
+        extra.putString(K_VILLAGE_DIMENSION, active.dimension().toString());
+        dev.otectus.mcaquests.McaQuests.LOGGER.info("[MCA: Quests] A townstead_building_registered objective of '{}' "
+                + "accepted before its village was recorded is now bound to village {} in {}, the giver's home today.",
+                active.questId(), home.getAsInt(), active.dimension());
+        return Optional.of(new TownsteadVillageRef(active.dimension(), home.getAsInt()));
+    }
+
+    /** Every building of the wanted family in the bound village, before tier and size filtering. */
+    private Optional<List<TownsteadVillageBuilding>> qualifyingIgnoringLevel(ServerPlayer player, TownsteadVillageRef village) {
+        return new TownsteadEvaluation().villageBuildings(player.getServer(), village.dimension(), village.villageId())
+                .map(all -> all.stream().filter(building -> building.matches(buildingType)).toList());
     }
 
     @Override
@@ -209,8 +289,15 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
             return false; // nothing is "new" until the snapshot exists
         }
         OptionalInt village = McaCompat.getHomeVillageId(context.villager());
-        return village.isPresent() && context.mca().townstead()
-                .countBuildings(context.level(), village.getAsInt(), buildingType, minimumLevel) >= count;
+        if (village.isEmpty()) {
+            return false;
+        }
+        // Judged by the rule a copy accepted now would be held to: complete buildings only.
+        return context.mca().townstead().villageBuildings(context.player().getServer(),
+                        context.villager().level().dimension().location(), village.getAsInt())
+                .map(all -> all.stream().filter(b -> b.matches(buildingType) && b.level() >= minimumLevel
+                        && (minimumSize.isEmpty() || b.size() >= minimumSize.getAsInt()) && b.completeOrUnknown()).count())
+                .orElse(0L) >= count;
     }
 
     @Override

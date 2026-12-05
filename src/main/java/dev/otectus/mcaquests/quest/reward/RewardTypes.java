@@ -32,6 +32,9 @@ public final class RewardTypes {
             register(new ResourceLocation(McaQuests.MOD_ID, "loot_table"), LootTableReward.CODEC);
     public static final QuestRewardType<CommandReward> COMMAND =
             register(new ResourceLocation(McaQuests.MOD_ID, "command"), CommandReward.CODEC);
+    // 1.9.1 — a line another mod pays (external contracts); MCA: Quests grants nothing for it.
+    public static final QuestRewardType<ExternalReward> EXTERNAL =
+            register(new ResourceLocation(McaQuests.MOD_ID, "external_reward"), ExternalReward.CODEC);
 
     // v0.4.0 — community project rewards. The distributor supplies the project/scope context the
     // last three need; hearts_with_sponsor also works through the normal grant path.
@@ -55,8 +58,13 @@ public final class RewardTypes {
 
     public static final QuestRewardType<VillageReputationReward> VILLAGE_REPUTATION =
             register(new ResourceLocation(McaQuests.MOD_ID, "village_reputation"), VillageReputationReward.CODEC);
-    public static final QuestRewardType<FactionStandingReward> FACTION_STANDING =
-            register(new ResourceLocation("ultima_kingdoms", "faction_standing"), FactionStandingReward.CODEC);
+    /**
+     * {@code mcakingdoms:faction_standing}. Files may still name it {@code ultima_kingdoms:faction_standing},
+     * its id before MCA: Kingdoms' 0.1.1 rename; that spelling is accepted for one release.
+     */
+    public static final QuestRewardType<FactionStandingReward> FACTION_STANDING = alias(
+            register(new ResourceLocation("mcakingdoms", "faction_standing"), FactionStandingReward.CODEC),
+            new ResourceLocation("ultima_kingdoms", "faction_standing"));
     public static final QuestRewardType<UnlockReward> UNLOCK =
             register(new ResourceLocation(McaQuests.MOD_ID, "unlock"), UnlockReward.CODEC);
 
@@ -72,6 +80,10 @@ public final class RewardTypes {
     public static final QuestRewardType<TownsteadReactionReward> TOWNSTEAD_REACTION =
             register(new ResourceLocation(McaQuests.MOD_ID, "townstead_reaction"),
                     TownsteadReactionReward.CODEC);
+    /** 1.8.2: Townstead career experience for the player, the only Townstead write made to a player. */
+    public static final QuestRewardType<TownsteadPlayerCareerXpReward> TOWNSTEAD_PLAYER_CAREER_XP =
+            register(new ResourceLocation(McaQuests.MOD_ID, "townstead_player_career_xp"),
+                    TownsteadPlayerCareerXpReward.CODEC);
 
     // v0.7.0 — grants a player title (village-scoped or global).
     public static final QuestRewardType<GrantTitleReward> GRANT_TITLE =
@@ -116,6 +128,14 @@ public final class RewardTypes {
         QuestRewardType<T> type = new QuestRewardType<>(id, codec);
         if (BY_ID.putIfAbsent(id, type) != null) {
             throw new IllegalArgumentException("Duplicate reward type id: " + id);
+        }
+        return type;
+    }
+
+    /** Decodes {@code alias} as {@code type}. Encoding always writes the type's own id. */
+    private static <T extends QuestReward> QuestRewardType<T> alias(QuestRewardType<T> type, ResourceLocation alias) {
+        if (BY_ID.putIfAbsent(alias, type) != null) {
+            throw new IllegalArgumentException("Duplicate reward type id: " + alias);
         }
         return type;
     }

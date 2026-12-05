@@ -9,6 +9,8 @@ import net.minecraft.world.entity.Entity;
 
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 /** Central lifecycle composition used by offers, acceptance, progress, completion, and rewards. */
 public final class KingdomQuestLifecycle {
@@ -87,18 +89,29 @@ public final class KingdomQuestLifecycle {
         KingdomGateSpec gate = spec.gate().orElseThrow();
         Optional<KingdomBindingSnapshot> current = KingdomIntegration.capture(spec.effectiveBindingSubject(),
                 gate.explicitSettlementId(), player, giver);
-        return compareChange(bound, current);
+        return compareChange(bound, current, id -> KingdomIntegration.resolveSettlementId(player.getServer(), id));
     }
 
     static ActiveStatus compareChange(Optional<KingdomBindingSnapshot> accepted,
                                       Optional<KingdomBindingSnapshot> current) {
+        return compareChange(accepted, current, UnaryOperator.identity());
+    }
+
+    /** {@code resolve} maps a settlement id to the one it denotes now, so a merge alone never fails a quest. */
+    static ActiveStatus compareChange(Optional<KingdomBindingSnapshot> accepted,
+                                      Optional<KingdomBindingSnapshot> current, UnaryOperator<UUID> resolve) {
         if (accepted.isEmpty() || current.isEmpty()) return ActiveStatus.WAIT;
-        return samePoliticalContext(accepted.get(), current.get())
+        return samePoliticalContext(accepted.get(), current.get(), resolve)
                 ? ActiveStatus.ALLOW : ActiveStatus.FAIL_KINGDOM;
     }
 
     static boolean samePoliticalContext(KingdomBindingSnapshot accepted, KingdomBindingSnapshot current) {
-        return accepted.settlementId().equals(current.settlementId())
+        return samePoliticalContext(accepted, current, UnaryOperator.identity());
+    }
+
+    static boolean samePoliticalContext(KingdomBindingSnapshot accepted, KingdomBindingSnapshot current,
+                                        UnaryOperator<UUID> resolve) {
+        return resolve.apply(accepted.settlementId()).equals(resolve.apply(current.settlementId()))
                 && accepted.kingdomId().equals(current.kingdomId())
                 && accepted.dimension().equals(current.dimension());
     }

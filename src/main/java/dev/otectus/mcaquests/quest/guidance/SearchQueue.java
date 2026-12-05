@@ -34,7 +34,34 @@ final class SearchQueue<K, V> {
         }
     }
 
+    /**
+     * The answer to a request the queue had no room for (1.9.0): not a miss, and not a failure of the
+     * search, only "ask again". Carries no stack trace; it is a signal, raised on a hot path.
+     */
+    static final class Deferred extends RuntimeException {
+        static final Deferred INSTANCE = new Deferred();
+
+        private Deferred() {
+            super("search queue is full", null, false, false);
+        }
+    }
+
+    /** Whether {@code future} was refused for lack of room rather than answered. */
+    static boolean isDeferred(CompletableFuture<?> future) {
+        if (!future.isCompletedExceptionally()) {
+            return false;
+        }
+        try {
+            future.getNow(null);
+            return false;
+        } catch (RuntimeException failure) {
+            Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+            return cause instanceof Deferred;
+        }
+    }
+
     private final int capacity;
+    private final boolean signalDeferral;
     private final long idleTicks;
     private final long hitTicks;
     private final long missTicks;
@@ -42,6 +69,17 @@ final class SearchQueue<K, V> {
     private final ArrayDeque<Entry> pending = new ArrayDeque<>();
 
     SearchQueue(int capacity, long idleTicks, long hitTicks, long missTicks) {
+        this(capacity, idleTicks, hitTicks, missTicks, false);
+    }
+
+    /**
+     * @param signalDeferral whether a request refused for lack of room completes exceptionally with
+     *                       {@link Deferred} (so a caller can tell "queued behind others" from "nothing
+     *                       there"), or with an empty result as every queue did before 1.9.0. The area
+     *                       queue keeps the old form: its callers already read empty as "could not answer"
+     */
+    SearchQueue(int capacity, long idleTicks, long hitTicks, long missTicks, boolean signalDeferral) {
+        this.signalDeferral = signalDeferral;
         this.capacity = capacity;
         this.idleTicks = idleTicks;
         this.hitTicks = hitTicks;
@@ -68,7 +106,8 @@ final class SearchQueue<K, V> {
             }
         }
         if (entries.size() >= capacity) {
-            return CompletableFuture.completedFuture(Optional.empty());
+            return signalDeferral ? CompletableFuture.failedFuture(Deferred.INSTANCE)
+                    : CompletableFuture.completedFuture(Optional.empty());
         }
         entry = new Entry(key, now, factory);
         entries.put(key, entry);

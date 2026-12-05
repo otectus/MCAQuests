@@ -137,10 +137,6 @@ public final class QuestMarkerRenderer {
     private static MarkerSettings tuningSource;
     private static EdgeIndicatorState.EdgeTuning edgeTuning;
 
-    // Guidance revision the edge state was last driven with. A new revision is a new answer from the
-    // server about where the player is being sent, and the filter has nothing to interpolate across it.
-    private static long edgeRevision = -1L;
-
     // The support surface under a fixed target costs two block-state reads and two shape lookups, and
     // answers the same thing every frame for as long as the target stands still. Cached against the
     // guidance revision, the target itself, and a second of game time -- the client has no cheap
@@ -165,6 +161,9 @@ public final class QuestMarkerRenderer {
     private static Component labelText;
     private static int labelWidth;
     private static int labelIdentity;
+    /** What is done at the marked place, said first on its label (1.9.0). */
+    private static dev.otectus.mcaquests.api.guide.GuideVerb labelVerb = dev.otectus.mcaquests.api.guide.GuideVerb.DO;
+    private static dev.otectus.mcaquests.api.guide.GuideVerb labelVerbShown = dev.otectus.mcaquests.api.guide.GuideVerb.DO;
     private static long labelDistance = Long.MIN_VALUE;
     private static boolean labelApproximate;
 
@@ -197,12 +196,6 @@ public final class QuestMarkerRenderer {
             }
             return;
         }
-        long guidanceRevision = ClientGuidanceData.revision();
-        if (guidanceRevision != edgeRevision) {
-            edgeRevision = guidanceRevision;
-            forgetEdge();
-        }
-
         long now = Util.getMillis();
         // The primary entry, never the whole list: the snapshot names a destination per quest so the
         // tracker can print them all, and the server marks exactly one of them as the marker's.
@@ -212,10 +205,12 @@ public final class QuestMarkerRenderer {
         GuidanceTarget target = null;
         MarkerAnchor anchor = null;
         if (guidance.isPresent()
+                && guidance.get().target().kind() != dev.otectus.mcaquests.quest.guidance.GuidanceKind.INSTRUCTION
                 && minecraft.level.dimension().equals(guidance.get().target().dimension())) {
             // A marker for another dimension would be drawn at a coordinate that means nothing here --
             // the Nether's are the overworld's divided by eight. Objectives answer with a route.
             target = guidance.get().target();
+            labelVerb = guidance.get().verb();
             anchor = anchor(minecraft.level, target, event.getPartialTick());
             MarkerVisualState.Key key = new MarkerVisualState.Key(
                     guidance.get().questId(), guidance.get().villagerUuid(), identity(target));
@@ -255,6 +250,13 @@ public final class QuestMarkerRenderer {
                     m11, framebufferHeight, true);
         }
         MarkerBuffers.get().endBatch();
+    }
+
+    /** Clears all marker fade, edge and occlusion caches (called on client disconnect). */
+    public static void clear() {
+        STATE.reset();
+        forgetEdge();
+        forgetFading();
     }
 
     /** Throw away everything the edge indicator remembers between frames. */
@@ -377,7 +379,22 @@ public final class QuestMarkerRenderer {
             }
             return MarkerAnchorResolver.forUnloadedEntity(target.pos(), target.entityHeight());
         }
-        return fixedAnchor(level, target.pos());
+        return fixedAnchor(level, target.horizontal() ? surface(level, target.pos()) : target.pos());
+    }
+
+    /**
+     * Where a horizontal area's marker stands (1.8.1): on the terrain this client has loaded at the
+     * area's X/Z, so a village whose centre the server only knows at a locator's Y 0 is marked on the
+     * ground and not deep under it. Without the chunk, the server's own display height is used and the
+     * anchor reads approximate. Never loads anything.
+     */
+    private static BlockPos surface(ClientLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos)) {
+            return pos;
+        }
+        int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                pos.getX(), pos.getZ());
+        return new BlockPos(pos.getX(), Math.max(level.getMinBuildHeight(), y), pos.getZ());
     }
 
     /** The support surface under {@code pos}, resolved at most once a second rather than per frame. */
@@ -695,10 +712,11 @@ public final class QuestMarkerRenderer {
         int identity = identity(target);
         long rounded = Math.round(distance);
         if (labelText != null && identity == labelIdentity && rounded == labelDistance
-                && target.approximate() == labelApproximate) {
+                && target.approximate() == labelApproximate && labelVerb == labelVerbShown) {
             return labelText;
         }
-        Component text = GuidanceText.markerLabel(target, distance);
+        labelVerbShown = labelVerb;
+        Component text = GuidanceText.markerLabel(labelVerb, target, distance);
         int width = font.width(text);
         if (width > LABEL_MAX_WIDTH) {
             // Cut rather than wrapped: a marker is glanced at, and two lines of text floating over a

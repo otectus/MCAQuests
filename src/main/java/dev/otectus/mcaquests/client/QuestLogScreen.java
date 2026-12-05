@@ -21,6 +21,7 @@ import dev.otectus.mcaquests.compat.PinSupport;
 import dev.otectus.mcaquests.compat.WaypointSpec;
 import dev.otectus.mcaquests.quest.guidance.ActiveGuidance;
 import dev.otectus.mcaquests.quest.guidance.GuidanceKind;
+import dev.otectus.mcaquests.quest.guidance.GuidanceMode;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -96,15 +97,46 @@ public class QuestLogScreen extends McaQuestsScreen {
 
     /** The controls one quest's row can carry. */
     private enum Control {
-        ABANDON, TRACK, COPY, WAYPOINT
+        ABANDON, TRACK, DETAIL, COPY, WAYPOINT, AREA
     }
 
     /** One control on one row, stable across a rebuild. */
     private record ControlKey(UUID villagerUuid, ResourceLocation questId, Control control) {
     }
 
+    /** The screen to return to on close, when another mod's journal opened this one (1.8.2). */
+    @javax.annotation.Nullable
+    private final net.minecraft.client.gui.screens.Screen parent;
+
+    /** Opened from the keybind, the book tabs or a menu. Kept public and argument-free: other mods reflect on it. */
     public QuestLogScreen() {
+        this(null, null);
+    }
+
+    /**
+     * Opened from elsewhere to show one quest (1.8.2): scrolls to and focuses the quest whose synced
+     * {@code instanceKey} is given, and returns to {@code parent} when closed instead of to the world.
+     */
+    public QuestLogScreen(@javax.annotation.Nullable net.minecraft.client.gui.screens.Screen parent,
+                          @javax.annotation.Nullable String focusInstanceKey) {
         super(Component.translatable("mcaquests.screen.log.title"));
+        this.parent = parent;
+        if (focusInstanceKey != null) {
+            ClientQuestData.active().stream().filter(entry -> entry.instanceKey().equals(focusInstanceKey))
+                    .findFirst().ifPresent(entry -> selectMapQuest(entry.instanceKey()));
+            ClientProjectData.projects().stream().filter(project -> project.instanceKey().equals(focusInstanceKey))
+                    .findFirst().ifPresent(project -> selectMapQuest(project.instanceKey()));
+        }
+    }
+
+    /** Back to the screen that opened this one, when one did; to the world otherwise. */
+    @Override
+    public void onClose() {
+        if (parent != null && this.minecraft != null) {
+            this.minecraft.setScreen(parent);
+            return;
+        }
+        super.onClose();
     }
 
     @Override
@@ -135,13 +167,15 @@ public class QuestLogScreen extends McaQuestsScreen {
     }
 
     private String mapSelectedQuest;
+    private final Map<String, AbstractWidget> projectFocusControls = new java.util.HashMap<>();
     public void selectMapQuest(String key) { mapSelectedQuest = key; }
 
     private static int sideButtonCount(QuestLogEntry entry) {
+        int area = (entry.hasArea() ? 1 : 0) + 1; // + the details button every quest has (1.9.0)
         if (drawableDestination(entry).isEmpty()) {
-            return 0;
+            return area;
         }
-        return hasMapActions() ? 2 : 1;
+        return (hasMapActions() ? 2 : 1) + area;
     }
 
     /**
@@ -159,13 +193,14 @@ public class QuestLogScreen extends McaQuestsScreen {
     protected void init() {
         super.init();
         rendered = ClientQuestData.active();
+        renderedNotices = ClientGuidanceData.notices();
         renderedProjects = ClientProjectData.projects();
         renderedLayout = layoutSignature();
         controls.clear();
 
         // Entries are laid out in their own space starting at 0 and clipped into the well, so a long
         // list scrolls instead of running off the bottom.
-        int y = 0;
+        int y = noticesHeight(); // a reward waiting to be paid comes first (1.9.0)
         for (QuestLogEntry entry : rendered) {
             int buttonY = y + CARD_PAD - 1;
             McaButton abandon = McaButton.create(Component.translatable("mcaquests.button.abandon"),
@@ -188,8 +223,8 @@ public class QuestLogScreen extends McaQuestsScreen {
                     tracked ? GuiTextures.ICON_DOT : GuiTextures.ICON_COMPASS,
                     IconButton.Look.BUTTON,
                     b -> QuestNetwork.CHANNEL.sendToServer(tracked
-                            ? QuestTrackC2SPacket.none()
-                            : QuestTrackC2SPacket.of(entry.villagerUuid(), entry.questId())));
+                            ? QuestTrackC2SPacket.auto()
+                            : QuestTrackC2SPacket.focus(entry.villagerUuid(), entry.questId())));
             track.setTooltip(Tooltip.create(Component.translatable(
                     tracked ? "mcaquests.tooltip.untrack" : "mcaquests.tooltip.track")));
             addControl(entry, Control.TRACK, track, buttonY);
@@ -199,12 +234,20 @@ public class QuestLogScreen extends McaQuestsScreen {
             // hit-tested by hand, which made it invisible to the keyboard and to the narrator, and that
             // is not a mistake worth making twice.
             int sideX = contentRight() - CARD_PAD - ABANDON_W - TRACK_GAP - TRACK_W;
+            // The detail page: next action, what counts, people and places, supplies, hints (1.9.0).
+            sideX -= TRACK_GAP + SIDE_W;
+            IconButton details = new IconButton(sideX, view.screenY(buttonY), SIDE_W, ABANDON_H,
+                    Component.translatable("mcaquests.tooltip.details"), GuiTextures.ICON_SCROLL,
+                    IconButton.Look.BUTTON,
+                    b -> this.minecraft.setScreen(new QuestDetailScreen(this, entry.instanceKey())));
+            details.setTooltip(Tooltip.create(Component.translatable("mcaquests.tooltip.details")));
+            addControl(entry, Control.DETAIL, details, buttonY);
             for (ActiveGuidance guidance : drawableDestination(entry).stream().toList()) {
                 sideX -= TRACK_GAP + SIDE_W;
                 IconButton copy = new IconButton(sideX, view.screenY(buttonY), SIDE_W, ABANDON_H,
                         Component.translatable("mcaquests.tooltip.copy_coords"),
                         GuiTextures.ICON_DISTANCE, IconButton.Look.BUTTON,
-                        b -> drawableDestination(entry).ifPresent(current -> copyCoordinates(current.target().pos())));
+                        b -> drawableDestination(entry).ifPresent(current -> copyCoordinates(current.target())));
                 copy.setTooltip(Tooltip.create(Component.translatable("mcaquests.tooltip.copy_coords")));
                 addControl(entry, Control.COPY, copy, buttonY);
 
@@ -224,17 +267,51 @@ public class QuestLogScreen extends McaQuestsScreen {
                 waypoint.setTooltip(Tooltip.create(pinTooltip));
                 addControl(entry, Control.WAYPOINT, waypoint, buttonY);
             }
+            // Outline where this quest's work counts (1.8.1): the server's own area, the same outline and
+            // inside/outside line a project's build area uses. A second click hides it again.
+            if (entry.hasArea()) {
+                sideX -= TRACK_GAP + SIDE_W;
+                String key = BuildAreaClient.questKey(entry.villagerUuid(), entry.questId());
+                boolean showing = BuildAreaClient.isShowing(key);
+                Component areaTooltip = Component.translatable(showing
+                        ? "mcaquests.tooltip.hide_area" : "mcaquests.tooltip.show_area");
+                IconButton area = new IconButton(sideX, view.screenY(buttonY), SIDE_W, ABANDON_H,
+                        areaTooltip, GuiTextures.ICON_VILLAGE, IconButton.Look.BUTTON,
+                        b -> {
+                            if (BuildAreaClient.isShowing(key)) {
+                                BuildAreaClient.clear();
+                            } else {
+                                BuildAreaClient.expect(key);
+                                QuestNetwork.CHANNEL.sendToServer(new dev.otectus.mcaquests.network
+                                        .QuestAreaRequestC2SPacket(entry.villagerUuid(), entry.questId()));
+                            }
+                            rebuildWidgets();
+                        });
+                area.setTooltip(Tooltip.create(areaTooltip));
+                addControl(entry, Control.AREA, area, buttonY);
+            }
             y += entryHeight(entry) + CARD_GAP;
         }
+        projectButtons(y);
         view.setContentHeight(y + projectsHeight(renderedProjects));
         if (mapSelectedQuest != null) {
-            controls.entrySet().stream().filter(e -> (e.getKey().questId() + "/" + e.getKey().villagerUuid()).equals(mapSelectedQuest)
-                    && e.getKey().control() == Control.TRACK).findFirst().ifPresent(e -> {
-                        setFocused(e.getValue());
-                        scrolledWidgets.stream().filter(w -> w.widget() == e.getValue()).findFirst()
-                                .ifPresent(w -> view.scrollIntoView(w.contentY(), w.height()));
-                        applyScrolledVisibility();
-                    });
+            String wanted = mapSelectedQuest;
+            AbstractWidget targetWidget = rendered.stream()
+                    .filter(entry -> entry.instanceKey().equals(wanted))
+                    .findFirst()
+                    .flatMap(entry -> controls.entrySet().stream()
+                            .filter(e -> e.getKey().questId().equals(entry.questId())
+                                    && e.getKey().villagerUuid().equals(entry.villagerUuid())
+                                    && e.getKey().control() == Control.TRACK)
+                            .map(Map.Entry::getValue)
+                            .findFirst())
+                    .orElseGet(() -> projectFocusControls.get(wanted));
+            if (targetWidget != null) {
+                setFocused(targetWidget);
+                scrolledWidgets.stream().filter(w -> w.widget() == targetWidget).findFirst()
+                        .ifPresent(w -> view.scrollIntoView(w.contentY(), w.height()));
+                applyScrolledVisibility();
+            }
             mapSelectedQuest = null;
         }
 
@@ -242,7 +319,131 @@ public class QuestLogScreen extends McaQuestsScreen {
         addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
                 .bounds(centerX() - 50, footerButtonY(), 100, 20)
                 .build());
+        // How guidance is set, and one press to change it: recommendations, or nothing. Following one
+        // task is the pin on its card. Said in words, because "no pin lit" used to mean two things.
+        GuidanceMode mode = ClientGuidanceData.mode();
+        renderedMode = mode;
+        Component modeLabel = Component.translatable(switch (mode) {
+            case AUTO -> "mcaquests.guide.mode.button.auto";
+            case FOCUS -> "mcaquests.guide.mode.button.focus";
+            case OFF -> "mcaquests.guide.mode.button.off";
+        });
+        int modeWidth = Math.min(this.font.width(modeLabel) + 12, Math.max(40, centerX() - 56 - wellLeft()));
+        addRenderableWidget(McaButton.create(modeLabel, b -> QuestNetwork.CHANNEL.sendToServer(
+                        mode == GuidanceMode.AUTO ? QuestTrackC2SPacket.off() : QuestTrackC2SPacket.auto()))
+                .style(McaButton.Style.COMPACT)
+                .bounds(wellLeft(), footerButtonY() + 3, modeWidth, 14)
+                .tooltip(Component.translatable(switch (mode) {
+                    case AUTO -> "mcaquests.guide.mode.tooltip.auto";
+                    case FOCUS -> "mcaquests.guide.mode.tooltip.focus";
+                    case OFF -> "mcaquests.guide.mode.tooltip.off";
+                }))
+                .build());
     }
+
+    private GuidanceMode renderedMode = GuidanceMode.AUTO;
+    private List<Component> renderedNotices = List.of();
+
+    /** The height of the notices block at the top of the log: a reward waiting to be paid. */
+    private int noticesHeight() {
+        if (renderedNotices.isEmpty()) {
+            return 0;
+        }
+        int height = 12;
+        for (Component notice : renderedNotices) {
+            height += CardText.height(this.font, notice, wrapWidth());
+        }
+        return height + CARD_GAP;
+    }
+
+    /** Draws the notices block and returns the content y the quest cards start at. */
+    private int renderNotices(GuiGraphics graphics) {
+        if (renderedNotices.isEmpty()) {
+            return 0;
+        }
+        int left = contentLeft() + CARD_PAD;
+        int y = view.screenY(0);
+        Panel.icon(graphics, GuiTextures.ICON_GIFT, contentLeft(), y - 4);
+        graphics.drawString(this.font, Component.translatable("mcaquests.screen.log.rewards_pending"),
+                contentLeft() + 18, y, Palette.WARNING, false);
+        y += 12;
+        for (Component notice : renderedNotices) {
+            y = CardText.draw(graphics, this.font, notice, left, y, wrapWidth(), Palette.TEXT);
+        }
+        return noticesHeight();
+    }
+
+    /**
+     * A details button and a follow button for each project, at the right of its title row. Their
+     * positions come from the same arithmetic {@link #renderProjects} draws by.
+     */
+    private void projectButtons(int contentY) {
+        projectFocusControls.clear();
+        if (renderedProjects.isEmpty()) {
+            return;
+        }
+        int y = contentY + 5 + 12;
+        String focused = ClientGuidanceData.mode() == GuidanceMode.FOCUS
+                ? ClientGuidanceData.primaryTask().map(task -> task.instanceKey()).orElse("") : "";
+        for (ProjectLogEntry project : renderedProjects) {
+            int x = contentRight() - CARD_PAD - SIDE_W;
+            if (!project.instanceKey().isEmpty()) {
+                boolean following = project.instanceKey().equals(focused);
+                IconButton follow = new IconButton(x, view.screenY(y - 2), SIDE_W, ABANDON_H,
+                        Component.translatable(following ? "mcaquests.button.untrack" : "mcaquests.button.track"),
+                        following ? GuiTextures.ICON_DOT : GuiTextures.ICON_COMPASS, IconButton.Look.BUTTON,
+                        b -> QuestNetwork.CHANNEL.sendToServer(following ? QuestTrackC2SPacket.auto()
+                                : QuestTrackC2SPacket.project(project.instanceKey(), "")));
+                follow.setTooltip(Tooltip.create(Component.translatable(
+                        following ? "mcaquests.tooltip.untrack" : "mcaquests.tooltip.track_project")));
+                addScrolledWidget(follow, y - 2, ABANDON_H);
+                projectFocusControls.put(project.instanceKey(), follow);
+                x -= TRACK_GAP + SIDE_W;
+                IconButton details = new IconButton(x, view.screenY(y - 2), SIDE_W, ABANDON_H,
+                        Component.translatable("mcaquests.tooltip.details"), GuiTextures.ICON_SCROLL,
+                        IconButton.Look.BUTTON,
+                        b -> this.minecraft.setScreen(new QuestDetailScreen(this, project.instanceKey())));
+                details.setTooltip(Tooltip.create(Component.translatable("mcaquests.tooltip.details")));
+                addScrolledWidget(details, y - 2, ABANDON_H);
+            }
+            y += projectHeight(project);
+        }
+    }
+
+    private int projectTitleWidth() {
+        return Math.max(1, wrapWidth() - 2 * (SIDE_W + TRACK_GAP) - 4);
+    }
+
+    /** The height of one project's block, as {@link #renderProjects} draws it. */
+    private int projectHeight(ProjectLogEntry project) {
+        int height = CardText.height(this.font, projectTitleLine(project), projectTitleWidth()) + 1 + 10 + 6;
+        if (project.pausedReason().isPresent()) {
+            height += CardText.height(this.font, pausedLine(project), wrapWidth());
+        }
+        for (Component line : projectNext(project).stream().toList()) {
+            height += CardText.height(this.font, line, wrapWidth() - 2);
+        }
+        for (ProjectObjectiveLine line : project.objectives()) {
+            height += CardText.heightBulleted(this.font, BULLET, projectObjectiveLabel(line),
+                    wrapWidth());
+            height += Panel.barHeight() + 2;
+            height += line.yourContribution() > 0 ? 9 : 0;
+        }
+        return height;
+    }
+
+    /** A project's next action, from the same guide the tracker shows. */
+    private static Optional<Component> projectNext(ProjectLogEntry project) {
+        return ClientGuidanceData.task(project.instanceKey())
+                .map(task -> Component.translatable("mcaquests.log.next", task.action()));
+    }
+
+    /** A quest's next action, from the same guide the tracker shows, when it is about this copy. */
+    private static Optional<Component> nextLine(QuestLogEntry entry) {
+        return ClientGuidanceData.task(entry.instanceKey())
+                .map(task -> Component.translatable("mcaquests.log.next", task.action()));
+    }
+
 
     /** Adds a row control and remembers what it is, so a rebuild can give focus back to it. */
     private void addControl(QuestLogEntry entry, Control control, AbstractWidget widget, int contentY) {
@@ -261,6 +462,7 @@ public class QuestLogScreen extends McaQuestsScreen {
         List<String> layout = layoutSignature();
         if (!java.util.Objects.equals(rendered, ClientQuestData.active())
                 || !java.util.Objects.equals(renderedProjects, ClientProjectData.projects())
+                || renderedMode != ClientGuidanceData.mode()
                 || !renderedLayout.equals(layout)) {
             ControlKey focused = focusedControl();
             rebuildWidgets();
@@ -277,8 +479,12 @@ public class QuestLogScreen extends McaQuestsScreen {
      * whatever the player had just tabbed to, at that same rate.
      */
     private List<String> layoutSignature() {
-        List<String> signature = new ArrayList<>(rendered.size() + 1);
+        List<String> signature = new ArrayList<>(rendered.size() + 5);
+        signature.add("mode=" + ClientGuidanceData.mode());
+        signature.add("primary=" + ClientGuidanceData.primaryTask().map(task -> task.instanceKey()).orElse(""));
         signature.add("map=" + ClientMapWaypointRegistry.bestPinSupport());
+        signature.add("projects=" + projectsHeight(renderedProjects));
+        signature.add("notices=" + ClientGuidanceData.notices().stream().map(Component::getString).toList());
         for (QuestLogEntry entry : rendered) {
             signature.add(entry.villagerUuid() + "/" + entry.questId() + "="
                     + drawableDestination(entry).isPresent() + "/height=" + entryHeight(entry));
@@ -368,7 +574,10 @@ public class QuestLogScreen extends McaQuestsScreen {
             return Optional.empty();
         }
         Optional<Component> line = destination(entry)
-                .map(g -> GuidanceText.line(g.target(), minecraft.player, minecraft.level));
+                .map(g -> g.target().kind() == GuidanceKind.INSTRUCTION
+                        ? GuidanceText.line(g.target(), minecraft.player, minecraft.level)
+                        : GuidanceText.withRole(g.role(),
+                        GuidanceText.line(g.target(), minecraft.player, minecraft.level)));
         if (line.isPresent() || !entry.ready() || entry.suspended()
                 || !McaQuestsConfig.CLIENT.showQuestLogDestination.get()) {
             return line;
@@ -377,8 +586,8 @@ public class QuestLogScreen extends McaQuestsScreen {
         return Optional.of(GuidanceText.awaitingGiver(entry.giverName()));
     }
 
-    private void copyCoordinates(BlockPos pos) {
-        String plain = GuidanceText.plain(pos);
+    private void copyCoordinates(dev.otectus.mcaquests.quest.guidance.GuidanceTarget target) {
+        String plain = GuidanceText.plain(target);
         this.minecraft.keyboardHandler.setClipboard(plain);
         if (this.minecraft.player != null) {
             this.minecraft.player.displayClientMessage(
@@ -426,8 +635,14 @@ public class QuestLogScreen extends McaQuestsScreen {
             height += showsBar(objective) ? Panel.barHeight() + 2 : 0;
         }
         height += entry.ready() ? 10 : 0;
+        for (Component line : nextLine(entry).stream().toList()) {
+            height += CardText.height(this.font, line, wrapWidth());
+        }
         for (Component line : destinationLine(entry).stream().toList()) {
             height += CardText.height(this.font, line, wrapWidth());
+        }
+        for (Component note : entry.notes()) {
+            height += CardText.height(this.font, note, wrapWidth() - 6);
         }
         if (showContext()) {
             for (Component context : entry.townsteadContext()) {
@@ -445,22 +660,11 @@ public class QuestLogScreen extends McaQuestsScreen {
         }
         int height = 12 + 5; // section heading + divider
         for (ProjectLogEntry project : projects) {
-            // title + scope/phase + gap
-            height += CardText.height(this.font, projectTitleLine(project), wrapWidth()) + 1 + 10 + 6;
-            if (project.pausedReason().isPresent()) {
-                height += CardText.height(this.font, pausedLine(project), wrapWidth());
-            }
-            for (ProjectObjectiveLine line : project.objectives()) {
-                height += CardText.heightBulleted(this.font, BULLET, projectObjectiveLabel(line),
-                        wrapWidth());
-                height += Panel.barHeight() + 2;
-                height += line.yourContribution() > 0 ? 9 : 0;
-            }
+            height += projectHeight(project);
         }
         return height;
     }
 
-    /** Built once so the height calculation and the draw wrap identical text. */
     private static Component projectTitleLine(ProjectLogEntry project) {
         return project.title().copy()
                 .append(Component.literal(" - ").withStyle(ChatFormatting.GRAY))
@@ -495,7 +699,7 @@ public class QuestLogScreen extends McaQuestsScreen {
 
         List<QuestLogEntry> entries = rendered;
         List<ProjectLogEntry> projects = renderedProjects;
-        if (entries.isEmpty() && projects.isEmpty()) {
+        if (entries.isEmpty() && projects.isEmpty() && renderedNotices.isEmpty()) {
             renderEmptyState(graphics, Component.translatable("mcaquests.status.no_active_quests"));
             super.render(graphics, mouseX, mouseY, partialTick);
             return;
@@ -504,7 +708,7 @@ public class QuestLogScreen extends McaQuestsScreen {
         applyScrolledVisibility();
 
         beginContentClip(graphics);
-        int y = 0;
+        int y = renderNotices(graphics);
         for (QuestLogEntry entry : entries) {
             y = renderEntry(graphics, entry, y, mouseX, mouseY) + CARD_GAP;
         }
@@ -553,12 +757,20 @@ public class QuestLogScreen extends McaQuestsScreen {
                     left + 20, lineY, Palette.READY, false);
             lineY += 10;
         }
+        for (Component line : nextLine(entry).stream().toList()) {
+            // The next action, from the same guide the tracker shows (1.9.0). In lockstep with entryHeight.
+            lineY = CardText.draw(graphics, this.font, line, left, lineY, wrapWidth(), Palette.TEXT);
+        }
         for (Component line : destinationLine(entry).stream().toList()) {
             // Must stay in lockstep with entryHeight, or every button below drifts off its row.
             // Palette.DIRECTION, not Palette.Hud.DIRECTION: this is the light container panel, and the
             // HUD's light-on-dark blue is the one colour in the mod that would be invisible on it.
             lineY = CardText.draw(graphics, this.font, line, left, lineY, wrapWidth(),
                     Palette.DIRECTION);
+        }
+        for (Component note : entry.notes()) {
+            // The rule the server applies (1.8.1). Must stay in lockstep with entryHeight.
+            lineY = CardText.draw(graphics, this.font, note, left + 6, lineY, wrapWidth() - 6, Palette.CONTEXT);
         }
         for (Component context : showContext() ? entry.townsteadContext() : List.<Component>of()) {
             // Dimmer than the objectives: this is background about the villager, not a task.
@@ -586,7 +798,7 @@ public class QuestLogScreen extends McaQuestsScreen {
                 contentLeft() + 18, y, Palette.HEADING, false);
         y += 12;
         for (ProjectLogEntry project : projects) {
-            y = CardText.draw(graphics, this.font, projectTitleLine(project), left, y, wrapWidth(),
+            y = CardText.draw(graphics, this.font, projectTitleLine(project), left, y, projectTitleWidth(),
                     Palette.TITLE) + 1;
             graphics.drawString(this.font, Component.empty().append(project.scopeLabel())
                     .append(Component.literal("  ")).append(project.phaseLabel()), left + 2, y,
@@ -594,6 +806,9 @@ public class QuestLogScreen extends McaQuestsScreen {
             y += 10;
             if (project.pausedReason().isPresent()) {
                 y = CardText.draw(graphics, this.font, pausedLine(project), left + 2, y, wrapWidth(), Palette.SUBTITLE);
+            }
+            for (Component line : projectNext(project).stream().toList()) {
+                y = CardText.draw(graphics, this.font, line, left + 2, y, wrapWidth() - 2, Palette.TEXT);
             }
             for (ProjectObjectiveLine line : project.objectives()) {
                 boolean done = line.sharedCurrent() >= line.required();

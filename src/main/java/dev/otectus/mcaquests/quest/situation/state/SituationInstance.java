@@ -31,6 +31,7 @@ public final class SituationInstance {
 
     private final UUID instanceId;
     private final ResourceLocation defId;
+    private final ResourceLocation dimension;
     private final int villageId;
     @Nullable
     private final UUID villagerUuid;
@@ -52,8 +53,16 @@ public final class SituationInstance {
     public SituationInstance(UUID instanceId, ResourceLocation defId, int villageId,
                              @Nullable UUID villagerUuid, @Nullable UUID familyRootUuid,
                              long openGameTime, long deadlineGameTime, long seed, SituationStatus status) {
+        this(instanceId, defId, net.minecraft.world.level.Level.OVERWORLD.location(), villageId,
+                villagerUuid, familyRootUuid, openGameTime, deadlineGameTime, seed, status);
+    }
+
+    public SituationInstance(UUID instanceId, ResourceLocation defId, ResourceLocation dimension, int villageId,
+                             @Nullable UUID villagerUuid, @Nullable UUID familyRootUuid,
+                             long openGameTime, long deadlineGameTime, long seed, SituationStatus status) {
         this.instanceId = instanceId;
         this.defId = defId;
+        this.dimension = dimension == null ? net.minecraft.world.level.Level.OVERWORLD.location() : dimension;
         this.villageId = villageId;
         this.villagerUuid = villagerUuid;
         this.familyRootUuid = familyRootUuid;
@@ -69,6 +78,10 @@ public final class SituationInstance {
 
     public ResourceLocation defId() {
         return defId;
+    }
+
+    public ResourceLocation dimension() {
+        return dimension;
     }
 
     public int villageId() {
@@ -210,6 +223,7 @@ public final class SituationInstance {
         CompoundTag tag = new CompoundTag();
         tag.putUUID("id", instanceId);
         tag.putString("def", defId.toString());
+        tag.putString("dimension", dimension.toString());
         tag.putInt("village_id", villageId);
         if (villagerUuid != null) {
             tag.putUUID("villager", villagerUuid);
@@ -249,9 +263,17 @@ public final class SituationInstance {
     public static SituationInstance load(CompoundTag tag) {
         UUID villager = tag.contains("villager") ? tag.getUUID("villager") : null;
         UUID familyRoot = tag.contains("family_root") ? tag.getUUID("family_root") : null;
+        ResourceLocation dim = net.minecraft.world.level.Level.OVERWORLD.location();
+        if (tag.contains("dimension", Tag.TAG_STRING)) {
+            ResourceLocation parsed = ResourceLocation.tryParse(tag.getString("dimension"));
+            if (parsed != null) {
+                dim = parsed;
+            }
+        }
         SituationInstance instance = new SituationInstance(
                 tag.getUUID("id"),
                 new ResourceLocation(tag.getString("def")),
+                dim,
                 tag.getInt("village_id"),
                 villager,
                 familyRoot,

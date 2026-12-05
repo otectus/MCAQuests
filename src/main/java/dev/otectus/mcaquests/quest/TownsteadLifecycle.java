@@ -66,7 +66,7 @@ public final class TownsteadLifecycle {
         if (!bridge.has(TownsteadCapability.DISPATCH_REACTION)) {
             return;
         }
-        if (!(giver instanceof LivingEntity living) || !(player.level() instanceof ServerLevel level)) {
+        if (!(giver instanceof LivingEntity living) || !(living.level() instanceof ServerLevel level)) {
             return;
         }
         // Marked before dispatching, not after: if the reaction throws, the phase is still spent. A

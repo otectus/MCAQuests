@@ -1,0 +1,179 @@
+# Commands Reference
+
+MCA: Quests registers one server/admin command tree (`/mcaquests`) for quest management, datapack validation, recovery, projects, situations, reputation, titles, and compatibility diagnostics, plus one client-side command tree (`/mcaquestsclient`) for Wayfinder marker and map-backend debugging.
+
+- **Server permission levels**: Read-only inspection and debug commands generally require permission level `2` (Game Master / OP). Commands that reload datapacks, modify player/village state, repair active quests, or reset projects require permission level `3` (Admin).
+- **Client commands**: `/mcaquestsclient` runs purely on the local client with no OP permission needed.
+- **Port differences**: `1.21.1` NeoForge matches `1.20.1` Forge command-for-command; earlier Fabric ports expose a smaller subset. See [Ports & Migration](PORTS_AND_MIGRATION.md) for the exact command matrix.
+
+---
+
+## Core Datapack & Content Commands
+
+| Command | Perm | Effect |
+| :--- | :---: | :--- |
+| `/mcaquests list` | 2 | Lists all loaded quest IDs in `QuestRegistry` (counts depend on enabled packs and optional compat mods). |
+| `/mcaquests validate` | 3 | Validates all loaded quests, progression chains, Townstead content, registry IDs, and translation keys; prints unavailable optional content, errors, and warnings. |
+| `/mcaquests reload` | 3 | Reloads datapack definitions in-place, runs Townstead achievability checks, and rechecks/syncs FTB Quests editor IDs for online players. Note: does **not** reload `mcaquests-common.toml`. |
+| `/mcaquests export-schema` | 3 | Exports a reference `example_quest.json` into `config/mcaquests/example_quest.json` for datapack authors. |
+
+---
+
+## Live Diagnostics (`/mcaquests debug ...`)
+
+All `/mcaquests debug` subcommands require permission level `2` and target the executor unless `<player>` is specified. Villager-targeted probes inspect the nearest MCA villager within `10` blocks.
+
+| Command | Effect |
+| :--- | :--- |
+| `/mcaquests debug villager` | Inspects the nearest MCA villager within `10` blocks: UUID, profession, relationship/hearts, active quest state, and chain availability. |
+| `/mcaquests debug mca` | Reports the resolved MCA Reborn package root and conversation hook route (`McaDialogueHookProbe`). Useful for diagnosing mod-loader or sibling-mod dialogue conflicts. |
+| `/mcaquests debug delivery` | Inspects item-delivery state for the executor: active delivery objective status, persistent ledger counts, MCA Gift hook status (`McaGiftHookProbe`), and the nearest eligible recipient. |
+| `/mcaquests debug quest <id>` | Evaluates every condition and eligibility rule for quest `<id>` against the nearest MCA villager within `10` blocks, explaining exactly why it is or is not being offered. |
+| `/mcaquests debug guidance` | Prints the executor's current Wayfinder guidance mode, every active objective's next action, execution status, location hint status, queued rewards, and remembered whereabouts or portals. |
+| `/mcaquests debug waypoints` | Runs the server-side waypoint diagnostic summary for active quests. For client map-backend status and live marker round-trip tests, use `/mcaquestsclient waypoints`. |
+| `/mcaquests debug offers` | Inspects the remembered offer menu currently cached on the nearest MCA villager within `10` blocks. |
+| `/mcaquests debug offers reroll` | Clears the cached offer set on the nearest MCA villager within `10` blocks so fresh quests are rolled immediately. |
+| `/mcaquests debug active <player> [instance]` | Without `[instance]`, lists all active quest copies for `<player>` with their copy/instance IDs. With `[instance]`, dumps definition fingerprints, objective progress, counted block/entity positions, delivery ledger entries, bound destination coordinates, refusal state, and pause flags. |
+
+---
+
+## Active Quest Repair & Unsticking (`/mcaquests quest ...`)
+
+These commands require permission level `3` and operate safely with a **preview step before committing**. You can copy `<instance>` IDs from `/mcaquests debug active <player>`.
+
+| Command | Effect |
+| :--- | :--- |
+| `/mcaquests quest rebase <player> <id>` | Previews datapack definition changes (drifted objectives) for `<player>`'s active quest `<id>`. |
+| `/mcaquests quest rebase <player> <id> confirm` | Accepts the drifted objective definition onto `<player>`'s active copy while preserving compatible progress. |
+| `/mcaquests quest release <player> <id>` | Previews releasing an active quest copy locked after an unverified failed delivery transaction. |
+| `/mcaquests quest release <player> <id> confirm` | Releases the held lock on `<player>`'s quest copy. |
+| `/mcaquests quest repair <player> <instance> preview` | Prints full diagnostic inspection for `<instance>` (same deep view as `debug active <player> <instance>`). |
+| `/mcaquests quest repair <player> <instance> rebind <objectiveIndex> giver [confirm [reason]]` | Previews or rebinds a bound objective destination (0-based `<objectiveIndex>`) to the original quest giver's current position. |
+| `/mcaquests quest repair <player> <instance> rebind <objectiveIndex> here [confirm [reason]]` | Previews or rebinds a bound objective destination to the command executor's current position and dimension. |
+| `/mcaquests quest repair <player> <instance> legacy-dimension <objectiveIndex> <dimension> [confirm [reason]]` | Previews or assigns an explicit `<dimension>` resource location to pre-`1.8.1` recorded positions that lacked dimension metadata. |
+| `/mcaquests quest repair <player> <instance> credit <objectiveIndex> <amount> [confirm [reason]]` | Previews or grants bounded compensation progress `<amount>` toward 0-based `<objectiveIndex>` on `<instance>`. |
+
+---
+
+## Held Rewards & Escort Safety
+
+### Held Reward Queue (`/mcaquests rewards ...`)
+
+If a quest reward throws an exception or fails validation at turn-in, it is safely placed in a per-player held queue rather than lost.
+
+| Command | Perm | Effect |
+| :--- | :---: | :--- |
+| `/mcaquests rewards held <player>` | 2 | Lists all held quest rewards waiting for `<player>` by 1-based index. |
+| `/mcaquests rewards retry <player> <n>` | 3 | Retries paying out held reward entry `#n` for `<player>`. |
+| `/mcaquests rewards dismiss <player> <n>` | 3 | Discards held reward entry `#n` without paying it. |
+
+### Escort Release
+
+| Command | Perm | Effect |
+| :--- | :---: | :--- |
+| `/mcaquests escort release <targets>` | 2 | Releases frozen MCA villager escort holds on matching villager/entity targets and clears follow/lead state if an escort becomes stuck. |
+
+---
+
+## Village Projects (`/mcaquests project ...`)
+
+| Command | Perm | Effect |
+| :--- | :---: | :--- |
+| `/mcaquests project list` | 2 | Lists all loaded village project definitions. |
+| `/mcaquests project info <id>` | 2 | Shows scope, sponsor behavior, objectives, and rewards for project `<id>`. |
+| `/mcaquests project validate` | 3 | Validates loaded project definitions and references. |
+| `/mcaquests project debug <id>` | 2 | Evaluates why project `<id>` is or is not available at the nearest MCA villager within `10` blocks. |
+| `/mcaquests project pending <player>` | 2 | Lists queued or held project rewards for `<player>` (supports offline `GameProfile` lookup). |
+| `/mcaquests project pending <player> retry` | 3 | Retries queued or held project rewards for `<player>`. |
+| `/mcaquests project reset <id>` | 3 | Resets project `<id>` in the nearest/current scope. |
+| `/mcaquests project reset <id> all` | 3 | Resets project `<id>` across all village scopes world-wide. |
+| `/mcaquests project advance <id>` | 3 | Advances project `<id>` by one completion step in the current scope. |
+| `/mcaquests project advance <id> all` | 3 | Advances project `<id>` across all scopes world-wide. |
+| `/mcaquests project instances <id>` | 2 | Lists numbered runtime instances (`1`, `2`, ...) of project `<id>` with scope and sponsor status. |
+| `/mcaquests project instance <id> <n> info` | 2 | Prints detailed progress, anchor/village binding, and objective state for project instance `<n>`. |
+| `/mcaquests project instance <id> <n> recheck` | 2 | Forces an immediate objective re-evaluation pass on instance `<n>`. |
+| `/mcaquests project instance <id> <n> skip [normal_rewards]` | 3 | Generates a preview confirmation token to complete/skip instance `<n>` (add `normal_rewards` to grant completion rewards instead of skipping silently). |
+| `/mcaquests project instance <id> <n> reset` | 3 | Generates a preview confirmation token to reset instance `<n>`. |
+| `/mcaquests project instance <id> <n> rebase` | 3 | Generates a preview confirmation token to rebase drifted objectives on instance `<n>`. |
+| `/mcaquests project instance <id> <n> rebind anchor` | 3 | Generates a preview confirmation token to rebind instance `<n>` to the executor's current anchor position. |
+| `/mcaquests project instance <id> <n> rebind village` | 3 | Generates a preview confirmation token to rebind instance `<n>` to the resolved nearest village scope. |
+| `/mcaquests project instance <id> <n> rebaseline <objective> <value>` | 3 | Generates a preview confirmation token setting baseline/progress `<value>` for `<objective>` on instance `<n>`. |
+| `/mcaquests project confirm <token>` | 3 | Executes a previously previewed `/mcaquests project instance ...` recovery action using its one-time `<token>`. |
+
+---
+
+## Situations, Reputation & Titles
+
+### Situations (`/mcaquests situation ...`)
+
+| Command | Perm | Effect |
+| :--- | :---: | :--- |
+| `/mcaquests situation list` | 2 | Lists all loaded emergent situation definitions. |
+| `/mcaquests situation info <id>` | 2 | Prints trigger type, cooldown, scope, duration, and active/queued state for situation `<id>`. |
+| `/mcaquests situation validate` | 3 | Validates loaded situation JSON files. |
+| `/mcaquests situation debug` | 2 | Inspects active situations, cooldowns, and evaluated triggers for the nearest MCA villager's village within `10` blocks. |
+
+### Village Reputation (`/mcaquests reputation ...`)
+
+| Command | Perm | Effect |
+| :--- | :---: | :--- |
+| `/mcaquests reputation get <villageId>` | 2 | Prints your current numeric reputation and unlocked tier for integer `<villageId>`. |
+| `/mcaquests reputation set <villageId> <amount>` | 3 | Sets your reputation in integer `<villageId>` to `<amount>`. |
+| `/mcaquests reputation add <villageId> <delta>` | 3 | Adds (or subtracts, if negative) `<delta>` reputation in integer `<villageId>`. |
+| `/mcaquests reputation tiers` | 2 | Displays the configured reputation tier thresholds, display names, and auto-granted titles. |
+
+### Titles (`/mcaquests title ...`)
+
+| Command | Perm | Effect |
+| :--- | :---: | :--- |
+| `/mcaquests title list <player>` | 2 | Lists all earned/granted MCA: Quests titles on `<player>`. |
+| `/mcaquests title grant <player> <title> [village]` | 3 | Grants `<title>` ID to `<player>`, optionally scoped/attributed to `[village]`. |
+| `/mcaquests title clear <player>` | 3 | Removes all MCA: Quests titles from `<player>`. |
+
+---
+
+## Compatibility & Integration Commands
+
+### FTB Quests (`/mcaquests ftbq ...`)
+
+| Command | Perm | Effect |
+| :--- | :---: | :--- |
+| `/mcaquests ftbq status` | 2 | Reports whether FTB Quests detected properly, integration config flags, and synced editor ID counts. |
+| `/mcaquests ftbq validate` | 3 | Validates all loaded quests referencing `ftbq_*` objectives, conditions, or `ftbq_progress` rewards against active FTB Quests data. |
+| `/mcaquests ftbq recheck [player]` | 2 | Re-evaluates active `ftbq_complete_quest` objectives for `[player]` (or the command executor). |
+
+### Mod Integration Diagnostics (`/mcaquests compat ...`)
+
+| Command | Perm | Effect |
+| :--- | :---: | :--- |
+| `/mcaquests compat status` | 2 | Lists every registered compatibility provider (`townstead`, `mca`, `ftbquests`, `iceandfire`, `bountiful`, `mcacapitals`, `mcakingdoms`, `mcacrime`), live binding status, and capabilities. |
+| `/mcaquests compat townstead status` | 2 | Shows Townstead adapter mode (reflective `0.7.x` vs typed `api.v1`), poll budgets, and enabled content sub-categories. |
+| `/mcaquests compat townstead probe` | 2 | Probes nearby villagers/buildings to test live Townstead API reads and hook responsiveness. |
+| `/mcaquests compat townstead snapshot` | 2 | Dumps a live snapshot of cached Townstead villager needs, spirit, buildings, professions, and calendar state. |
+| `/mcaquests compat iceandfire status` | 2 | Shows Ice and Fire detection status and whether `iafce_quests` content is active. |
+| `/mcaquests compat iceandfire probe` | 2 | Tests entity/dragon registry bindings against Ice and Fire CE. |
+| `/mcaquests compat bountiful status` | 2 | Reports Bountiful compat mode (`AUTO`/`DATA_ONLY`/`OFF`) and loaded bounty pools. |
+| `/mcaquests compat bountiful probe` | 2 | Verifies live Bountiful event hooks and bounty-completion tracking. |
+| `/mcaquests compat capitals status` | 2 | Shows MCA Capitals adapter status, poll interval, and `capitals_court` pack state. |
+| `/mcaquests compat capitals probe` | 2 | Probes live capital allegiance, roles, interregnum state, and court contracts around the nearest village. |
+
+---
+
+## Client-Side Commands (`/mcaquestsclient`)
+
+These run exclusively on your client with no server permissions required.
+
+| Command | Effect |
+| :--- | :--- |
+| `/mcaquestsclient waypoints` | Alias for `/mcaquestsclient waypoints status`. |
+| `/mcaquestsclient waypoints status` | Prints binding state for JourneyMap, Xaero's Map, and Map Atlases, along with accepted/visible marker counts, last sync status, and any backend errors. |
+| `/mcaquestsclient waypoints probe` | Executes a live round-trip create/update/remove self-test on every usable map backend, then marks active quest waypoints dirty to restore normal markers immediately. |
+| `/mcaquestsclient debug marker` | Toggles an on-screen Wayfinder edge-indicator overlay displaying raw vs smoothed bearing angles and hysteresis state. |
+
+---
+
+## Next Steps
+
+- Adjust server limits, reward scaling, and integration toggles in [Configuration](CONFIGURATION.md).
+- Diagnose third-party mod bridges in [Compatibility](COMPATIBILITY.md).
+- Check which commands exist on older Fabric ports in [Ports & Migration](PORTS_AND_MIGRATION.md).

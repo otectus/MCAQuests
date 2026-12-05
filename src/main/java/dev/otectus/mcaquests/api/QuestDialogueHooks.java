@@ -21,7 +21,7 @@ import java.util.Map;
  * can never break the quest UI.
  *
  * <p><b>Several resolvers (1.7.1).</b> Until 1.7.0 this was a single slot and the last writer won, so a
- * second voice provider — MCA: Crime voicing a guard, Ultima Kingdoms voicing a herald — would have
+ * second voice provider — MCA: Crime voicing a guard, MCA: Kingdoms voicing a herald — would have
  * silently displaced MCA: Conversations. Resolvers are now an ordered chain keyed by the add-on's id:
  * each is asked in registration order and the first non-null line wins. {@link #setResolver} remains
  * as the legacy single slot, asked after every keyed resolver.
@@ -34,7 +34,51 @@ public final class QuestDialogueHooks {
     private static final Map<String, QuestDialogueResolver> RESOLVERS = new LinkedHashMap<>();
     private static volatile List<QuestDialogueResolver> chain = List.of();
 
+    private static final Map<String, QuestHintResolver> HINT_RESOLVERS = new LinkedHashMap<>();
+    private static volatile List<QuestHintResolver> hintChain = List.of();
+
     private QuestDialogueHooks() {
+    }
+
+    /**
+     * Registers a resolver that words a villager's answer to a question about a quest (1.9.0).
+     * Resolvers are asked in registration order; the first that returns an answer wins, and the base
+     * mod's own wording stands when none does. A second registration under one id replaces the first.
+     */
+    public static synchronized void addHintResolver(String id, QuestHintResolver resolver) {
+        if (id == null || id.isBlank() || resolver == null) {
+            throw new IllegalArgumentException("a hint resolver needs a non-blank id and a resolver");
+        }
+        HINT_RESOLVERS.put(id, resolver);
+        hintChain = List.copyOf(HINT_RESOLVERS.values());
+    }
+
+    /** Removes a hint resolver. Unknown ids are ignored. */
+    public static synchronized void removeHintResolver(String id) {
+        if (id != null && HINT_RESOLVERS.remove(id) != null) {
+            hintChain = List.copyOf(HINT_RESOLVERS.values());
+        }
+    }
+
+    /**
+     * A villager's answer to a question about a quest: the first registered resolver's wording of the
+     * facts, or {@code fallback}. A resolver that throws is skipped, never fatal.
+     */
+    public static Component resolveHint(ServerPlayer player, @Nullable Entity villager,
+                                        dev.otectus.mcaquests.api.guide.QuestHintContext context,
+                                        Component fallback) {
+        for (QuestHintResolver resolver : hintChain) {
+            try {
+                Component voiced = resolver.resolve(player, villager, context, fallback);
+                if (voiced != null) {
+                    return voiced;
+                }
+            } catch (Throwable t) {
+                McaQuests.LOGGER.debug("[MCA: Quests] Hint resolver threw for question '{}'; asking the next one.",
+                        context.question(), t);
+            }
+        }
+        return fallback;
     }
 
     /**

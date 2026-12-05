@@ -39,9 +39,10 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "minecraft:ink_sac",
-      "count": 4
+      "count": 4,
+      "consume": true
     }
   ],
   "rewards": [

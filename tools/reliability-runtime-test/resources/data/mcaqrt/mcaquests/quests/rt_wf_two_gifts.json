@@ -1,0 +1,46 @@
+{
+  "id": "mcaqrt:rt_wf_two_gifts",
+  "title": {
+    "text": "RT Wayfinder two gifts"
+  },
+  "giver": {},
+  "dialogue": {},
+  "template": {
+    "variables": {
+      "first": {
+        "kind": "item",
+        "ids": [
+          "minecraft:bread",
+          "minecraft:apple"
+        ]
+      },
+      "second": {
+        "kind": "item",
+        "ids": [
+          "minecraft:bread",
+          "minecraft:apple"
+        ]
+      }
+    },
+    "objectives": [
+      {
+        "type": "mcaquests:item_delivery",
+        "item": "{first}",
+        "count": 8,
+        "consume": true
+      },
+      {
+        "type": "mcaquests:item_delivery",
+        "item": "{second}",
+        "count": 8,
+        "consume": true
+      }
+    ],
+    "rewards": [
+      {
+        "type": "mcaquests:xp",
+        "amount": 1
+      }
+    ]
+  }
+}

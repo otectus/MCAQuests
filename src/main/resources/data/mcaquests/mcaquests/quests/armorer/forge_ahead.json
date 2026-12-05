@@ -42,6 +42,12 @@
       "type": "mcaquests:craft_item",
       "item": "minecraft:shield",
       "count": 2
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:shield",
+      "count": 2,
+      "consume": true
     }
   ],
   "rewards": [

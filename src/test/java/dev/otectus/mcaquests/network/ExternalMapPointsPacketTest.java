@@ -26,7 +26,7 @@ class ExternalMapPointsPacketTest {
     void filteredSnapshotRoundTripsAndRejectsOversize() {
         ExternalMapPoint site = new ExternalMapPoint("site:1", Level.OVERWORLD, new BlockPos(4, 70, -8),
                 "Known trade post", ExternalMapPoint.Kind.SITE, false, false);
-        ExternalMapPointsS2CPacket packet = new ExternalMapPointsS2CPacket("ultima_kingdoms", List.of(site));
+        ExternalMapPointsS2CPacket packet = new ExternalMapPointsS2CPacket("mcakingdoms", List.of(site));
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             ExternalMapPointsS2CPacket.encode(packet, buf);
@@ -36,7 +36,7 @@ class ExternalMapPointsPacketTest {
         }
 
         assertThrows(IllegalArgumentException.class, () -> new ExternalMapPointsS2CPacket("bad owner", List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new ExternalMapPointsS2CPacket("ultima_kingdoms",
+        assertThrows(IllegalArgumentException.class, () -> new ExternalMapPointsS2CPacket("mcakingdoms",
                 Collections.nCopies(ExternalMapPointsS2CPacket.MAX_POINTS + 1, site)));
     }
 }

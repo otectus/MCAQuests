@@ -128,6 +128,14 @@ public final class ConditionTypes {
      */
     public static final QuestConditionType<TownsteadProfessionTrackCondition> TOWNSTEAD_PROFESSION_TRACK =
             register("townstead_profession_track", TownsteadProfessionTrackCondition.CODEC);
+    /** 1.8.2: the faction holding the giver's settlement, read-only civic context. */
+    public static final QuestConditionType<dev.otectus.mcaquests.quest.condition.leaf.TownsteadFactionCondition>
+            TOWNSTEAD_FACTION = register("townstead_faction",
+            dev.otectus.mcaquests.quest.condition.leaf.TownsteadFactionCondition.CODEC);
+    /** 1.8.2: Townstead's own answer to whether the player may act for that faction. */
+    public static final QuestConditionType<dev.otectus.mcaquests.quest.condition.leaf.TownsteadAuthorityCondition>
+            TOWNSTEAD_AUTHORITY = register("townstead_authority",
+            dev.otectus.mcaquests.quest.condition.leaf.TownsteadAuthorityCondition.CODEC);
 
     public static final QuestConditionType<HeartsCondition> HEARTS = register("hearts", HeartsCondition.CODEC);
     public static final QuestConditionType<ProfessionCondition> PROFESSION = register("profession", ProfessionCondition.CODEC);
@@ -201,8 +209,14 @@ public final class ConditionTypes {
             INSTITUTIONAL_SERVICE_AVAILABLE = register("institutional_service_available",
             InstitutionalServiceAvailableCondition.CODEC);
 
-    public static final QuestConditionType<KingdomStandingCondition> KINGDOM_STANDING =
-            register(new ResourceLocation("ultima_kingdoms", "standing"), KingdomStandingCondition.CODEC);
+    /**
+     * {@code mcakingdoms:standing}, read under MCA: Kingdoms' namespace. Files may still name it
+     * {@code ultima_kingdoms:standing}, its id before Kingdoms' 0.1.1 rename; that spelling is accepted
+     * for one release and written back as the new one.
+     */
+    public static final QuestConditionType<KingdomStandingCondition> KINGDOM_STANDING = alias(
+            register(new ResourceLocation("mcakingdoms", "standing"), KingdomStandingCondition.CODEC),
+            new ResourceLocation("ultima_kingdoms", "standing"));
 
     // 1.6.0 -- MCA Capitals. Registered unconditionally like every other optional-mod condition; each
     // one reads through the Capitals bridge, which answers "no capital here" when the mod is absent,
@@ -257,18 +271,17 @@ public final class ConditionTypes {
         return new Codec<QuestCondition>() {
             @Override
             public <T> DataResult<Pair<QuestCondition, T>> decode(DynamicOps<T> ops, T input) {
-                // Composites first (each fails cleanly when its key is absent), then a leaf "type".
-                DataResult<Pair<QuestCondition, T>> result = allOf.decode(ops, input);
-                if (result.result().isPresent()) {
-                    return result;
-                }
-                result = anyOf.decode(ops, input);
-                if (result.result().isPresent()) {
-                    return result;
-                }
-                result = not.decode(ops, input);
-                if (result.result().isPresent()) {
-                    return result;
+                java.util.Optional<com.mojang.serialization.MapLike<T>> map = ops.getMap(input).result();
+                if (map.isPresent()) {
+                    if (map.get().get("all_of") != null) {
+                        return allOf.decode(ops, input);
+                    }
+                    if (map.get().get("any_of") != null) {
+                        return anyOf.decode(ops, input);
+                    }
+                    if (map.get().get("not") != null) {
+                        return not.decode(ops, input);
+                    }
                 }
                 return leaf.decode(ops, input);
             }
@@ -302,6 +315,15 @@ public final class ConditionTypes {
 
     public static <T extends QuestCondition> QuestConditionType<T> register(String path, Codec<T> codec) {
         return register(new ResourceLocation(McaQuests.MOD_ID, path), codec);
+    }
+
+    /** Decodes {@code alias} as {@code type}. Encoding always writes the type's own id. */
+    private static <T extends QuestCondition> QuestConditionType<T> alias(QuestConditionType<T> type,
+                                                                        ResourceLocation alias) {
+        if (BY_ID.putIfAbsent(alias, type) != null) {
+            throw new IllegalArgumentException("Duplicate condition type id: " + alias);
+        }
+        return type;
     }
 
     public static boolean exists(ResourceLocation id) {

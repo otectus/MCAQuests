@@ -97,6 +97,7 @@ public final class ProjectDataLoader extends SimpleJsonResourceReloadListener {
             return true;
         }).orElse(false));
 
+        int alreadyLogged = errors.size();
         ProjectValidator.validate(loaded, unavailable.entries().keySet(), errors);
         if (strict) {
             errors.stream()
@@ -107,7 +108,8 @@ public final class ProjectDataLoader extends SimpleJsonResourceReloadListener {
                     });
         }
 
-        for (String error : errors) {
+        for (int i = alreadyLogged; i < errors.size(); i++) {
+            String error = errors.get(i);
             if (ProjectValidator.isWarning(error)) {
                 McaQuests.LOGGER.warn("[MCA: Quests] {}", error);
             } else {

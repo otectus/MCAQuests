@@ -103,7 +103,7 @@ public final class UnavailableContent {
         }
         Map<String, Integer> byIntegration = new TreeMap<>();
         excluded.values().forEach(entry ->
-                byIntegration.merge(entry.why().integration().displayName(), 1, Integer::sum));
+                byIntegration.merge(entry.why().displayName(), 1, Integer::sum));
         McaQuests.LOGGER.info("[MCA: Quests] Not loading {} {} definition(s) that need an optional mod this "
                         + "installation does not have: {}. Records already accepted stay paused, not lost.",
                 excluded.size(), kind.name().toLowerCase(java.util.Locale.ROOT), byIntegration);

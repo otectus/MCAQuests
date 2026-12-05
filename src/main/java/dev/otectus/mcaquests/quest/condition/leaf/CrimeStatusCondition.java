@@ -30,10 +30,10 @@ public record CrimeStatusCondition(Optional<Boolean> wanted, Optional<String> ba
     // Validate on the MapCodec and convert at the end: chaining flatXmap onto RecordCodecBuilder.create
     // would stop the fields inlining beside "type" under dispatch (see DispatchedCodecInlinesTest).
     public static final Codec<CrimeStatusCondition> CODEC = RecordCodecBuilder.<CrimeStatusCondition>mapCodec(instance -> instance.group(
-            Codec.BOOL.optionalFieldOf("wanted").forGetter(CrimeStatusCondition::wanted),
-            Codec.STRING.optionalFieldOf("band").forGetter(CrimeStatusCondition::band),
-            Codec.BOOL.optionalFieldOf("jailed").forGetter(CrimeStatusCondition::jailed),
-            Codec.LONG.optionalFieldOf("min_heat").forGetter(CrimeStatusCondition::minHeat)
+            dev.otectus.mcaquests.data.StrictCodecs.strictOptional(Codec.BOOL, "wanted").forGetter(CrimeStatusCondition::wanted),
+            dev.otectus.mcaquests.data.StrictCodecs.strictOptional(Codec.STRING, "band").forGetter(CrimeStatusCondition::band),
+            dev.otectus.mcaquests.data.StrictCodecs.strictOptional(Codec.BOOL, "jailed").forGetter(CrimeStatusCondition::jailed),
+            dev.otectus.mcaquests.data.StrictCodecs.strictOptional(Codec.LONG, "min_heat").forGetter(CrimeStatusCondition::minHeat)
     ).apply(instance, CrimeStatusCondition::new)).flatXmap(CrimeStatusCondition::validate, CrimeStatusCondition::validate).codec();
 
     private static DataResult<CrimeStatusCondition> validate(CrimeStatusCondition condition) {

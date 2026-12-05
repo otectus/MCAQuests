@@ -144,6 +144,30 @@ public final class QuestClientHandlers {
 
     /** Where this player's quests are sending them, or an empty snapshot to take the marker away. */
     public static void setGuidance(dev.otectus.mcaquests.quest.guidance.GuidanceSnapshot snapshot) {
+        java.util.Optional<dev.otectus.mcaquests.quest.guidance.TaskGuide> before = ClientGuidanceData.primaryTask();
         ClientGuidanceData.update(snapshot);
+        // Narrate the followed task's action when it changes, and only then: a snapshot arrives about
+        // once a second while a target moves, and reading out a distance every second is a flood.
+        if (McaQuestsConfig.CLIENT.narrateGuidance.get()) {
+            java.util.Optional<dev.otectus.mcaquests.quest.guidance.TaskGuide> after = ClientGuidanceData.primaryTask();
+            if (after.isPresent() && (before.isEmpty()
+                    || !before.get().instanceKey().equals(after.get().instanceKey())
+                    || !before.get().action().getString().equals(after.get().action().getString()))) {
+                Minecraft.getInstance().getNarrator().sayNow(Component.translatable("mcaquests.narrate.action",
+                        after.get().title(), after.get().action()));
+            }
+        }
+    }
+
+    public static void setGuideDetail(dev.otectus.mcaquests.quest.guidance.GuideDetail detail) {
+        ClientGuidanceData.setDetail(detail);
+    }
+
+    public static void showProgress(List<Component> lines) {
+        ProgressFeedback.show(lines);
+    }
+
+    public static void setLensResult(int sequence, dev.otectus.mcaquests.quest.guidance.ActionLens.Result result) {
+        ActionLensClient.accept(sequence, result);
     }
 }

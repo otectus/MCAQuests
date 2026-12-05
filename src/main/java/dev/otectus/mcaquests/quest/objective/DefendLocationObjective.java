@@ -7,6 +7,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.otectus.mcaquests.quest.target.EntityTarget;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.target.LocationAnchor;
+import dev.otectus.mcaquests.quest.target.ObjectiveArea;
 import dev.otectus.mcaquests.state.ActiveQuest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -24,9 +25,14 @@ import java.util.Optional;
  * — the place-anchored sibling of {@code defend_villager}. Credited on {@code LivingDeathEvent} when the
  * player kills a hostile matching {@code threat} within {@code radius} of the resolved anchor. An
  * unresolved anchor (unloaded giver/village) pauses crediting rather than failing.
+ *
+ * <p>Since 1.8.1 the range is the shared {@link ObjectiveArea}, exactly as for
+ * {@code build_near_location}: horizontal around a village anchor, so a raid on a hillside village counts
+ * at the height it happens; a sphere around a bed or other point; and always in the bound destination's
+ * own world.
  */
 public record DefendLocationObjective(LocationAnchor location, EntityTarget threat,
-                                      int radius, int count) implements QuestObjective {
+                                      int radius, int count) implements QuestObjective, AreaObjective {
 
     public static final Codec<DefendLocationObjective> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             LocationAnchor.MAP_CODEC.fieldOf("location").forGetter(DefendLocationObjective::location),
@@ -35,10 +41,23 @@ public record DefendLocationObjective(LocationAnchor location, EntityTarget thre
             StrictCodecs.strictOptional(ExtraCodecs.POSITIVE_INT, "count", 5).forGetter(DefendLocationObjective::count)
     ).apply(instance, DefendLocationObjective::new));
 
-    /** Never offered when this objective's destination is a place the giver does not have. */
+    /**
+     * Never offered when this objective's destination is a place the giver does not have, or when its
+     * threat tag is bound and empty (1.8.1).
+     */
     @Override
     public Optional<Component> unofferableReason(QuestContext context) {
-        return location.unofferableReason(context);
+        return location.unofferableReason(context)
+                .or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unofferable(
+                        dev.otectus.mcaquests.quest.template.RegistryKind.ENTITY, threat.tag()));
+    }
+
+    /** Paused, progress kept, while its threat tag is bound and empty (1.8.1). */
+    @Override
+    public Optional<Component> unavailableReason(ServerPlayer player, ActiveQuest active,
+                                                 ObjectiveProgress progress, ServerLevel level) {
+        return dev.otectus.mcaquests.quest.target.TagAvailability.unavailable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.ENTITY, threat.tag());
     }
 
     @Override
@@ -86,13 +105,52 @@ public record DefendLocationObjective(LocationAnchor location, EntityTarget thre
     /** Credit a kill if {@code dead} is a matching hostile within range of the resolved anchor. */
     public void onKill(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                        LivingEntity dead, ServerLevel level) {
-        if (progress.count() >= count || !ObjectiveSupport.isHostile(dead) || !threat.matches(dead)) {
-            return;
+        credit(player, active, progress, dead);
+    }
+
+    /** Credits one attributed kill, or says why not (1.8.1). The killer's attribution is the caller's. */
+    public WorkOutcome credit(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress, LivingEntity dead) {
+        return assess(player, active, progress, dead, true);
+    }
+
+    /**
+     * What {@link #credit} would answer if {@code foe} fell where it stands now, without counting it
+     * (1.9.0). The same rule, read-only, for the Action Lens.
+     */
+    public WorkOutcome preview(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress, LivingEntity foe) {
+        return assess(player, active, progress, foe, false);
+    }
+
+    private WorkOutcome assess(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+                               LivingEntity dead, boolean commit) {
+        if (progress.count() >= count) {
+            return WorkOutcome.SATISFIED;
         }
-        Optional<BlockPos> anchor = location.resolve(player, active, level);
-        if (anchor.isPresent() && ObjectiveSupport.withinRadius(dead, anchor.get(), radius)) {
-            progress.add(1);
+        if (!ObjectiveSupport.isHostile(dead) || !threat.matches(dead)) {
+            return WorkOutcome.WRONG_MATERIAL;
         }
+        LocationAnchor.Binding binding = location.binding(player, active);
+        if (!binding.isBound()) {
+            return WorkOutcome.refused(binding.status() == LocationAnchor.Binding.Status.PENDING
+                    ? WorkOutcome.Reason.DESTINATION_PENDING : WorkOutcome.Reason.DESTINATION_UNAVAILABLE);
+        }
+        ObjectiveArea.Evaluation where = ObjectiveArea.of(location.type(), binding.location().get(), radius)
+                .evaluatePoint(dead.level().dimension().location(), dead.getX(), dead.getY(), dead.getZ());
+        return switch (where.verdict()) {
+            case WRONG_DIMENSION -> WorkOutcome.refused(WorkOutcome.Reason.WRONG_DIMENSION);
+            case OUTSIDE -> WorkOutcome.outside(where.blocksOutside());
+            case INSIDE -> {
+                if (commit) {
+                    progress.add(1);
+                }
+                yield WorkOutcome.CREDITED;
+            }
+        };
+    }
+
+    @Override
+    public Component workLine() {
+        return Component.translatable("mcaquests.rule.work.defeat", count, threat.describe());
     }
 
     @Override

@@ -4,6 +4,1364 @@ All notable changes to **MCA: Quests** are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.2] - 2026-12-05
+
+### Fixed
+- **External contract durability & receipt capture**:
+  - Added explicit `DeliverySource` tracking (`DELIVERY_BUTTON`, `DELIVERY_GIFT`, `TURN_IN_DELIVERY`) and transactional delivery receipt recording alongside inventory consumption.
+  - Captured completion receipts for `external:<consumer>|<binding>` contracts even when the consumer has no prior receipt lease (`CompletionReceiptOutbox`).
+  - Migrated `PlayerQuestData.copyFrom` and persistence to preserve external contract ledgers, pending completion receipts, and `adoptConsumer` consumer-rename mappings across death/dimension transitions.
+  - Updated `ExternalContractApi.adoptConsumer` to transfer unacknowledged external receipts cleanly alongside institutional commission receipts and retire legacy consumer entries safely.
+  - Set `mcaquests:external/contract` (`contract.json`) `turn_in.mode` to `original_giver`, fixed `ExternalContracts` `failQuest` status reporting (`FAILED`), and preserved `BuiltinPack` `enableDefaultQuestPack = false` exclusion state cleanly.
+- **Runecraft RPG compatibility & optional mod safety**:
+  - Updated `BountifulMixinPlugin` to match obfuscated/Kotlin `$`-suffixed Mixin handler names (`tryCashIn`), preserving Bountiful completion hooking across packaged jars.
+  - Added `NumismaticPurseBridge` (reflection-only, zero hard dependency) supporting Numismatic Overhaul player purse balances (`bronze_coin`, `silver_coin`, `gold_coin`) across `InventoryTransfer.Plan`, `DeliveryService`, `ObtainItemObjective`, `ItemDeliveryObjective`, `ObjectiveSupport`, `DonateItemObjective`, and `QuestManager`, including partial physical + purse reservation and rollback safety.
+  - Added `HarvestAndChopCompat` listeners for `RightClickHarvest` (`AfterHarvest`) and `TreeChop` (`BeforeFellEvent`) so harvested crops and chopped trees credit `break_block` objectives cleanly without vanilla `BlockEvent.BreakEvent`.
+  - Expanded bundled tags for Runecraft RPG compatibility (`ordinary_torches.json` for Hardcore Torches, `harbor_catch.json` for Tide fish, `villages.json` for modpack village structures).
+  - Registered `KingdomCompatProvider` (`mcakingdoms` / legacy `ultima_kingdoms`) in `CompatRegistry` with locale keys across `en_us`, `es_es`, `pt_br`, and `zh_cn`, wired `IntegrationRequirements` capability checks, and reduced duplicate load-time warnings via `QuestDataLoader` (respecting `logMissingOptionalContent` and `debugLogging`).
+- **Quest engine, situations, projects, Wayfinder & UI**:
+  - Split oversized and unstackable stacks (`PendingItemRewards.splitStacks`) in `PendingItemRewards` and `ItemRewardDelivery` so full-stack/unstackable payouts never exceed item max stack limits.
+  - Fixed escort hold lifecycle in `EscortEntityObjective` and `QuestManager` (`isHoldingUnengaged`, `releaseUnboundHolds`, cleanup before state removal in `completeQuest`/`abandon`/`failQuest`).
+  - Paused hold-duration timers without resetting elapsed progress when entities/villages unload (`TownsteadHealthyResidentsObjective`, `TownsteadStateObjective`, `TownsteadResidentWellbeingProjectObjective`).
+  - Keyed `SituationInstance`, `SituationSavedData` (`dimension|villageId`), `SituationManager`, `SituationFocus`, and `DynamicOfferSource` by dimension so settlements across dimensions with matching IDs never collide on cooldowns or state (migrating legacy Overworld saves safely).
+  - Hardened `TownsteadSpiritProjectObjective` validation (`points_delta` vs `target_tier`, `targetTier` + `spirit` matching), project phase `guidance` validation (`ProjectValidator`, `ProjectPhase`, `ProjectDefinition`), scope profession checks (`ScopeResolver`, `ProjectManager.isEligibleSponsor`), duplicate loader error logging removal, and `DonateItemObjective`/`ProjectPlaceBlockObjective`/`ProjectKillObjective`/`TownsteadWorkforceProjectObjective` availability checks.
+  - Fixed lazy baseline freezing (`TownsteadHangoutVisitObjective`, `TownsteadVillagerConversationObjective`), animal breeding/taming proximity and unresolved target filters (`BreedAnimalsObjective`, `TameAnimalObjective`), `TradeWithVillagerObjective` profession matching, `VillagerTarget` `ProfessionMatcher`, `TownsteadSpiritTrigger` guards, dynamic authored situation trigger minimums/holds, cross-dimension `ServerLevel` resolution in `TitleService`/`TownsteadLifecycle`/`TownsteadReward`/`TownsteadReactionReward`, `RegistryVariable.candidatePool` filtering, `ReputationTierCondition` unknown-tier safety, composite condition error preservation (`ConditionTypes`), strict optional codecs on `CrimeStatusCondition`, `TownsteadProfessionTrackCondition` (`TownsteadCareers`), and `READ_POLITICS`/`READ_PROFESSION_SPEC` requirement gates.
+  - Refined Wayfinder reveal enforcement (`STANDARD`/`REGION`/`WITHHELD`), `ActionLens`, `QuestWorkFeedback`, `BuiltinGuides`, `QuestMenuScreen` button spacing and askability checks, `QuestAskScreen` scrolling, `McaScreenButtons` overlap avoidance & column wrapping, `PanelGeometry` top inset, `QuestProgressEvents` dirty-marking, `QuestMarkerRenderer` logout cleanup, `MarkerOcclusionSampler` pending bypass, `TurnInCandidates` nearest alive matching, `QuestDetailScreen`/`QuestLogScreen` `"project/"` support and layout refresh, `McaQuestsClientApi` (`available()`, `focus()`), `QuestMarkerHud` alpha propagation, `McaQuestsCommand` (`title clear`, `debugGuidance` projects), `ResolveIncidentReward` fallback, and complete 4-locale key parity across `en_us`, `es_es`, `pt_br`, and `zh_cn` (plus `pt_br.json` for `02_market_day_templates`).
+
+### Changed
+- Bumped mod version to `1.9.2` (`gradle.properties`).
+- Tightened `.gitignore` (tracking `libs/api/*.jar` vendored compile-only sibling APIs while ignoring other `libs/` and scratch handoff documents), updated `build.gradle`, `mods.toml`, and `gradle/verify-artifact.gradle`, and updated `TownsteadBindingProbeTest` compatibility verification (`townstead-0.8.1-1.20.1.jar`).
+
+### Documentation
+- Updated `CHANGELOG.md`, `README.md`, `CURSEFORGE.md`, `CONFIG.md`, `DATAPACK.md`, `TOWNSTEAD.md`, `CLAUDE.md`, `MODMAP.md`, and the `docs/*.md` guide suite to reflect `1.9.2` counts, registered types, Runecraft RPG compatibility, TOML section paths, command syntax, and repaired internal links.
+
+## [1.9.1] - 2026-12-01
+
+### Added
+- **External contracts** (`api/ExternalContractApi`, contract version 1): another mod (MCA: Kingdoms 0.4.0 realm jobs)
+  can file a quest in the player's journal for its own work. The contract is bound to the mod's id for the work, has its
+  own title, item deliveries and reward lines frozen at start, and is given by a loaded MCA villager near the player.
+  One contract exists per binding. The placeholder `mcaquests:external/contract` is never offered.
+- Each hand-over to an external contract (Deliver, MCA's Gift, the final turn-in) writes a **delivery receipt** in the
+  same player file as the inventory change. `deliveries` returns only receipts that a save has been read back holding;
+  the owner credits them and calls `acknowledgeDelivery`.
+- Reward type **`mcaquests:external_reward`**: a line the owning mod pays from its own funds. MCA: Quests grants
+  nothing; the journal shows the state the owner reports with `rewardProgress` (`reserved`, `payable`, `paid`,
+  `waiting`, `failed`).
+- Completion receipts of external contracts carry `institutionalBinding = "external:<consumer>|<binding>"`.
+  `adoptConsumer` hands a legacy consumer's unacknowledged institutional and external receipts to its new name.
+- Lang keys in English, Spanish, Portuguese and Chinese.
+- **Numismatic Overhaul currency provider.** `currencyProvider = NUMISMATIC_OVERHAUL` pays `mcaquests:currency` rewards
+  in Numismatic Overhaul Reforged / Reforged Again coins, by registry id like `NUMISMATICS` (no link to its classes; an
+  absent mod takes the `currencyFallback` path). `numismaticOverhaulCurrencyItem` picks the coin and defaults to
+  `numismaticoverhaul:silver_coin`: Numismatic Overhaul prices an emerald at 125 bronze, so a silver coin (100 bronze)
+  is about one emerald and the default bands keep their meaning.
+
+### Changed
+- `ContentTotalsTest` does not count the external-contract placeholder as content.
+- `McaBindingProbeTest` also replays MCA 7.7.1-beta.6 and 7.7.2 (latest, 2026-12-01); the manifest binds unchanged.
+
+## [1.9.0] - 2026-11-16
+
+**The Wayfinder Update.** Every active objective now says what to do next, what will count, and how to
+recover when the next step cannot be taken — a truthful next step even when it is learning why the world
+cannot satisfy the request yet. One server-built guide per task feeds the tracker, the quest log, a new
+detail page, the world marker, the map, a villager's directions and a new Action Lens, so none of them can
+disagree about who counts, which item is accepted or whether progress is possible. Accepted quests keep
+their meaning: guidance metadata sits beside the objectives and never moves a drift fingerprint, and no
+credit rule changed.
+
+### Fixed — guidance that said the wrong thing
+
+- **Guidance off is off (W01).** The Follow Next Quest key described its last step as turning the beacon
+  off, and the server answered "following nothing" by marking the first quest that could name a place.
+  Guidance now has three explicit modes — **Auto** (recommend a task), **Following** (one exact quest or
+  project, optionally one objective) and **Off** (no marker, outline or exported map point; the quest log
+  still answers) — and Off sends no coordinates at all rather than hiding them.
+- **A followed quest is never swapped for another (W02).** A followed quest with nowhere to point used to
+  hand the marker to a different quest. It now keeps the marker slot and shows its own explanation; the
+  old selection tests that held the substitution policy were rewritten to the new rule.
+- **Every hand-in mode is guided (W03).** Guidance searched for a recipient only for `any_villager`; every
+  other mode asked whether the loaded original giver qualified. Candidates now come from
+  `QuestManager.canTurnInAt` — the hand-in's own predicate — for every mode, then the giver's last
+  recorded position (labelled as last seen), then a sentence naming who can take it.
+- **"Go to the End" is never silent (W04).** `visit_dimension` returned nothing when no route was known,
+  while a dimension-qualified `source` at least printed an instruction. Both now use one typed route answer
+  (found, searching, waiting its turn, no known way, unsupported) and say it.
+- **A paused quest advertises no work (W05).** Guidance now applies the whole-quest gates progress
+  dispatch already applied — a changed definition, a held transfer, a commission whose terms or issuer
+  changed, a capital the quest needs, a kingdom or civic condition — before pointing anywhere
+  (`QuestManager.executionGate`). One objective waiting on an optional mod still does not stop the others.
+- **Rows that share one stack say so (W21).** Two delivery rows needing eight bread each both read "done"
+  with eight bread carried, and the quest had no hand-in and no reason. The tracker and the detail page now
+  show *"These deliveries need 16 Bread together; you can hand over 8"*, from the same reservation the
+  hand-in uses (`QuestManager.aggregateDeficits`).
+- A search refused because the server's queue was full, or one that threw, was recorded as "nothing here"
+  and not retried for ten seconds (W16). Searches now report searching, deferred, failed and missed
+  separately (`LocateCache.State`); only a real miss starts the retry interval, and a deferred search is
+  asked again on the next pass. A full structure, biome or block queue signals deferral instead of an
+  empty answer; `StructureTarget.locate` and the village-binding search treat it as "pending".
+- The world marker's label said *"about"* for an approximate place but never *"last seen"* for a person's
+  last known home (W18); it now uses the same three certainties as the tracker.
+- Map points were keyed by quest and giver, so a delayed result could attach itself to a later acceptance
+  of the same quest from the same giver (W20). They are now keyed by the accepted copy's instance, and
+  project points by project instance.
+- A followed quest's instance id is no longer minted merely by reading which quest is followed, so an
+  untouched save is never written to by guidance.
+- A text-only guidance instruction could in principle be drawn by the world marker at 0, 0, 0; the marker
+  now skips instruction targets explicitly.
+- A family target that could not be resolved to anyone wrote a line to the debug log each time its quest's
+  text was drawn. It is now logged once per quest per run.
+- A step whose place the pack withholds or shows only as an area was still outlined through walls, which
+  showed exactly who and where. Neither highlight path outlines it now, and `highlightAllActiveQuests`
+  also outlines nothing while the player's guidance is Off and nothing for a paused quest, the same limits
+  the default outline keeps.
+- A project phase's guidance block was read for its hints only: a `reveal` was accepted and not applied,
+  so a withheld work area or sponsor was still sent, and a `navigation_order` was ignored. Both now apply
+  as they do for a quest. A phase's `sources` are not used, and a phase that lists them is warned about
+  at load.
+
+### Added — a next action for every task
+
+- `GuidanceSnapshot` now carries a `TaskGuide` for **every** active quest and every village project the
+  player takes part in, spatial or not (W06): the verb, the action in a sentence, one more line when
+  something is in the way, what comes after, progress with its unit and kind, the place and what that place
+  is to the task (where to act, the next leg of the way, a suggested source, an area to search, the area
+  that counts), and — under Auto — why it was recommended. Capped at 96 tasks per snapshot, with a count of
+  any left out; the primary task is never the one dropped.
+- **Recommendations (Auto)** prefer a danger already under way nearby, then the task just advanced (or just
+  accepted), then a hand-in ready close by, then nearby work, then work with a place, then anything that can
+  be done; quest-log order breaks ties. A pick stands for at least five seconds against a better tier unless
+  that tier is urgent, and distance alone never moves it (`AutoFocus`).
+- **Preparation before delivery (W08).** While goods are missing, an item objective's next action is
+  *Gather 4 more Bread*, pointed at its `source` when it has one, with *Afterward: deliver them to Rowan*;
+  once they are carried it becomes *Deliver 6 Bread to Rowan*, pointed at somebody who will accept them.
+- **Objective selection (W09).** The journal can follow one objective of a quest or project. Otherwise the
+  pack's `navigation_order` is followed, then the first unfinished objective that can name a place, then the
+  first unfinished objective with its explanation. Choosing what to recommend never changes credit, which
+  stays parallel.
+- **A common explanation model (W07).** `api.guide.ObjectiveGuide` answers, for every objective, what to do,
+  what counts and what does not, what is in the way, supplies, people and places, the pack's hints and what
+  comes next, with execution, location and observation kept as three separate statuses. Every one of the 43
+  personal objective types has a provider stating the rule its own code applies (which event earns credit,
+  what does not, whether the number can fall); every one of the 10 project objective types is guided by
+  `ProjectGuides` from its own `status`/`explain`, the instance's real geometry, and for conversations the
+  residency test the credit path applies.
+- **Arrival hands over to the action (W11).** A visit-biome or enter-structure objective says *step into it*
+  at its marker, a structure's marker says it is a search result rather than an entrance, a work area says
+  *You are at the work area. Place 12 Lanterns inside the outline*, and the direction line reads
+  *you are here* rather than *0 blocks ahead*.
+- **Heights (W10).** Within 48 blocks the direction line adds *about 18 blocks below you* — only for a height
+  that is a real reading (a loaded person, a bed, a workstation, an authored point or a verified portal),
+  never for a search result's, a horizontal area's or a last-known position's.
+- **Conversation rosters (W12).** A `talk_to_profession` or project conversation objective names the people
+  nearby who have not counted yet, the count so far, and, when nobody eligible is loaded, says so — without
+  promising somebody just out of sight and without ever pointing at somebody already counted.
+- **Escort stages, protection clocks and tending (§6.3).** An escort says whether the escortee needs
+  finding, approaching, has stopped to wait, or the journey rule is not met yet; a protection says whether
+  its clock is running, paused because the subject is not loaded, or paused because the player is too far
+  away; tending says when the villager is not hurt enough to count or no remedy is carried. All of it is
+  read from what the objective's own poll recorded; guidance never engages, freezes or moves anything.
+- **Routes (W22).** `Portals.route` returns typed legs: a lit Nether portal indexed nearby, a portal this
+  player has walked through before (revalidated against its blocks whenever loaded, forgotten when broken),
+  a stronghold labelled as a place to search for the End portal (never as a verified portal), the End's exit
+  portal when its blocks are loaded and lit, and two-leg routes such as the End from the Nether by way of the
+  Overworld. A modded dimension is routed only through a portal the player has used whose block is in the
+  new `#mcaquests:route_portals` block tag. No scaled coordinate is ever presented as a portal.
+- **Last-known whereabouts.** The server remembers where a player's own quest givers were last read while
+  loaded (and where they stood at acceptance), and the portals that player walked through (`KnownPlaces`,
+  saved in the player's quest data, at most 64 people and 16 portals, expiring after
+  `guidanceWhereaboutsMaxAgeDays`). Nothing is searched for or force-loaded, and a sighting is never
+  evidence that somebody is alive, dead or still there.
+- **Acknowledgements.** When an earned count goes up, a short line appears under the tracker
+  (*"The Fevered Word: 2 / 3 people"*), coalesced per quest, with an optional quiet sound and narration
+  (`ProgressAckS2CPacket`). What a player carries and held conditions are never announced.
+- **Refusals that explain themselves.** A conversation with the right trade that did not count — somebody
+  already counted, or not from the quest's village — is explained on screen for the followed quest
+  (*"You already spoke with Mira for this quest"*), and every refusal is kept, with build and defence
+  refusals, in a 32-entry per-player history the detail page shows.
+- **Reward pending.** A reward that could not be paid when its quest finished was held for operators and
+  never shown to the player. The tracker now says a reward is waiting, and the top of the quest log lists
+  each one with how it is paid (`/mcaquests rewards retry <player> <n>`).
+
+### Added — the detail page, the Action Lens and villager directions
+
+- **Task Details** (a scroll button on every quest card and project in the quest log, or the new **Open Task
+  Details** key for the followed task): the next action and why it was recommended, every objective with its
+  progress, unit and kind (counted for good, carried now, held, shared), instruction, blockers, supplies,
+  people and places, what counts and the pack's hints; whole-quest notes such as a pause or a shared-stock
+  shortfall; recent progress; and **Why is there no marker?**, which tells apart guidance off, another task
+  followed or recommended, the marker or tracker hidden, a missing map mod, a step done anywhere, an unknown
+  place and a paused quest. Buttons: Follow / Stop following, Follow this step, Show area, Copy
+  coordinates, Map…, and Inspect in the world. The page is built on the server's ordinary guidance pass for
+  a task the player holds; the client's request does no work of its own and lapses after five seconds
+  unless the open page renews it. It never transfers goods or claims rewards.
+- **Action Lens** (the new **Inspect Quest Task** key, unbound by default, hold or toggle per
+  `actionLensMode`; or *Inspect in the world* on the detail page): what the villager, creature or block under
+  the crosshair is to the player's tasks — *Talk to Mira: counts toward Library Restoration*, *You already
+  spoke with Mira*, *Mira is not from the village this quest is about*, *Rowan can receive this · You still
+  need 4 Bread*, *Cobblestone Wall here is expected to count · Inside the area · a new position*, *Outside
+  the area by 4 blocks*, *This position already counted*. Every answer comes from the test the credit path
+  applies (`BuildNearLocationObjective.preview` and `DefendLocationObjective.preview` were split out of
+  their credit methods for this; `SharedObjectiveProgress.hasPlaced` is new) and changes nothing; a
+  placement not yet made is only ever *expected* to count. The client asks once when what it looks at
+  changes (and every two seconds while unchanged), never per frame; the server checks the target is loaded,
+  in the player's dimension and within `guidanceInspectDistance`, and answers "not part of any task" for
+  anything else, so it cannot locate villagers remotely. Projected placements use the replaceable-block rule
+  the real placement uses.
+- **Ask about this quest** on a villager's quest screen, with six questions: *Where should I go? What
+  exactly do you need? How do I do that? Why did that not count? Who can help me? What should I do next?*
+  The answer is assembled from the quest's own guide and spoken in the villager's name; it cannot name a
+  person not known to be eligible. For an objective whose place is withheld, *Where should I go?* gives the
+  pack's hints one more at a time instead of the place. Add-ons can reword answers in a villager's own voice
+  through `QuestDialogueHooks.addHintResolver` / `McaQuestsApi.registerHintResolver`; the facts are fixed.
+
+### Added — the tracker and the world
+
+- The tracker's heading says the mode (*Quests · Auto*, *Quests · Guidance off*), and each task's card shows
+  the action with a shape for waiting, paused and lost states, progress with its unit, the direction line
+  with what the place is to the task (*Suggested:*, *On the way:*, *Search around:*, *Work area:*), the
+  recommendation reason and one line when something is in the way. **Helpful** (default), **Quiet** and
+  **Detailed** presets; the tracker's own text scale; a paused quest's countdown says *paused* instead of
+  ticking. Projects are cards too and can be followed.
+- The world marker's label leads with the verb (*Talk · Mira — 12 blocks*).
+- Work areas are drawn as what counts (W14): a sphere as its slice at the player's height plus its two
+  upright great circles, a horizontal area as a ring with posts showing it is a column; the in-area check
+  uses the replaceable-block placement rule.
+- *Needed for: Bread for the apprentice · 4 remaining* on the tooltip of an item an active quest still
+  needs handed over (at most two quests named).
+- Map points carry their role in the label, and suggested sources and search areas can be left off the map.
+- The quest log has a guidance mode button, and each quest card's next action line.
+
+### Added — config
+
+- Common: `guidanceMostExplicitReveal`, `guidanceRememberWhereabouts`, `guidanceWhereaboutsMaxAgeDays`,
+  `guidanceProgressFeedback`, `guidanceInspectDistance`. `autoTrackNewQuests` now means "recommendations
+  put a just-accepted quest first"; acceptance no longer pins a quest.
+- Client, in new `[client.tracking]`, `[client.directions]`, `[client.maps]`, `[client.inspection]` and
+  `[client.accessibility]` sections: `trackerPreset`, `questTrackerScale`, `guidanceAutoAdvance`,
+  `showVerticalDirections`, `questMarkerVerbLabels`, `mapWaypointsSuggestedSources`, `actionLensMode`,
+  `actionLensShowUnrelated`, `showQuestItemTooltips`, `showProgressFeedback`, `progressFeedbackSeconds`,
+  `progressFeedbackSound`, `narrateGuidance`. See [CONFIG.md](CONFIG.md).
+
+### Added — datapack guidance metadata
+
+- An optional top-level `guidance` block on a quest and on a project phase: stable objective `key`s,
+  `hints`, `sources` (role `suggested_source`, provider `mcaquests:source_hint`), `reveal`
+  (`standard`/`region`/`withheld`, capped by the server) and `navigation_order`. It sits beside the
+  objectives, so it never changes a drift fingerprint, and it never changes what counts. A block that does not
+  parse is dropped with one log line; one that would bind to the wrong objective is dropped with a warning in
+  `/mcaquests validate`; nothing in it can refuse a quest. A vanilla Nether or End structure named by a
+  `source` without its dimension is warned about unless the guidance block names the dimension. See
+  [DATAPACK.md](DATAPACK.md#guidance--keys-hints-suggested-sources-and-order-190).
+
+### Added — content
+
+- Guidance blocks for **The Nether Relay**, **Trial by Fire** and **Embers and Wart** — whose fortress
+  sources never said the fortress is in the Nether — naming the Nether as the source's dimension, with hints;
+  and for every phase of **Library Restoration** and **Walls Before Winter** (donations, the distinct-librarian
+  rule and what to do when the village has too few, the build area's 32-block allowance and that there is
+  no set wall line, where defence kills count).
+- The six showcase arcs, eight quests, each teaching one part of the new guidance through play:
+  - **A Light on the Road** (a cartographer: reach the next village, then light its approach inside a marked
+    work area).
+  - **The Master's Measure** (a smith: crafting an item and handing it over are two steps, and owning one
+    does not count).
+  - **The Archive's Missing Page** (a librarian: two witnesses, then a lectern whose place is withheld and
+    found through hints that escalate each time a villager is asked).
+  - **The Last Door Before Dark** (offered at dusk only to a villager caught out beyond their village: find
+    them, walk them home with the escort's lead, stay close or they stop, and it counts the moment they are
+    inside the village border; five minutes on the clock, which the tracker counts down).
+  - **A Place at the Table** (with Townstead, in a village that has no inn: bread for the giver's parent,
+    stores for a kitchen, then an inn registered by Townstead, each step saying what counts and why).
+  - **A Village Ready for Winter**, a three-stage chain: the stores (coal, with a suggested coal seam to
+    mine, and bread), light and shelter around the village centre (pointing at the village's own projects
+    for the rest), and the hearth (a cleric, blankets and warm food).
+  275 quests ship in the base pack (196 on a plain install, 278 with Townstead and MCA Capitals).
+- No new objective type was needed: the showcase quests and the retrofit are built from existing
+  primitives, so `visit_checkpoints`, `inspect_target` and `discover_clue` were not added.
+
+### Changed — the cost of a guidance pass
+
+- The planner reads every objective once per pass (its count, whether it is done and whether it can be
+  read), and each guide is built from that reading. A delivery row answers the first two by counting the
+  player's inventory.
+- The per-second pass uses each objective's plain description as its summary. The resolved one, which can
+  walk a villager's family tree to name a relative, is built only for the detail page and the Ask screen,
+  the two places that show it.
+- Each giver's relatives of one kind are looked up once per pass (`McaCompat.beginLookupPass` /
+  `endLookupPass`), however often the pass asks about them: to read an objective, place it, name the person
+  and outline them.
+  Relatives are only ever materialised by progress polling, so nothing in a pass changes the answer.
+- The player's MCA name is read only when a text contains `{player}`. Most quest titles do not, and asking
+  MCA for the name of a player it has not met yet makes it build and register that player's save data,
+  which costs several times as much as the rest of a pass.
+- An item delivery still being prepared names who will take the goods without looking for them; the
+  search starts once there is something to hand over. The full roster of people a talk objective will count is built for the
+  detail page; the per-second pass names the next eligible person its own guidance already found.
+- Objective profiles are built once per objective and dropped on a datapack reload or when a provider is
+  registered (`ObjectiveGuideProvider.profile` now documents that it must depend on the objective alone),
+  and the inventory slot set a count reads is sized for every slot instead of rehashing as it fills.
+- Measured on a production Forge 1.20.1 server with MCA Reborn 7.6.26, one player holding ten bundled
+  quests, in three runs alternating with 1.8.2 on the same machine. The fixture's GUIDANCE row (every warm
+  pass under 2 ms) passes in every run: the settled group's worst pass is 0.88–1.37 ms (1.8.2:
+  0.68–1.07 ms). 5,000 further passes average 84–95 µs (1.8.2: 47–53 µs), and 20,000 average 49 µs once
+  the larger path is fully compiled. A new player's first pass averages 169–223 µs (1.8.2: 117–130 µs).
+  The pass costs more than 1.8.2's because it now builds a guide for every task rather than stopping at
+  the first quest that could name a place. With 1, 8 and 32 players holding ten quests each around one
+  spot, a round of one pass per player costs a median of 94 µs, 0.72 ms and 2.49 ms (95th percentile
+  0.13, 0.82 and 7.84 ms). Each player's pass runs once a second on that player's own tick, so a server
+  spreads a round over twenty ticks.
+
+### Network
+
+- Protocol **21**. `QuestGuidanceS2CPacket` carries task guides, the mode, the primary task and player
+  notices; `ActiveGuidance` names its accepted copy, objective, verb and role; `QuestTrackC2SPacket`
+  says Auto, a focus (quest, objective or project) or Off. New: `GuideDetailRequestC2SPacket`,
+  `GuideDetailS2CPacket`, `ProgressAckS2CPacket`, `InspectTargetC2SPacket`, `InspectResultS2CPacket`,
+  `QuestHintC2SPacket`. Every list is bounded on decode. Client and server must match.
+
+### API
+
+- New package `dev.otectus.mcaquests.api.guide`: `ObjectiveGuide`, `GuideProfile`, `GuideContext`,
+  `ObjectiveGuideProvider`, `GuideVerb`, `ExecutionStatus`, `LocationState`, `ObservationQuality`,
+  `ProgressUnit`, `ProgressKind`, `TargetRole`, `HintQuestion`, `QuestHintContext`; and
+  `api.QuestHintResolver`. `McaQuestsApi.registerObjectiveGuide` explains an add-on objective type;
+  without one, the legacy adapter shows its description and its `guidance` place and claims nothing about
+  what counts. `QuestObjective.guidance(...)` is unchanged and still used.
+- `QuestDefinition` and `ProjectPhase` gained a `guidance` component; their previous constructors are kept.
+  `QuestManager.select`, `executionGate`, `aggregateDeficits` (and `ItemDeficit`), `askHint`;
+  `PlayerQuestData.selection`, `setSelection`, `knownPlaces`, `autoAdvance`; `GuidanceSelection`,
+  `KnownPlaces`, `GuidanceMeta` and `GuidanceMode` join the API jar's read model.
+  `PlayerQuestData.trackIfNothingTracked` is deprecated and now only focuses a quest for a player on Auto.
+  `QuestTrackC2SPacket.none()` and `of(UUID, ResourceLocation)` keep their names and meaning for other
+  mods' journals (`none()` returns to Auto; it never meant Off to them).
+- `/mcaquests debug guidance` prints the mode and, per task, the objective key, verb, execution, location,
+  action, place and detail, plus pending rewards and remembered places.
+- `PlaceholderResolver.deferringPlayerName(ResolvedTemplate, Supplier<String>)` and
+  `ActiveQuest.textResolver(Supplier<String>)` read the player's name only when a text uses `{player}`, at
+  most once per resolver. `ActiveQuest.textResolver(ServerPlayer)` now defers the same way; what it renders is unchanged.
+
+### Compatibility and saves
+
+- A save from before 1.9.0 keeps its followed quest as **Following**. A save with quests and nothing
+  followed — which meant the player had cleared the pin, since acceptance pinned automatically — becomes
+  **Off**, and the player is told once that Auto exists. A save with no quests, and a new player, start on
+  **Auto**. The old `tracked` reference is still written while a quest is followed, so a world opened on
+  1.9.0 and then on an older build keeps its followed quest. New persisted state (`guidance`,
+  `known_places`, `guidance_no_auto_advance`) is versioned; a newer shape is left unread rather than
+  misread.
+- Guidance resolution keeps the side effects it already had before 1.9.0 (binding a family member the
+  first time they are resolved, remembering a relative's name and home for the last-known line); every
+  new 1.9.0 read path is read-only.
+
+### Verified
+
+On production dedicated servers, through the reliability runtime fixture, extended for 1.9.0 with the Wayfinder
+rows, which run against real MCA villagers and the hand-in's own predicates.
+
+- **Forge 1.20.1-47.4.23, MCA 7.6.26:** all 40 rows of the single run pass, the seven Wayfinder rows among them.
+  With guidance off no task carries a place and nobody is outlined, while every task still says what to do. A
+  followed quest with nowhere to point keeps the marker slot while the quest beside it could point at a
+  cartographer. For each of the four hand-in modes, with the giver loaded and missing, guidance points at the
+  villager `canTurnInAt` takes (the giver first, then a colleague of the same trade, or the farmer a
+  `specified_profession` quest names) and at nobody when nobody can take it. The Nether, the End and a
+  dimension nothing routes to each say what to do (find or build a portal; looking for a stronghold; nothing
+  knows how it is entered). A copy paused by a changed definition points nowhere and outlines nobody. Two
+  delivery rows rolled to the same bread ask for sixteen. A withheld place is neither sent nor outlined. The
+  Override row needs a datapack of its own and is run on its own. 213 quests load (196 shipped, 17 of the
+  fixture's), with 0 errors.
+- **Forge, MCA 7.7.1-beta.5, Townstead 0.8.0** (`api-v1`, `FULL` with 25 capabilities): 292 quests load, the 79
+  Townstead quests with them, A Place at the Table among them; the guidance timing row passes.
+- **NeoForge 21.1.250, MCA 7.7.36:** every functional row of the single run passes, the seven Wayfinder rows
+  among them. The guidance timing row failed its 2 ms ceiling in each of three single runs (settled group 2.74,
+  2.92 and 4.06 ms, with the machine at load 7 to 11 while another project's test suite ran on it); its worst
+  walk is each run's first pass after the row's `/reload`, which rebuilds the per-definition caches the drift
+  gate (W05) reads. Run on its own, the guidance phase, which has no reload, passes on both jars on the same
+  machine: settled 0.80 and 1.14 ms on 1.8.2, 1.15 and 1.22 ms on 1.9.0. The Forge single run passed it at
+  1.83 ms and missed it by 56 µs once, at load 6.
+- **Found by these rows and fixed:** 1.21 keeps only two chunks around spawn loaded by default, so a villager the
+  rows spawned farther out was never found and every Wayfinder row that needed one failed on NeoForge; the
+  fixture now loads the rows' own corner of the world first. And the loader refuses two delivery rows for one
+  item in a datapack quest, so the shared-stock case is reached the way a world reaches it, through a template.
+- **Not run:** anything that needs a game client (the tracker and its presets, the detail page, the Ask screen,
+  the Action Lens, item tooltips, narration, keyboard-only use, GUI scales, the world marker, map waypoints on
+  JourneyMap, Xaero's and Map Atlases), several players on real clients, the restart rows, the binding probe tasks
+  (no binding changed), Capitals, Bountiful, Ice & Fire and FTB Quests at runtime (their guides are checked by
+  unit tests only), and the playtest with a new player that the handoff asks for.
+
+### Not done
+
+- The handoff's optional parts: local path assistance around obstacles, recipe-viewer adapters (the detail page
+  reads the loaded crafting and smelting recipes itself) and in-world flourishes.
+- The three objective primitives (`visit_checkpoints`, `inspect_target`, `discover_clue`): every showcase arc was
+  built from existing types, which the handoff makes the condition for adding them.
+
+### Translations
+
+- 566 new keys in each of `en_us`, `es_es`, `pt_br` and `zh_cn`: `mcaquests.guide.*` (verbs, statuses,
+  units, the per-type instructions and what-counts lines, blockers, supplies, people, routes, recipes,
+  recommendations, acknowledgements, Townstead and project lines, the content hints), `mcaquests.detail.*`,
+  `mcaquests.lens.*`, `mcaquests.hint.*`, new `mcaquests.hud.*`, `mcaquests.marker.*`, `mcaquests.map.role.*`,
+  `mcaquests.work.talk.*`, `mcaquests.guidance.route.*`, two key bindings and the showcase quests' dialogue.
+
+### Documentation
+
+- CONFIG.md documents every new key, the new meaning of `autoTrackNewQuests`, and corrects the claim that
+  a destination in another dimension never gets a map waypoint (W19): JourneyMap and Map Atlases keep each
+  waypoint in its own dimension; only Xaero's third-party waypoints are limited to the current dimension.
+- DATAPACK.md documents the `guidance` block, the new preparation-before-delivery behaviour, typed search
+  outcomes, route legs and the `#mcaquests:route_portals` tag, and the detail page's troubleshooting.
+- `docs/audit/WAYFINDER_1.9.0.md` records the implementation against the handoff, finding by finding, and
+  `docs/audit/WAYFINDER_1.9.0_CONTENT_MANIFEST.md` is the per-objective content manifest, regenerated by
+  `BuiltinGuidanceTest`.
+
+### Tests
+
+- New: `GuidanceSelectionTest` (rewritten to the new policy: no substitution, off sends no places,
+  placeless tasks are carried, the cap keeps the primary), `AutoFocusTest`, `GuidanceSelectionStateTest`
+  (migration of old saves, round trip, instance-bound focus, auto-advance), `KnownPlacesTest`,
+  `SearchOutcomeTest`, `GuidanceMetaTest` (codec strictness, lenient field, validation, navigation order,
+  fingerprints unchanged, region reveal), `AggregateDeficitTest`, `BuiltinGuidanceTest` (every registered
+  type has a provider; every shipped objective — base, compatibility packs, every template variant and both
+  ends of every count range, situation offers — has an instruction and what-counts lines whose keys exist in
+  all four locales; the shipped guidance blocks raise no warning; writes the content manifest).
+  `GuidanceCodecTest`, `GuidanceDirtyDispatchTest`, `SaveFixtureRoundTripTest`, `ReliabilityWireShapeTest`
+  and `ContentTotalsTest` updated for the new shapes, protocol and counts.
+- `WayfinderPacketCodecTest`: every packet 1.9.0 added or reshaped round-trips byte for byte (the track
+  request in each of its seven forms, the detail request and page, acknowledgements, the Action Lens
+  request and answer, villager directions), and the lens answer and acknowledgement lists are bounded.
+- `TemplateResolutionTest.deferredPlayerNameIsReadOnlyWhenUsedAndOnlyOnce`: a text without `{player}` never
+  asks for the name, and a text that uses it twice asks once.
+- The production-server fixture's single run gained the Wayfinder rows (`WayfinderRows`), run against real
+  MCA villagers and the hand-in's own predicates: `WAYFINDER-OFF` (W01: no place for any task and no
+  outline, every task still answered), `WAYFINDER-FOCUS` (W02: a followed quest with nowhere to point
+  keeps the marker slot), `WAYFINDER-TURNIN` (W03: all four hand-in modes with the giver loaded and
+  missing, compared with `canTurnInAt`), `WAYFINDER-ROUTE` (W04: the Nether, the End and a dimension
+  nothing routes to), `WAYFINDER-PAUSED` (W05), `WAYFINDER-SHARED-STOCK` (W21, reached the way a world
+  reaches it: a template whose two item variables were both rolled to bread, since the loader refuses
+  two rows for one item) and `WAYFINDER-WITHHELD` (G42), with eleven `mcaqrt:rt_wf_*` fixture quests.
+- The fixture's guidance row gained three profiling aids that it reports but never judges:
+  `-Dmcaquests.rt.guidanceSoak=N` runs N more passes for the first player, so a sampling profiler attached
+  to the server sees enough of them; `-Dmcaquests.rt.guidanceNewPlayers=N` times the first pass of N more
+  players; and `-Dmcaquests.rt.guidanceCrowd=1,8,32` times rounds of one pass for every player of a crowd
+  gathered around one spot.
+
+## [1.8.2] - 2026-11-01
+
+**Townstead 0.8.0, the release.** Townstead 0.8.0 shipped on 2026-10-31 (Forge 1.20.1) with the public
+`api.v1` MCA: Quests had been built against in prerelease form. 1.8.2 builds against the released API, reports
+honestly what the installed Townstead can do, respects what each world has switched off, and fixes the career,
+building and journal behaviour a source review against the release found. It adds objectives for what 0.8.0
+can prove -- work done, an order set up, stock kept, a need held in its band, hangout visits, villagers talking
+-- records outcomes in Townstead's Chronicles, reads politics, and ships a small set of content on them.
+Accepted quests and projects keep their meaning: every changed rule applies to copies accepted from 1.8.2 on,
+or migrates an older copy once and only from evidence. Townstead 0.8.0 for NeoForge 1.21.1 has not been
+released; the NeoForge port carries the same changes, compiled against the same released API.
+
+### Changed — built against the released Townstead 0.8.0 API
+
+- The Townstead API pin moves from the prerelease `aaa558a` to the 0.8.0 release, `c0c1634`. The release
+  reports API **version 1 revision 2**; the prerelease reported revision 4. Revision numbers are not compared
+  anywhere -- features are probed -- so neither build is refused for its number. The release adds the settings
+  API, world-settings events, reworked politics (factions, governance, seats, bonds), `VillagersApi.setRoot`,
+  `VillagesApi.within` and a culture registry, and removes the prerelease's organisation/polity politics types,
+  none of which MCA: Quests had used. Nothing from the API is shipped; Townstead supplies it at runtime.
+
+### Fixed — a capability that breaks stops being reported bound
+
+- The typed bridge used to report every capability bound whenever the API generation was 1, and a call that
+  later raised a `LinkageError` was logged while its capability -- and `FULL` -- stayed. Each capability now
+  names the `api.v1` methods it stands on (`ApiCapabilityProbe`): they are probed against the installed
+  Townstead at startup, a method whose only body is the API's permissive default does not count, a drifted
+  method takes down exactly its own capabilities (and turns `FULL` into `PARTIAL`, withholds new offers that
+  need them and pauses accepted quests that read them), and a drifted method is not called again.
+- New offers are refused for a capability lost mid-session (`INTEGRATION_UNAVAILABLE` in `/mcaquests debug
+  quest`); the loader only judged definitions against what was bound when they were parsed.
+- Ten capabilities are new, for Townstead 0.8's API only: `READ_SETTINGS`, `READ_CAREERS`, `READ_NEED_LEVELS`,
+  `READ_WORK`, `OBSERVE_WORK`, `READ_STOCK`, `READ_HANGOUTS`, `OBSERVE_CONVERSATIONS`, `RECORD_CHRONICLES` and
+  `READ_POLITICS`. Status is now measured against what the binding path can offer: the reflective 0.7.x binding
+  offers the fifteen legacy capabilities and is still `FULL` with all fifteen. Townstead events added in 1.8.2 are
+  subscribed one by one; one that cannot be subscribed costs only its own capability.
+
+### Added — world settings are respected
+
+- Townstead 0.8 lets a world switch systems off (`careers`, `work`, `shifts`, `hangouts`, `spirit`, `calendar`,
+  `reactions`, `roots`, `chronicles`, `politics` and more) and gives each need its own switch.
+  `TownsteadFeatureAvailability` reads them when the server starts, when the Overworld loads, on Townstead's
+  `WorldSettingsChangedEvent` (which is not posted at load), and every ten seconds in case a report was missed.
+- Every Townstead objective, project objective, situation trigger and reward declares the systems and needs it
+  runs on. A new offer that needs a switched-off one is withheld (`TOWNSTEAD_SYSTEM_OFF`), a project is not
+  sponsored, a situation does not open; accepted content pauses through the ordinary suspension path with the
+  reason, its progress kept and its deadline stopped, and resumes untouched when the system is switched back on.
+  A reward whose system is off does not withhold its quest; its card says it will not be given. Open views are
+  refreshed when a switch changes. Townstead's own `quests` switch (its quest ledger) is never consulted.
+- An objective reading a need Townstead is not simulating for its villager -- thirst without a thirst mod,
+  temperature without a temperature mod -- pauses with that reason instead of waiting forever.
+
+### Fixed — profession goals are about the career they were accepted for
+
+- `townstead_profession_progress` read the career a villager practised *at each poll*: a named farmer goal with
+  `require_current_profession: false` could be met with butcher experience, an absolute tier or XP goal naming
+  no career followed the villager into any new trade, and even a named XP delta measured from the current
+  career's XP. It now binds the subject, the canonical career and -- for an XP delta -- that career's own
+  starting experience at acceptance, for every goal form, and reads the bound career's own stored progress
+  (Townstead 0.8's career profiles). `require_current_profession: true` pauses while another career is practised
+  and never moves the goal; `false` keeps counting the bound career (on 0.7.x, which can only read the career
+  practised now, it pauses with the reason). A villager with no trade -- Townstead 0.8 reports them as
+  `minecraft:none` -- practises no career, so they never bind one and a workforce count passes them by.
+- Careers are resolved through Townstead's own registry: an alias binds the career it aliases, namespaces are
+  kept (`othermod:farmer` is never merged into `minecraft:farmer`), a bare name shared by two careers is refused
+  as ambiguous, and a career a datapack removes pauses the objective, naming it. Offer checks now use the
+  subject the objective will be about, so a quest about a related villager no longer tests the giver's track.
+- **Migration of quests accepted before 1.8.2**, once and by evidence: a named career is the career; the career
+  the old code froze for an XP delta is kept; an absolute goal that recorded nothing binds the career its
+  villager practises the first time 1.8.2 reads them, logs it, and never moves again. No historical XP baseline
+  is invented. Recorded in the objective's progress as `townstead_career`, `townstead_career_binding` (2) and
+  `townstead_career_source`.
+- Rank names are each career's own where Townstead defines them, always with the number beside them (Townstead
+  0.8 publishes them already in the server's language); the profession objectives no longer assume five
+  universal Novice-to-Master ranks.
+
+### Added — player careers
+
+- `mcaquests:townstead_player_career` objective: the player's own career progress (`career`, one of
+  `xp_delta`/`target_xp`/`target_tier`, `require_acquired`). Its own type, so no villager selector changes.
+- `mcaquests:townstead_player_career_xp` reward: career experience for the player. The only Townstead write made
+  to a player; needs, skills and reactions stay villager-only.
+
+### Changed — workforce projects say what they count
+
+- `townstead_workforce_project` gains `career_scope` (`current`, the default, or `any_acquired`: any career a
+  resident has acquired, each read from its own progress, a resident counted once), `count_mode` (`high_water`,
+  the default and the only behaviour before 1.8.2; `current_roster`, residents qualified now by per-resident UUID
+  evidence, dropping one who dies or leaves; `distinct_trained`, residents trained during the project, kept once
+  achieved) and `last_known_max_age_days` (the resident register under the wellbeing objectives' rule). Every
+  existing pack keeps its behaviour. The card names who was counted and who is below the rank, how many residents
+  could not be observed, and which rule the count follows. The village is read in the project's own world only.
+- A `listed` profession now matches by canonical career, so a pack listing `farmer` matches `minecraft:farmer`
+  (before 1.8.2 the bare name never matched anything).
+
+### Fixed — building quests read the village they were accepted for
+
+- `townstead_building_registered` read the giver's *current* home through a giver loaded in the player's current
+  world, so an unloaded giver or a trip to another dimension stopped all progress, and a giver who moved towns
+  took the quest along. It now reads the giver's village frozen at acceptance -- world and id together --
+  regardless; a copy accepted before villages were recorded (1.5.1) binds the giver's home once when the giver is
+  next loaded in the acceptance world, logs it, and pauses with that reason until then.
+- On Townstead 0.8 buildings are read from Townstead's own view of the village (`villages().buildings`), with the
+  type Townstead recognises and MCA's completeness flag; the building project's census reads the same way.
+- A copy accepted on 1.8.2 or later counts only **complete** buildings, the rule Townstead's spirit and the
+  building project already use (progress key `townstead_building_rule` = 2); older copies keep counting every
+  registered building, as they were accepted.
+- A building leaving a village's register re-seeds the situation baseline silently (`BuildingRemovedEvent`), so a
+  later scan no longer reads the removal as a new building.
+
+### Added — the quest journal outside this mod
+
+- `QuestLogEntry` carries a stable `instanceKey` for each accepted copy (its instance id when it has one, else
+  quest, giver and acceptance time -- taken without minting an id, so building the log writes nothing), the
+  giver's request as `description`, the `rewards` lines, and the `suspensionReason`. Townstead 0.8.0's own journal
+  already asks for `description()`, so its MCA: Quests page shows descriptions with no Townstead update.
+- `JournalArchiveEntry` carries the `questId` it counts: the archive's durable identity.
+- An unchanged log resend no longer replaces the client's active list, and an archive-only change re-issues it,
+  so a journal comparing that list by identity (Townstead's does) refreshes exactly when something changed.
+- New client-only API, `dev.otectus.mcaquests.api.client.McaQuestsClientApi`: immutable `ClientQuestView`,
+  `ClientObjectiveView` (held, delivered, proof-only and actionable hand-overs kept apart), `ClientArchiveView`
+  and `ClientProjectView`; `revision()`, one token that stays the same object until something changes; and
+  `track`, `untrack` and `openQuestLog(instanceKey)`, which opens the log on that quest and returns to the calling
+  screen on close (`QuestLogScreen(Screen, String)`; the no-argument constructor is kept). Every name Townstead
+  0.8.0's page reaches by reflection is unchanged and pinned by `TownsteadJournalContractTest`.
+
+### Changed — Townstead rewards say what happened
+
+- A Townstead reward that does not land in full tells the player why -- a daily cap ("could only take 40 of
+  120 today"), the career at its ceiling, a system switched off in this world, the server refusing MCA: Quests'
+  writes, unmet skill prerequisites, a need not simulated -- instead of a DEBUG line. A failure a later attempt
+  could fix (the villager could not be found, Townstead's call failed) is also held for `/mcaquests rewards
+  retry`; nothing of it was applied, so paying it again cannot pay twice. A daily cap is reported, never held.
+  Reactions stay silent. The default policy is unchanged: a failed Townstead reward still does not block the
+  turn-in unless `rewardFailureBlocksCompletion` says so. `canApply` now also checks the world's settings.
+- Mutation results are finer: `POLICY_DENIED` (writes refused for this source; a retraining lock),
+  `PREREQUISITES_UNMET`, `SYSTEM_DISABLED` and `AT_LIMIT` are new reasons; Townstead's `DISABLED` and `LOCKED` were
+  `FEATURE_GATED` and `AT_MAX` was `INVALID_VALUE`.
+- `TownsteadReward` grants through one shared path: implementations supply `apply(player, subject)`.
+
+### Added — production and storage (Townstead 0.8)
+
+- `mcaquests:townstead_work_completed`: units of work Townstead reports, after acceptance, by a bound worker or
+  any resident of the accepted village, optionally of one career, `verb` or `object`. Counted in work events --
+  `unit` must be `work_events`, because Townstead's `magnitude` is no item count -- through one subscription,
+  never deduplicated by likeness, never from a player's own work, and counted at the daily XP cap too.
+- `mcaquests:townstead_order_configured`: a worksite of the accepted village has an order saying what the quest
+  asks (item, mode, target, unpaused, career). Re-read every poll; order positions are never remembered. Proves
+  configuration, not production; an offer to a village with no worksite says so.
+- `mcaquests:townstead_stock`: the accepted village's recognised storage holds enough of an item or tag for a
+  stretch. Observed, never taken; a zero or a reading from an unloaded village pauses rather than resets; counted
+  in the village's own world.
+- Project twins `mcaquests:townstead_work_project` and `mcaquests:townstead_stock_project`. A project receives
+  each work report once, however many players are online.
+- "Exactly this order produced this much" stays unavailable: Townstead's API publishes no order id or production
+  record (see `docs/TOWNSTEAD_API_REQUESTS.md`).
+
+### Added — needs on their own scales (Townstead 0.8)
+
+- `TownsteadNeedsView` keeps every need's structured level -- value, range, neutral point, band, crisis flag,
+  whether it is simulated -- and body temperature. New query paths `needs.levels.<need>.band` (and `.value`,
+  `.min`, `.max`, `.neutral`, `.fraction`, `.crisis`, `.enabled`) and `needs.temperature` (°C). A missing body
+  temperature is *missing*, never Townstead's sentinel number. The existing numeric paths and the fatigue
+  inversion are unchanged.
+- `mcaquests:townstead_need_band`: a villager's need held in one of Townstead's named bands for a stretch;
+  two-sided, so comfort sits in the middle of the temperature scale. Needs and bands are validated at load
+  against 0.8.0's; a need not simulated pauses it and never satisfies it.
+- When a villager eats or drinks, the objectives watching their needs are polled at once (at most every five
+  ticks) rather than at their next interval. That says nothing about who supplied the food.
+
+### Added — village social life (Townstead 0.8)
+
+- `mcaquests:townstead_hangout_visit`: hangout visits Townstead reports as *successful*, each visit once by its
+  id, optionally at one `venue`; village residents placed by MCA residency or, unloaded, by Townstead's register,
+  never by loading a chunk.
+- `mcaquests:townstead_villager_conversation`: conversations villagers hold with each other. Never a player's
+  conversation, which stays `talk_to_profession`'s through the existing conversation service.
+- Query source `hangout`: the visit the target is on (`phase`, `venue`, `exitReason`).
+
+### Added — Chronicles
+
+- Selected outcomes -- Townstead quests completed, projects finished, situations resolved -- are recorded as
+  stories in Townstead's Chronicles under `mcaquests:` trigger keys, with templates bundled in Townstead's own
+  format (`data/mcaquests/chronicle_event/`). Which outcomes is data: `data/<ns>/mcaquests/townstead_chronicles/`.
+  Quest completions are read from MCA: Quests' public completion receipts as the consumer
+  `mcaquests:townstead_chronicles`, after the turn-in, from subscription onward. Best effort, said plainly: each
+  receipt is offered once and acknowledged whatever the answer, nothing is retried, nothing is paid from a story.
+  Switch: `compat.townstead.recordChronicles`; the world's `chronicles` switch also stops it.
+
+### Added — politics, read-only
+
+- `mcaquests:townstead_faction` condition: the giver's settlement is held by a Townstead faction of a kind, with a
+  minimum legitimacy or band. `mcaquests:townstead_authority` condition: Townstead's own answer to whether the
+  player may use a capability for that faction; its reason goes to the debug log. Nothing equates a Townstead
+  faction with an MCA: Kingdoms settlement or an MCA: Reputation community, and MCA: Quests writes no politics.
+- `VillagersApi.setRoot` is never called: it re-rolls a villager's identity.
+
+### Added — content
+
+- Five Townstead quests and one project, each gated on the capabilities it reads: **The First Order Sheet** (set
+  up any order, then six units of village work), **An Apprentice's Rank** (a villager's own career to rank 2, any
+  career with a track that reaches it, datapack careers included, named in its own rank words), **Warmth for a Cold
+  Worker** (offered when Townstead simulates a cold villager's temperature; complete when they have been
+  comfortable for 30 seconds), **A Place to Gather** (four successful hangout visits and three conversations among
+  residents), **A Charge from the Council** (offered where a village council holds the settlement), and the
+  project **The Village Larder** (stock the larder, then keep 24 bread in the village's stores for two minutes).
+  Bundled totals: 267 quests (78 Townstead), 22 projects.
+
+### Fixed — content audit
+
+- The 73 Townstead quests, 11 projects and 14 situations were audited against 0.8.0. **Heat over the Fields** and
+  **A Week Kept Well** read thirst without checking that Townstead simulates it, so without a thirst mod they could
+  be offered and never finished; both now gate on `needs.gated` being false, as **Water for the Weary** did.
+  Conditions are not part of the definition-drift fingerprint, so copies already accepted carry on. Every other
+  Townstead definition gains its system dependencies from its types, with no edit. No id changed.
+
+### Added — validation and diagnostics
+
+- `/mcaquests validate` and the post-reload report name a career that is not registered under that id or a genuine
+  alias (or a bare name two careers share), a hangout venue Townstead does not register, and definitions withheld
+  because their system is switched off -- each with the definition id and field.
+- `/mcaquests compat townstead status` reports capabilities against what the binding path can offer, lists what
+  this Townstead does not offer at all, names absent or drifted API members, and prints the world's switched-off
+  systems and needs, or that this Townstead does not report them. `probe` covers the new reads and stays read-only:
+  the work and conversation events and Chronicle recording are only shown bound, because proving them would write,
+  and the work, stock and politics reads say so when the villager beside you has no village.
+
+### Compatibility
+
+- **Network protocol 20** (was 19): `QuestLogEntry` gains `instanceKey`, `description`, `rewards` and
+  `suspensionReason`, and `JournalArchiveEntry` gains `questId`. Client and server must both be 1.8.2.
+- **Saves: additive keys only.** Objective progress may carry `townstead_career`, `townstead_career_binding`,
+  `townstead_career_source`, `townstead_building_rule`, `townstead_building_village`,
+  `townstead_building_village_dimension`, `townstead_order_worksite`, `townstead_stock_last`,
+  `townstead_hangout_visits`; workforce progress `workforce_evidence`, `workforce_unobserved`, `workforce_baseline`.
+  Every 1.8.1 save loads unchanged; migrations are the ones described above.
+- **Config:** one new key, `compat.townstead.recordChronicles` (default `true`). See `CONFIG.md`.
+- **Datapack types:** new objectives `townstead_player_career`, `townstead_work_completed`,
+  `townstead_order_configured`, `townstead_stock`, `townstead_need_band`, `townstead_hangout_visit`,
+  `townstead_villager_conversation`; project objectives `townstead_work_project`, `townstead_stock_project`; reward
+  `townstead_player_career_xp`; conditions `townstead_faction`, `townstead_authority`; query source `hangout`;
+  data directory `mcaquests/townstead_chronicles`. Capability ids for `townstead_available` and
+  `compat_capability` gain the ten listed above. Nothing existing was renamed.
+- **API (source-compatible):** new package `dev.otectus.mcaquests.api.client` (client-only). `TownsteadNeedsView`,
+  `TownsteadVillageBuilding`, `QuestLogEntry` and `JournalArchiveEntry` gain record components, each with its
+  previous constructor kept; `TownsteadNeedLevelView` joins the API jar's read model. `TownsteadMutationResult.Reason`
+  gains four constants -- a `switch` over it needs a `default`. An add-on implementing `TownsteadReward` itself
+  (not in the API jar) must now implement `apply` instead of `grant`.
+- **Translations:** 136 keys added in all four locales (objective, reward-outcome, pause, diagnostic, band, rank and
+  Chronicle-headline text, and the new content); `mcaquests.objective.townstead_profession_tier`,
+  `..._tier_any` and `mcaquests.project.help.workforce.not_vanilla` reworded for career ranks.
+- No mixins changed. The Townstead range stays `[0.7.5,0.9)`; Townstead 0.7.x still binds reflectively, exactly as
+  before. The MCA range and the probe fleet are unchanged.
+
+### Verified
+
+On production dedicated servers, through the Townstead runtime fixture, extended for 1.8.2 to read world settings,
+careers, need bands, a real MCA village, hangout venues, Chronicles and player careers, and to switch a Townstead
+system off and on again. Each companion jar was checked against Modrinth's published hash first.
+
+- **Forge 1.20.1-47.4.23, MCA 7.7.1-beta.5, Townstead 0.8.0** (Modrinth `b8VnGFDu`): bound through `api-v1`, variant
+  `api-v1-r2`, `FULL` with 25 of 25 capabilities, no unresolved member, all 17 event subscriptions wired. Settings:
+  20 systems, three need switches. `/townstead switchboard set systems.careers false` reached MCA: Quests through
+  `WorldSettingsChangedEvent` and withheld An Apprentice's Rank (`SYSTEM_OFF: careers`); the reset released it. 17
+  careers, the farmer's with its own rank names; a villager's career progress read from its own profile, and a
+  player awarded 10 career experience. Need levels with their bands, thirst and temperature reported as not
+  simulated. Seven hangout venues. In an MCA village the fixture built: one complete house in Townstead's building
+  view, no worksites, the 24 bread in the house's chest counted, no faction. Each of the three bundled Chronicle
+  templates recorded a story. All five new quests and the Larder loaded; the probe reported each read working where
+  the world had data for it.
+- **Forge, MCA 7.6.26, Townstead 0.7.6** (reflective): `FULL` with 15 of 15, the ten 0.8-only capabilities listed as
+  not offered, world settings reported as unknown; the four new quests that need 0.8 and the Larder withheld, naming
+  what is missing; Chronicles and player career experience unavailable.
+- **Forge without Townstead; NeoForge 21.1.250 with MCA 7.7.36 and Townstead 0.7.6; NeoForge without Townstead:**
+  each as above for its binding. Without Townstead, its 78 quests, 12 projects and 14 situations are withheld and 189
+  quests load; nothing else changes.
+- **Found by these rows and fixed:** a jobless villager read as practising `minecraft:none` (above, under careers),
+  and the probe leaving out the village-scoped reads when it had no village to read.
+- **Observed, not changed:** Townstead 0.8.0's daily career-experience cap is soft. Past the cap, the track's
+  `over_cap_percent` (25 unless a datapack says otherwise) still lands, so an award of 100,000, after 25 earlier
+  that day, landed 25,161 and the next award was not refused; on 0.7.6 the same award landed 215 and the next one
+  was refused. Rewards report what landed either way.
+- **Not run:** anything that needs a game client (the journal page, the log's new constructor, keyboard and screen
+  checks, MCA: Conversations beside it), credit from live work, hangouts and conversations (Townstead posts those
+  only from villagers' own behaviour), a 100-villager performance check, and Townstead 0.8.0 on NeoForge, which has
+  no release.
+
+### Not done (outside MCA: Quests)
+
+- Townstead's own MCA: Quests journal page, the exact-order and product counts, idempotent Chronicle emission, a
+  building-tracker entry point and snapshots for clothing, aspects, personas and rebirth all need Townstead to
+  publish something it does not yet; each is written up in `docs/TOWNSTEAD_API_REQUESTS.md`, and the features
+  that need them stay unavailable rather than built on Townstead internals.
+
+### Tests
+
+- New: `ApiCapabilityProbeTest`, `TownsteadFeatureAvailabilityTest`, `TownsteadCareersTest`,
+  `TownsteadCareerBindingTest`, `TownsteadEventObjectivesTest`, `TownsteadChroniclePolicyTest`,
+  `JournalReadModelTest`, `TownsteadJournalContractTest`, `TownsteadRewardOutcomeTest`. Updated:
+  `ApiTownsteadBridgeTest` (drift now unbinds its dependents; finer reasons), `ApiTownsteadEventsTest` (seventeen
+  subscriptions; an optional one failing costs only its capability), `ReliabilityWireShapeTest` (protocol 20),
+  `ContentTotalsTest`; `FakeTownsteadApi` implements the settings and politics facades; `FakeTownstead` takes
+  scripted answers. `TownsteadCareersTest` covers the jobless villager. The disposable Townstead runtime fixture
+  (`tools/townstead-runtime-test`, never shipped) gains the 1.8.2 rows listed under Verified.
+
+### Documentation
+
+- `TOWNSTEAD.md`: install (0.8.0 released for Forge only), capability health, the ten new capabilities, world
+  settings, career binding and migration, player careers, building scope, the new objectives, conditions,
+  reward outcomes, workforce modes, Chronicles, the journal and client API, and what 0.8.0's API does not allow.
+  `DATAPACK.md`: the new project objectives, workforce fields and capability ids. `CONFIG.md`: `recordChronicles`.
+  New: `docs/TOWNSTEAD_API_REQUESTS.md`. `CLAUDE.md`: the client-only `api/client` package.
+
+## [1.8.1] - 2026-10-30
+
+**Quest work counts where the quest says it does.** A player on 1.7.1 reported Mend the Village Well stuck
+at 0/8, stone bricks placed a few blocks from a marker the tracker showed at (-272, 0, 48) while they stood at
+about Y 146. The well asks for 8 stone bricks within 12 blocks of the nearest village, and
+`build_near_location` measured that 12 in three dimensions from the anchor's own Y. A village anchor's Y is
+not a place anyone builds — and this one was very probably the vanilla structure locator's answer, a chunk
+corner always at Y 0, which `nearest_village` falls back to when MCA knows no village near the giver. Every
+brick at Y 146 was outside a 12-block sphere centred at Y 0, so nothing counted, while the tracker, which
+measures across the ground, said the player was there. `defend_location` had the same flaw. The reporter's
+world was not available: the vanilla provider is inferred from the chunk-aligned X/Z and the Y of 0, not
+observed.
+
+1.8.1 fixes that and the adjacent ways accepted work could fail to count: destinations that moved or lost
+their world, positions that collided across worlds, wall torches, multi-block and vetoed placements, the
+interaction route MCA actually uses, trade matching, and objectives that could never advance. The well's JSON
+is not touched — its count and radius are the same — so copies already accepted carry on without a
+definition-change pause, and the reported quest advances on its next valid brick. The NeoForge 1.21.1 port
+carries the same changes.
+
+### Fixed — building and defending a village at the height it stands
+
+- **Village areas are measured across the ground.** `build_near_location` and `defend_location` measure
+  their `radius` horizontally around a village anchor (`home_village`, `nearest_village`,
+  `nearest_other_village`), at any height, whether MCA or the vanilla locator placed the centre. Around a
+  `bed`, `workstation`, `villager`, `giver_pos`, `coords` or `townstead_building` the radius stays a sphere,
+  so a target that is a real point keeps its height. The rule follows the anchor's type, never a coordinate's
+  value — a village whose centre really is at Y 0 behaves exactly the same — and the authored radius is never
+  widened (the well is still 12). The boundary is inclusive, measured block-centre to block-centre (a kill
+  from where the foe fell), in `long` arithmetic so world-border coordinates cannot overflow. One shared
+  evaluator, `quest.target.ObjectiveArea`, replaces the two copies of the distance check.
+- The `near` of `breed_animals` and `tame_animal` uses the same area.
+- `talk_to_profession`'s `at_location_of` measures a vanilla-located village destination horizontally too.
+- `nearest_other_village` selection (`McaCompat.findNearestVillageIdExcluding`) and the
+  `mcaquests:giver_distance_from_village` condition compare village centres on X and Z. A village on the hill
+  behind the giver no longer loses to one further down the road, and a giver standing in their own square
+  below a hill-top centre is no longer "far from home". `require_outside_border` is unchanged.
+
+### Fixed — a job's place is decided when it is accepted, and kept
+
+- **`home_village` and `nearest_village` are bound at acceptance**, from the giver the player is talking to
+  and the world they are both in, as `townstead_building` and `nearest_other_village` already were. They used
+  to be resolved again on every poll through the giver, so an unloaded giver emptied a home-village job, and
+  `nearest_village` then measured from the *player*: walking to another town changed which village the job
+  meant. The binding records the world, who placed it (MCA, the vanilla locator, a building) and whether its
+  position is only an estimate.
+- **The vanilla-village fallback is pinned and bounded.** It searches from the giver's position at acceptance,
+  in the acceptance world — recorded on the quest, so walking off or a restart cannot restart it from
+  elsewhere — and accepts a village start only within the anchor's own `radius`, horizontally. It used to
+  search from the player, bounded only by the search's budget of up to 100 placement regions, so a "nearest"
+  village could be thousands of blocks away; the budget now scales with the radius. While it runs, the quest
+  says it is finding the destination; when nothing lies within the radius it says so, keeps the progress and
+  retries every five minutes.
+- **MCA can enrich a binding, never move it.** A vanilla-located village that MCA later takes over (MCA's
+  border, with its own 32-block margin, contains the bound position) gains the MCA village id, so arrival and
+  village-resident checks use the border; the bound position stays where it was.
+- **Quests accepted before 1.8.1 recover only from evidence.** A `home_village` job binds to the village
+  recorded for the giver at acceptance; a `nearest_village` job adopts the vanilla fallback 1.7.x recorded for
+  it (the reported well very probably has one), or is chosen from the giver the next time the giver is loaded.
+  It is never chosen from where the player happens to be; until then the log says so, and an operator can
+  bind it.
+- Live anchors (the giver, a villager, a bed, a workstation) are read in the acceptance world first, then the
+  player's; `coords` mean the acceptance world. An unloaded giver is not treated as dead or gone.
+
+### Fixed — destinations in another world
+
+- **A bound destination keeps its world.** The frozen dimension was dropped on the way from the saved
+  binding to the objectives, so the Overworld's coordinates could be evaluated, and drawn, in the Nether.
+  `LocationAnchor#resolveTarget(player, active, level)` now answers only in the destination's own world,
+  which covers `reach_location`, `escort_entity`'s freezing, `talk_to_profession`'s `at_location_of`, source
+  hints and the build and defence areas. Guidance carries the destination's world, so a player elsewhere is
+  told which world the job is in instead of being given nothing or a marker through bedrock. Work in another
+  world is refused before any coordinate is compared. Progress outside the quest's own world is otherwise
+  untouched: dimension, biome, gathering and exploration objectives still work anywhere.
+
+### Fixed — the same coordinates in another world
+
+- **Counted positions carry their world.** `place_block` and `build_near_location` remembered a position as
+  three coordinates, so a brick counted at (10, 64, 10) in the Overworld blocked a legitimate one at
+  (10, 64, 10) in the Nether. They are now kept per dimension. `break_block`'s memory of blocks the player
+  placed is per dimension too, so a block placed in one world no longer stops a natural block at the same
+  coordinates in another from counting; the 512-position cap is unchanged.
+- **Older history is kept, not guessed.** Positions saved before 1.8.1 have no world. They stay as
+  tombstones that refuse those coordinates in every world — they can never let a position count twice — and
+  an operator who knows the world can assign it (`legacy-dimension`, below). Nothing is transformed on load,
+  so relogs, restarts and `/reload` cannot apply anything twice.
+- **A count is never recomputed from the position set.** `build_near_location` used to set its count to the
+  number of positions it remembered, so a copy saved with a count and no positions dropped to 1 on its next
+  brick. Each new position now adds one.
+
+### Fixed — Torch the Dark accepts torches on walls
+
+- A torch on a wall is `minecraft:wall_torch`, which "exactly `minecraft:torch`" refused — in a quest about
+  lighting the wall. A new block tag, `mcaquests:ordinary_torches`, is exactly the standing and the wall torch
+  (soul and redstone torches are not in it), named "Torches (standing or on a wall)", and Torch the Dark uses
+  it. The block matcher itself is unchanged: nothing else starts treating two blocks as one item.
+- Copies already accepted are upgraded in place with every counted torch kept, by a reviewed correction
+  (`quest.BundledCompatibleMigrations`, the progress-keeping sibling of 1.8.0's upgrade): only for the
+  definition this mod ships, only from the exact old objective, once (`1.8.1/ordinary-torches`). A datapack's
+  own Torch the Dark keeps the ordinary drift protection.
+
+### Fixed — placements that make more than one block, and placements another mod vetoed
+
+- **One placement path for quests and projects** (`event.PlacementEvidence`). Forge's multi-block placement
+  event (`EntityMultiPlaceEvent`) describes only its first block; every other block the same action placed was
+  invisible to both the personal and the project handlers. Every snapshot is now read and grouped into logical
+  objects: a bed's head belongs to its foot and the upper half of a door or tall flower to its lower half, so
+  four beds count as four, while independent blocks placed together each count. A position reported twice
+  counts once, and air is not an object.
+- **Credit waits for every veto.** The handlers ran at `LOWEST`, but another listener at the same priority
+  can still cancel after them and Forge then puts the old blocks back. Credit is now committed at the end of
+  the tick, only for a position that still holds what was placed (the exact state when the action replaced
+  the same block, so a doubled slab that was rolled back is not mistaken for a placement), and only to the
+  quest copies the player held when they placed it — never to one accepted since, or to anyone after they
+  left. A vetoed placement leaves nothing in any position memory. **Projects previously ignored cancellation
+  altogether**; a claim-protected placement could count for one.
+- **Automation is nobody's work.** A fake player earns no quest or project credit for placing or breaking
+  blocks, and nothing is ever attributed to a nearby real player.
+- A bulk placement settles each player's quests once, not once per block, and a refusal is not shown when
+  something in the same batch counted.
+
+### Fixed — tending and curing through MCA's own right-click
+
+- `heal_entity` and `cure_villager` listened only to `EntityInteract`. MCA answers a right-click from
+  `interactAt`, which Forge reports as `EntityInteractSpecific`, and when that succeeds the client never sends
+  the packet `EntityInteract` is fired for — so a remedy used on an MCA villager could reach neither
+  objective. Both routes are now read, the second report of one click is dropped, and the click is settled at
+  the end of the tick once its final cancellation is known: a cancelled click neither counts nor costs a
+  remedy. The villager's health and infection are read as the click found them, before MCA's handling of the
+  same click could change either.
+- With `consume`, the remedy is charged once, from the hand that was used and only if it is still there, and
+  one remedy pays for one tending however many quests the click satisfied; a creative player is not charged.
+  Main hand only, as before. `heal_entity` remains a tending objective: it does not heal anybody or measure
+  health restored. `legacyInteractDelivery` is unchanged and still an explicit opt-in.
+- A cure given in the first second after accepting is no longer lost: the infection is read at acceptance.
+
+### Fixed — trading with the merchant the quest names
+
+- `trade_with_villager`'s `profession` is matched under `professionMatchingMode`, for the marker and for
+  credit, exactly as `talk_to_profession` matches it; it compared ids exactly, so a profession that counted for
+  talking could fail for trading. A named or family `villager` is bound at acceptance and matched through that
+  binding, so the merchant the log names is the one whose trades count. A `profession` alone stays open: any
+  such merchant will do. Completed trades count; opening the trade screen does not.
+
+### Fixed — objectives that could never advance
+
+- **Empty tags.** An objective whose block, item or entity tag is bound and empty can never advance, and was
+  only an operator warning: the quest was offered and an accepted copy sat at 0 in silence. It is now not
+  offered, and an accepted copy shows "Paused: nothing on this server is in …" in place of its counter, keeps
+  its progress, has its deadline frozen as for a missing optional mod, and resumes on its own when the tag
+  fills (`quest.target.TagAvailability`). Nothing is concluded before tags are bound. Covers `obtain_item`,
+  `craft_item`, `fish_item`, `heal_entity`, `cure_villager`, `deliver_to_villager`, `break_block`,
+  `place_block`, `build_near_location`, `kill_entity`, `defend_villager`, `defend_location`, `breed_animals`,
+  `tame_animal` and `interact_block` (whose empty tag was deliberately not "missing", and still could not be
+  completed). The villager offer gate and the lost-target pause of the villager objectives are kept.
+- **`enter_structure`** checked that its structure exists only when offering. A copy whose structure stops
+  existing (a datapack or mod removed) now pauses with that said, and resumes if it returns.
+- **`escort_entity`** replaced the relative offer gate every other villager objective has, so an escort of a
+  relative who does not exist could still be offered and then sit at 0. It now adds its destination check to
+  that gate rather than replacing it.
+
+### Added — the rule, the area and the reason where the player can see them
+
+- **The quest log states the rule** under each unfinished area objective: "Place 8× Stone Bricks within 12
+  blocks horizontally of the marked village centre, at any height. Each new position counts once. Place them
+  after accepting this quest." — or, around a point, within so many blocks of it; that a vanilla-located
+  centre is approximate while the outlined area is exact; which world the job is in when the player is
+  elsewhere; and the destination's state while it is being found or waits for its giver. A quest with a
+  possession or hand-in objective says which slots count — backpacks and other storage are never searched.
+- **Show area** on the log (the village button) outlines exactly the area the server credits, with the line
+  above the hotbar saying whether the looked-at block is inside, as a project's build area does; a second
+  click hides it.
+- **A horizontal area's coordinates are written without a height** ("-272, ~, 48"; copied as `-272 ~ 48`), and
+  the marker stands on the terrain the client has loaded, so a locator's Y 0 is never shown as a place to dig
+  toward.
+- **Work of the right kind that did not count is explained** on the action bar: outside the marked area by so
+  many blocks, this position already counted, the job is in another world, the destination is still being
+  found or is unavailable, or the quest is paused. Only for the material or foe an active objective asks for;
+  the followed quest first; at most one line every two seconds; never when the same action counted.
+
+### Added — inspecting and repairing an accepted quest
+
+- `/mcaquests debug active <player> [instance]` (op level 2) lists a player's quests with their instance ids,
+  or inspects one accepted copy — which `debug quest`, an offer explanation, never could: giver and whether
+  it is loaded, accepted and current objective fingerprints, reviewed upgrades, why it is paused and its
+  suspended time, each objective's progress and counted positions per world (and any legacy ones), the
+  self-placed memory, the bound villager, delivered units, each destination's binding status, world,
+  provenance, approximation, selection and work radius and how it is measured, a running or finished search,
+  the last refusal, the definition's source pack, the protocol, and the copy's repair log.
+- `/mcaquests quest repair <player> <instance> <operation>` (op level 3) previews one repair to one objective
+  of one copy and changes nothing; the same command with `confirm` (and an optional reason) within five
+  minutes applies exactly that, and is refused if the copy changed in between. `rebind <objective>
+  giver|here` re-chooses a village or building destination from the giver's current state or binds it where
+  the operator stands; `legacy-dimension <objective> <dimension>` gives positions recorded before 1.8.1 their
+  world; `credit <objective> <amount>` adds explicit, bounded compensation to counted work (never possession,
+  deliveries, time or arrival) and never completes or rewards a quest by itself. Deliveries, rewards, history
+  and projects are never touched, nothing is scanned from the world and awarded, and every repair is written
+  to the copy's repair log (kept to 16 lines) and the server log with operator, time, change and reason.
+  `<instance>` is an instance id, an unambiguous prefix of one, or a quest id the player holds exactly once;
+  anything ambiguous is refused. `... preview` shows the same inspection as `debug active`.
+
+### Compatibility
+
+- **Network protocol 19** (was 18): `GuidanceTarget` carries whether it is a horizontal area,
+  `QuestLogEntry` carries its rule lines and whether it has an area, `ScopeGeometry.Shape` gains
+  `HORIZONTAL_RADIUS`, and `QuestAreaRequestC2SPacket` is new (appended, so no existing id moved). Client and
+  server must both be 1.8.1.
+- **Saves: additive keys only.** A frozen destination may carry `provenance` and `approximate` (still schema
+  1); an active quest `location_searches` and `repair_log`; an objective's progress `visited_dim`, and
+  `break_block`'s memory `placed_at`, `placed_in` and `placed_dims`. Every 1.8.0 save loads unchanged. A 1.8.0
+  build ignores the new keys, so downgrading is not seamless: it would not see positions counted under 1.8.1
+  or the new self-placed memory, and would resolve village destinations live again.
+- No config keys and no mixins changed. The MCA range is unchanged; the MCA binding manifest was also
+  replayed against MCA 7.7.1-beta.5 (the reporter's build) and resolves.
+- **API.** New: `quest.target.ObjectiveArea`, `LocationSearch` and `TagAvailability`;
+  `quest.objective.AreaObjective` and `WorkOutcome`; `quest.BundledCompatibleMigrations`;
+  `quest.QuestRepair`; `event.PlacementEvidence` and `event.QuestWorkFeedback`;
+  `network.QuestAreaRequestC2SPacket`. `LocationAnchor#binding`, `#bindAtAccept`, `#area`,
+  `#effectiveNearestRadius` and `LocationAnchor.Binding`; `FrozenLocation` components `provenance` and
+  `approximate` (the six-argument constructor is kept), `FrozenLocation.Provenance`, `vanillaVillage`, `live`,
+  `effectiveProvenance`, `withVillage`, `samePlace`; `ActiveQuest#enrichLocation`, `#rebindLocation`,
+  `#unbindLocation`, `#frozenLocations`, `#locationSearch`, `#recordLocationSearch`, `#repairLog`,
+  `#recordRepair`; `ObjectiveProgress#hasVisited(ResourceLocation, BlockPos)`,
+  `#addVisited(ResourceLocation, BlockPos)`, `#legacyVisitedCount`, `#visitedCountsByDimension`,
+  `#assignLegacyVisited`; `BreakBlockObjective.rememberPlaced` / `consumePlaced` with a dimension,
+  `legacyPlacedCount`, `placedCount`, `assignLegacyPlaced`; `BuildNearLocationObjective#credit`,
+  `DefendLocationObjective#credit`, `HealEntityObjective#tend`, `CureVillagerObjective#onInteract(…,
+  infectedAtClick, …)` and `#prime`, `TradeWithVillagerObjective#matchesProfession`; `GuidanceTarget`
+  component `horizontal` (the nine-argument constructor is kept) and `#asHorizontal`; `QuestLogEntry`
+  components `notes` and `hasArea` (the eleven-argument constructor is kept); `ScopeGeometry.horizontalRadius`;
+  `McaCompat.horizontalDistanceSqr`; `QuestNetwork.protocolVersion`; `QuestManager.sendQuestArea`;
+  `ProjectManager.onProjectPlacements`. Deprecated and kept: `ObjectiveProgress#hasVisited(BlockPos)` and
+  `#addVisited(BlockPos)`, `BreakBlockObjective.rememberPlaced` / `consumePlaced` without a dimension — they
+  record world-less legacy entries. Removed: `QuestProgressEvents.onBlockPlaced` and
+  `ProjectProgressEvents.onBlockPlaced` (event listeners, replaced by `PlacementEvidence`). Changed meaning:
+  `LocationAnchor#resolveTarget(player, active, level)` and `#resolve` answer empty when the destination is in
+  another world, and `#frozen` answers for the four bound anchors. The compile-only API jar's read model gains
+  `LocationSearch` and `ObjectiveArea`.
+- **Datapack-visible behaviour**: everything above under "Fixed" — village areas measured horizontally;
+  `home_village` and `nearest_village` bound at acceptance; a vanilla fallback bounded by the anchor's radius
+  (a giver with no village within it now gets "no village found" rather than a distant one); empty tags
+  refuse offers and pause accepted copies; `trade_with_villager` professions normalised; the escort relative
+  gate; placements counted as logical objects, after vetoes, never for automation; `mcaquests:ordinary_torches`.
+- Translation keys (en_us, pt_br, es_es and zh_cn), all new:
+  `mcaquests.guidance.destination.{searching, unbound, not_found}`,
+  `mcaquests.rule.work.{place, defeat}`, `mcaquests.rule.destination.{searching, unbound, not_found,
+  unavailable}`, `mcaquests.rule.area.{horizontal.place, horizontal.defend, sphere.place, sphere.defend,
+  approximate, dimension}`, `mcaquests.rule.{possession, hand_in}`,
+  `mcaquests.work.{place.outside, defend.outside, place.already_counted, dimension, pending, unavailable,
+  paused}`, `mcaquests.tag.mcaquests.ordinary_torches`, `mcaquests.unofferable.empty_tag`,
+  `mcaquests.objective.unavailable.{empty_tag, unknown_place}`, `mcaquests.hud.coords_xz` and
+  `mcaquests.tooltip.{show_area, hide_area}`. No existing text changed.
+
+### Content audit (recorded, not changed)
+
+Every built-in, conditional-pack and situation objective that counts placements, kills or breaks was
+inventoried against its text: 29 files with 33 `build_near_location` and 15 `defend_location` objectives; no
+bundled `breed_animals` or `tame_animal` uses `near`.
+
+- **Quests named after a physical feature count a circle around the village centre.** Mend the Village Well
+  (12), Rebuild the Wall (24), Torch the Dark ("ring the village edge", 24), Hold the Gate and The Last Stand
+  (20), and the gate situations (24) find no well, wall or gate: their area is the radius around the bound
+  village centre, which in a large village may not reach its edge. Their radii and dialogue are unchanged — a
+  changed radius is a changed objective, and every held copy would pause — and the quest log's rule line now
+  says what actually counts. Whether any of these should get a larger radius or different wording is a
+  content decision left open.
+- Floor and hanging lanterns are one block and both count; so are chains in any axis. `minecraft:candle` is
+  the undyed candle only, and adding candles to a counted position does not count it again.
+  `minecraft:white_bed` is white beds only (the objective line names the colour). Stone-brick slabs and
+  stairs are not stone bricks. `minecraft:flowers` includes tall flowers, which count once per plant.
+
+### Known issues (recorded, not changed)
+
+- A cure that replaces the villager with a new entity is not followed: `cure_villager` tracks the bound
+  villager's UUID. Whether MCA 7.7.1's cure keeps the UUID was not verified.
+- Positions saved before 1.8.1 refuse their coordinates in every world until an operator assigns them; this
+  can cost a player one position per old entry and can never award one twice.
+- The last refusal `debug active` shows is kept in memory only, and is lost on restart.
+
+### Tests
+
+- New: `ObjectiveAreaTest` (the reported placement, every height, the inclusive boundary, point anchors
+  staying spheres, the metric following the anchor type, another world refused first, world-border
+  coordinates, the outline agreeing with the predicate block for block, the bounded fallback candidate and
+  search budget), `BuildNearPlacementTest` (eight bricks at Y 146 take the well to 8, re-placing counts once,
+  slabs and stairs refused, every refusal reason with nothing remembered, a count-only legacy copy going up
+  rather than down, a legacy position as a tombstone, a coordinate target far above its radius),
+  `DimensionContributionHistoryTest` (same coordinates in two worlds, idempotent round trips, legacy
+  tombstones, assigning a world once, malformed entries, the per-world self-placed memory, its 512 cap and
+  legacy-first eviction), `PlacementEvidenceTest` (beds, doors and tall flowers as one object, bulk placement,
+  four beds, a vetoed placement, a rolled-back doubled slab), `BundledCompatibleMigrationsTest` (the shipped
+  tag and quest, a held copy continuing with its torches, a datapack override and an unknown shape keeping the
+  drift pause), `DestinationBindingPersistenceTest` (provenance round trips, a 1.8.0 record, an unknown
+  provenance, enrichment that never retargets, a running search across a save, the legacy fallback record
+  surviving an upgrade, the bounded repair log), `ReliabilityWireShapeTest` (protocol 19, the horizontal
+  target, bounded rule lines, the horizontal outline, the area request), `GiverDistanceHorizontalTest`,
+  `VillagerTargetedAvailabilityChainTest` (a villager objective that overrides availability keeps the villager
+  rules — which caught the escort gate above) and `AcceptBindsDestinationsTest` (acceptance binds every
+  anchored destination right after the copy's villagers; read from the source, because `accept` needs a live
+  server and offer session).
+- `TradeWithVillagerCapitalRoleTest` still holds: ordinary trades keep their offer and suspension rules.
+
+### Documentation
+
+- README: where building and defending count, the Show area button, eligible inventory, and the two new
+  operator commands. DATAPACK.md: bound destinations, the area rule ("Where area work counts"), the
+  `place_block`, `break_block`, `build_near_location`, `defend_location`, `heal_entity`, `cure_villager` and
+  `trade_with_villager` rows, empty tags and `mcaquests:ordinary_torches`. CLAUDE.md's protocol line
+  reference. MODMAP regenerated (one block tag).
+
+## [1.8.0] - 2026-10-29
+
+**Correct item hand-ins.** A player on 1.7.1 with NeoForge 21.1.252 reported completed quests keeping the
+items they asked for. Several requests shipped with this mod asked for goods but were written so that they
+only checked the goods were there (`obtain_item`), or only counted making or catching them (`craft_item`,
+`fish_item`). Those objectives take nothing by design, so turning such a quest in paid the rewards and left
+the goods with the player. Egg Hunt with ten eggs completed and kept all ten; Ink and Quill kept its four
+ink sacs. Both were reproduced on the published 1.7.1 jars, NeoForge (21.1.252 and 21.1.248) and Forge
+(1.20.1-47.4.23), while a request that was always a real delivery was charged normally beside them. The
+content was identical on both loaders. This explains the report without any other mod involved. Whether
+the reporter met these particular quests is not known.
+
+1.8.0 corrects the content rather than the meaning of the objectives: possession and activity objectives
+still take nothing, and the corrected requests now use the delivery objectives that do. Quests a player is
+already holding are upgraded in place instead of being paused, and the inventory transaction now
+confirms that a hand-over really happened before paying for it. The NeoForge 1.21.1 port was the primary
+target; this Forge line carries the same content and logic changes, ported separately.
+
+It also makes `enableDefaultQuestPack = false` actually remove the built-in content, which it never had on
+either loader, and stops two adventure quests, Echoes Below and The Relic beneath the Well, from asking for
+their crafting materials twice.
+
+### Fixed — requests that kept the goods they asked for
+
+- **Sixteen requests now take what they ask for**, with an explicit `"consume": true` and the same item,
+  quantity and source hint: Coal for Winter (24 coal), Fresh Cuts (12 raw beef), An Unlikely Friend's errand
+  (6 apples) and its berry stage (4 sweet berries), The Chronicle's ink (4 ink sacs) and lost-book stages
+  (3 books), Sow Before the Rain (16 wheat seeds), A Taste of the Sea (2 pufferfish), Rabbit Run (6 rabbit
+  hide), Ink and Quill (4 ink sacs), Clay Works (16 clay balls), An Honored Envoy (8 paper), Spin a Yarn
+  (16 string), Berry Picking (12 sweet berries), Egg Hunt (6 eggs) and Kindling (16 sticks). Each was an
+  `obtain_item` and is now an `item_delivery`.
+- **A Splash of Color takes eight flowers.** It asks for any eight of `minecraft:small_flowers`, and
+  `item_delivery` names a single item, so it is now a `deliver_to_villager` to the giver (`"mode": "self"`)
+  that keeps the tag. Any mixture of small flowers counts and exactly eight are taken. It is handed over
+  with **Deliver** (or **Deliver & complete**) on the card, or one flower at a time with MCA's **Gift**;
+  carrying the flowers alone no longer completes it.
+- **Crafting commissions want the goods as well as the work.** Forge Ahead (2 shields), A Fine Bow (1 bow),
+  Cobbler's Apprentice (leather boots), Warm Blankets (6 white carpet), A Proper Kit (iron pickaxe) and Sharp
+  and Ready (iron axe) keep their `craft_item` objective and gain an `item_delivery` of the same goods after
+  it. A bought bow does not count as crafted, crafting credit stays earned if the bow is lost before the
+  hand-in, and the turn-in takes one bow, once.
+- **Fishing requests want the catch.** While the Rain Lasts (5 salmon), The Salmon Run (5 salmon) and Storm
+  Catch (4 cod) keep their `fish_item` objective, weather and failure rules, and gain the matching hand-in.
+  The fisherman template (A Good Haul) appends a hand-in of the same frozen `{catch}` and `{count}`, so the
+  goods asked for are always the ones the quest drew and nothing is re-rolled.
+- **The Ice and Fire armour orders hand the armour over** (optional Ice and Fire pack). Plates for the
+  Hippogryph's netherite hippogryph armour, and all four pieces of Barding for a Dragon, are now consuming
+  deliveries to the villager who fits them. The barding's ready line says the pieces are handed over
+  rather than laid out to be looked at. The pack still mounts only when Ice and Fire is installed.
+- **Three village requests reviewed as donations.** Embers and Wart's six nether wart are now handed over at
+  that stage (nothing later in the Ashen Remedy uses them), and its closing line no longer thanks the player
+  for blaze rods the quest never asked for. Honey for the Healer now takes the four honey blocks it says it
+  receives ("bottles and blocks both") as well as the eight bottles, which are not charged twice. Ink and
+  Index now takes the twelve books for its "shelf of blanks"; its paper transfer and placed lecterns are
+  unchanged.
+- Throughout, only the amount still owed is taken: goods handed over earlier with **Deliver** or **Gift** are
+  never charged again, surplus stays with the player, and worn armour and the offhand are left alone.
+
+### Changed — requests reviewed and kept as they were
+
+These requests ask the player to *have* or *make* something rather than hand it over, and they still take
+nothing. Their dialogue now says so, so a player is not left expecting a hand-in.
+
+- The Drowned Ledger asks to see the prismarine crystals and hear what was found, then says to keep them.
+  Echoes Below says the recovery compass, and everything carried out, is the player's. Trial by Fire says the
+  diamond blade stays the player's; its four blaze rods are still the payment. The Relic beneath the Well
+  now asks to see the finished pot and tells the player to keep it, instead of claiming it is on the
+  villager's shelf. Gold against Ash tells the player to keep the golden apple, fermented spider eyes and
+  gunpowder, because the cure in the next stage uses them. When Iron Sings says the anvil the player makes is
+  theirs. Salt and Lanterns, Deep Water Days and Working Tide say the catch is the player's to keep.
+  Echoes Below and The Relic beneath the Well also lose a possession line (next section).
+- The Accolade's iron sword (MCA Capitals pack) is still a show-only proof and is never taken.
+- **An `obtain_item` line now reads "Obtain N× item (yours to keep)"**, in every quest that uses it, custom
+  packs included. The objective's behaviour is unchanged.
+
+### Fixed — two requests that asked for their crafting materials twice
+
+A possession objective (`obtain_item`) is checked against what the player is carrying at turn-in. In these
+two quests the item the player had to craft is made from the goods that line asked to see, so crafting it
+used them up.
+
+- **Echoes Below** asked for four echo shards to be carried at turn-in *and* a crafted recovery compass,
+  whose recipe uses eight. A player who crafted the compass first needed twelve shards in all. It now asks
+  the player to enter the ancient city and craft the compass. The shards still have to come from the city:
+  its chests are the only place they drop, and the compass needs eight.
+- **The Relic beneath the Well** asked for two pottery sherds to be carried at turn-in *and* a crafted
+  decorated pot. A pot made from those two sherds, which is what the quest asks for ("make something whole
+  out of them"), used them up, so the player needed two more or had to make the pot from bricks. It now asks
+  the player to enter the trail ruins and craft the pot. The craft line cannot tell what a pot was made from,
+  so a pot made only from bricks also counts, as it always did for that line.
+- Only the possession line between the visit and the craft was removed. The givers, conditions, rewards and
+  dialogue are unchanged, and neither quest takes anything at turn-in. The removed line's marker, which
+  pointed to the ancient city or the trail ruins until the goods were carried, went with it: the visit
+  objective still points there until the player has been inside, and after that no marker is shown until
+  the item is crafted and the giver can take the quest.
+- **Copies already held are upgraded, not paused.** A shorter definition is one the drift protection pauses
+  as "definition changed". Progress is stored by position, so a rebase would also have read the craft's
+  credit against the wrong objective. Each removal is listed in `quest/BundledObjectiveMigrations` with the
+  exact 1.7.1 objective, checked against 1.7.1 builds of both loaders, and applies under the
+  same rules as the upgrades below. A copy accepted with the 1.7.1 shape drops that position and the craft
+  moves up one place with its progress: a compass or pot already crafted stays crafted, and the visit stays
+  made. A copy saved before 1.7.0 is realigned the same way when anything is stored from the removed
+  position on. A datapack override, or a copy in any other shape, keeps the ordinary drift protection.
+- The `mcaquests:pottery_sherds` item tag still ships, although no bundled quest uses it now.
+
+### Fixed — quests already accepted are upgraded, not paused
+
+A corrected objective changes the definition a held quest was accepted with, which 1.7.0's drift
+protection pauses as "definition changed". For the corrections above that would have stranded every
+affected quest a player was holding, so each one is now listed with the exact 1.7.1 objective it replaces
+(`quest/BundledObjectiveMigrations`). Fingerprints are derived through the real codec and checked against
+the published 1.7.1 jar.
+
+- A held copy is upgraded in place only when the quest's definition comes from MCA: Quests itself, the
+  loaded definition is the one 1.8.0 ships, and the copy was accepted with exactly the 1.7.1 shape. A
+  replaced position starts again with a clean, current-schema delivery ledger and nothing paid: carrying
+  the eggs made the old objective true, but it was never a payment. For A Splash of Color this matters
+  twice, because a `deliver_to_villager` reads an old count of 1 as a finished hand-in, and the clean ledger
+  ensures no historical observation becomes a donation. Appended hand-ins start unpaid. A removed position
+  (the two quests above) is dropped, and every objective after it keeps its progress one place up.
+  Everything else the copy holds is kept: its identity, giver, bindings, accepted time and deadline, frozen
+  template values and reward rolls, crafting and fishing counts, pause accounting, and every genuine earlier
+  deposit.
+- A datapack that overrides one of these quests under the same id keeps its own meaning and is never
+  upgraded. Which pack a quest's file came from is now recorded at every reload (`QuestRegistry.sourceOf`).
+  Forge 1.20.1 names this mod's resources after the jar file (`mcaquests-1.8.0.jar` on the test server),
+  so that name is looked up through the mod list rather than guessed, and a renamed jar is still
+  recognised. A copy matching nothing reviewed keeps the ordinary
+  drift protection, with one log line saying why. A copy saved before 1.7.0, with no fingerprints, follows
+  the established adoption rule, but a changed position that still holds something from before is reset
+  first. An institutional commission copy (MCA: Kingdoms) reads its own frozen snapshot and is never
+  upgraded.
+- The upgrade runs the first time each copy is read after a load or `/reload`, before anything can pause it,
+  pay it or show it. It happens once: the copy is marked (`content_migrations`) and `/mcaquests debug
+  delivery` names it. Completed quests are never reopened, re-billed or refunded, and nothing is taken from
+  an inventory on login.
+- **Any appended objective starts from fresh progress.** Progress is stored by position and never trimmed,
+  so a position a definition once had and lost — through an operator rebase, say — could still hold that
+  old objective's count or ledger, and an objective appended there later would inherit it. The drift check
+  now gives each newly adopted position fresh progress (`QuestDrift.drifted`).
+
+### Fixed — a hand-over is paid only once it is verified
+
+- **`InventoryTransfer.Plan#commit()` checks what it wrote.** It used to return success whenever no write
+  threw. A container that accepts `setItem` and keeps its old contents, a destination that drops an insert,
+  or a listener that puts back the stack it was told to remove all counted as a payment. After every write
+  and synchronous `setChanged` callback, each inventory involved must now hold exactly what was planned,
+  slot for slot: item, count and data components, and every slot, not only the written ones. On a mismatch
+  the plan restores its snapshot and verifies the restore. The new `Plan#outcome()` reports `COMMITTED`,
+  `REFUSED` (stale, reused or reentrant; nothing written), `RESTORED` or `AMBIGUOUS`, and `Plan#failureDetail()`
+  names the first slot that disagreed (item and count only).
+- **A hand-over that could not be undone holds the quest instead of retrying it.** Nothing is credited for
+  an `AMBIGUOUS` commit. The quest copy is held (`transaction_fault`, saved with it): it takes no more goods,
+  cannot be turned in, its deadline is frozen, and the player is told an operator has to check it. At turn-in
+  the provisional claim stays set rather than being reset into a retry that could charge the player twice.
+  `/mcaquests quest release <player> <id> [confirm]` releases it after an operator has looked. Nothing is
+  refunded or charged by guesswork. A `RESTORED` failure releases the claim as before and tells the player
+  the hand-over was undone (`TRANSFER_FAILED`) instead of telling them to try again.
+- **Deliver & complete completes the copy it paid.** With two copies of one quest held at once (two givers of
+  the same repeatable request, say), completion picked the first complete copy of that quest id, so paying
+  one copy could complete the other and leave the paid one open. The request already names its copy, and
+  `QuestManager.turnIn` now takes it. The packet is unchanged, and the commission-board menu refresh is
+  kept.
+- **MCA: Kingdoms faction standing is granted only after the hand-over has committed.** It was granted
+  between claiming the turn-in and moving the goods, so a hand-over that then failed left standing awarded
+  for a turn-in that never happened, and the retry awarded it again. It is now granted after the goods have
+  moved, been verified and been credited. It is still all-or-nothing and can still refuse the completion,
+  but a refusal now leaves the goods paid in the ledger, so the retry does not charge for them twice.
+
+### Fixed — `enableDefaultQuestPack`
+
+- **Turning `enableDefaultQuestPack` off now removes the built-in content.** It never did, on either loader.
+  The filter recognised this mod's own files by a `mod:mcaquests` pack id, but Forge 1.20.1 names a mod's
+  resources after its jar file (`mcaquests-1.8.0.jar`) and NeoForge 1.21.1 names them `mod/mcaquests`.
+  Nothing ever matched, so every built-in definition loaded whatever the switch said. `BuiltinPack` now uses
+  the recognition the 1.8.0 upgrade uses, which knows each loader's spelling and looks the jar's file name up
+  through the mod list rather than guessing it.
+- **It covers what the documentation always said:** every quest, project, situation, title, tier ladder and
+  voice pool this mod ships, including the quests and situations in its optional-mod packs (Ice and Fire,
+  Bountiful, MCA Capitals). Those packs' own `enableBuiltinContent` switches still decide whether a pack is
+  mounted at all. The Bountiful pools and decree and the Ice and Fire entity tag in those packs are other
+  loaders' data and are not touched. A world datapack's override of a built-in file is kept, because the
+  switch looks at which pack won the merge, not at the namespace. The check matches this mod's id exactly,
+  so a mod whose id merely contains `mcaquests` (such as `mcaquests_rt`) is not mistaken for it.
+- The switch is read at every datapack load (server start and `/reload`). While it is off, each of the six
+  loaders logs one line saying how many built-in definitions it skipped and how many datapack overrides of
+  built-in files it kept, so an owner can see it took effect.
+- **A quest a player holds when the switch goes off says why it stopped.** Its definition is gone, so like any
+  quest whose definition is missing it stays in the log, paused (the outage ledger stops its clock), and can be
+  abandoned. Its line now reads "Quest paused: this server has turned off MCA: Quests' built-in quests." A
+  quest from an optional-mod pack would otherwise have blamed its mod ("required content from MCA Capitals is
+  unavailable") with that mod installed. The quest loader records which ids the switch skipped
+  (`QuestRegistry.isSwitchedOff`).
+
+### Added — diagnostics
+
+- **`/mcaquests debug delivery` explains item quests that take nothing.** For every active quest with an
+  item-related objective it now names the pack the definition came from and whether the copy is in progress,
+  paused by a definition change, upgraded in place, held after a failed hand-over, or claimed without
+  finishing. For each delivery it gives the policy (taken and consumed, taken and transferred, or shown
+  only), the item or tag and count, `consume`, the destination, ledger units, units outstanding and the units
+  carried in the slots a hand-over may take from, and says when an objective is fully paid. Possession,
+  crafting and fishing objectives are listed as "no hand-in, the player keeps the goods". Before this, an
+  "item quest" built on them was reported as having no deliveries at all. The Gift bridge summary is
+  unchanged.
+- `/mcaquests quest release <player> <id>` (op level 3): preview, then `confirm`, for a copy held after a
+  hand-over that could not be verified undone.
+
+### Compatibility
+
+- **Network protocol unchanged (18)**; no packet or serialized enum changed shape. The delivery ledger stays
+  at schema 1. No config keys or mixins changed; the description of `enableDefaultQuestPack` in the generated
+  config file now says what it covers.
+- **A server that already had `enableDefaultQuestPack = false`** now gets what it asked for: after updating,
+  the built-in content is gone. Quests players already hold from it stay in their quest log, paused, and
+  can be abandoned. Set it to `true` to keep the built-in content.
+- Save: an active quest may carry two new, optional keys, `content_migrations` (a list of upgrade ids) and
+  `transaction_fault` (text). Both are absent on every copy that never needed them. A 1.7.1 build ignores
+  them, but it would read an upgraded copy's 1.8.0 fingerprints against the 1.7.1 definition and pause it,
+  so downgrading after the upgrade is not seamless.
+- `InventoryTransfer.Plan#commit()` no longer throws `IllegalStateException` when a rollback cannot be
+  verified. It returns `false`, and `outcome()` reports `AMBIGUOUS`. New: `InventoryTransfer.Outcome`,
+  `Plan#outcome()`, `Plan#failureDetail()`; `DeliveryResult.TRANSFER_FAILED` and `TRANSFER_UNRESOLVED`;
+  `DeliveryService.failedCommit`, `DeliveryService.holdForReview`, `TurnInPlan#outcome()` and
+  `#failureDetail()`; `DeliveryLedger.initializeClean`; `ObjectiveProgress#isEmpty()`;
+  `ActiveQuest#resetProgress`, `#removeProgress`, `#contentMigrations`, `#hasContentMigration`,
+  `#addContentMigration`, `#transactionFault` and `#setTransactionFault`; `QuestRegistry.sourceOf`, `QuestRegistry.isSwitchedOff`
+  (and the test seam `replaceAllForTest`); `BuiltinPack.isBundledSource`; the `quest.BundledObjectiveMigrations` class;
+  `QuestManager.turnIn(player, villager, questId, instance)`; `QuestManager.previewRelease` and
+  `applyRelease`. Every existing signature and objective meaning is unchanged.
+- Datapack-visible: `mcaquests:item_delivery` takes one `item`, never a `tag`. That was always true, and
+  DATAPACK.md wrongly listed an "item target"; it now says so and points to `deliver_to_villager` for tags.
+  A newly appended objective no longer inherits stale progress left at its position.
+- Translation keys (en_us, pt_br, es_es and zh_cn): new `mcaquests.delivery.result.transfer_failed`,
+  `mcaquests.delivery.result.transfer_unresolved`, `mcaquests.quest.suspended.transfer_held`,
+  `mcaquests.quest.suspended.builtin_off` and
+  `mcaquests.command.debug.delivery.{copy, state.active, state.paused, state.migrated, state.held,
+  state.claimed, policy, policy.consume, policy.transfer, policy.proof, paid, kept, kept.possession,
+  kept.craft, kept.fish}`. Changed text: `mcaquests.objective.obtain_item`,
+  `mcaquests.command.debug.delivery.none`, and the dialogue lines of the reviewed quests above
+  (`drowned_ledger` accept/ready, `echoes_below` ready, `trial_by_fire` accept,
+  `relic_beneath_the_well` offer/complete, `remedy_embers_and_wart` accept/complete,
+  `remedy_gold_against_ash` accept/ready, `townstead_commission_iron_sings` accept,
+  `townstead_commission_salt_and_lanterns` accept, `townstead_deep_water_days` accept,
+  `townstead_harbor_working_tide` accept, `iceandfire_netherite_dragon_armor` offer/ready). Placeholders are
+  unchanged.
+
+### Tests
+
+- `BundledItemTurnInContentTest` (new): the reviewed hand-in table against the shipped files, decoded
+  through the real codec: every corrected request, the flower tag, the craft and fishing pairs, the fisherman
+  template, the Ice and Fire orders (with the verified item ids), every deliberate possession and milestone
+  exception, the two quests that no longer ask to see their crafting materials (exactly their 1.7.1
+  objectives without that line, and the reviewed removal), The Accolade's proof, and each reviewed upgrade
+  against the shape that now ships. Also checks pack-source recognition for both loaders' spellings.
+- `ItemTurnInCompletionTest` (new): the turn-in hand-over on the shipped definitions. Egg Hunt takes six of
+  ten, empties an exact stack, takes nothing from five, pays split stacks once, charges four after two early
+  and nothing after six. The 1.7.1 Egg Hunt keeps all ten eggs, reproducing the defect. Also covered: Ink and
+  Quill, an always-correct template delivery as the control, craft and fishing pairs including two frozen
+  template combinations, possession and milestone goods kept, The Accolade's sword shown but never taken,
+  offhand goods left alone, named stock kept, two overlapping obligations unable to spend one egg twice, and
+  an explicit destination taking the goods exactly once even with `consume:false`.
+- `BundledObjectiveMigrationsTest` (new): replacement, idempotence across reads, `/reload`, saves and
+  restarts, the flower conversion, appends, the template append from frozen values, a datapack override, an
+  unreviewed shape, a reworked definition, a copy saved without fingerprints, a genuine earlier deposit, an
+  already completed quest, a middle replacement, any adopted append starting fresh, and the new state's
+  round trip. For the two removals: the craft moving up with its credit and nothing of the removed line
+  inherited, idempotence across reads, `/reload` and a save, a copy accepted with the shortened quest, a
+  copy saved without fingerprints (realigned only when something is stored from the removed position on),
+  a hand-edited 1.7.1 shape, a reworked definition and a datapack override.
+- `BuiltinPackFilterTest` (new): the filter against real packs carrying the ids a Forge 1.20.1 server
+  reports: the jar's file name on Forge's own `PathPackResources`, an embedded compat pack (`mcaquests/<id>`),
+  another mod's jar, an old-style `mod:mcaquests_rt` id the previous check matched, and a world datapack
+  that overrides one built-in file and adds its own. Built-in and compat files are skipped; the override,
+  the datapack's own file, the other mods' files and a file whose source cannot be determined are kept;
+  the quest loader itself records what it skipped, by file id and declared id, and loads the rest; a
+  jar name the mod list cannot give is not guessed; with the switch on the map is handed back untouched.
+- `TurnInCopySelectionTest` (new): a named copy is the one completed and is never swapped for another.
+- `InventoryTransferTest`: a source that ignores the debit, a destination that drops the insert, a listener
+  that puts the old stack back, an unverifiable rollback reported as `AMBIGUOUS` without throwing, the outcome
+  of each refusal, and a named, damaged stack surviving a transfer and a rollback.
+- `DeliveryLedgerMigrationTest`: a clean ledger outranks every legacy marker. `DeliveryAllocationTest`: a
+  mixture of matching stacks pays exactly the count and leaves the rest.
+- `LocaleParityTest`'s script check now covers only Latin-script locales, as its own documentation said it
+  should once a CJK locale arrived: `zh_cn` is written in Han on purpose and was failing it. Key and
+  placeholder parity still cover every locale.
+- Reliability fixture (never shipped): `ItemTurnInRows` (phase `turnin`, also part of the single run),
+  `Repro171Rows` (phases `repro171` and `upgrade171`), `BuiltinPackRows` (phase `builtin`: the switch read
+  from the config file at start and flipped at a datapack reload) and a `guidance`-only phase for timing two
+  jars against each other, with a `kindling-override` world datapack
+  (`pack_format` 15). See `docs/audit/ITEM_TURNIN_1.7.2.md` for every row's result.
+
 ## [1.7.1] - unreleased
 
 The **family integration pass**: MCA: Quests now knows MCA: Crime, builds against the siblings the way
@@ -104,6 +1462,35 @@ MCA: Conversations does, and closes the last gaps in its Reputation seam.
   marked from the built-in standing store, the MCA: Reputation mirror, `TitleService` and completion).
   The packet is unchanged, so the network protocol stays at 18.
 
+### Fixed — MCA: Kingdoms rename (2026-10-01 review)
+
+- **Kingdom content worked again with the renamed mod.** Ultima Kingdoms became MCA: Kingdoms (mod id
+  `mcakingdoms`, API package `dev.otectus.mcakingdoms.api`, facades `KingdomsFactionsApi`,
+  `KingdomsFactionsService`, `KingdomsTownsteadApi`), and `KingdomIntegration` still looked for the old
+  names, so every kingdom gate, faction reward, civic-building binding and institutional commission failed
+  closed. It now resolves every class against the installed generation, the current one first and, for one
+  release, the old `ultima_kingdoms` jar (`KingdomIntegrationNamesTest` pins both name tables). The
+  `IntegrationRequirements` integration is `KINGDOMS`, shown as "MCA: Kingdoms"; a `compat_capability`
+  provider may still name `ultima_kingdoms`.
+- **`mcakingdoms:standing` and `mcakingdoms:faction_standing`.** The condition and reward live in the
+  renamed namespace; `ultima_kingdoms:standing` and `ultima_kingdoms:faction_standing` are still read as the
+  same types for one release and written back under the new ids.
+- **The institutional receipt consumer cannot split again.** Quests renewed and required
+  `ultima_kingdoms:regional_civic_network` while Kingdoms polled as `mcakingdoms:regional_civic_network`, so
+  each institutional completion left a receipt nobody acknowledged until the outbox filled and every
+  completion was refused. `McaQuestsApi.INSTITUTIONAL_COMPLETION_CONSUMER` is now public
+  (`mcakingdoms:regional_civic_network`), and `institutionalCompletionConsumer()` names the consumer for the
+  installed Kingdoms (the old id while the old jar is installed); Kingdoms reads it instead of spelling it.
+- **Completion-receipt outbox schema 4.** Loading an older outbox moves `ultima_kingdoms:*` consumer ids to
+  `mcakingdoms:*` in every cohort field: registrations and leases, intended consumers, acknowledgements and
+  tombstones. An id present under both names becomes one, with the later lease and the union of
+  acknowledgements, so an outbox the split had filled drains on the next load. It is left alone while the
+  old jar is installed. A build before 1.7.1 reads schema 4 as a future schema and fails closed, as it already
+  did for unknown schemas.
+- **Optional-mod namespaces.** `mcakingdoms` is a known optional namespace beside `ultima_kingdoms`, and each
+  counts as installed when the mod is there under the other, so a stale id next to the new jar is an error to
+  fix rather than silently excluded content.
+
 ### Compatibility
 
 - `HeldQuestReward` (in `state`, not the add-on API) gained a `context` component, saved under a new
@@ -111,10 +1498,19 @@ MCA: Conversations does, and closes the last gaps in its Reputation seam.
   loads as before.
 - `RecordIncidentReward` and `ResolveIncidentReward` now override the context-aware
   `grant(player, villager, context)`. New public helper `QuestDefinition.titleKeyOf(ResourceLocation)`.
-- No config keys, translation keys, mixins or packet shapes changed.
+- No config keys, translation keys, mixins or packet shapes changed. The text of
+  `mcaquests.condition.institutional_service_available` names MCA: Kingdoms.
+- New public API: `McaQuestsApi.INSTITUTIONAL_COMPLETION_CONSUMER` (now public) and
+  `McaQuestsApi.institutionalCompletionConsumer()`.
+- `mods.toml` declares `mcakingdoms` (ordering `NONE`) and keeps the `ultima_kingdoms` entry for one release.
 
 ### Tests
 
+- `KingdomIntegrationNamesTest` (new) pins the current and pre-rename Kingdoms class names.
+  `NoUltimaStaticLinkTest` is `NoKingdomsStaticLinkTest` and refuses links to either package.
+  `CompletionReceiptOutboxTest` covers the schema-4 consumer rename, the split-cohort merge that drains a full
+  outbox, and the old jar keeping its ids; `IntegrationRequirementsTest` and `OptionalModNamespacesTest` cover
+  the aliases. Kingdoms fixtures use the `mcakingdoms` namespace.
 - `QuestOutcomeRoutingTest`: the standing's village order, and a drifted copy that is not complete
   until rebased.
 - `IncidentRewardVillageFallbackTest`: both incident rewards with no giver entity, with and without a

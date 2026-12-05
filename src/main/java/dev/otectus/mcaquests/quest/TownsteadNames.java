@@ -130,6 +130,22 @@ public final class TownsteadNames {
      * A profession, through the same helper the rest of the mod's objectives already use, so
      * "talk to a farmer" and "reach tier 3 as a farmer" name the trade identically.
      */
+    /**
+     * An item by id, by its own translated name when it is registered here (1.8.2); the bare id otherwise, so a
+     * definition naming an item from a mod that is not installed still reads as something.
+     */
+    public static Component item(net.minecraft.resources.ResourceLocation id) {
+        if (id != null && net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(id)) {
+            return net.minecraft.core.registries.BuiltInRegistries.ITEM.get(id).getDescription();
+        }
+        return Component.literal(String.valueOf(id));
+    }
+
+    /** An item tag by id, as {@code #namespace:path} (1.8.2). */
+    public static Component itemTag(net.minecraft.resources.ResourceLocation id) {
+        return Component.literal("#" + id);
+    }
+
     public static Component profession(String id) {
         ResourceLocation parsed = ResourceLocation.tryParse(id);
         return parsed != null ? DisplayNames.name(parsed)

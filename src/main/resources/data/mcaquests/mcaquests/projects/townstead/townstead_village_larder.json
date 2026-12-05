@@ -1,0 +1,97 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:townstead_village_larder",
+  "scope": {
+    "scope": "village",
+    "fallback_radius": 64
+  },
+  "sponsor": {
+    "professions": [
+      "minecraft:farmer",
+      "minecraft:butcher"
+    ],
+    "on_death": "transfer"
+  },
+  "title": {
+    "translate": "mcaquests.project.townstead_village_larder.title"
+  },
+  "category": "community",
+  "reputation": {
+    "on_project_complete": 12
+  },
+  "phases": [
+    {
+      "key": "fill_the_larder",
+      "dialogue": {
+        "offer": {
+          "translate": "mcaquests.project.townstead_village_larder.fill_the_larder.offer"
+        },
+        "in_progress": {
+          "translate": "mcaquests.project.townstead_village_larder.fill_the_larder.in_progress"
+        }
+      },
+      "objectives": [
+        {
+          "type": "mcaquests:donate_item",
+          "item": "minecraft:bread",
+          "count": 48
+        },
+        {
+          "type": "mcaquests:donate_item",
+          "item": "minecraft:baked_potato",
+          "count": 32
+        }
+      ],
+      "rewards": [
+        {
+          "reward": {
+            "type": "mcaquests:xp",
+            "amount": 24
+          },
+          "target": "contributors"
+        },
+        {
+          "reward": {
+            "type": "mcaquests:currency"
+          },
+          "target": "top_contributor"
+        }
+      ]
+    },
+    {
+      "key": "keep_it_stocked",
+      "dialogue": {
+        "offer": {
+          "translate": "mcaquests.project.townstead_village_larder.keep_it_stocked.offer"
+        },
+        "in_progress": {
+          "translate": "mcaquests.project.townstead_village_larder.keep_it_stocked.in_progress"
+        }
+      },
+      "objectives": [
+        {
+          "type": "mcaquests:townstead_stock_project",
+          "item": "minecraft:bread",
+          "minimum_count": 24,
+          "hold_ticks": 2400
+        }
+      ],
+      "rewards": [
+        {
+          "reward": {
+            "type": "mcaquests:hearts_with_participants",
+            "amount": 10
+          },
+          "target": "all_participants"
+        },
+        {
+          "reward": {
+            "type": "mcaquests:village_reputation",
+            "amount": 8
+          },
+          "target": "sponsor_village"
+        }
+      ]
+    }
+  ]
+}

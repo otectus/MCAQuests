@@ -135,15 +135,29 @@ public final class McaScreenButtons {
         // Row stride is measured from the Interact/Talk gap when Talk is on a different row, so the
         // button lines up with MCA's own spacing rather than assuming a fixed height.
         Button talk = findButton(screen, TALK_BUTTON);
-        int rowStride = (talk != null && talk.getY() != interact.getY())
+        int height = interact.getHeight();
+        int rawStride = (talk != null && talk.getY() != interact.getY())
                 ? Math.abs(interact.getY() - talk.getY())
-                : interact.getHeight() + 1;
+                : height + 1;
+        int rowStride = Math.max(height, Math.min(rawStride, height + 8));
         int x = interact.getX();
         int width = interact.getWidth();
-        int height = interact.getHeight();
         int y = interact.getY() + rowStride;
-        while (rowOccupied(screen, y, height)) {
+        while (y + height <= screen.height - 4 && rowOccupied(screen, x, y, width, height)) {
             y += rowStride;
+        }
+        if (y + height > screen.height - 4) {
+            int altX = x + width + 6 <= screen.width - 4 ? x + width + 6 : Math.max(4, x - width - 6);
+            int altY = interact.getY();
+            while (altY + height <= screen.height - 4 && rowOccupied(screen, altX, altY, width, height)) {
+                altY += rowStride;
+            }
+            if (altY + height <= screen.height - 4) {
+                x = altX;
+                y = altY;
+            } else {
+                y = Math.max(4, screen.height - 4 - height);
+            }
         }
 
         Button quests = Button.builder(
@@ -218,21 +232,23 @@ public final class McaScreenButtons {
      * Button would otherwise be invisible to this check and get the Quests button placed on top of it.
      * The cost of being generous is one extra instanceof per widget, once per layout rebuild.
      */
-    private static boolean rowOccupied(Screen screen, int y, int height) {
+    private static boolean rowOccupied(Screen screen, int x, int y, int width, int height) {
         for (GuiEventListener child : screen.children()) {
             if (child instanceof AbstractWidget widget && widget.visible
-                    && overlapsRow(widget, y, height)) {
+                    && overlapsRow(widget, x, y, width, height)) {
                 return true;
             }
         }
         return false;
     }
 
-    /** Rows overlap when their vertical spans do, rather than when their tops happen to be close. */
-    private static boolean overlapsRow(AbstractWidget widget, int y, int height) {
+    /** Widgets overlap when both their horizontal and vertical spans intersect. */
+    private static boolean overlapsRow(AbstractWidget widget, int x, int y, int width, int height) {
+        int left = widget.getX();
+        int right = left + widget.getWidth();
         int top = widget.getY();
         int bottom = top + widget.getHeight();
-        return top < y + height && bottom > y;
+        return left < x + width && right > x && top < y + height && bottom > y;
     }
 
     private static void warnOnce(String message, Throwable t) {

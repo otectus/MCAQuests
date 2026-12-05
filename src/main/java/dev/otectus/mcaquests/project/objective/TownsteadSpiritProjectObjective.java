@@ -99,8 +99,8 @@ public record TownsteadSpiritProjectObjective(Optional<String> spirit, OptionalI
         this(spirit, pointsDelta, targetTier, Baseline.PHASE);
     }
 
-    public static final Codec<TownsteadSpiritProjectObjective> CODEC = RecordCodecBuilder.create(
-            instance -> instance.group(
+    private static final com.mojang.serialization.MapCodec<TownsteadSpiritProjectObjective> BASE =
+            RecordCodecBuilder.mapCodec(instance -> instance.group(
                     StrictCodecs.strictOptional(Codec.STRING, "spirit")
                             .forGetter(TownsteadSpiritProjectObjective::spirit),
                     StrictCodecs.strictOptional(ExtraCodecs.POSITIVE_INT, "points_delta")
@@ -111,6 +111,12 @@ public record TownsteadSpiritProjectObjective(Optional<String> spirit, OptionalI
                             .forGetter(TownsteadSpiritProjectObjective::baseline)
             ).apply(instance, (s, delta, tier, base) ->
                     new TownsteadSpiritProjectObjective(s, unbox(delta), unbox(tier), base)));
+
+    public static final Codec<TownsteadSpiritProjectObjective> CODEC = BASE.flatXmap(
+            o -> o.pointsDelta().isPresent() && o.targetTier().isPresent()
+                    ? DataResult.error(() -> "townstead_spirit_project cannot set both 'points_delta' and 'target_tier'")
+                    : DataResult.success(o),
+            DataResult::success).codec();
 
     private static Optional<Integer> box(OptionalInt value) {
         return value.isPresent() ? Optional.of(value.getAsInt()) : Optional.empty();
@@ -128,6 +134,21 @@ public record TownsteadSpiritProjectObjective(Optional<String> spirit, OptionalI
     @Override
     public java.util.Set<TownsteadCapability> requiredCapabilities() {
         return java.util.Set.of(TownsteadCapability.READ_SPIRIT);
+    }
+
+    /** Spirit only moves while Townstead's spirit system runs in this world (1.8.2). */
+    @Override
+    public java.util.Set<String> requiredSystems() {
+        return java.util.Set.of(dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.SPIRIT);
+    }
+
+    @Override
+    public void validate(net.minecraft.resources.ResourceLocation projectId, String phaseKey, int index,
+                         List<String> errors) {
+        if (pointsDelta.isPresent() && targetTier.isPresent()) {
+            errors.add("Project '" + projectId + "': phase '" + phaseKey + "' objective[" + index
+                    + "] cannot set both 'points_delta' and 'target_tier'.");
+        }
     }
 
     @Override
@@ -277,7 +298,9 @@ public record TownsteadSpiritProjectObjective(Optional<String> spirit, OptionalI
         }
         int reached;
         if (!measuresGrowth()) {
-            reached = view.tier();
+            boolean spiritMatches = spirit.isEmpty()
+                    || (!view.primaryId().isEmpty() && sameSpirit(spirit.get(), view.primaryId()));
+            reached = spiritMatches ? view.tier() : 0;
         } else {
             if (baseline == Baseline.PROJECT && isLegacyInstance(state) && !progress.extra().getBoolean(K_LEGACY)) {
                 // A phase already under way when 1.7.0 arrived: keep the rule it was started under.
@@ -304,6 +327,15 @@ public record TownsteadSpiritProjectObjective(Optional<String> spirit, OptionalI
         }
         progress.setCount(next);
         return true;
+    }
+
+    private static boolean sameSpirit(String expected, String actual) {
+        return stripNamespace(expected).equalsIgnoreCase(stripNamespace(actual));
+    }
+
+    private static String stripNamespace(String id) {
+        int colon = id.indexOf(':');
+        return colon >= 0 ? id.substring(colon + 1) : id;
     }
 
     // ------------------------------------------------------------------ presentation

@@ -18,7 +18,7 @@ class FactionStandingRewardIdentityTest {
     void operationIsStablePerAcceptedCopyAndRewardSlot() {
         UUID instance = UUID.randomUUID();
         ResourceLocation quest = new ResourceLocation("pack", "diplomacy");
-        ResourceLocation kingdom = new ResourceLocation("ultima_kingdoms", "lunari");
+        ResourceLocation kingdom = new ResourceLocation("mcakingdoms", "lunari");
         UUID first = KingdomIntegration.rewardOperation(instance, quest, 0);
         assertEquals(first, KingdomIntegration.rewardOperation(instance, quest, 0));
         assertNotEquals(first, KingdomIntegration.rewardOperation(instance, quest, 1));
@@ -28,7 +28,7 @@ class FactionStandingRewardIdentityTest {
     @Test
     void independentRewardsAtSameSettlementRevisionUseReceiptsWithoutSourceCheckpoint() {
         ResourceLocation quest = new ResourceLocation("pack", "diplomacy");
-        ResourceLocation kingdom = new ResourceLocation("ultima_kingdoms", "lunari");
+        ResourceLocation kingdom = new ResourceLocation("mcakingdoms", "lunari");
         KingdomBindingSnapshot snapshot = new KingdomBindingSnapshot(UUID.randomUUID(), kingdom, 77L,
                 new ResourceLocation("minecraft", "overworld"));
         QuestReward.RewardContext firstContext = new QuestReward.RewardContext(UUID.randomUUID(), Component.empty(),
@@ -46,7 +46,7 @@ class FactionStandingRewardIdentityTest {
         assertNotEquals(first.operationId(), second.operationId(),
                 "independent rewards must not collide at an unchanged settlement revision");
         FactionStandingReward.Prepared changedTargetRetry = FactionStandingReward.prepareResolved(
-                new ResourceLocation("ultima_kingdoms", "madera"), firstContext, snapshot, 0).orElseThrow();
+                new ResourceLocation("mcakingdoms", "madera"), firstContext, snapshot, 0).orElseThrow();
         assertEquals(first.operationId(), changedTargetRetry.operationId(),
                 "a retry after reassignment must retain the acceptance+slot receipt identity");
     }

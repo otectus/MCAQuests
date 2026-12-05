@@ -4,8 +4,10 @@ ext.verifyQuestArchive = { File archive ->
     int srgReferences = 0
     new java.util.zip.ZipFile(archive).withCloseable { zip ->
         ['META-INF/mods.toml', 'pack.mcmeta', 'mcaquests.mixins.json',
-         'mcaquests.compat.mixins.json', 'mcaquests.refmap.json',
-         'assets/mcaquests/lang/en_us.json', 'assets/mcaquests/lang/pt_br.json'].each { name ->
+         'mcaquests.compat.mixins.json', 'mcaquests.mapatlases.mixins.json',
+         'mcaquests.mca.mixins.json', 'mcaquests.refmap.json',
+         'assets/mcaquests/lang/en_us.json', 'assets/mcaquests/lang/es_es.json',
+         'assets/mcaquests/lang/pt_br.json', 'assets/mcaquests/lang/zh_cn.json'].each { name ->
             def entry = zip.getEntry(name)
             if (entry == null) throw new GradleException("${archive.name}: missing ${name}")
             if (zip.getInputStream(entry).getText('UTF-8').contains('${')) {

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -147,58 +148,73 @@ class IntegrationRequirementsTest {
         assertFalse(IntegrationRequirements.dependsOn(def, Integration.TOWNSTEAD));
     }
 
-    private static final Availability ULTIMA_ALL = IntegrationRequirements.availabilityOf(false, Set.of(), Set.of(),
+    private static final Availability KINGDOMS_ALL = IntegrationRequirements.availabilityOf(false, Set.of(), Set.of(),
             Set.of("gating", "factions", "civic_buildings", "institutions"));
-    private static final Availability ULTIMA_GATING_ONLY = IntegrationRequirements.availabilityOf(false, Set.of(),
+    private static final Availability KINGDOMS_GATING_ONLY = IntegrationRequirements.availabilityOf(false, Set.of(),
             Set.of(), Set.of("gating"));
 
     @Test
-    @DisplayName("Ultima Kingdoms content loads only where Ultima offers what it reads (1.7.0)")
-    void ultimaContentNeedsUltima() {
-        QuestDefinition faction = quest("\"rewards\":[{\"type\":\"ultima_kingdoms:faction_standing\",\"amount\":5}]");
-        assertEquals(Integration.ULTIMA, IntegrationRequirements.unavailable(faction, NONE).orElseThrow().integration(),
+    @DisplayName("MCA: Kingdoms content loads only where Kingdoms offers what it reads (1.7.0)")
+    void kingdomsContentNeedsKingdoms() {
+        QuestDefinition faction = quest("\"rewards\":[{\"type\":\"mcakingdoms:faction_standing\",\"amount\":5}]");
+        assertEquals(Integration.KINGDOMS, IntegrationRequirements.unavailable(faction, NONE).orElseThrow().integration(),
                 "a faction reward blocks turn-in until applied, so it is required");
-        assertTrue(IntegrationRequirements.unavailable(faction, ULTIMA_ALL).isEmpty());
+        assertTrue(IntegrationRequirements.unavailable(faction, KINGDOMS_ALL).isEmpty());
         assertEquals(Set.of("factions"),
-                IntegrationRequirements.unavailable(faction, ULTIMA_GATING_ONLY).orElseThrow().missingCapabilities());
+                IntegrationRequirements.unavailable(faction, KINGDOMS_GATING_ONLY).orElseThrow().missingCapabilities());
 
-        QuestDefinition standing = quest("\"conditions\":{\"type\":\"ultima_kingdoms:standing\","
+        QuestDefinition standing = quest("\"conditions\":{\"type\":\"mcakingdoms:standing\","
                 + "\"standing\":{\"min\":10}}");
-        assertTrue(IntegrationRequirements.dependsOn(standing, Integration.ULTIMA));
-        QuestDefinition notStanding = quest("\"conditions\":{\"not\":{\"type\":\"ultima_kingdoms:standing\","
+        assertTrue(IntegrationRequirements.dependsOn(standing, Integration.KINGDOMS));
+        QuestDefinition notStanding = quest("\"conditions\":{\"not\":{\"type\":\"mcakingdoms:standing\","
                 + "\"standing\":{\"min\":10}}}");
-        assertFalse(IntegrationRequirements.dependsOn(notStanding, Integration.ULTIMA),
+        assertFalse(IntegrationRequirements.dependsOn(notStanding, Integration.KINGDOMS),
                 "under not, a standing gate is an absent-mod gate");
 
         QuestDefinition institutional = quest("\"institutional_commission\":true");
-        assertTrue(IntegrationRequirements.dependsOn(institutional, Integration.ULTIMA));
+        assertTrue(IntegrationRequirements.dependsOn(institutional, Integration.KINGDOMS));
     }
 
     @Test
-    @DisplayName("only an offer_only inline gate that allows when unknown is playable without Ultima")
+    @DisplayName("the pre-rename ultima_kingdoms ids still parse, as the same types, for one release")
+    void legacyKingdomsIdsAreAliases() {
+        QuestDefinition faction = quest("\"rewards\":[{\"type\":\"ultima_kingdoms:faction_standing\",\"amount\":5}]");
+        assertEquals(Integration.KINGDOMS, IntegrationRequirements.unavailable(faction, NONE).orElseThrow().integration());
+        assertEquals(new net.minecraft.resources.ResourceLocation("mcakingdoms", "faction_standing"),
+                faction.rewards().get(0).type().id(), "an alias decodes to the canonical type");
+        QuestDefinition standing = quest("\"conditions\":{\"type\":\"ultima_kingdoms:standing\","
+                + "\"standing\":{\"min\":10}}");
+        assertTrue(IntegrationRequirements.dependsOn(standing, Integration.KINGDOMS));
+        assertEquals(Optional.of(Integration.KINGDOMS), Integration.byModId("ultima_kingdoms"),
+                "a compat_capability provider may still name the old loader id");
+        assertEquals(Optional.of(Integration.KINGDOMS), Integration.byModId("mcakingdoms"));
+    }
+
+    @Test
+    @DisplayName("only an offer_only inline gate that allows when unknown is playable without Kingdoms")
     void kingdomLifecycleRequirements() {
         QuestDefinition lenient = quest("\"kingdom_lifecycle\":{\"mode\":\"offer_only\",\"gate\":"
                 + "{\"include\":[\"test:realm\"],\"when_unknown\":\"allow\"}}");
-        assertFalse(IntegrationRequirements.dependsOn(lenient, Integration.ULTIMA));
+        assertFalse(IntegrationRequirements.dependsOn(lenient, Integration.KINGDOMS));
 
         QuestDefinition strict = quest("\"kingdom_lifecycle\":{\"mode\":\"offer_only\",\"gate\":"
                 + "{\"include\":[\"test:realm\"]}}");
-        assertTrue(IntegrationRequirements.dependsOn(strict, Integration.ULTIMA), "when_unknown defaults to deny");
+        assertTrue(IntegrationRequirements.dependsOn(strict, Integration.KINGDOMS), "when_unknown defaults to deny");
 
         QuestDefinition bound = quest("\"kingdom_lifecycle\":{\"mode\":\"bound_at_accept\",\"gate\":"
                 + "{\"include\":[\"test:realm\"],\"when_unknown\":\"allow\"}}");
-        assertTrue(IntegrationRequirements.dependsOn(bound, Integration.ULTIMA),
-                "a binding captured at acceptance has no answer without Ultima");
-        assertTrue(IntegrationRequirements.unavailable(bound, ULTIMA_GATING_ONLY).isEmpty());
+        assertTrue(IntegrationRequirements.dependsOn(bound, Integration.KINGDOMS),
+                "a binding captured at acceptance has no answer without Kingdoms");
+        assertTrue(IntegrationRequirements.unavailable(bound, KINGDOMS_GATING_ONLY).isEmpty());
     }
 
     @Test
-    @DisplayName("Ultima content never waits on Townstead or Capitals, and theirs never waits on Ultima")
-    void ultimaIsIndependent() {
+    @DisplayName("Kingdoms content never waits on Townstead or Capitals, and theirs never waits on Kingdoms")
+    void kingdomsIsIndependent() {
         QuestDefinition townstead = quest("\"objectives\":[" + TOWNSTEAD_OBJECTIVE + "]");
         assertTrue(IntegrationRequirements.unavailable(townstead, TOWNSTEAD_ONLY).isEmpty());
-        QuestDefinition faction = quest("\"rewards\":[{\"type\":\"ultima_kingdoms:faction_standing\",\"amount\":5}]");
-        assertTrue(IntegrationRequirements.unavailable(faction, ULTIMA_ALL).isEmpty());
+        QuestDefinition faction = quest("\"rewards\":[{\"type\":\"mcakingdoms:faction_standing\",\"amount\":5}]");
+        assertTrue(IntegrationRequirements.unavailable(faction, KINGDOMS_ALL).isEmpty());
         assertFalse(IntegrationRequirements.dependsOn(faction, Integration.TOWNSTEAD));
         assertFalse(IntegrationRequirements.dependsOn(faction, Integration.CAPITALS));
     }

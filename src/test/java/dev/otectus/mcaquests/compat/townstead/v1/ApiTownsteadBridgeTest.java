@@ -156,12 +156,13 @@ class ApiTownsteadBridgeTest {
         }
 
         @Test
-        @DisplayName("a denied write is a gate, never a success")
+        @DisplayName("a denied write is a policy refusal, never a success and never retried (1.8.2)")
         void policyDenial() {
             api.villagers.nextNeedResult = NeedResult.failed(NeedResult.Status.DISABLED, NeedsSnapshot.HUNGER, "denied");
             TownsteadMutationResult result = bridge.changeNeeds(entity(), NeedMutation.delta(NeedMutation.Need.HUNGER, 5));
-            assertEquals(TownsteadMutationResult.Reason.FEATURE_GATED, result.reason());
+            assertEquals(TownsteadMutationResult.Reason.POLICY_DENIED, result.reason());
             assertFalse(result.succeeded());
+            assertFalse(result.transientFailure(), "an operator's policy is not fixed by trying again");
         }
 
         @Test
@@ -219,11 +220,11 @@ class ApiTownsteadBridgeTest {
         @DisplayName("statuses map to the reflective bridge's reasons; denial is a gate")
         void statusTable() {
             assertXpReason(XpResult.Status.DAILY_CAP, TownsteadMutationResult.Reason.DAILY_CAP);
-            assertXpReason(XpResult.Status.AT_MAX, TownsteadMutationResult.Reason.INVALID_VALUE);
+            assertXpReason(XpResult.Status.AT_MAX, TownsteadMutationResult.Reason.AT_LIMIT);
             assertXpReason(XpResult.Status.NO_PROGRESSION, TownsteadMutationResult.Reason.INVALID_VALUE);
             assertXpReason(XpResult.Status.INVALID, TownsteadMutationResult.Reason.INVALID_VALUE);
             assertXpReason(XpResult.Status.NOT_A_VILLAGER, TownsteadMutationResult.Reason.TARGET_MISSING);
-            assertXpReason(XpResult.Status.DISABLED, TownsteadMutationResult.Reason.FEATURE_GATED);
+            assertXpReason(XpResult.Status.DISABLED, TownsteadMutationResult.Reason.POLICY_DENIED);
             assertXpReason(XpResult.Status.ERROR, TownsteadMutationResult.Reason.INTERNAL_ERROR);
         }
 
@@ -262,10 +263,11 @@ class ApiTownsteadBridgeTest {
             assertEquals(TownsteadMutationResult.Reason.SUCCESS, learned.reason());
             assertEquals(true, api.professions.lastForce);
 
-            for (SkillResult.Status gate : List.of(SkillResult.Status.PREREQUISITES_UNMET, SkillResult.Status.LOCKED,
-                    SkillResult.Status.DISABLED)) {
+            api.professions.nextSkillResult = SkillResult.failed(SkillResult.Status.PREREQUISITES_UNMET, SKILL, "");
+            assertEquals(TownsteadMutationResult.Reason.PREREQUISITES_UNMET, bridge.forgetSkill(entity(), SKILL).reason());
+            for (SkillResult.Status gate : List.of(SkillResult.Status.LOCKED, SkillResult.Status.DISABLED)) {
                 api.professions.nextSkillResult = SkillResult.failed(gate, SKILL, "");
-                assertEquals(TownsteadMutationResult.Reason.FEATURE_GATED, bridge.forgetSkill(entity(), SKILL).reason(), gate.name());
+                assertEquals(TownsteadMutationResult.Reason.POLICY_DENIED, bridge.forgetSkill(entity(), SKILL).reason(), gate.name());
             }
             assertEquals(false, api.professions.lastForce, "forgetting never forces past a retraining lock");
             api.professions.nextSkillResult = SkillResult.failed(SkillResult.Status.UNKNOWN_SKILL, SKILL, "");
@@ -319,9 +321,25 @@ class ApiTownsteadBridgeTest {
             TownsteadMutationResult result = bridge.changeNeeds(entity(), NeedMutation.delta(NeedMutation.Need.HUNGER, 5));
             assertEquals(TownsteadMutationResult.Reason.INTERNAL_ERROR, result.reason());
             assertFalse(result.succeeded());
-            assertEquals(TownsteadStatus.FULL, bridge.status(), "one drifted member does not unbind the rest");
+            // 1.8.2: the drift takes down exactly the capabilities that stand on the drifted members -- and
+            // turns FULL into PARTIAL -- instead of being logged while the bridge kept claiming them.
+            assertEquals(TownsteadStatus.PARTIAL, bridge.status(), "a drifted member is a real binding failure");
+            for (TownsteadCapability lost : List.of(TownsteadCapability.READ_VILLAGER, TownsteadCapability.READ_NEEDS,
+                    TownsteadCapability.READ_SCHEDULE, TownsteadCapability.READ_PROFESSION,
+                    TownsteadCapability.MUTATE_NEEDS)) {
+                assertFalse(bridge.has(lost), lost.name());
+            }
+            for (TownsteadCapability kept : List.of(TownsteadCapability.READ_PROFESSION_SPEC,
+                    TownsteadCapability.AWARD_PROFESSION_XP, TownsteadCapability.READ_SETTINGS,
+                    TownsteadCapability.READ_CAREERS)) {
+                assertTrue(bridge.has(kept), "one drifted member does not unbind the rest: " + kept.name());
+            }
             assertEquals(List.of("villagers.adjustNeed", "villagers.snapshot"),
                     bridge.unresolvedMembers().stream().sorted().toList());
+            // A drifted member is not called again: its error is already known.
+            api.villagers.drift = new NoSuchMethodError("again");
+            assertTrue(bridge.villager(entity()).isEmpty());
+            assertEquals(2, bridge.unresolvedMembers().size());
             // The unaffected facade still answers.
             api.professions.track = new ProgressionTrackSnapshot("minecraft:farmer", List.of(0, 100), 2, 200, 50);
             assertTrue(bridge.professionTrack("minecraft:farmer").progressive());

@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class InstitutionalCommissionPersistenceTest {
     private static final String BINDING = "11111111-2222-3333-4444-555555555555";
     private static final UUID PLAYER = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
-    private static final ResourceLocation CONSUMER = new ResourceLocation("ultima_kingdoms", "civic");
+    private static final ResourceLocation CONSUMER = new ResourceLocation("mcakingdoms", "civic");
 
     static { TestBootstrap.ensureBootstrapped(); }
 

@@ -31,9 +31,9 @@ class ExternalAtlasPointsTest {
     void externalLayerRendersButIsNotOwnedByQuestReconciliation() {
         AtlasMarkerStore store = new AtlasMarkerStore();
         WaypointSpec quest = point("quest");
-        WaypointSpec external = point("external/ultima/site");
+        WaypointSpec external = point("external/mcakingdoms/site");
         store.put(quest);
-        store.replaceExternal("ultima_kingdoms", List.of(external));
+        store.replaceExternal("mcakingdoms", List.of(external));
 
         assertEquals(List.of("quest"), store.keys().stream().sorted().toList());
         assertEquals(2, store.snapshot().all().size());
@@ -41,7 +41,7 @@ class ExternalAtlasPointsTest {
         store.remove("quest");
         assertEquals(List.of(external), store.snapshot().all());
 
-        store.replaceExternal("ultima_kingdoms", List.of());
+        store.replaceExternal("mcakingdoms", List.of());
         assertTrue(store.snapshot().all().isEmpty());
     }
 

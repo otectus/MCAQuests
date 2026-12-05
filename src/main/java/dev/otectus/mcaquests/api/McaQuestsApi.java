@@ -38,8 +38,14 @@ import dev.otectus.mcaquests.network.QuestNetwork;
  */
 public final class McaQuestsApi {
 
-    private static final ResourceLocation INSTITUTIONAL_COMPLETION_CONSUMER =
-            new ResourceLocation("ultima_kingdoms", "regional_civic_network");
+    /**
+     * The completion-receipt consumer MCA: Kingdoms polls as, and whose live lease institutional
+     * completion requires. Kingdoms reads {@link #institutionalCompletionConsumer()} rather than spelling
+     * the id itself, so the two mods cannot name different consumers again, as they briefly did across
+     * Kingdoms' 0.1.1 rename.
+     */
+    public static final ResourceLocation INSTITUTIONAL_COMPLETION_CONSUMER =
+            new ResourceLocation(dev.otectus.mcaquests.compat.KingdomIntegration.MOD_ID, "regional_civic_network");
 
     private McaQuestsApi() {
     }
@@ -74,10 +80,14 @@ public final class McaQuestsApi {
             String dimension = string(value, "dimension", 128);
             String label = string(value, "label", 128);
             String kind = string(value, "kind", 32);
+            ExternalMapPoint.Kind pointKind = switch (kind) {
+                case "site" -> ExternalMapPoint.Kind.SITE;
+                case "route" -> ExternalMapPoint.Kind.ROUTE;
+                default -> throw new IllegalArgumentException("invalid kind");
+            };
             BlockPos position = new BlockPos(number(value, "x"), number(value, "y"), number(value, "z"));
             points.add(new ExternalMapPoint(key, ExternalMapPoint.dimension(dimension), position, label,
-                    "route".equals(kind) ? ExternalMapPoint.Kind.ROUTE : ExternalMapPoint.Kind.SITE,
-                    bool(value, "approximate"), bool(value, "lastKnown")));
+                    pointKind, bool(value, "approximate"), bool(value, "lastKnown")));
         }
         QuestNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
                 new ExternalMapPointsS2CPacket(owner, points));
@@ -96,6 +106,10 @@ public final class McaQuestsApi {
         if (!(value instanceof Number number)) {
             throw new IllegalArgumentException("invalid " + key);
         }
+        double raw = number.doubleValue();
+        if (!Double.isFinite(raw) || raw < Integer.MIN_VALUE || raw > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("invalid " + key);
+        }
         return number.intValue();
     }
 
@@ -109,6 +123,26 @@ public final class McaQuestsApi {
 
     public static <T extends QuestObjective> QuestObjectiveType<T> registerObjective(ResourceLocation id, Codec<T> codec) {
         return ObjectiveTypes.register(id, codec);
+    }
+
+    /**
+     * Registers how an objective type is explained to the player (1.9.0): the verb, what its counter
+     * counts, how the task is done and what counts, and any live detail. Without one, an add-on
+     * objective is shown through the legacy adapter: its description, the place its {@code guidance}
+     * method returns, and a plain statement that its description is all the mod can say about what
+     * counts. A provider is read-only and is caught at the boundary if it throws.
+     */
+    public static <T extends QuestObjective> void registerObjectiveGuide(QuestObjectiveType<T> type,
+            dev.otectus.mcaquests.api.guide.ObjectiveGuideProvider<? super T> provider) {
+        dev.otectus.mcaquests.quest.guidance.ObjectiveGuides.register(type, provider);
+    }
+
+    /**
+     * Words a villager's answer to a player's question about a quest in that villager's own voice
+     * (1.9.0). The facts are the guide's; a resolver chooses the words. See {@link QuestHintResolver}.
+     */
+    public static void registerHintResolver(String id, QuestHintResolver resolver) {
+        QuestDialogueHooks.addHintResolver(id, resolver);
     }
 
     public static <T extends QuestReward> QuestRewardType<T> registerReward(ResourceLocation id, Codec<T> codec) {
@@ -148,6 +182,7 @@ public final class McaQuestsApi {
                                                                       ResourceLocation consumerId,
                                                                       int limit) {
         if (player == null || consumerId == null) throw new NullPointerException("player and consumerId");
+        requireServerThread(player);
         if (limit < 1 || limit > 64) throw new IllegalArgumentException("limit must be between 1 and 64");
         return QuestCapabilities.get(player).map(data -> {
             CompletionReceiptDurability.flushPending(player, data);
@@ -169,6 +204,7 @@ public final class McaQuestsApi {
         if (player == null || consumerId == null || providerEpoch == null || receiptId == null) {
             throw new NullPointerException("completion receipt acknowledgement argument");
         }
+        requireServerThread(player);
         return QuestCapabilities.get(player).map(data -> {
             boolean alreadyAcknowledged = data.completionReceiptWasAcknowledged(consumerId, receiptId);
             if (!data.acknowledgeCompletionReceipt(consumerId, providerEpoch, receiptId)) return false;
@@ -188,6 +224,7 @@ public final class McaQuestsApi {
      */
     public static String completionReceiptStatus(ServerPlayer player) {
         if (player == null) throw new NullPointerException("player");
+        requireServerThread(player);
         return QuestCapabilities.get(player).map(data -> {
             CompletionReceiptDurability.flushPending(player, data);
             return data.completionReceiptStatus();
@@ -195,23 +232,41 @@ public final class McaQuestsApi {
     }
 
     /**
+     * The institutional consumer for the Kingdoms installed here: {@link #INSTITUTIONAL_COMPLETION_CONSUMER},
+     * or {@code ultima_kingdoms:regional_civic_network} while the pre-rename Ultima Kingdoms jar is the one
+     * installed, because that jar polls under its own namespace. Accepted for one release.
+     */
+    public static ResourceLocation institutionalCompletionConsumer() {
+        return new ResourceLocation(dev.otectus.mcaquests.compat.KingdomIntegration.namespace(),
+                INSTITUTIONAL_COMPLETION_CONSUMER.getPath());
+    }
+
+    /**
      * Renews the one receipt lease required by institutional completion without invoking a player save.
-     * Ultima calls this synchronously from its validation boundary so the native completion preflight
+     * Kingdoms calls this synchronously from its validation boundary so the native completion preflight
      * can prove the intended consumer is in the frozen receipt cohort. A pending save, full/corrupt
      * outbox, unavailable capability, or consumer-capacity failure returns false.
      */
     public static boolean renewInstitutionalCompletionConsumer(ServerPlayer player) {
         if (player == null) throw new NullPointerException("player");
+        requireServerThread(player);
         return QuestCapabilities.get(player).map(data -> {
             long now = player.serverLevel().getGameTime();
             try {
-                data.readCompletionReceipts(INSTITUTIONAL_COMPLETION_CONSUMER, 8, now);
+                ResourceLocation consumer = institutionalCompletionConsumer();
+                data.readCompletionReceipts(consumer, 8, now);
                 return "ready".equals(data.completionReceiptStatus())
-                        && data.hasActiveCompletionReceiptConsumer(INSTITUTIONAL_COMPLETION_CONSUMER, now);
+                        && data.hasActiveCompletionReceiptConsumer(consumer, now);
             } catch (RuntimeException failure) {
                 return false;
             }
         }).orElse(false);
+    }
+
+    private static void requireServerThread(ServerPlayer player) {
+        if (player.getServer() == null || !player.getServer().isSameThread()) {
+            throw new IllegalStateException("completion receipt API requires server thread");
+        }
     }
 
     /**
@@ -233,8 +288,8 @@ public final class McaQuestsApi {
     }
 
     /**
-     * Opens the native UI for paid institutional work owned by one opaque Ultima contract UUID.
-     * Institutional definitions are excluded from ordinary menus and fail closed if Ultima's validation
+     * Opens the native UI for paid institutional work owned by one opaque Kingdoms contract UUID.
+     * Institutional definitions are excluded from ordinary menus and fail closed if Kingdoms' validation
      * or durable acceptance callback is absent. The binding is persisted through completion receipts.
      */
     public static boolean openInstitutionalCommissionMenu(ServerPlayer player, Entity giver,

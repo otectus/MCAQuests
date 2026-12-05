@@ -40,14 +40,18 @@ public final class CrimeCompatProvider implements CompatProvider {
         if (!ModList.get().isLoaded("mcacrime")) {
             return CompatStatus.ABSENT;
         }
-        return CrimeBridge.isAvailable() ? CompatStatus.FULL : CompatStatus.DISABLED;
+        if (!CrimeBridge.isAvailable()) {
+            return CompatStatus.DISABLED;
+        }
+        return CrimeBridge.hasWantedCapability() && CrimeBridge.hasCustodyCapability()
+                ? CompatStatus.FULL : CompatStatus.PARTIAL;
     }
 
     @Override
     public List<CompatCapability> capabilities() {
-        boolean live = CrimeBridge.isAvailable();
-        return List.of(new CompatCapability(WANTED, live, CapabilityEvidence.ADAPTER_CONFIRMED),
-                new CompatCapability(CUSTODY, live, CapabilityEvidence.ADAPTER_CONFIRMED));
+        return List.of(
+                new CompatCapability(WANTED, CrimeBridge.hasWantedCapability(), CapabilityEvidence.ADAPTER_CONFIRMED),
+                new CompatCapability(CUSTODY, CrimeBridge.hasCustodyCapability(), CapabilityEvidence.ADAPTER_CONFIRMED));
     }
 
     /** A no-op: the bridge binds once at common setup, and the set of installed mods cannot change. */

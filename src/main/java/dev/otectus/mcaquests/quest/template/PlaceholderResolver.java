@@ -46,17 +46,48 @@ public final class PlaceholderResolver {
 
     private final Map<String, ResolvedValue> values;
 
-    /** The player's MCA name for the {@code {player}} token, or {@code null} when no player is in scope. */
-    @Nullable
-    private final String playerName;
+    /**
+     * The player's MCA name for the {@code {player}} token; supplies {@code null} when no player is in
+     * scope.
+     */
+    private final java.util.function.Supplier<String> playerName;
 
     public PlaceholderResolver(ResolvedTemplate resolved) {
-        this(resolved, null);
+        this(resolved, (String) null);
     }
 
     public PlaceholderResolver(ResolvedTemplate resolved, @Nullable String playerName) {
-        this.values = resolved.values();
+        this(resolved.values(), () -> playerName);
+    }
+
+    private PlaceholderResolver(Map<String, ResolvedValue> values, java.util.function.Supplier<String> playerName) {
+        this.values = values;
         this.playerName = playerName;
+    }
+
+    /**
+     * A resolver that reads the player's name only when a text it renders contains {@code {player}}, and
+     * then once (1.9.0).
+     *
+     * <p>Reading an MCA name is not free: for a player MCA has not met yet it makes MCA build and register
+     * that player's save data. Almost no title or line uses the token, and the guidance pass renders
+     * every accepted quest's title every second, so the name is asked for when it is needed.
+     */
+    public static PlaceholderResolver deferringPlayerName(ResolvedTemplate resolved,
+                                                          java.util.function.Supplier<String> playerName) {
+        return new PlaceholderResolver(resolved.values(), new java.util.function.Supplier<>() {
+            private boolean read;
+            private String name;
+
+            @Override
+            public String get() {
+                if (!read) {
+                    name = playerName.get();
+                    read = true;
+                }
+                return name;
+            }
+        });
     }
 
     /**
@@ -144,7 +175,8 @@ public final class PlaceholderResolver {
         if (RESERVED_PLAYER.equals(token)) {
             // Reserved and unshadowable: resolved before the values map. Renders literally when no player
             // is in scope (validation previews) rather than throwing.
-            return Component.literal(playerName != null ? playerName : "{" + RESERVED_PLAYER + "}");
+            String name = playerName.get();
+            return Component.literal(name != null ? name : "{" + RESERVED_PLAYER + "}");
         }
         ResolvedValue direct = values.get(token);
         if (direct != null) {

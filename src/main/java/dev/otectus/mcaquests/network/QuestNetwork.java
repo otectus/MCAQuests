@@ -14,13 +14,24 @@ import net.minecraftforge.network.simple.SimpleChannel;
  */
 public final class QuestNetwork {
 
-    // Bumped to 18 — 1.7.0. ProjectObjectiveLine carries a status and expanded help, ProjectCard names
+    // Bumped to 20 — 1.8.2. QuestLogEntry carries a stable key for each accepted copy, the giver's request as
+    // a description, the reward lines and the sentence a paused quest is paused with, and JournalArchiveEntry
+    // carries the quest id it aggregates -- what a journal outside this mod (Townstead's) needs to show a quest
+    // and keep it keyed. A 19 client would read the new fields as the start of the next entry, so client and
+    // server must match.
+    // (19 was 1.8.1. GuidanceTarget says whether a destination is a horizontal area (a village's
+    // build or defence area, whose Y is only a display height), QuestLogEntry carries the rule lines the
+    // server applies and whether the quest has an area to outline, ScopeGeometry gains the exact
+    // HORIZONTAL_RADIUS shape, and QuestAreaRequestC2SPacket is new. An 18 client would read the new
+    // GuidanceTarget field as the start of the next target and the new shape ordinal as nothing it knows,
+    // so client and server must match.)
+    // (18 was 1.7.0. ProjectObjectiveLine carries a status and expanded help, ProjectCard names
     // its live instance, revision and whether it has a build area, ProjectLogEntry names its instance
     // and why it is paused, and ProjectScopeRequestC2SPacket / ProjectScopeS2CPacket and
     // ExternalMapPointsS2CPacket are new. A 1.6.5 client would decode each of those as the old shape, so
     // client and server must match. 17 was never released: it named both an unreleased 1.6.6 build and
-    // Ultima Kingdoms' privately patched R3 provider jar, whose packet tables differ, so 1.7.0 skips it
-    // rather than let either of those pass the handshake against this one.
+    // Ultima Kingdoms' (now MCA: Kingdoms) privately patched R3 provider jar, whose packet tables differ, so 1.7.0 skips it
+    // rather than let either of those pass the handshake against this one.)
     // (16 was item delivery. QuestDeliverC2SPacket is new, CardObjective carries what has been
     // handed over, what the player is carrying, whether this villager may take it and why not,
     // QuestCard names the active copy and its own per-card state, and the menu packet carries the
@@ -54,7 +65,14 @@ public final class QuestNetwork {
     // 3 was v0.7.0: the reputation tier-up toast and journal request/sync packets; 2 was v0.4.0: the
     // community-project menu/log/contribute packets.)
     // The channel handshake requires matching client+server (save data is unaffected).
-    private static final String PROTOCOL_VERSION = "18";
+    // 21 is Wayfinder (1.9.0). QuestGuidanceS2CPacket carries a task guide for every active quest and
+    // followed project (spatial or not), the guidance mode and the primary task, where 20 carried only
+    // the quests that had a place; ActiveGuidance names its accepted copy, objective, verb and role;
+    // QuestTrackC2SPacket says AUTO, FOCUS or OFF, an objective key and a project key, where 20 had a
+    // quest or nothing; and GuideDetailRequestC2SPacket, GuideDetailS2CPacket, ProgressAckS2CPacket,
+    // InspectTargetC2SPacket, InspectResultS2CPacket and QuestHintC2SPacket are new. A 1.8 client would
+    // read a task guide as the old destination record, so client and server must match.
+    private static final String PROTOCOL_VERSION = "21";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(McaQuests.MOD_ID, "main"),
@@ -65,6 +83,11 @@ public final class QuestNetwork {
     private static int nextId = 0;
 
     private QuestNetwork() {
+    }
+
+    /** The channel's protocol, for operator diagnostics (1.8.1). */
+    public static String protocolVersion() {
+        return PROTOCOL_VERSION;
     }
 
     public static void register() {
@@ -181,5 +204,31 @@ public final class QuestNetwork {
         CHANNEL.registerMessage(nextId++, QuestMenusStaleS2CPacket.class,
                 QuestMenusStaleS2CPacket::encode, QuestMenusStaleS2CPacket::decode,
                 QuestMenusStaleS2CPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+
+        // v1.8.1 — a personal quest's area, answered with ProjectScopeS2CPacket. Appended, like everything
+        // above it.
+        CHANNEL.registerMessage(nextId++, QuestAreaRequestC2SPacket.class,
+                QuestAreaRequestC2SPacket::encode, QuestAreaRequestC2SPacket::decode,
+                QuestAreaRequestC2SPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+
+        // Wayfinder (1.9.0): detail pages, acknowledgements, the Action Lens and villager directions.
+        CHANNEL.registerMessage(nextId++, GuideDetailRequestC2SPacket.class,
+                GuideDetailRequestC2SPacket::encode, GuideDetailRequestC2SPacket::decode,
+                GuideDetailRequestC2SPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextId++, GuideDetailS2CPacket.class,
+                GuideDetailS2CPacket::encode, GuideDetailS2CPacket::decode,
+                GuideDetailS2CPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextId++, ProgressAckS2CPacket.class,
+                ProgressAckS2CPacket::encode, ProgressAckS2CPacket::decode,
+                ProgressAckS2CPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextId++, InspectTargetC2SPacket.class,
+                InspectTargetC2SPacket::encode, InspectTargetC2SPacket::decode,
+                InspectTargetC2SPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextId++, InspectResultS2CPacket.class,
+                InspectResultS2CPacket::encode, InspectResultS2CPacket::decode,
+                InspectResultS2CPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextId++, QuestHintC2SPacket.class,
+                QuestHintC2SPacket::encode, QuestHintC2SPacket::decode,
+                QuestHintC2SPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 }

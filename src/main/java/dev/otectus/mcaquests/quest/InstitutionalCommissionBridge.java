@@ -25,10 +25,11 @@ import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Reflection-only boundary for Ultima Kingdoms' institutional commission contract. */
+/** Reflection-only boundary for MCA: Kingdoms' institutional commission contract. */
 public final class InstitutionalCommissionBridge {
 
-    private static final String API_CLASS = "com.ultimakingdoms.api.civic.InstitutionalCommissionApi";
+    /** Relative to the installed Kingdoms generation's API package (see {@code KingdomIntegration}). */
+    private static final String API_CLASS = "civic.InstitutionalCommissionApi";
     private static final int MAX_SNAPSHOT_CHARS = 131_072;
 
     private InstitutionalCommissionBridge() {
@@ -36,7 +37,7 @@ public final class InstitutionalCommissionBridge {
 
     /**
      * A binding is opaque to this provider. Legacy R2 owners use a canonical UUID; R3 owners use the
-     * namespaced {@code r3:UUID} form so Ultima can route both generations through one stable ABI.
+     * namespaced {@code r3:UUID} form so Kingdoms can route both generations through one stable ABI.
      */
     public static boolean validBinding(String binding) {
         if (binding == null) return false;
@@ -70,10 +71,10 @@ public final class InstitutionalCommissionBridge {
                         && item.item() == Items.EMERALD && item.count() > 0 && item.enchantments().isEmpty());
     }
 
-    /** True only when Ultima exposes the complete, exact ABI used by offer and acceptance commits. */
+    /** True only when Kingdoms exposes the complete, exact ABI used by offer and acceptance commits. */
     /**
      * A refusal as the player should read it: this bridge's own refusals are translation keys (1.7.0);
-     * anything else is Ultima's own wording and is shown as it came.
+     * anything else is Kingdoms' own wording and is shown as it came.
      */
     public static net.minecraft.network.chat.Component message(String refusal) {
         return refusal.startsWith("mcaquests.")
@@ -167,10 +168,11 @@ public final class InstitutionalCommissionBridge {
     }
 
     private static Method apiMethod(String name, Class<?>... parameters) throws ReflectiveOperationException {
-        Method method = Class.forName(API_CLASS, false,
+        String apiClass = dev.otectus.mcaquests.compat.KingdomIntegration.apiClass(API_CLASS);
+        Method method = Class.forName(apiClass, false,
                 InstitutionalCommissionBridge.class.getClassLoader()).getMethod(name, parameters);
         if (!Modifier.isStatic(method.getModifiers()) || !Modifier.isPublic(method.getModifiers())) {
-            throw new NoSuchMethodException(API_CLASS + "#" + name + " is not public static");
+            throw new NoSuchMethodException(apiClass + "#" + name + " is not public static");
         }
         return method;
     }

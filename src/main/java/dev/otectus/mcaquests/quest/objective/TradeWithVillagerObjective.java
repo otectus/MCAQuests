@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.data.StrictCodecs;
+import dev.otectus.mcaquests.profession.ProfessionMatcher;
 import dev.otectus.mcaquests.quest.DisplayNames;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.target.VillagerTarget;
@@ -67,12 +68,9 @@ public record TradeWithVillagerObjective(Optional<VillagerTarget> villager,
             return Optional.empty();
         }
         if (villager.isPresent()) {
-            if (villager.get().mode() == VillagerTarget.Mode.CAPITAL_ROLE) {
-                return ObjectiveSupport.resolveLocked(villager.get(), player, active, progress, level)
-                        .map(TradeWithVillagerObjective::mark);
-            }
-            return villager.get()
-                    .resolveFrom(player, level.getEntity(active.villagerUuid()), level)
+            // The same binding credit uses (1.8.1): a family or named merchant is the person the quest
+            // bound, never whichever relative happens to be loaded; "self" and "uuid" name one already.
+            return ObjectiveSupport.resolveLocked(villager.get(), player, active, progress, level)
                     .map(TradeWithVillagerObjective::mark);
         }
         if (profession.isEmpty()) {
@@ -81,7 +79,7 @@ public record TradeWithVillagerObjective(Optional<VillagerTarget> villager,
         return level.getEntitiesOfClass(LivingEntity.class,
                         player.getBoundingBox().inflate(MERCHANT_SEARCH_RADIUS),
                         e -> McaCompat.isMcaVillager(e)
-                                && McaCompat.getProfessionId(e).filter(profession.get()::equals).isPresent())
+                                && matchesProfession(McaCompat.getProfessionId(e).orElse(null)))
                 .stream()
                 .min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(player)))
                 .map(TradeWithVillagerObjective::mark);
@@ -118,36 +116,45 @@ public record TradeWithVillagerObjective(Optional<VillagerTarget> villager,
 
     @Override
     public Optional<Component> unofferableReason(QuestContext context) {
-        return villager.filter(target -> target.mode() == VillagerTarget.Mode.CAPITAL_ROLE)
-                .flatMap(target -> VillagerTargeted.unofferableReason(target, context));
+        return villager.flatMap(target -> VillagerTargeted.unofferableReason(target, context));
     }
 
     @Override
     public Optional<Component> unavailableReason(ServerPlayer player, ActiveQuest active,
                                                 ObjectiveProgress progress, ServerLevel level) {
-        return villager.filter(target -> target.mode() == VillagerTarget.Mode.CAPITAL_ROLE)
-                .flatMap(target -> ObjectiveSupport.boundTargetLost(target, active, progress, level));
+        if (progress != null && isSatisfied(player, progress)) {
+            return Optional.empty();
+        }
+        return villager.flatMap(target -> ObjectiveSupport.boundTargetLost(target, active, progress, level));
     }
 
-    /** Credit one completed trade with {@code merchant} if it matches the configured filter. */
+    /**
+     * Credit one completed trade with {@code merchant} if it matches the configured filter.
+     *
+     * <p>Since 1.8.1 a {@code villager} is matched through the same locked binding as the marker and
+     * every other villager objective, so the merchant the log names is the one whose trade counts, and a
+     * {@code profession} is matched under {@code professionMatchingMode} exactly as
+     * {@code talk_to_profession} matches it — a normalised profession that counts for talking counts for
+     * trading too. A profession with no villager named stays deliberately open: any such merchant will do.
+     */
     public void onTrade(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                         LivingEntity merchant, ServerLevel level) {
         if (progress.count() >= count || !McaCompat.isMcaVillager(merchant)) {
             return;
         }
         if (villager.isPresent()) {
-            VillagerTarget target = villager.get();
-            boolean matches = target.mode() == VillagerTarget.Mode.CAPITAL_ROLE
-                    ? ObjectiveSupport.matchesLocked(target, merchant, player, active, progress, level)
-                    : target.matches(merchant, player, active, level);
-            if (!matches) {
+            if (!ObjectiveSupport.matchesLocked(villager.get(), merchant, player, active, progress, level)) {
                 return;
             }
-        } else if (profession.isPresent()
-                && !McaCompat.getProfessionId(merchant).map(profession.get()::equals).orElse(false)) {
+        } else if (profession.isPresent() && !matchesProfession(McaCompat.getProfessionId(merchant).orElse(null))) {
             return;
         }
         progress.add(1);
+    }
+
+    /** The profession filter under the configured matching mode; true when none is set. */
+    public boolean matchesProfession(@javax.annotation.Nullable ResourceLocation actual) {
+        return profession.isEmpty() || ProfessionMatcher.matches(profession.get(), actual);
     }
 
     @Override

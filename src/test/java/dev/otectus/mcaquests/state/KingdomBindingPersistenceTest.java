@@ -22,7 +22,7 @@ class KingdomBindingPersistenceTest {
                 Component.literal("Giver"), null, new ResourceLocation("minecraft", "overworld"), 42L,
                 OptionalLong.of(84L), OptionalInt.of(7), List.of(new ObjectiveProgress()), null, null);
         KingdomBindingSnapshot kingdom = new KingdomBindingSnapshot(UUID.randomUUID(),
-                new ResourceLocation("ultima_kingdoms", "lunari"), 19L,
+                new ResourceLocation("mcakingdoms", "lunari"), 19L,
                 new ResourceLocation("minecraft", "overworld"));
         CivicBuildingBinding building = new CivicBuildingBinding(UUID.randomUUID(), kingdom.settlementId(),
                 kingdom.dimension(), 7, 12, "library", "library_l2");

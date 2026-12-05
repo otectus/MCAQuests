@@ -46,6 +46,32 @@ public final class ObjectiveTypes {
     public static final QuestObjectiveType<TownsteadScheduleStreakObjective> TOWNSTEAD_SCHEDULE_STREAK =
             register(new ResourceLocation(McaQuests.MOD_ID, "townstead_schedule_streak"),
                     TownsteadScheduleStreakObjective.CODEC);
+    /** 1.8.2: units of work Townstead reports, after acceptance, by a bound worker or the village's residents. */
+    public static final QuestObjectiveType<TownsteadWorkCompletedObjective> TOWNSTEAD_WORK_COMPLETED =
+            register(new ResourceLocation(McaQuests.MOD_ID, "townstead_work_completed"),
+                    TownsteadWorkCompletedObjective.CODEC);
+    /** 1.8.2: a worksite of the village has a production order set up as asked. Configuration, not production. */
+    public static final QuestObjectiveType<TownsteadOrderConfiguredObjective> TOWNSTEAD_ORDER_CONFIGURED =
+            register(new ResourceLocation(McaQuests.MOD_ID, "townstead_order_configured"),
+                    TownsteadOrderConfiguredObjective.CODEC);
+    /** 1.8.2: the village's recognised storage holds enough of an item for a stretch. Observed, never taken. */
+    public static final QuestObjectiveType<TownsteadStockObjective> TOWNSTEAD_STOCK =
+            register(new ResourceLocation(McaQuests.MOD_ID, "townstead_stock"), TownsteadStockObjective.CODEC);
+    /** 1.8.2: a villager's need held in one of Townstead's named bands; two-sided, so comfort is in the middle. */
+    public static final QuestObjectiveType<TownsteadNeedBandObjective> TOWNSTEAD_NEED_BAND =
+            register(new ResourceLocation(McaQuests.MOD_ID, "townstead_need_band"), TownsteadNeedBandObjective.CODEC);
+    /** 1.8.2: hangout visits Townstead reports as successful, after acceptance. */
+    public static final QuestObjectiveType<TownsteadHangoutVisitObjective> TOWNSTEAD_HANGOUT_VISIT =
+            register(new ResourceLocation(McaQuests.MOD_ID, "townstead_hangout_visit"),
+                    TownsteadHangoutVisitObjective.CODEC);
+    /** 1.8.2: conversations villagers hold with each other. Never a player's conversation. */
+    public static final QuestObjectiveType<TownsteadVillagerConversationObjective> TOWNSTEAD_VILLAGER_CONVERSATION =
+            register(new ResourceLocation(McaQuests.MOD_ID, "townstead_villager_conversation"),
+                    TownsteadVillagerConversationObjective.CODEC);
+    /** 1.8.2: the player's own Townstead career, read from its stored progress. */
+    public static final QuestObjectiveType<TownsteadPlayerCareerObjective> TOWNSTEAD_PLAYER_CAREER =
+            register(new ResourceLocation(McaQuests.MOD_ID, "townstead_player_career"),
+                    TownsteadPlayerCareerObjective.CODEC);
     public static final QuestObjectiveType<ObtainItemObjective> OBTAIN_ITEM =
             register(new ResourceLocation(McaQuests.MOD_ID, "obtain_item"), ObtainItemObjective.CODEC);
     public static final QuestObjectiveType<KillEntityObjective> KILL_ENTITY =

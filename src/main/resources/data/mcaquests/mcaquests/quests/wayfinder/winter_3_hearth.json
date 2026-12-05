@@ -1,0 +1,122 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:wayfinder_winter_3_hearth",
+  "enabled": true,
+  "weight": 6,
+  "priority": 3,
+  "category": "chain",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.wayfinder_winter_3_hearth.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.wayfinder_winter_3_hearth.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.wayfinder_winter_3_hearth.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.wayfinder_winter_3_hearth.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.wayfinder_winter_3_hearth.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.wayfinder_winter_3_hearth.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.wayfinder_winter_3_hearth.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:talk_to_profession",
+      "profession": "minecraft:cleric",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:white_wool",
+      "count": 8
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:pumpkin_pie",
+      "count": 4
+    }
+  ],
+  "guidance": {
+    "schema_version": 1,
+    "objectives": [
+      {
+        "objective": 0,
+        "key": "ask_the_cleric",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_winter_3_hearth.cleric"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 1,
+        "key": "blankets",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_winter_3_hearth.wool"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 2,
+        "key": "warm_food",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_winter_3_hearth.pie"
+          }
+        ],
+        "reveal": "standard"
+      }
+    ],
+    "navigation_order": [
+      "ask_the_cleric",
+      "blankets",
+      "warm_food"
+    ]
+  },
+  "chain": {
+    "chain": "a_village_ready_for_winter",
+    "stage": 3,
+    "stage_total": 3,
+    "relationship_arc": {
+      "translate": "mcaquests.quest.wayfinder_winter_3_hearth.chain.arc"
+    },
+    "chapter": {
+      "translate": "mcaquests.quest.wayfinder_winter_3_hearth.chain.chapter"
+    },
+    "prerequisites": [
+      "mcaquests:wayfinder_winter_2_shelter"
+    ]
+  },
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 40
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 14
+    }
+  ]
+}

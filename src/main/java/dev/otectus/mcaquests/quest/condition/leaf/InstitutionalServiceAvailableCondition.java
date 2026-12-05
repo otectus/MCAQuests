@@ -9,12 +9,12 @@ import dev.otectus.mcaquests.quest.condition.QuestContext;
 import net.minecraft.network.chat.Component;
 
 /**
- * Datapack tripwire and offer gate for Ultima-owned institutional commissions.
+ * Datapack tripwire and offer gate for Kingdoms-owned institutional commissions.
  *
  * <p>The condition type did not exist before the bounded institutional protocol. Older MCA: Quests
  * builds therefore reject a definition that names it instead of ignoring the newer
  * {@code institutional_commission} metadata and exposing paid work as an ordinary quest. On this
- * provider it is true only when all methods in Ultima's exact reflection-only ABI are present.
+ * provider it is true only when all methods in MCA: Kingdoms' exact reflection-only ABI are present.
  */
 public final class InstitutionalServiceAvailableCondition implements QuestCondition {
 

@@ -77,9 +77,14 @@ public record ResolveIncidentReward(Optional<ResourceLocation> incident, List<St
         return RewardTypes.RESOLVE_INCIDENT;
     }
 
+    private static final java.util.Set<String> KNOWN_RESOLUTIONS =
+            java.util.Set.of("atoned", "apologized", "forgiven", "disproven", "active", "expired");
+
     @Override
     public Component describe() {
-        return Component.translatable("mcaquests.reward.resolve_incident." + resolution);
+        return KNOWN_RESOLUTIONS.contains(resolution)
+                ? Component.translatable("mcaquests.reward.resolve_incident." + resolution)
+                : Component.translatable("mcaquests.reward.resolve_incident", resolution);
     }
 
     @Override

@@ -39,9 +39,10 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "minecraft:coal",
-      "count": 24
+      "count": 24,
+      "consume": true
     }
   ],
   "rewards": [

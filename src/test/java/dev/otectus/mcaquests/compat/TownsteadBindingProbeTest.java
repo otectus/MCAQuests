@@ -50,18 +50,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TownsteadBindingProbeTest {
 
     private static final String TOWNSTEAD_JARS_PROPERTY = "mcaquests.townstead.probe.jars";
+    private static final String TOWNSTEAD_LEGACY_PROPERTY = "mcaquests.townstead.legacy.jars";
+    private static final String TOWNSTEAD_MODERN_PROPERTY = "mcaquests.townstead.modern.jars";
     private static final String MCA_JARS_PROPERTY = "mcaquests.probe.jars";
 
     private static final String API_CLASS = "com.aetherianartificer.townstead.api.TownsteadAPI";
+    private static final String API_V1_CLASS = "com.aetherianartificer.townstead.api.v1.TownsteadApiV1";
+    private static final String API_V1_IMPL_CLASS = "com.aetherianartificer.townstead.api.impl.v1.TownsteadApiV1Impl";
     private static final String FATIGUE_DATA_CLASS = "com.aetherianartificer.townstead.fatigue.FatigueData";
     private static final String HUNGER_DATA_CLASS = "com.aetherianartificer.townstead.hunger.HungerData";
     private static final String THIRST_DATA_CLASS = "com.aetherianartificer.townstead.thirst.ThirstData";
 
     @Test
     void manifestResolvesAgainstTheRealTownsteadJar() throws Throwable {
-        List<Path> townstead = jars(TOWNSTEAD_JARS_PROPERTY);
+        List<Path> townstead = jars(TOWNSTEAD_LEGACY_PROPERTY);
         Assumptions.assumeFalse(townstead.isEmpty(),
-                "No Townstead jar supplied (" + TOWNSTEAD_JARS_PROPERTY + "); run "
+                "No legacy Townstead jar supplied (" + TOWNSTEAD_LEGACY_PROPERTY + "); run "
                         + "`./gradlew townsteadProbeTest -PtownsteadLegacyJar=<path>` to exercise this.");
 
         List<Path> all = new ArrayList<>(townstead);
@@ -104,8 +108,8 @@ class TownsteadBindingProbeTest {
      */
     @Test
     void theEntryPointTakesAVanillaEntity() throws Exception {
-        List<Path> townstead = jars(TOWNSTEAD_JARS_PROPERTY);
-        Assumptions.assumeFalse(townstead.isEmpty(), "No Townstead jar supplied.");
+        List<Path> townstead = jars(TOWNSTEAD_LEGACY_PROPERTY);
+        Assumptions.assumeFalse(townstead.isEmpty(), "No legacy Townstead jar supplied.");
 
         List<Path> all = new ArrayList<>(townstead);
         all.addAll(jars(MCA_JARS_PROPERTY));
@@ -183,6 +187,139 @@ class TownsteadBindingProbeTest {
             // Every handle must still be a usable stub: TownsteadHandles invokes them with no null check.
             assertNotNull(resolution.handle(TownsteadBinding.API_ENTITY));
         }
+    }
+
+    @Test
+    void modernApiV1ResolvesAgainstRealTownsteadJar() throws Exception {
+        List<Path> modern = jars(TOWNSTEAD_MODERN_PROPERTY);
+        Assumptions.assumeFalse(modern.isEmpty(), "No modern Townstead jar supplied.");
+
+        List<Path> all = new ArrayList<>(modern);
+        all.addAll(jars(MCA_JARS_PROPERTY));
+
+        try (URLClassLoader loader = childFirstTownsteadLoader(all)) {
+            Class<?> api = Class.forName(API_V1_CLASS, false, loader);
+            Class<?> impl = Class.forName(API_V1_IMPL_CLASS, false, loader);
+            assertTrue(api.isAssignableFrom(impl), "TownsteadApiV1Impl must implement TownsteadApiV1");
+
+            // Check every facade and method consumed by compat/townstead/v1/ApiCapabilityProbe
+            assertMethod(api, "settings");
+            assertMethod(api, "politics");
+            Class<?> villagers = Class.forName("com.aetherianartificer.townstead.api.v1.VillagersApi", false, loader);
+            assertMethod(villagers, "snapshot", "net.minecraft.world.entity.Entity");
+            assertMethod(villagers, "adjustNeed", "net.minecraft.world.entity.Entity", "java.lang.String", "int", "net.minecraft.resources.ResourceLocation");
+            assertMethod(villagers, "setNeed", "net.minecraft.world.entity.Entity", "java.lang.String", "int", "net.minecraft.resources.ResourceLocation");
+            assertMethod(villagers, "needs", "net.minecraft.world.entity.Entity");
+            assertMethod(villagers, "record", "net.minecraft.server.MinecraftServer", "java.util.UUID");
+
+            Class<?> villages = Class.forName("com.aetherianartificer.townstead.api.v1.VillagesApi", false, loader);
+            assertMethod(villages, "buildingAt", "net.minecraft.server.level.ServerLevel", "net.minecraft.core.BlockPos");
+            assertMethod(villages, "buildings", "net.minecraft.server.MinecraftServer", "com.aetherianartificer.townstead.api.v1.model.VillageId");
+            assertMethod(villages, "spirit", "net.minecraft.server.MinecraftServer", "com.aetherianartificer.townstead.api.v1.model.VillageId");
+            assertMethod(villages, "isKnownSpirit", "java.lang.String");
+            assertMethod(villages, "village", "net.minecraft.server.MinecraftServer", "com.aetherianartificer.townstead.api.v1.model.VillageId");
+
+            Class<?> calendar = Class.forName("com.aetherianartificer.townstead.api.v1.CalendarApi", false, loader);
+            assertMethod(calendar, "today", "net.minecraft.server.MinecraftServer");
+
+            Class<?> social = Class.forName("com.aetherianartificer.townstead.api.v1.SocialApi", false, loader);
+            assertMethod(social, "root", "net.minecraft.resources.ResourceLocation");
+            assertMethod(social, "gene", "net.minecraft.resources.ResourceLocation");
+            assertMethod(social, "dispatchTaskTransition", "net.minecraft.server.level.ServerLevel", "net.minecraft.world.entity.LivingEntity", "net.minecraft.resources.ResourceLocation", "java.lang.String");
+
+            Class<?> professions = Class.forName("com.aetherianartificer.townstead.api.v1.ProfessionsApi", false, loader);
+            assertMethod(professions, "track", "java.lang.String");
+            assertMethod(professions, "isKnownSkill", "net.minecraft.resources.ResourceLocation");
+            assertMethod(professions, "skillIds");
+            assertMethod(professions, "learnedSkills", "net.minecraft.world.entity.Entity");
+            assertMethod(professions, "hasSkill", "net.minecraft.world.entity.Entity", "net.minecraft.resources.ResourceLocation");
+            assertMethod(professions, "awardXp", "net.minecraft.world.entity.Entity", "java.lang.String", "int", "boolean", "net.minecraft.resources.ResourceLocation");
+            assertMethod(professions, "learnSkill", "net.minecraft.world.entity.Entity", "net.minecraft.resources.ResourceLocation", "boolean", "net.minecraft.resources.ResourceLocation");
+            assertMethod(professions, "forgetSkill", "net.minecraft.world.entity.Entity", "net.minecraft.resources.ResourceLocation", "boolean", "net.minecraft.resources.ResourceLocation");
+            assertMethod(professions, "profession", "java.lang.String");
+            assertMethod(professions, "professionIds");
+            assertMethod(professions, "progress", "net.minecraft.world.entity.Entity", "java.lang.String");
+            assertMethod(professions, "career", "net.minecraft.world.entity.Entity");
+
+            Class<?> settings = Class.forName("com.aetherianartificer.townstead.api.v1.SettingsApi", false, loader);
+            assertMethod(settings, "systems");
+            assertMethod(settings, "systemEnabled", "java.lang.String");
+            assertMethod(settings, "flag", "java.lang.String", "boolean");
+            assertMethod(settings, "keys");
+            assertMethod(settings, "contentEnabled", "net.minecraft.resources.ResourceLocation");
+
+            Class<?> work = Class.forName("com.aetherianartificer.townstead.api.v1.WorkApi", false, loader);
+            assertMethod(work, "worksites", "net.minecraft.server.MinecraftServer", "com.aetherianartificer.townstead.api.v1.model.VillageId");
+            assertMethod(work, "worksite", "net.minecraft.server.MinecraftServer", "long");
+            assertMethod(work, "orders", "net.minecraft.server.MinecraftServer", "long");
+            assertMethod(work, "countItem", "net.minecraft.server.level.ServerLevel", "com.aetherianartificer.townstead.api.v1.model.VillageId", "net.minecraft.resources.ResourceLocation");
+            assertMethod(work, "countTag", "net.minecraft.server.level.ServerLevel", "com.aetherianartificer.townstead.api.v1.model.VillageId", "net.minecraft.resources.ResourceLocation");
+
+            Class<?> hangouts = Class.forName("com.aetherianartificer.townstead.api.v1.HangoutsApi", false, loader);
+            assertMethod(hangouts, "visit", "net.minecraft.world.entity.Entity");
+            assertMethod(hangouts, "venueIds");
+
+            Class<?> chronicles = Class.forName("com.aetherianartificer.townstead.api.v1.ChroniclesApi", false, loader);
+            assertMethod(chronicles, "emit", "net.minecraft.server.level.ServerLevel", "net.minecraft.world.entity.LivingEntity", "net.minecraft.world.entity.LivingEntity", "java.lang.String", "float", "java.util.Map");
+
+            Class<?> politics = Class.forName("com.aetherianartificer.townstead.api.v1.PoliticsApi", false, loader);
+            assertMethod(politics, "faction", "net.minecraft.server.MinecraftServer", "com.aetherianartificer.townstead.api.v1.model.VillageId");
+            assertMethod(politics, "governance", "net.minecraft.server.MinecraftServer", "net.minecraft.resources.ResourceLocation");
+            assertMethod(politics, "mayAct", "net.minecraft.server.MinecraftServer", "java.util.UUID", "net.minecraft.resources.ResourceLocation", "net.minecraft.resources.ResourceLocation");
+
+            for (String eventName : List.of("WorkCompletedEvent", "ConversationHeldEvent", "HangoutEndedEvent")) {
+                Class<?> ev = Class.forName("com.aetherianartificer.townstead.api.v1.event." + eventName, false, loader);
+                assertNotNull(ev.getRecordComponents(), eventName + " must remain a record");
+            }
+            System.out.println("[probe] Townstead api.v1 verified against modern jar: " + modern);
+        }
+    }
+
+    private static void assertMethod(Class<?> owner, String name, String... paramTypeNames) {
+        for (Method candidate : owner.getMethods()) {
+            if (!candidate.getName().equals(name) || candidate.getParameterCount() != paramTypeNames.length) {
+                continue;
+            }
+            Class<?>[] params = candidate.getParameterTypes();
+            boolean match = true;
+            for (int i = 0; i < params.length; i++) {
+                if (!params[i].getName().equals(paramTypeNames[i])) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) {
+                return;
+            }
+        }
+        throw new AssertionError("Missing method " + owner.getName() + "#" + name
+                + "(" + String.join(", ", paramTypeNames) + ")");
+    }
+
+    private static URLClassLoader childFirstTownsteadLoader(List<Path> jars) throws Exception {
+        List<URL> urls = new ArrayList<>();
+        for (Path jar : jars) {
+            urls.add(jar.toUri().toURL());
+        }
+        ClassLoader parent = TownsteadBindingProbeTest.class.getClassLoader();
+        return new URLClassLoader(urls.toArray(URL[]::new), parent) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.startsWith("com.aetherianartificer.townstead.")) {
+                    synchronized (getClassLoadingLock(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            loaded = findClass(name);
+                        }
+                        if (resolve) {
+                            resolveClass(loaded);
+                        }
+                        return loaded;
+                    }
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
     }
 
     private static URLClassLoader loaderFor(List<Path> jars) throws Exception {

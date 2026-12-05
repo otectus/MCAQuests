@@ -60,7 +60,7 @@ public record ReputationTierCondition(String minTier, Optional<String> maxTier,
         }
         if (maxTier.isPresent()) {
             int maxIndex = set.indexOf(maxTier.get());
-            if (maxIndex >= 0 && currentIndex > maxIndex) {
+            if (maxIndex < 0 || currentIndex > maxIndex) {
                 return false;
             }
         }

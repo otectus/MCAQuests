@@ -39,9 +39,10 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "minecraft:sweet_berries",
       "count": 4,
+      "consume": true,
       "source": {
         "block": "minecraft:sweet_berry_bush"
       }

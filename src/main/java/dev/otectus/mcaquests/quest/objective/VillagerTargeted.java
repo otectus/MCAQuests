@@ -109,6 +109,9 @@ public interface VillagerTargeted extends QuestObjective {
 
     /** Shared with optional merchant selectors that need the same court-office offer gate. */
     static Optional<Component> unofferableReason(VillagerTarget selector, QuestContext context) {
+        if (selector == null || context == null) {
+            return Optional.empty();
+        }
         return switch (selector.mode()) {
             case FAMILY -> {
                 List<RelativeCandidate> pool = context.mca().relativeCandidates(selector.effectiveRelation());

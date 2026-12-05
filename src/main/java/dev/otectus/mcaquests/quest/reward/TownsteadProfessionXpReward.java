@@ -67,24 +67,19 @@ public record TownsteadProfessionXpReward(TownsteadTarget target, String profess
     }
 
     @Override
-    public void grant(ServerPlayer player, @Nullable Entity villager) {
-        if (!enabledByConfig()) {
-            return;
-        }
-        Entity subject = resolveTarget(player, villager).orElse(null);
-        if (subject == null) {
-            return;
-        }
-        TownsteadMutationResult result = TownsteadBridge.Holder.get()
-                .awardProfessionXp(subject, profession, amount, effectiveRespectCap());
-        if (!result.succeeded()) {
-            reportFailure(result);
-        }
+    public TownsteadMutationResult apply(ServerPlayer player, Entity subject) {
+        return TownsteadBridge.Holder.get().awardProfessionXp(subject, profession, amount, effectiveRespectCap());
+    }
+
+    /** Career experience belongs to Townstead's careers system (1.8.2). */
+    @Override
+    public java.util.Set<String> requiredSystems() {
+        return java.util.Set.of(dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.CAREERS);
     }
 
     @Override
     public Component describe() {
-        return Component.translatable("mcaquests.reward.townstead_profession_xp", amount,
-                dev.otectus.mcaquests.quest.TownsteadNames.profession(profession));
+        return describeWithAvailability(Component.translatable("mcaquests.reward.townstead_profession_xp", amount,
+                dev.otectus.mcaquests.quest.TownsteadNames.profession(profession)));
     }
 }

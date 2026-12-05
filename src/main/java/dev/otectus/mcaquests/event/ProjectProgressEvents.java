@@ -4,7 +4,6 @@ import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.project.ProjectManager;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -30,12 +29,10 @@ public final class ProjectProgressEvents {
                 .ifPresent(player -> ProjectManager.onProjectKill(player, event.getEntity()));
     }
 
-    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
-    public static void onBlockPlaced(BlockEvent.EntityPlaceEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            ProjectManager.onProjectPlace(player, event.getPlacedBlock(), event.getPos());
-        }
-    }
+    // Project placement credit arrives through PlacementEvidence (1.8.1), which normalises a multi-block
+    // placement into logical objects and commits only what survived every listener's veto. This class
+    // used to read Forge's placement event directly, saw one block of a multi-placement, and ignored
+    // cancellation altogether, so a claim-protected placement could still count for a project.
 
     // Project talk credit is dispatched by QuestEventHandlers, which owns the single empty-hand /
     // non-canceled "this counts as a conversation" gate for both quest and project objectives. Having a

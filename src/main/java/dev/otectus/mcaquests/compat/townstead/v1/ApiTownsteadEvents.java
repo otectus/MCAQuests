@@ -14,16 +14,26 @@ import com.aetherianartificer.townstead.api.v1.event.VillagerDiedEvent;
 import com.aetherianartificer.townstead.api.v1.event.VillagerLifeStageChangedEvent;
 import com.aetherianartificer.townstead.api.v1.event.VillagerRecoveredEvent;
 import com.aetherianartificer.townstead.api.v1.event.VillagerTierChangedEvent;
+import com.aetherianartificer.townstead.api.v1.event.BuildingRemovedEvent;
+import com.aetherianartificer.townstead.api.v1.event.ConversationHeldEvent;
+import com.aetherianartificer.townstead.api.v1.event.HangoutEndedEvent;
+import com.aetherianartificer.townstead.api.v1.event.VillagerRefueledEvent;
+import com.aetherianartificer.townstead.api.v1.event.VillagerRootChangedEvent;
+import com.aetherianartificer.townstead.api.v1.event.WorkCompletedEvent;
+import com.aetherianartificer.townstead.api.v1.event.WorldSettingsChangedEvent;
 import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.compat.TownsteadBridge;
 import dev.otectus.mcaquests.compat.TownsteadCapability;
 import dev.otectus.mcaquests.compat.TownsteadEvaluation;
+import dev.otectus.mcaquests.compat.TownsteadFeatureAvailability;
+import dev.otectus.mcaquests.compat.TownsteadHangoutVisitView;
 import dev.otectus.mcaquests.compat.TownsteadLifeStageView;
 import dev.otectus.mcaquests.compat.TownsteadRootView;
 import dev.otectus.mcaquests.compat.TownsteadVillagerView;
 import dev.otectus.mcaquests.event.ConversationCredit;
+import dev.otectus.mcaquests.event.TownsteadEventCredit;
 import dev.otectus.mcaquests.quest.situation.SituationDetectors;
 import dev.otectus.mcaquests.quest.situation.SituationManager;
 import dev.otectus.mcaquests.quest.situation.SituationSignalType;
@@ -40,7 +50,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Subscribes to Townstead's events and hands each one, unpacked into primitives, to
@@ -76,12 +88,18 @@ final class ApiTownsteadEvents {
     }
 
     /**
-     * Subscribes once. If any subscription throws, every one made so far is closed before the
-     * failure propagates, so a bridge that then goes disabled leaves no listener behind.
+     * Subscribes once. If any of the core subscriptions throws, every one made so far is closed before
+     * the failure propagates, so a bridge that then goes disabled leaves no listener behind.
+     *
+     * <p>The events added for 1.8.2 are optional: each is subscribed on its own, and one this build cannot
+     * subscribe to -- an older Townstead without the event class, a record that moved -- costs only the
+     * capability that needs it, which is returned so the bridge can stop reporting it bound.
+     *
+     * @return the capabilities whose event could not be subscribed to
      */
-    static synchronized void start(TownsteadApiV1 api) {
+    static synchronized Set<TownsteadCapability> start(TownsteadApiV1 api, Predicate<TownsteadCapability> bound) {
         if (!SUBSCRIPTIONS.isEmpty()) {
-            return;
+            return Set.copyOf(OPTIONAL_FAILURES);
         }
         try {
             EventsApi events = api.events();
@@ -101,8 +119,50 @@ final class ApiTownsteadEvents {
             stop();
             throw t;
         }
+        OPTIONAL_FAILURES.clear();
+        EventsApi events = api.events();
+        optional(TownsteadCapability.READ_SETTINGS, "WorldSettingsChangedEvent", bound,
+                () -> subscribe(events, WorldSettingsChangedEvent.class, e -> onSettingsChanged(e)));
+        optional(TownsteadCapability.OBSERVE_WORK, "WorkCompletedEvent", bound,
+                () -> subscribe(events, WorkCompletedEvent.class, e -> onWorkCompleted(e)));
+        optional(TownsteadCapability.READ_HANGOUTS, "HangoutEndedEvent", bound,
+                () -> subscribe(events, HangoutEndedEvent.class, e -> onHangoutEnded(e)));
+        optional(TownsteadCapability.OBSERVE_CONVERSATIONS, "ConversationHeldEvent", bound,
+                () -> subscribe(events, ConversationHeldEvent.class, e -> onConversationHeld(e)));
+        // These three only wake or re-seed something; losing one costs no capability.
+        optional(null, "VillagerRefueledEvent", bound,
+                () -> subscribe(events, VillagerRefueledEvent.class, e -> onRefueled(e)));
+        optional(null, "BuildingRemovedEvent", bound,
+                () -> subscribe(events, BuildingRemovedEvent.class, e -> onBuildingRemoved(e)));
+        optional(null, "VillagerRootChangedEvent", bound,
+                () -> subscribe(events, VillagerRootChangedEvent.class, e -> onRootChanged(e)));
         McaQuests.LOGGER.info("[MCA: Quests] Townstead events wired: {} subscriptions report transitions the "
                 + "moment they happen; the scans stay on for what has no event.", SUBSCRIPTIONS.size());
+        return Set.copyOf(OPTIONAL_FAILURES);
+    }
+
+    /** Capabilities whose 1.8.2 event could not be subscribed to on this run. */
+    private static final Set<TownsteadCapability> OPTIONAL_FAILURES = java.util.EnumSet.noneOf(TownsteadCapability.class);
+
+    /**
+     * One optional subscription. Never subscribed for a capability the probe already left unbound -- there
+     * is nothing for its events to feed -- and a failure is named once in the log, never thrown.
+     */
+    private static void optional(@javax.annotation.Nullable TownsteadCapability capability, String event,
+                                 Predicate<TownsteadCapability> bound, Runnable subscription) {
+        if (capability != null && !bound.test(capability)) {
+            return;
+        }
+        try {
+            subscription.run();
+        } catch (LinkageError | RuntimeException failure) {
+            if (capability != null) {
+                OPTIONAL_FAILURES.add(capability);
+            }
+            McaQuests.LOGGER.warn("[MCA: Quests] Could not subscribe to Townstead's {} ({}); {}.", event, failure.toString(),
+                    capability == null ? "nothing depends on it but its signals are now scan-only"
+                            : "the content needing " + capability.name() + " pauses");
+        }
     }
 
     /** Closes every subscription. Idempotent. */
@@ -307,6 +367,93 @@ final class ApiTownsteadEvents {
                     e.before() == null ? null : ApiTownsteadBridge.calendarView(e.before()),
                     ApiTownsteadBridge.calendarView(e.after()), villages);
         });
+    }
+
+    // --- 1.8.2 events ----------------------------------------------------------------------------
+
+    /**
+     * World Setup was saved, an operator ran Townstead's switchboard, or the modpack file reloaded. Not posted
+     * when a world loads, which is why the availability service also reads the settings itself on server start,
+     * on world load and on a slow reconciliation pass.
+     */
+    private static void onSettingsChanged(WorldSettingsChangedEvent e) {
+        MinecraftServer server = e.server();
+        if (server == null) {
+            return;
+        }
+        onServerThread(server, () -> TownsteadFeatureAvailability.onSettingsChanged(server, e.changedKeys(),
+                e.systemsOn(), e.systemsOff()));
+    }
+
+    /**
+     * A worker finished a unit of work. The one route this mod counts production through: Townstead also
+     * mirrors its events onto the loader's bus, and listening there as well would count every unit twice.
+     */
+    private static void onWorkCompleted(WorkCompletedEvent e) {
+        MinecraftServer server = serverOf(e.worker());
+        if (server == null) {
+            return;
+        }
+        onServerThread(server, () -> TownsteadEventCredit.workCompleted(server, e.worker(), e.uuid(),
+                e.professionId(), e.verb(), e.objectId(), e.magnitude()));
+    }
+
+    /** A hangout visit ended. The villager may be unloaded; the visit record names it regardless. */
+    private static void onHangoutEnded(HangoutEndedEvent e) {
+        if (e.visit() == null) {
+            return;
+        }
+        MinecraftServer server = e.villager().map(ApiTownsteadEvents::serverOf).orElseGet(
+                net.minecraftforge.server.ServerLifecycleHooks::getCurrentServer);
+        if (server == null) {
+            return;
+        }
+        TownsteadHangoutVisitView visit = ApiReads.visitView(e.visit());
+        Optional<Entity> villager = e.villager().map(entity -> entity);
+        onServerThread(server, () -> TownsteadEventCredit.hangoutEnded(server, villager, e.uuid(), visit, e.success()));
+    }
+
+    /** Two villagers finished a conversation. Never a player's conversation: those go through ConversationCredit. */
+    private static void onConversationHeld(ConversationHeldEvent e) {
+        MinecraftServer server = serverOf(e.initiator());
+        if (server == null) {
+            return;
+        }
+        onServerThread(server, () -> TownsteadEventCredit.conversationHeld(server, e.initiator(), e.initiatorUuid(),
+                e.responder(), e.responderUuid(), e.topic(), e.outcome() == null ? "" : e.outcome()));
+    }
+
+    /** A villager ate or drank: worth an early look by the objectives watching that villager's needs. */
+    private static void onRefueled(VillagerRefueledEvent e) {
+        MinecraftServer server = serverOf(e.villager());
+        if (server == null) {
+            return;
+        }
+        onServerThread(server, () -> TownsteadEventCredit.refueled(server, e.uuid()));
+    }
+
+    private static void onBuildingRemoved(BuildingRemovedEvent e) {
+        ServerLevel level = e.level();
+        if (level == null || level.getServer() == null) {
+            return;
+        }
+        onServerThread(level.getServer(), () -> {
+            if (!open(SituationSignalType.TOWNSTEAD_BUILDING, TownsteadCapability.READ_BUILDING)) {
+                return;
+            }
+            int villageId = e.village().villageId();
+            OptionalInt signature = TownsteadSituationDetector.currentRegisterSignature(level, villageId);
+            signals(level.getServer()).buildingRemoved(level, villageId, signature);
+        });
+    }
+
+    /** A root was reassigned: root-derived reads cached by reload generation are stale for that entity. */
+    private static void onRootChanged(VillagerRootChangedEvent e) {
+        MinecraftServer server = serverOf(e.entity());
+        if (server == null) {
+            return;
+        }
+        onServerThread(server, () -> TownsteadBridge.Holder.get().invalidateDataCaches());
     }
 
     // --- plumbing --------------------------------------------------------------------------------

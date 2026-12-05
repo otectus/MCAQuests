@@ -39,9 +39,10 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "iceandfire:netherite_hippogryph_armor",
-      "count": 1
+      "count": 1,
+      "consume": true
     }
   ],
   "rewards": [

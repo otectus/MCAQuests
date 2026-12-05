@@ -1,0 +1,161 @@
+package dev.otectus.mcaquests.compat;
+
+import dev.otectus.mcaquests.quest.objective.InventoryTransfer;
+import dev.otectus.mcaquests.support.TestBootstrap;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Field;
+import java.util.OptionalLong;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Tests {@link NumismaticPurseBridge} counting, partial inventory + purse reservation,
+ * destination stack synthesis, and transaction rollback without requiring Numismatic Overhaul installed.
+ */
+class NumismaticPurseBridgeTest {
+
+    static {
+        TestBootstrap.ensureBootstrapped();
+    }
+
+    @AfterEach
+    void clearSeam() {
+        NumismaticPurseBridge.setBackendForTest(null);
+    }
+
+    private static ServerPlayer inventoryOnlyPlayer() throws Exception {
+        Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
+        Field access = unsafeType.getDeclaredField("theUnsafe");
+        access.setAccessible(true);
+        ServerPlayer player = (ServerPlayer) unsafeType.getMethod("allocateInstance", Class.class)
+                .invoke(access.get(null), ServerPlayer.class);
+        player.setUUID(UUID.randomUUID());
+        Field inventory = Player.class.getDeclaredField("inventory");
+        inventory.setAccessible(true);
+        inventory.set(player, new Inventory(player));
+        return player;
+    }
+
+    private static NumismaticPurseBridge.Backend coinBackend(AtomicLong balance, AtomicBoolean failModify) {
+        return new NumismaticPurseBridge.Backend() {
+            @Override
+            public long balance(Player player) {
+                return balance.get();
+            }
+
+            @Override
+            public boolean modify(Player player, long deltaBronze, boolean silent) {
+                if (failModify.get()) {
+                    return false;
+                }
+                balance.addAndGet(deltaBronze);
+                return true;
+            }
+
+            @Override
+            public OptionalLong unitBronzeValue(Item item) {
+                if (item == Items.COPPER_INGOT) return OptionalLong.of(NumismaticPurseBridge.BRONZE_PER_BRONZE);
+                if (item == Items.IRON_NUGGET) return OptionalLong.of(NumismaticPurseBridge.BRONZE_PER_SILVER);
+                if (item == Items.GOLD_INGOT) return OptionalLong.of(NumismaticPurseBridge.BRONZE_PER_GOLD);
+                return OptionalLong.empty();
+            }
+        };
+    }
+
+    @Test
+    @DisplayName("coin values map cleanly across bronze, silver, gold denominations and ignore non-coins")
+    void coinValuesAndAvailableUnits() throws Exception {
+        assertEquals(1L, NumismaticPurseBridge.unitBronzeValue(new ResourceLocation("numismaticoverhaul", "bronze_coin")).orElseThrow());
+        assertEquals(100L, NumismaticPurseBridge.unitBronzeValue(new ResourceLocation("numismaticoverhaul", "silver_coin")).orElseThrow());
+        assertEquals(10_000L, NumismaticPurseBridge.unitBronzeValue(new ResourceLocation("numismaticoverhaul", "gold_coin")).orElseThrow());
+        assertTrue(NumismaticPurseBridge.unitBronzeValue(new ResourceLocation("minecraft", "emerald")).isEmpty());
+
+        AtomicLong balance = new AtomicLong(250L);
+        NumismaticPurseBridge.setBackendForTest(coinBackend(balance, new AtomicBoolean(false)));
+        ServerPlayer player = inventoryOnlyPlayer();
+
+        assertEquals(250, NumismaticPurseBridge.availableUnits(player, Items.COPPER_INGOT));
+        assertEquals(2, NumismaticPurseBridge.availableUnits(player, Items.IRON_NUGGET));
+        assertEquals(0, NumismaticPurseBridge.availableUnits(player, Items.GOLD_INGOT));
+        assertEquals(0, NumismaticPurseBridge.availableUnits(player, Items.BREAD));
+    }
+
+    @Test
+    @DisplayName("InventoryTransfer.Plan spends physical coins first and fills remainder from the purse into destination")
+    void partialPhysicalAndPurseReservationWithDestinationSynthesis() throws Exception {
+        AtomicLong balance = new AtomicLong(450L); // 4.5 silver coins
+        NumismaticPurseBridge.setBackendForTest(coinBackend(balance, new AtomicBoolean(false)));
+        ServerPlayer player = inventoryOnlyPlayer();
+
+        SimpleContainer source = new SimpleContainer(new ItemStack(Items.IRON_NUGGET, 2));
+        SimpleContainer destination = new SimpleContainer(2);
+
+        InventoryTransfer.Plan plan = new InventoryTransfer.Plan(source, player);
+        assertTrue(plan.reserve(null, Items.IRON_NUGGET, stack -> stack.is(Items.IRON_NUGGET), 5, destination, true));
+        assertTrue(plan.commit());
+        assertEquals(InventoryTransfer.Outcome.COMMITTED, plan.outcome());
+        assertTrue(source.isEmpty());
+        assertEquals(5, destination.getItem(0).getCount());
+        assertEquals(Items.IRON_NUGGET, destination.getItem(0).getItem());
+        assertEquals(150L, balance.get(), "only the remaining 3 coins (300 bronze) should be debited");
+    }
+
+    @Test
+    @DisplayName("failed commit restores physical inventory and refunds debited purse balance silently")
+    void rollbackRestoresPurseBalanceOnFailure() throws Exception {
+        AtomicLong balance = new AtomicLong(500L);
+        AtomicBoolean sawSilentRefund = new AtomicBoolean();
+        NumismaticPurseBridge.setBackendForTest(new NumismaticPurseBridge.Backend() {
+            @Override
+            public long balance(Player player) {
+                return balance.get();
+            }
+
+            @Override
+            public boolean modify(Player player, long deltaBronze, boolean silent) {
+                if (deltaBronze > 0L && silent) {
+                    sawSilentRefund.set(true);
+                }
+                balance.addAndGet(deltaBronze);
+                return true;
+            }
+
+            @Override
+            public OptionalLong unitBronzeValue(Item item) {
+                return item == Items.IRON_NUGGET ? OptionalLong.of(100L) : OptionalLong.empty();
+            }
+        });
+
+        ServerPlayer player = inventoryOnlyPlayer();
+        SimpleContainer source = new SimpleContainer(new ItemStack(Items.IRON_NUGGET, 2));
+        SimpleContainer destination = new SimpleContainer(1);
+        destination.addListener(ignored -> {
+            throw new IllegalStateException("simulated villager inventory rejection");
+        });
+
+        InventoryTransfer.Plan plan = new InventoryTransfer.Plan(source, player);
+        assertTrue(plan.reserve(null, Items.IRON_NUGGET, stack -> stack.is(Items.IRON_NUGGET), 5, destination, true));
+        assertFalse(plan.commit());
+        assertEquals(InventoryTransfer.Outcome.RESTORED, plan.outcome());
+        assertEquals(2, source.getItem(0).getCount(), "physical stack must be restored");
+        assertTrue(destination.isEmpty(), "destination must be restored");
+        assertTrue(sawSilentRefund.get(), "rollback must silently refund the debited purse balance");
+        assertEquals(500L, balance.get(), "purse balance must return to exact pre-commit total");
+    }
+}

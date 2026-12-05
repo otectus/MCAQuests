@@ -39,9 +39,10 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "minecraft:pufferfish",
-      "count": 2
+      "count": 2,
+      "consume": true
     }
   ],
   "rewards": [

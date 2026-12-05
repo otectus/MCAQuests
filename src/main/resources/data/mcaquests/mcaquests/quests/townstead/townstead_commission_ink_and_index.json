@@ -67,6 +67,12 @@
       },
       "radius": 16,
       "count": 2
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:book",
+      "count": 12,
+      "consume": true
     }
   ],
   "rewards": [

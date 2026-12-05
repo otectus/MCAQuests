@@ -1,0 +1,112 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:wayfinder_winter_1_stores",
+  "enabled": true,
+  "weight": 6,
+  "priority": 3,
+  "category": "chain",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.wayfinder_winter_1_stores.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.wayfinder_winter_1_stores.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.wayfinder_winter_1_stores.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.wayfinder_winter_1_stores.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.wayfinder_winter_1_stores.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.wayfinder_winter_1_stores.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.wayfinder_winter_1_stores.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:coal",
+      "count": 16
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:bread",
+      "count": 12
+    }
+  ],
+  "guidance": {
+    "schema_version": 1,
+    "objectives": [
+      {
+        "objective": 0,
+        "key": "coal_for_the_stoves",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_winter_1_stores.coal"
+          }
+        ],
+        "sources": [
+          {
+            "key": "coal_seam",
+            "provider": "mcaquests:source_hint",
+            "role": "suggested_source",
+            "source": {
+              "block": "minecraft:coal_ore"
+            }
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 1,
+        "key": "bread_for_the_store",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_winter_1_stores.bread"
+          }
+        ],
+        "reveal": "standard"
+      }
+    ]
+  },
+  "chain": {
+    "chain": "a_village_ready_for_winter",
+    "stage": 1,
+    "stage_total": 3,
+    "relationship_arc": {
+      "translate": "mcaquests.quest.wayfinder_winter_1_stores.chain.arc"
+    },
+    "chapter": {
+      "translate": "mcaquests.quest.wayfinder_winter_1_stores.chain.chapter"
+    },
+    "unlocks": [
+      "mcaquests:wayfinder_winter_2_shelter"
+    ]
+  },
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 16
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 4
+    }
+  ]
+}

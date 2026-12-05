@@ -58,6 +58,8 @@ public final class CrimeBridge {
 
     private static volatile CrimeQueries queries;
     private static volatile boolean initialised;
+    private static volatile boolean wantedCapable;
+    private static volatile boolean custodyCapable;
     private static volatile String status = "not initialised";
 
     private CrimeBridge() {
@@ -65,7 +67,22 @@ public final class CrimeBridge {
 
     /** Installs the query facade. Called by {@code QuestsCrimeCompat.register()} after the presence check. */
     public static void setQueries(@Nullable CrimeQueries implementation) {
+        setQueries(implementation, implementation != null, implementation != null);
+    }
+
+    /** Installs the query facade with exact probed per-capability status. */
+    public static void setQueries(@Nullable CrimeQueries implementation, boolean wanted, boolean custody) {
         queries = implementation;
+        wantedCapable = implementation != null && wanted;
+        custodyCapable = implementation != null && custody;
+    }
+
+    public static boolean hasWantedCapability() {
+        return wantedCapable;
+    }
+
+    public static boolean hasCustodyCapability() {
+        return custodyCapable;
     }
 
     /** Chooses whether the integration runs. Called once from common setup, after every mod has loaded. */
@@ -178,6 +195,8 @@ public final class CrimeBridge {
     public static synchronized void resetForTest() {
         queries = null;
         initialised = false;
+        wantedCapable = false;
+        custodyCapable = false;
         status = "not initialised";
     }
 }

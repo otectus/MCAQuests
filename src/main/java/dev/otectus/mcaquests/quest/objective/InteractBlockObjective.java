@@ -132,18 +132,21 @@ public record InteractBlockObjective(Optional<ResourceLocation> block, Optional<
      */
     @Override
     public Optional<Component> unofferableReason(QuestContext context) {
-        return missing();
+        return missing().or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unofferable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.BLOCK, tag));
     }
 
     @Override
     public Optional<Component> unavailableReason(ServerPlayer player, ActiveQuest active,
                                                  ObjectiveProgress progress, ServerLevel level) {
-        return missing();
+        return missing().or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unavailable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.BLOCK, tag));
     }
 
     private Optional<Component> missing() {
-        // A tag objective is never "missing": an empty tag is a legitimate state that simply matches
-        // nothing, and there is no mod to name as the reason.
+        // A tag objective is never "missing": an empty tag has no mod to name as the reason. It is still
+        // impossible, though, and since 1.8.1 an empty bound tag pauses the objective with that said
+        // (TagAvailability) instead of leaving it at 0 until content appears.
         return block.filter(id -> resolved().isEmpty())
                 .map(id -> CompatRegistry.get().describeMissing(id));
     }

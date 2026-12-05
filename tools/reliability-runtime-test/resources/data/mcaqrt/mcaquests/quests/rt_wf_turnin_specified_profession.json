@@ -1,0 +1,21 @@
+{
+  "id": "mcaqrt:rt_wf_turnin_specified_profession",
+  "title": {
+    "text": "RT Wayfinder hand-in (specified_profession)"
+  },
+  "giver": {},
+  "dialogue": {},
+  "objectives": [
+    {
+      "type": "mcaquests:talk_to_profession",
+      "profession": "minecraft:cartographer",
+      "count": 1
+    }
+  ],
+  "turn_in": {
+    "mode": "specified_profession",
+    "professions": [
+      "minecraft:farmer"
+    ]
+  }
+}

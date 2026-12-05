@@ -86,8 +86,14 @@ public final class QuestMarkerHud {
             // The six-block cap has made the world glyph smaller than it is legible at, which happens
             // at a very wide field of view or a very small window. Drawn flat at its true projected
             // position instead, so it is still where the target is.
-            Panel.iconScaled(graphics, MarkerIcons.of(state.kind()),
-                    x - DIAMOND_HALF, y - DIAMOND_HALF, HUD_GLYPH_SCALE);
+            com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F,
+                    Math.min(Math.max(0.0F, state.alpha()), 1.0F));
+            try {
+                Panel.iconScaled(graphics, MarkerIcons.of(state.kind()),
+                        x - DIAMOND_HALF, y - DIAMOND_HALF, HUD_GLYPH_SCALE);
+            } finally {
+                com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            }
         }
     }
 

@@ -1,6 +1,9 @@
 package dev.otectus.mcaquests.client;
 
 import dev.otectus.mcaquests.McaQuests;
+import dev.otectus.mcaquests.McaQuestsConfig;
+import dev.otectus.mcaquests.quest.guidance.GuidanceMode;
+import net.minecraft.network.chat.Component;
 import dev.otectus.mcaquests.network.QuestNetwork;
 import dev.otectus.mcaquests.network.QuestTrackC2SPacket;
 import dev.otectus.mcaquests.quest.QuestLogEntry;
@@ -31,38 +34,92 @@ public final class QuestClientInput {
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientHighlightData.clear();
         ClientGuidanceData.clear();
+        ProgressFeedback.clear();
         ClientQuestData.clear();
         ClientProjectData.clear();
         ClientJournalData.clear();
         ClientKnownIds.clear();
+        dev.otectus.mcaquests.client.marker.QuestMarkerRenderer.clear();
     }
 
     /**
-     * Moves the marker to the next quest in the log, wrapping round to nothing at the end.
+     * Steps guidance to the next choice: recommendations, then each quest in the log, then each
+     * project, then off, then round again.
      *
-     * <p>The empty step is deliberate rather than an off-by-one: following nothing is a state a player
-     * wants — it is how you turn the beacon off without opening a screen or editing a config — so the
-     * cycle is "first quest, second quest, ..., none, first quest".
+     * <p>Before 1.9.0 the cycle ended on "none", which the key described as turning the beacon off and
+     * the server answered by marking another quest. Auto and Off are now two named stops, and the
+     * player is told which one they have landed on, since a marker that vanishes and a marker that
+     * moves look alike for a moment.
      *
-     * <p>The client only proposes; {@code QuestManager.track} looks the quest up in the player's own
-     * state and ignores anything they do not actually hold.
+     * <p>The client only proposes; the server looks the task up in the player's own state and ignores
+     * anything they do not actually hold.
      */
     private static void cycleTracked() {
         List<QuestLogEntry> entries = ClientQuestData.active();
-        if (entries.isEmpty()) {
-            return;
-        }
+        List<dev.otectus.mcaquests.project.ProjectLogEntry> projects = ClientProjectData.projects();
+        GuidanceMode mode = ClientGuidanceData.mode();
+        int stops = entries.size() + projects.size();
+        // Position in the cycle: -1 is Auto, 0..stops-1 a task, stops is Off.
         int current = -1;
-        for (int i = 0; i < entries.size(); i++) {
-            if (entries.get(i).tracked()) {
-                current = i;
-                break;
+        if (mode == GuidanceMode.OFF) {
+            current = stops;
+        } else if (mode == GuidanceMode.FOCUS) {
+            String focused = ClientGuidanceData.primaryTask().map(task -> task.instanceKey()).orElse("");
+            for (int i = 0; i < entries.size(); i++) {
+                if (entries.get(i).tracked() || entries.get(i).instanceKey().equals(focused)) {
+                    current = i;
+                }
+            }
+            for (int i = 0; i < projects.size(); i++) {
+                if (projects.get(i).instanceKey().equals(focused)) {
+                    current = entries.size() + i;
+                }
             }
         }
         int next = current + 1;
-        QuestNetwork.CHANNEL.sendToServer(next >= entries.size()
-                ? QuestTrackC2SPacket.none()
-                : QuestTrackC2SPacket.of(entries.get(next).villagerUuid(), entries.get(next).questId()));
+        Minecraft minecraft = Minecraft.getInstance();
+        Component said;
+        if (next > stops) {
+            QuestNetwork.CHANNEL.sendToServer(QuestTrackC2SPacket.auto());
+            said = Component.translatable("mcaquests.guide.mode.auto");
+        } else if (next == stops) {
+            QuestNetwork.CHANNEL.sendToServer(QuestTrackC2SPacket.off());
+            said = Component.translatable("mcaquests.guide.mode.off");
+        } else if (next < entries.size()) {
+            QuestLogEntry entry = entries.get(next);
+            QuestNetwork.CHANNEL.sendToServer(QuestTrackC2SPacket.focus(entry.villagerUuid(), entry.questId()));
+            said = Component.translatable("mcaquests.guide.mode.focus", entry.title());
+        } else {
+            dev.otectus.mcaquests.project.ProjectLogEntry project = projects.get(next - entries.size());
+            QuestNetwork.CHANNEL.sendToServer(QuestTrackC2SPacket.project(project.instanceKey(), ""));
+            said = Component.translatable("mcaquests.guide.mode.focus", project.title());
+        }
+        if (minecraft.player != null) {
+            minecraft.player.displayClientMessage(said, true);
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean PREFERENCES_DIRTY =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** Marks client guidance preferences to be sent safely on the next client tick. */
+    public static void markPreferencesDirty() {
+        PREFERENCES_DIRTY.set(true);
+    }
+
+    /** Tells the server this player's auto-advance preference: on joining, and when the config changes. */
+    public static void sendPreferences() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null || minecraft.getConnection() == null) {
+            return;
+        }
+        QuestNetwork.CHANNEL.sendToServer(QuestTrackC2SPacket.preference(
+                McaQuestsConfig.CLIENT.guidanceAutoAdvance.get()));
+    }
+
+    @SubscribeEvent
+    public static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        sendPreferences();
     }
 
     @SubscribeEvent
@@ -71,6 +128,9 @@ public final class QuestClientInput {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null && PREFERENCES_DIRTY.getAndSet(false)) {
+            sendPreferences();
+        }
         while (QuestClientSetup.OPEN_LOG.consumeClick()) {
             if (minecraft.player != null && minecraft.screen == null) {
                 minecraft.setScreen(new QuestLogScreen());
@@ -84,6 +144,13 @@ public final class QuestClientInput {
         while (QuestClientSetup.CYCLE_TRACKED.consumeClick()) {
             if (minecraft.player != null && minecraft.screen == null) {
                 cycleTracked();
+            }
+        }
+        while (QuestClientSetup.OPEN_DETAIL.consumeClick()) {
+            if (minecraft.player != null && minecraft.screen == null) {
+                ClientGuidanceData.primaryTask().ifPresentOrElse(
+                        task -> minecraft.setScreen(new QuestDetailScreen(null, task.instanceKey())),
+                        () -> minecraft.setScreen(new QuestLogScreen()));
             }
         }
         while (QuestClientSetup.OPEN_JOURNAL.consumeClick()) {

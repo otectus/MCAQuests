@@ -17,7 +17,7 @@ class KingdomLifecycleCodecTest {
                 String reason = mode.equals("fail_on_change") ? ",\"failure_reason\":\"pack.reason\"" : "";
                 var parsed = KingdomLifecycleSpec.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("""
                         {"mode":"%s"%s,"gate":{"subject":"giver_residence",
-                        "include":["ultima_kingdoms:lunari"],"standing":{"scope":"%s","min":1}}}
+                        "include":["mcakingdoms:lunari"],"standing":{"scope":"%s","min":1}}}
                         """.formatted(mode, reason, scope))).result().orElseThrow();
                 assertEquals(mode, parsed.mode().serializedName());
                 assertEquals(scope, parsed.gate().orElseThrow().standing().orElseThrow()
@@ -39,7 +39,7 @@ class KingdomLifecycleCodecTest {
     }
 
     @Test
-    void absentUltimaOnlyAllowsExplicitInlineFallback() {
+    void absentKingdomsOnlyAllowsExplicitInlineFallback() {
         assertFalse(KingdomGateSpec.fromJson(JsonParser.parseString("{}")).allowsWhenUnavailable());
         assertTrue(KingdomGateSpec.fromJson(JsonParser.parseString("{\"when_unknown\":\"allow\"}"))
                 .allowsWhenUnavailable());

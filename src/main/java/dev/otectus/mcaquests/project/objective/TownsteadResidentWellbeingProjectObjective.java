@@ -114,6 +114,22 @@ public record TownsteadResidentWellbeingProjectObjective(int minimumObserved, do
         return java.util.Set.of(TownsteadCapability.READ_NEEDS);
     }
 
+    /** Every need this check has a threshold on, by its world switch (1.8.2); collapse is an energy reading. */
+    @Override
+    public java.util.Set<String> requiredNeeds() {
+        java.util.Set<String> needs = new java.util.LinkedHashSet<>();
+        if (hungerMin.isPresent()) {
+            needs.add(dev.otectus.mcaquests.compat.TownsteadNeedLevelView.HUNGER);
+        }
+        if (thirstMin.isPresent()) {
+            needs.add(dev.otectus.mcaquests.compat.TownsteadNeedLevelView.THIRST);
+        }
+        if (energyMin.isPresent() || requireNotCollapsed) {
+            needs.add(dev.otectus.mcaquests.compat.TownsteadNeedLevelView.ENERGY);
+        }
+        return java.util.Set.copyOf(needs);
+    }
+
     @Override
     public boolean poll(MinecraftServer server, ServerLevel level, ProjectDefinition definition,
                         ProjectState state, SharedObjectiveProgress progress) {
@@ -124,10 +140,8 @@ public record TownsteadResidentWellbeingProjectObjective(int minimumObserved, do
         }
         List<Entity> residents = McaCompat.loadedVillageResidents(level, village.getAsInt());
         if (!enoughOfTheVillageIsLoaded(level, village.getAsInt(), residents.size())) {
-            // An unloaded population is not a well one. The hold waits rather than banking a phase on
-            // the handful of residents who happened to be in render distance. Last-known records never
-            // relax this gate; they only widen what is judged once it is passed.
-            return reset(progress);
+            // Unloaded population: pause without resetting elapsed hold progress until reloaded.
+            return false;
         }
         java.util.Set<java.util.UUID> roll = lastKnownMaxAgeDays > 0
                 ? McaCompat.villageResidentUuids(level, village.getAsInt()) : java.util.Set.of();

@@ -1,17 +1,48 @@
 package dev.otectus.mcaquests.townsteadfixture;
 
+import com.mojang.authlib.GameProfile;
+import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.compat.NeedMutation;
 import dev.otectus.mcaquests.compat.TownsteadBridge;
 import dev.otectus.mcaquests.compat.TownsteadCapability;
+import dev.otectus.mcaquests.compat.TownsteadEvaluation;
+import dev.otectus.mcaquests.compat.TownsteadFeatureAvailability;
 import dev.otectus.mcaquests.compat.TownsteadMutationResult;
+import dev.otectus.mcaquests.compat.TownsteadNeedLevelView;
+import dev.otectus.mcaquests.compat.TownsteadNeedsView;
+import dev.otectus.mcaquests.compat.TownsteadSettingsView;
 import dev.otectus.mcaquests.compat.TownsteadVillagerView;
+import dev.otectus.mcaquests.quest.IntegrationRequirements;
+import dev.otectus.mcaquests.quest.QuestDefinition;
+import dev.otectus.mcaquests.quest.TownsteadCareers;
+import dev.otectus.mcaquests.quest.TownsteadFeatureGates;
+import dev.otectus.mcaquests.quest.situation.QuestDefinitions;
+import dev.otectus.mcaquests.quest.townstead.TownsteadChroniclePolicy;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec2;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -22,7 +53,14 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -102,8 +140,10 @@ public final class TownsteadRuntimeFixture {
                 report("thirst +1 -> " + describe(bridge.changeNeeds(villager,
                         NeedMutation.delta(NeedMutation.Need.THIRST, 1))));
                 report("xp farmer +25 -> " + describe(bridge.awardProfessionXp(villager, "minecraft:farmer", 25, true)));
-                // Scenario 5, the daily-cap half: a request past the cap lands capped, and the next one
-                // is refused outright. The day-boundary half still needs a real clock and a client.
+                // Scenario 5, the daily-cap half: a request past the cap lands capped. On 0.7.x and the 0.8
+                // prerelease the next one is refused outright; Townstead 0.8.0's cap is soft, landing the
+                // track's over_cap_percent (25 by default) of whatever goes past it. The day-boundary half
+                // still needs a real clock and a client.
                 report("xp farmer +100000 (past any cap) -> " + describe(bridge.awardProfessionXp(villager,
                         "minecraft:farmer", 100000, true)));
                 report("xp farmer +25 again -> " + describe(bridge.awardProfessionXp(villager, "minecraft:farmer", 25, true)));
@@ -127,18 +167,248 @@ public final class TownsteadRuntimeFixture {
                 report("energy target 0 (collapse) -> " + describe(bridge.changeNeeds(villager,
                         NeedMutation.target(NeedMutation.Need.ENERGY, 0))));
             }
+            if (tick >= 320 && tick <= 680) {
+                release182(bridge, level);
+            }
             if (tick == 700) {
                 Optional<TownsteadVillagerView> view = bridge.villager(villager);
                 report("after collapse push: collapsed=" + view.map(v -> String.valueOf(v.needs().collapsed())).orElse("?")
                         + " townstead collapse event seen by fixture=" + collapseEventSeen);
-                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),
-                        "mcaquests compat townstead status");
+                // The probe reads the villager nearest the player running it, so the fixture's player runs all
+                // three, beside the villager, through a source that copies every line into the results.
+                runCaptured(capturingSource(level, villager), "mcaquests compat townstead status");
+                runCaptured(capturingSource(level, villager), "mcaquests compat townstead probe");
+                if (resident != null) {
+                    report("(probe again, beside the resident of village " + home + ")");
+                    runCaptured(capturingSource(level, resident), "mcaquests compat townstead probe");
+                }
+                runCaptured(capturingSource(level, villager), "mcaquests validate");
                 report("DONE");
                 finish();
             }
         } catch (Throwable error) {
             report("FAIL tick " + tick + " " + error);
             finish();
+        }
+    }
+
+    // ------------------------------------------------------------------ 1.8.2 (Townstead 0.8.0 release)
+
+    private Entity resident;
+    private OptionalInt home = OptionalInt.empty();
+    private FakePlayer player;
+
+    /**
+     * The 1.8.2 surface against whichever Townstead is installed: capability health against what the binding
+     * offers, world settings and a live switch, careers, need bands, a real MCA village (buildings, worksites,
+     * stock, politics), hangout venues, a Chronicle story, player career XP, and the new content's gates. On
+     * 0.7.x each read answers empty and says so, which is itself the expected degradation.
+     */
+    private void release182(TownsteadBridge bridge, ServerLevel level) throws Exception {
+        ResourceLocation dimension = level.dimension().location();
+        if (tick == 320) {
+            Set<TownsteadCapability> offered = bridge.offeredCapabilities();
+            Set<TownsteadCapability> bound = bridge.capabilities();
+            Set<TownsteadCapability> missing = EnumSet.noneOf(TownsteadCapability.class);
+            offered.stream().filter(c -> !bound.contains(c)).forEach(missing::add);
+            report("182 capabilities bound=" + bound.size() + " offered=" + offered.size() + " all="
+                    + TownsteadCapability.values().length + " missingOfOffered=" + missing + " status=" + bridge.status()
+                    + " unresolved=" + bridge.unresolvedMembers());
+            Optional<TownsteadSettingsView> settings = bridge.settings(server);
+            report("182 settings present=" + settings.isPresent() + settings.map(s -> " known=" + s.known()
+                    + " systems=" + s.systems() + " disabled=" + s.disabled() + " needSwitch=" + s.needSwitch()).orElse(""));
+            report("182 availability known=" + TownsteadFeatureAvailability.settingsKnown() + " careers="
+                    + TownsteadFeatureAvailability.systemEnabled("careers") + " work="
+                    + TownsteadFeatureAvailability.systemEnabled("work") + " chronicles="
+                    + TownsteadFeatureAvailability.systemEnabled("chronicles") + " politics="
+                    + TownsteadFeatureAvailability.systemEnabled("politics") + " thirst="
+                    + TownsteadFeatureAvailability.needEnabled(TownsteadNeedLevelView.THIRST) + " temperature="
+                    + TownsteadFeatureAvailability.needEnabled(TownsteadNeedLevelView.TEMPERATURE));
+            List<String> careers = bridge.professionIds();
+            report("182 careers count=" + careers.size() + " ids=" + careers);
+            report("182 career def farmer=" + bridge.professionDefinition("minecraft:farmer")
+                    .map(d -> d.id() + " ranks=" + d.levelNames() + " aliases=" + d.aliases() + " track="
+                            + d.track().map(t -> "maxTier " + t.maxTier()).orElse("none")).orElse("none")
+                    + " canonical('farmer')=" + TownsteadCareers.canonical("farmer")
+                    + " canonical('fisherman')=" + TownsteadCareers.canonical("fisherman")
+                    + " rank(farmer,2)=" + TownsteadCareers.rank("minecraft:farmer", 2).getString());
+            report("182 villager career=" + bridge.career(villager).map(c -> "primary=" + c.primaryVocation().orElse("-")
+                    + " acquired=" + c.acquiredCareers() + " progress=" + c.progress()).orElse("none"));
+            report("182 villager current career=" + TownsteadCareers.current(villager, new TownsteadEvaluation())
+                    + " (profession '" + bridge.villager(villager).map(TownsteadVillagerView::professionId).orElse("?")
+                    + "'; the jobless practise none)");
+            report("182 villager careerProgress(farmer)=" + bridge.careerProgress(villager, "minecraft:farmer")
+                    .map(Object::toString).orElse("none") + " TownsteadCareers.read=" + TownsteadCareers.read(villager,
+                    "minecraft:farmer", new TownsteadEvaluation()).map(Object::toString).orElse("none"));
+            Optional<TownsteadNeedsView> needs = bridge.needs(villager);
+            report("182 need levels=" + needs.map(n -> n.levels().values().stream().map(l -> l.needId() + ":" + l.band()
+                    + "(" + l.value() + " in " + l.min() + ".." + l.max() + ", neutral " + l.neutral()
+                    + (l.crisis() ? ", crisis" : "") + (l.enabled() ? "" : ", not simulated") + ")").toList().toString())
+                    .orElse("none") + " gated=" + needs.map(n -> String.valueOf(n.gated())).orElse("?")
+                    + " temperatureC=" + needs.map(n -> String.valueOf(n.temperature())).orElse("?"));
+            report("182 hangout venues=" + bridge.hangoutVenueIds() + " visit(villager)="
+                    + bridge.hangoutVisit(villager).map(Object::toString).orElse("none"));
+            report("182 chronicle policies loaded=" + TownsteadChroniclePolicy.count());
+            for (String quest : new String[]{"townstead_the_first_order_sheet", "townstead_an_apprentices_rank",
+                    "townstead_warmth_for_a_cold_worker", "townstead_a_place_to_gather",
+                    "townstead_a_charge_from_the_council", "townstead_heat_over_the_fields"}) {
+                ResourceLocation id = new ResourceLocation("mcaquests", quest);
+                Optional<QuestDefinition> def = QuestDefinitions.resolve(id);
+                report("182 quest " + quest + " loaded=" + def.isPresent()
+                        + def.map(d -> " systemGate=" + TownsteadFeatureGates.forQuest(d).map(b -> b.id()).orElse("none")
+                        + " integrationGate=" + IntegrationRequirements.unavailable(d).map(Object::toString).orElse("none"))
+                        .orElse(""));
+            }
+        }
+        if (tick == 340) {
+            buildVillage(level);
+        }
+        if (tick == 400) {
+            report("182 village home=" + home + " resident=" + (resident == null ? "none" : resident.getUUID()));
+            if (home.isPresent()) {
+                int id = home.getAsInt();
+                report("182 village buildings=" + bridge.villageBuildings(server, dimension, id)
+                        .map(list -> list.stream().map(b -> b.type() + "#" + b.id() + " size " + b.size() + " complete="
+                                + b.complete().map(String::valueOf).orElse("?")).toList().toString()).orElse("unreadable")
+                        + " evaluation=" + new TownsteadEvaluation().villageBuildings(server, dimension, id)
+                        .map(list -> list.size() + " building(s)").orElse("unreadable"));
+                report("182 village worksites=" + bridge.worksites(server, dimension, id));
+                report("182 village stock bread=" + bridge.stockCount(level, id, new ResourceLocation("minecraft", "bread"), false)
+                        + " #minecraft:logs=" + bridge.stockCount(level, id, new ResourceLocation("minecraft", "logs"), true));
+                report("182 village faction=" + bridge.settlementFaction(server, dimension, id).map(Object::toString)
+                        .orElse("none"));
+            }
+        }
+        if (tick == 420) {
+            player = FakePlayerFactory.get(level, new GameProfile(UUID.fromString("7a7a7a7a-0000-4000-8000-000000182182"),
+                    "TS182"));
+            player.moveTo(villager.getX() + 1.0D, villager.getY(), villager.getZ(), 0.0F, 0.0F);
+            Map<String, String> params = new HashMap<>();
+            params.put("quest", "The Fixture's Errand");
+            report("182 chronicle quest_completed(player, villager) -> " + bridge.recordChronicle(level, player,
+                    villager instanceof LivingEntity living ? living : null, "mcaquests:quest_completed", 1.0F, params));
+            Map<String, String> project = new HashMap<>();
+            project.put("project", "The Fixture Larder");
+            report("182 chronicle project_completed(player, villager) -> " + bridge.recordChronicle(level, player,
+                    villager instanceof LivingEntity living ? living : null, "mcaquests:project_completed", 1.0F, project));
+            Map<String, String> situation = new HashMap<>();
+            situation.put("situation", "fixture trouble");
+            report("182 chronicle situation_resolved(player) -> " + bridge.recordChronicle(level, player, null,
+                    "mcaquests:situation_resolved", 1.0F, situation));
+            report("182 player career xp farmer +10 -> " + describe(bridge.awardPlayerCareerXp(player,
+                    "minecraft:farmer", 10, true)) + " progress=" + bridge.careerProgress(player, "minecraft:farmer")
+                    .map(Object::toString).orElse("none"));
+        }
+        if (tick == 440) {
+            long before = TownsteadFeatureAvailability.revision();
+            int result = server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),
+                    "townstead switchboard set systems.careers false");
+            report("182 switchboard careers off -> command=" + result + " revision " + before + "->"
+                    + TownsteadFeatureAvailability.revision() + " careersEnabled="
+                    + TownsteadFeatureAvailability.systemEnabled("careers"));
+            QuestDefinitions.resolve(new ResourceLocation("mcaquests", "townstead_an_apprentices_rank"))
+                    .ifPresent(def -> report("182 apprentice's rank gate while off=" + TownsteadFeatureGates.forQuest(def)
+                            .map(b -> b.kind() + ":" + b.id()).orElse("none")));
+        }
+        if (tick == 480) {
+            int result = server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),
+                    "townstead switchboard reset systems.careers");
+            report("182 switchboard careers reset -> command=" + result + " careersEnabled="
+                    + TownsteadFeatureAvailability.systemEnabled("careers"));
+            QuestDefinitions.resolve(new ResourceLocation("mcaquests", "townstead_an_apprentices_rank"))
+                    .ifPresent(def -> report("182 apprentice's rank gate after reset=" + TownsteadFeatureGates.forQuest(def)
+                            .map(b -> b.kind() + ":" + b.id()).orElse("none")));
+        }
+    }
+
+    private void runCaptured(CommandSourceStack source, String command) {
+        report("command '" + command + "':");
+        report("  -> " + server.getCommands().performPrefixedCommand(source, command));
+    }
+
+    /** The fixture's player, standing beside {@code beside}, with every command reply written to the results. */
+    private CommandSourceStack capturingSource(ServerLevel level, Entity beside) {
+        if (player == null) {
+            player = FakePlayerFactory.get(level, new GameProfile(UUID.fromString("7a7a7a7a-0000-4000-8000-000000182182"),
+                    "TS182"));
+        }
+        player.moveTo(beside.getX() + 1.0D, beside.getY(), beside.getZ(), 0.0F, 0.0F);
+        CommandSource capture = new CommandSource() {
+            @Override
+            public void sendSystemMessage(Component message) {
+                report("  | " + message.getString());
+            }
+
+            @Override
+            public boolean acceptsSuccess() {
+                return true;
+            }
+
+            @Override
+            public boolean acceptsFailure() {
+                return true;
+            }
+
+            @Override
+            public boolean shouldInformAdmins() {
+                return false;
+            }
+        };
+        return new CommandSourceStack(capture, player.position(), Vec2.ZERO, level, 4, "TS182",
+                Component.literal("TS182"), server, player);
+    }
+
+    /**
+     * A real MCA village, made the way MCA makes one: a planked room with a door and a bed reported to its
+     * {@code VillageManager}, and a resident who finds a home there through MCA's own {@code Residency#seekHome}.
+     * A chest of bread goes in the room for the stock read.
+     */
+    private void buildVillage(ServerLevel level) {
+        try {
+            BlockPos spawn = level.getSharedSpawnPos();
+            BlockPos floor = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, spawn.offset(24, 0, 24)).below();
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    for (int dy = 0; dy <= 4; dy++) {
+                        boolean wall = Math.abs(dx) == 3 || Math.abs(dz) == 3 || dy == 0 || dy == 4;
+                        level.setBlockAndUpdate(floor.offset(dx, dy, dz),
+                                wall ? Blocks.OAK_PLANKS.defaultBlockState() : Blocks.AIR.defaultBlockState());
+                    }
+                }
+            }
+            BlockPos door = floor.offset(0, 1, 3);
+            level.setBlockAndUpdate(door, Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.SOUTH));
+            level.setBlockAndUpdate(door.above(), Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.SOUTH)
+                    .setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+            BlockPos bedFoot = floor.offset(-1, 1, 0);
+            BlockState bed = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+            level.setBlockAndUpdate(bedFoot, bed);
+            level.setBlockAndUpdate(bedFoot.north(), bed.setValue(BedBlock.PART, BedPart.HEAD));
+            BlockPos chest = floor.offset(2, 1, -2);
+            level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
+            if (level.getBlockEntity(chest) instanceof ChestBlockEntity box) {
+                box.setItem(0, new ItemStack(Items.BREAD, 24));
+            }
+            EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("mca", "female_villager"));
+            resident = type == null ? null : type.create(level);
+            if (resident == null) {
+                report("182 village: no mca:female_villager");
+                return;
+            }
+            resident.setPos(floor.getX() + 1.5D, floor.getY() + 1.0D, floor.getZ() + 0.5D);
+            level.addFreshEntity(resident);
+            String root = resident.getClass().getName().substring(0, resident.getClass().getName().indexOf(".entity."));
+            Class<?> managerType = Class.forName(root + ".server.world.data.VillageManager", true,
+                    resident.getClass().getClassLoader());
+            Object manager = managerType.getMethod("get", ServerLevel.class).invoke(null, level);
+            Object built = managerType.getMethod("processBuilding", BlockPos.class).invoke(manager, door);
+            Object residency = resident.getClass().getMethod("getResidency").invoke(resident);
+            residency.getClass().getMethod("seekHome").invoke(residency);
+            home = McaCompat.getHomeVillageId(resident);
+            report("182 village built building=" + built + " home=" + home + " name="
+                    + McaCompat.getHomeVillageName(resident));
+        } catch (Throwable error) {
+            report("182 village: FAIL " + error);
         }
     }
 

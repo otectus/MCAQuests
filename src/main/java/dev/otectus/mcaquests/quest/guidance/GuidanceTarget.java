@@ -47,11 +47,24 @@ import java.util.OptionalInt;
  *                    Only the marker reads it, and only when {@code entityId} names an entity the
  *                    client cannot see: without it the fallback has no way to put the glyph on a body
  *                    rather than at its feet. Clamped on decode, since it arrives over a network
+ * @param horizontal  true when the destination is an <em>area</em> measured on X and Z only — a village
+ *                    anchor's build or defence area (1.8.1). Its Y is a display height and nothing
+ *                    more: the client writes the coordinates without it and stands the marker on the
+ *                    terrain it has loaded, so a locator's synthetic Y 0 is never shown as a place to
+ *                    dig toward
  */
 public record GuidanceTarget(GuidanceKind kind, OptionalInt entityId, BlockPos pos,
                              ResourceKey<Level> dimension, Component label,
                              int arriveRadius, boolean approximate, boolean lastKnown,
-                             float entityHeight) {
+                             float entityHeight, boolean horizontal) {
+
+    /** The 1.7.x shape, for code that builds a target by hand: a point, measured in three dimensions. */
+    public GuidanceTarget(GuidanceKind kind, OptionalInt entityId, BlockPos pos,
+                          ResourceKey<Level> dimension, Component label,
+                          int arriveRadius, boolean approximate, boolean lastKnown,
+                          float entityHeight) {
+        this(kind, entityId, pos, dimension, label, arriveRadius, approximate, lastKnown, entityHeight, false);
+    }
 
     /** How close a person counts as found. Deliberately small: you have to actually reach them. */
     public static final int ENTITY_ARRIVE_RADIUS = 3;
@@ -133,7 +146,16 @@ public record GuidanceTarget(GuidanceKind kind, OptionalInt entityId, BlockPos p
     /** The same target relabelled — used when a caller knows a better name than the objective did. */
     public GuidanceTarget withLabel(Component newLabel) {
         return new GuidanceTarget(kind, entityId, pos, dimension, newLabel, arriveRadius, approximate,
-                lastKnown, entityHeight);
+                lastKnown, entityHeight, horizontal);
+    }
+
+    /**
+     * The same target as a horizontal area (1.8.1): {@code displayPos} is where to stand the marker, and
+     * its Y is only a display height. See {@link #horizontal()}.
+     */
+    public GuidanceTarget asHorizontal(BlockPos displayPos) {
+        return new GuidanceTarget(kind, entityId, displayPos, dimension, label, arriveRadius, approximate,
+                lastKnown, entityHeight, true);
     }
 
     /**
@@ -145,7 +167,7 @@ public record GuidanceTarget(GuidanceKind kind, OptionalInt entityId, BlockPos p
      */
     public GuidanceTarget asLastKnown() {
         return new GuidanceTarget(kind, entityId, pos, dimension, label, arriveRadius, approximate,
-                true, entityHeight);
+                true, entityHeight, horizontal);
     }
 
     public static void encode(FriendlyByteBuf buf, GuidanceTarget target) {
@@ -158,6 +180,7 @@ public record GuidanceTarget(GuidanceKind kind, OptionalInt entityId, BlockPos p
         buf.writeBoolean(target.approximate);
         buf.writeBoolean(target.lastKnown);
         buf.writeFloat(target.entityHeight);
+        buf.writeBoolean(target.horizontal);
     }
 
     public static GuidanceTarget decode(FriendlyByteBuf buf) {
@@ -173,7 +196,8 @@ public record GuidanceTarget(GuidanceKind kind, OptionalInt entityId, BlockPos p
                 buf.readBoolean(),
                 // Clamped rather than trusted: a NaN or a negative would propagate straight into the
                 // marker's anchor arithmetic, and the glyph would land somewhere unrepresentable.
-                clampHeight(buf.readFloat()));
+                clampHeight(buf.readFloat()),
+                buf.readBoolean());
     }
 
     /** A transmitted height reduced to something the marker can safely multiply. */

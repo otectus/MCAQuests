@@ -40,9 +40,13 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:deliver_to_villager",
+      "recipient": {
+        "mode": "self"
+      },
       "tag": "minecraft:small_flowers",
-      "count": 8
+      "count": 8,
+      "consume": true
     }
   ],
   "rewards": [

@@ -1,0 +1,5 @@
+{
+  "outcome": "situation_resolved",
+  "trigger": "mcaquests:situation_resolved",
+  "magnitude": 1.5
+}

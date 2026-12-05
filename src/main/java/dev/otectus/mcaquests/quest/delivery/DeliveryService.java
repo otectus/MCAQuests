@@ -146,6 +146,17 @@ public final class DeliveryService {
             }
             return Optional.empty();
         }
+
+        /** Plain Numismatic coin item if this obligation accepts a single plain coin item id without a tag. */
+        public Optional<net.minecraft.world.item.Item> plainCoinItem() {
+            if (objective instanceof ItemDeliveryObjective delivery) {
+                return Optional.of(delivery.item());
+            }
+            if (objective instanceof DeliverToVillagerObjective deliver && deliver.item().tag().isEmpty()) {
+                return deliver.item().item();
+            }
+            return Optional.empty();
+        }
     }
 
     /** The structured answer to a request: what happened, and how far the obligation has got. */
@@ -264,10 +275,14 @@ public final class DeliveryService {
                 ? (proofSatisfied(obligation, progress) ? obligation.required() : 0)
                 : DeliveryLedger.units(obligation.objective(), progress);
         IntSet slots = InventoryTransfer.defaultSourceSlots(player.getInventory());
-        int available = obligation.proofOnly()
+        int physical = obligation.proofOnly()
                 // Proof has always meant "are you carrying these?", every slot included; it takes nothing.
                 ? InventoryTransfer.countIn(player.getInventory(), null, obligation.matcher())
                 : InventoryTransfer.countIn(player.getInventory(), slots, obligation.matcher());
+        int purse = obligation.plainCoinItem()
+                .map(coin -> dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, coin))
+                .orElse(0);
+        int available = (int) Math.min(Integer.MAX_VALUE, (long) physical + purse);
         Optional<LivingEntity> resolved = DeliveryRecipientResolver.resolve(obligation.objective(), player,
                 active, progress, level);
         DeliveryResult reason = refusal(player, level, active, def, obligation, progress, villager, delivered,
@@ -289,6 +304,9 @@ public final class DeliveryService {
     private static DeliveryResult refusal(ServerPlayer player, ServerLevel level, ActiveQuest active,
                                           QuestDefinition def, Obligation obligation, ObjectiveProgress progress,
                                           @Nullable LivingEntity villager, int delivered, int available) {
+        if (active.transactionFault().isPresent()) {
+            return DeliveryResult.TRANSFER_UNRESOLVED; // held until an operator checks it (1.8.0)
+        }
         if (paused(player, level, active, def, obligation, progress)) {
             return DeliveryResult.OBJECTIVE_PAUSED;
         }
@@ -481,7 +499,11 @@ public final class DeliveryService {
                                     QuestDefinition def, Obligation obligation, LivingEntity recipient,
                                     DeliveryRequest request) {
         QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
-        if (current == null || !active.institutionalShapeMatches(current)) {
+        if (active.isInstitutional() || active.isExternal() || def.institutionalCommission()) {
+            if (current == null || !active.institutionalShapeMatches(current)) {
+                return Outcome.of(DeliveryResult.OBJECTIVE_PAUSED);
+            }
+        } else if (current != null && !active.institutionalShapeMatches(current)) {
             return Outcome.of(DeliveryResult.OBJECTIVE_PAUSED);
         }
         if (active.isInstitutional()) {
@@ -497,6 +519,11 @@ public final class DeliveryService {
             }
         }
         ObjectiveProgress progress = active.progress(obligation.index());
+        if (active.transactionFault().isPresent()) {
+            // An earlier hand-over for this copy could not be verified undone. Taking more now could
+            // charge the player again for goods that may already be gone (1.8.0).
+            return Outcome.of(DeliveryResult.TRANSFER_UNRESOLVED);
+        }
         if (paused(player, level, active, def, obligation, progress)) {
             return Outcome.of(DeliveryResult.OBJECTIVE_PAUSED);
         }
@@ -541,23 +568,47 @@ public final class DeliveryService {
             }
         }
         IntSet slots = authorizedSlots(player.getInventory(), request);
-        int available = InventoryTransfer.countIn(player.getInventory(), slots, obligation.matcher());
+        boolean allowPurse = request.method() != DeliveryRequest.Method.GIFT;
+        net.minecraft.world.item.Item coinItem = obligation.plainCoinItem().orElse(null);
+        int physicalAvailable = InventoryTransfer.countIn(player.getInventory(), slots, obligation.matcher());
+        int purseAvailable = (allowPurse && coinItem != null)
+                ? dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, coinItem) : 0;
+        int available = (int) Math.min(Integer.MAX_VALUE, (long) physicalAvailable + purseAvailable);
         int deposit = Math.min(request.authorizedUnits(outstanding), available);
         if (deposit <= 0) {
             return new Outcome(DeliveryResult.NO_MATCHING_ITEMS, 0, delivered, obligation.required());
         }
-        InventoryTransfer.Plan plan = plan(player, obligation.matcher(), slots, deposit, destination);
+        if (active.isExternal() && obligation.objective() instanceof ItemDeliveryObjective) {
+            PlayerQuestData extData = QuestCapabilities.get(player).orElse(null);
+            if (extData == null || !extData.externalContracts().canAppend(1)) {
+                McaQuests.LOGGER.error("[MCA: Quests] External contract delivery receipts for {} are full or unavailable; refusing hand-over",
+                        player.getScoreboardName());
+                player.sendSystemMessage(Component.translatable("mcaquests.commission.receipts_unavailable"));
+                return Outcome.of(DeliveryResult.OBJECTIVE_PAUSED);
+            }
+        }
+        InventoryTransfer.Plan plan = plan(player, coinItem, obligation.matcher(), slots, deposit, destination, allowPurse);
         if (plan == null) {
             // The only way a reservation of stock we just counted can fail is destination capacity.
             return new Outcome(destination != null ? DeliveryResult.DESTINATION_FULL
                     : DeliveryResult.NO_MATCHING_ITEMS, 0, delivered, obligation.required());
         }
         if (!plan.commit()) {
-            return new Outcome(DeliveryResult.STALE_REQUEST, 0, delivered, obligation.required());
+            DeliveryResult failed = failedCommit(plan.outcome());
+            if (failed == DeliveryResult.TRANSFER_UNRESOLVED) {
+                holdForReview(player, active, request.method().name().toLowerCase(java.util.Locale.ROOT)
+                        + " hand-over of objective " + obligation.index(), plan.failureDetail());
+            }
+            return new Outcome(failed, 0, delivered, obligation.required());
         }
         // Committed: from here the goods are gone, so the ledger is written before anything downstream
         // can throw, be cancelled, or decide the quest cannot be finalized after all.
         int total = DeliveryLedger.credit(progress, obligation.fingerprint(), deposit, obligation.required());
+        if (active.isExternal() && deposit > 0 && obligation.objective() instanceof ItemDeliveryObjective external) {
+            // An external contract's goods leave the world here; its owner credits exactly these (1.9.1).
+            dev.otectus.mcaquests.quest.external.ExternalContracts.delivered(player, active, obligation.index(),
+                    external.item(), deposit);
+        }
         if (total >= obligation.required()) {
             DeliveryLedger.mirrorLegacyMarkers(obligation.objective(), progress);
         }
@@ -565,6 +616,39 @@ public final class DeliveryService {
         DeliveryResult result = total >= obligation.required()
                 ? DeliveryResult.DELIVERY_SATISFIED : DeliveryResult.DELIVERED_PARTIAL;
         return new Outcome(result, deposit, total, obligation.required());
+    }
+
+    /**
+     * The answer for a commit that did not land, by what the plan says actually happened (1.8.0).
+     *
+     * <p>A plan refused before writing anything found an inventory changed since it was planned, which
+     * is the stale request it always was. One that wrote and was verified back to its snapshot met an
+     * inventory that would not hold what it was given: trying again would fail the same way, so the
+     * player is told that instead. One that could not be verified back is held.
+     */
+    public static DeliveryResult failedCommit(InventoryTransfer.Outcome outcome) {
+        return switch (outcome) {
+            case RESTORED -> DeliveryResult.TRANSFER_FAILED;
+            case AMBIGUOUS -> DeliveryResult.TRANSFER_UNRESOLVED;
+            case PENDING, REFUSED, COMMITTED -> DeliveryResult.STALE_REQUEST;
+        };
+    }
+
+    /**
+     * Holds a quest copy after a hand-over that could not be verified undone (1.8.0): it takes no more
+     * goods and cannot be turned in until an operator has looked ({@code /mcaquests quest release}).
+     * Nothing is credited for the failed hand-over and nothing is refunded by guesswork; the line logged
+     * here, with the plan's own, is what the operator has to go on.
+     */
+    public static void holdForReview(ServerPlayer player, ActiveQuest active, String operation, String detail) {
+        long time = player.level().getGameTime();
+        String fault = operation + " at game time " + time + ": " + (detail.isEmpty() ? "no detail" : detail);
+        active.setTransactionFault(fault);
+        McaQuests.LOGGER.error("[MCA: Quests] Holding {}'s copy {} of '{}' for review after a hand-over that could "
+                        + "not be verified undone ({}). Nothing was credited. Check the player's and the recipient's "
+                        + "inventories, then release it with /mcaquests quest release {} {} confirm",
+                player.getScoreboardName(), active.instance(), active.questId(), fault,
+                player.getScoreboardName(), active.questId());
     }
 
     /**
@@ -577,7 +661,11 @@ public final class DeliveryService {
     private static Outcome acknowledgeProof(ServerPlayer player, Obligation obligation,
                                             ObjectiveProgress progress, LivingEntity recipient,
                                             DeliveryRequest request) {
-        int carried = InventoryTransfer.countIn(player.getInventory(), null, obligation.matcher());
+        int physical = InventoryTransfer.countIn(player.getInventory(), null, obligation.matcher());
+        int purse = (request.method() != DeliveryRequest.Method.GIFT)
+                ? obligation.plainCoinItem().map(coin -> dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, coin)).orElse(0)
+                : 0;
+        int carried = (int) Math.min(Integer.MAX_VALUE, (long) physical + purse);
         if (carried < obligation.required()) {
             return new Outcome(DeliveryResult.NO_MATCHING_ITEMS, 0, 0, obligation.required());
         }
@@ -610,17 +698,20 @@ public final class DeliveryService {
      * the batch on its own.
      */
     @Nullable
-    private static InventoryTransfer.Plan plan(ServerPlayer player, Predicate<ItemStack> matcher, IntSet slots,
-                                               int deposit, @Nullable Container destination) {
+    private static InventoryTransfer.Plan plan(ServerPlayer player, @Nullable net.minecraft.world.item.Item coinItem,
+                                               Predicate<ItemStack> matcher, IntSet slots,
+                                               int deposit, @Nullable Container destination, boolean allowPurse) {
         IntSet plainSlots = plainSlots(player.getInventory(), slots, matcher);
-        if (InventoryTransfer.countIn(player.getInventory(), plainSlots, matcher) >= deposit) {
-            InventoryTransfer.Plan preferred = new InventoryTransfer.Plan(player.getInventory());
-            if (preferred.reserve(plainSlots, matcher, deposit, destination)) {
+        long plainAndPurse = (long) InventoryTransfer.countIn(player.getInventory(), plainSlots, matcher)
+                + (allowPurse && coinItem != null ? dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, coinItem) : 0);
+        if (plainAndPurse >= deposit) {
+            InventoryTransfer.Plan preferred = new InventoryTransfer.Plan(player.getInventory(), player);
+            if (preferred.reserve(plainSlots, coinItem, matcher, deposit, destination, allowPurse)) {
                 return preferred;
             }
         }
-        InventoryTransfer.Plan any = new InventoryTransfer.Plan(player.getInventory());
-        return any.reserve(slots, matcher, deposit, destination) ? any : null;
+        InventoryTransfer.Plan any = new InventoryTransfer.Plan(player.getInventory(), player);
+        return any.reserve(slots, coinItem, matcher, deposit, destination, allowPurse) ? any : null;
     }
 
     private static IntSet plainSlots(Inventory inventory, IntSet slots, Predicate<ItemStack> matcher) {
@@ -875,12 +966,13 @@ public final class DeliveryService {
             // for the chestplate the player is wearing.
             IntSet slots = InventoryTransfer.defaultSourceSlots(player.getInventory());
             Predicate<ItemStack> matcher = stack -> stack.is(objective.item());
-            InventoryTransfer.Plan plan = plan(player, matcher, slots, outstanding, destination);
+            InventoryTransfer.Plan plan = plan(player, objective.item(), matcher, slots, outstanding, destination, true);
             if (plan == null) {
                 return new Outcome(DeliveryResult.DESTINATION_FULL, 0, delivered, objective.count());
             }
             if (!plan.commit()) {
-                return new Outcome(DeliveryResult.STALE_REQUEST, 0, delivered, objective.count());
+                // No quest copy to hold here; the plan has already logged what it could not undo.
+                return new Outcome(failedCommit(plan.outcome()), 0, delivered, objective.count());
             }
             int total = DeliveryLedger.credit(progress, DeliveryLedger.fingerprintOf(objective), outstanding,
                     objective.count());
@@ -904,9 +996,9 @@ public final class DeliveryService {
         Container destination = objective.destination().resolveContainer(player, giver).orElse(null);
         // Planned under the slot policy the hand-over will actually debit, so this cannot answer "yes"
         // on the strength of stock the transfer is not allowed to touch.
-        return destination != null && new InventoryTransfer.Plan(player.getInventory())
+        return destination != null && new InventoryTransfer.Plan(player.getInventory(), player)
                 .reserve(InventoryTransfer.defaultSourceSlots(player.getInventory()),
-                        stack -> stack.is(objective.item()), outstanding, destination);
+                        objective.item(), stack -> stack.is(objective.item()), outstanding, destination, true);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -943,9 +1035,22 @@ public final class DeliveryService {
             return plan != null;
         }
 
-        /** Moves the goods, once. False leaves every inventory exactly as it was. */
+        /**
+         * Moves the goods, once, and verifies that they moved. False leaves nothing credited; whether it
+         * also left every inventory as it was is what {@link #outcome()} says.
+         */
         public boolean commit() {
             return plan != null && plan.commit();
+        }
+
+        /** What the commit did (1.8.0): {@link InventoryTransfer.Outcome#REFUSED} for a refused turn-in. */
+        public InventoryTransfer.Outcome outcome() {
+            return plan == null ? InventoryTransfer.Outcome.REFUSED : plan.outcome();
+        }
+
+        /** Why the commit did not land, in one line; empty when it did or never ran. */
+        public String failureDetail() {
+            return plan == null ? "" : plan.failureDetail();
         }
 
         /**
@@ -956,11 +1061,22 @@ public final class DeliveryService {
          * to make the player pay again on the retry.
          */
         public void creditLedger(ActiveQuest active) {
+            creditLedger(null, active);
+        }
+
+        /**
+         * Overload recording external-contract delivery receipts when a player's turn-in completes item deliveries.
+         */
+        public void creditLedger(@Nullable ServerPlayer player, ActiveQuest active) {
             for (Charge charge : charges) {
                 ObjectiveProgress progress = active.progress(charge.index());
                 DeliveryLedger.credit(progress, DeliveryLedger.fingerprintOf(charge.objective()),
                         charge.units(), charge.objective().count());
                 DeliveryLedger.mirrorLegacyMarkers(charge.objective(), progress);
+                if (player != null && active.isExternal() && charge.units() > 0) {
+                    dev.otectus.mcaquests.quest.external.ExternalContracts.delivered(
+                            player, active, charge.index(), charge.objective().item(), charge.units());
+                }
             }
         }
     }
@@ -990,6 +1106,20 @@ public final class DeliveryService {
             // Reentered from inside another hand-over: the inventories are half-written, so anything
             // planned against them now would be planned against a state that never existed.
             return TurnInPlan.refused(null);
+        }
+        if (active.isInstitutional() || active.isExternal()) {
+            QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
+            if (!active.institutionalShapeMatches(current)) {
+                return TurnInPlan.refused(null);
+            }
+        } else {
+            if (def.institutionalCommission()) {
+                return TurnInPlan.refused(null);
+            }
+            QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
+            if (current != null && !active.institutionalShapeMatches(current)) {
+                return TurnInPlan.refused(null);
+            }
         }
         List<Reservation> reservations = new ArrayList<>();
         List<QuestObjective> objectives = def.objectives();
@@ -1024,7 +1154,7 @@ public final class DeliveryService {
 
     /** Reserves every obligation against one plan, optionally restricted to ordinary stock. */
     private static TurnInPlan reserveAll(ServerPlayer player, List<Reservation> reservations, boolean plainOnly) {
-        InventoryTransfer.Plan plan = new InventoryTransfer.Plan(player.getInventory());
+        InventoryTransfer.Plan plan = new InventoryTransfer.Plan(player.getInventory(), player);
         List<TurnInPlan.Charge> charges = new ArrayList<>();
         for (Reservation reservation : reservations) {
             ItemDeliveryObjective objective = reservation.objective();
@@ -1032,7 +1162,7 @@ public final class DeliveryService {
             IntSet slots = plainOnly
                     ? plainSlots(player.getInventory(), reservation.slots(), matcher)
                     : reservation.slots();
-            if (!plan.reserve(slots, matcher, reservation.units(), reservation.destination())) {
+            if (!plan.reserve(slots, objective.item(), matcher, reservation.units(), reservation.destination(), true)) {
                 // Being short of an item is the player's own business and the turn-in simply does not
                 // happen; a transfer that cannot be received is something they need told.
                 return TurnInPlan.refused(reservation.destination() != null && !plainOnly ? objective : null);

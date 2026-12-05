@@ -41,9 +41,9 @@ public final class TitleService {
         if (scope == TitleScope.GLOBAL) {
             return grantGlobal(player, title);
         }
-        OptionalInt resolved = resolveVillage(player, giver);
-        if (resolved.isPresent()) {
-            return grantVillage(player, resolved.getAsInt(), title);
+        OptionalInt resolved = resolveVillage(giver);
+        if (resolved.isPresent() && giver != null && giver.level() instanceof ServerLevel level) {
+            return grantVillage(player, level.dimension().location(), resolved.getAsInt(), title);
         }
         return frozen
                 .map(community -> grantVillage(player, community.dimension(), community.villageId(), title))
@@ -92,8 +92,8 @@ public final class TitleService {
         dev.otectus.mcaquests.quest.JournalService.markDirty(player.getUUID());
     }
 
-    private static OptionalInt resolveVillage(ServerPlayer player, @Nullable Entity giver) {
-        if (giver == null || !(player.level() instanceof ServerLevel level)) {
+    private static OptionalInt resolveVillage(@Nullable Entity giver) {
+        if (giver == null || !(giver.level() instanceof ServerLevel level)) {
             return OptionalInt.empty();
         }
         OptionalInt villageId = McaCompat.getHomeVillageId(giver);

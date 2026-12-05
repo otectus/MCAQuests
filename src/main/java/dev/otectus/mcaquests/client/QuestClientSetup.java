@@ -46,6 +46,18 @@ public final class QuestClientSetup {
     public static final KeyMapping OPEN_JOURNAL = new KeyMapping(
             "key.mcaquests.journal", InputConstants.UNKNOWN.getValue(), "key.categories.mcaquests");
 
+    /**
+     * Inspect Quest Task (1.9.0): the Action Lens. Unbound by default: every obvious key near the
+     * movement keys is already taken in a modded game, and a lens that fires on somebody else's key is
+     * worse than one the player binds once. The journal's detail page can switch it on without a key.
+     */
+    public static final KeyMapping INSPECT = new KeyMapping(
+            "key.mcaquests.inspect", InputConstants.UNKNOWN.getValue(), "key.categories.mcaquests");
+
+    /** Open the followed task's detail page (1.9.0). */
+    public static final KeyMapping OPEN_DETAIL = new KeyMapping(
+            "key.mcaquests.detail", InputConstants.UNKNOWN.getValue(), "key.categories.mcaquests");
+
     private QuestClientSetup() {
     }
 
@@ -55,12 +67,15 @@ public final class QuestClientSetup {
         event.register(TOGGLE_HUD);
         event.register(OPEN_JOURNAL);
         event.register(CYCLE_TRACKED);
+        event.register(INSPECT);
+        event.register(OPEN_DETAIL);
     }
 
     @SubscribeEvent
     public static void onRegisterOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("quest_tracker", new QuestHudOverlay());
         event.registerAboveAll("build_area", new BuildAreaClient.Overlay());
+        event.registerAboveAll("action_lens", new ActionLensClient.Overlay());
     }
 
     /**
@@ -100,6 +115,7 @@ public final class QuestClientSetup {
         if (event.getConfig().getSpec() == McaQuestsConfig.CLIENT_SPEC) {
             MarkerSettings.invalidate();
             MapSyncDirtyFlag.set();
+            QuestClientInput.markPreferencesDirty();
         }
     }
 }

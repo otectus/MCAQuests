@@ -24,7 +24,7 @@ public final class MapActionScreen extends Screen implements MapContextScreen {
     }
     @Override public Screen mapParent() { return parent; }
     public static Optional<ActiveGuidance> current(String key) {
-        return ClientGuidanceData.all().stream().filter(g -> key.equals(g.questId() + "/" + g.villagerUuid())).findFirst();
+        return QuestWaypointSync.byKey(key);
     }
     public static Component backendName(MapWaypointBackend backend) {
         return Component.translatable("mcaquests.atlas.backend." + backend.id());
@@ -72,11 +72,11 @@ public final class MapActionScreen extends Screen implements MapContextScreen {
                 y += 24;
             }
             addRenderableWidget(Button.builder(Component.translatable("mcaquests.atlas.follow"), b -> current(key).ifPresent(g -> {
-                QuestNetwork.CHANNEL.sendToServer(QuestTrackC2SPacket.of(g.villagerUuid(), g.questId()));
+                QuestWaypointSync.follow(g);
                 onClose();
             })).bounds(x, y, w, 20).build()); y += 24;
             addRenderableWidget(Button.builder(Component.translatable("mcaquests.atlas.view_quest"), b -> {
-                QuestLogScreen log = new QuestLogScreen();
+                QuestLogScreen log = new QuestLogScreen(this.parent, key);
                 log.selectMapQuest(key);
                 minecraft.setScreen(log);
             }).bounds(x, y, w, 20).build()); y += 24;

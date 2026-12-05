@@ -1,0 +1,33 @@
+{
+  "id": "mcaqrt:rt_wf_withheld",
+  "title": {
+    "text": "RT Wayfinder withheld place"
+  },
+  "giver": {},
+  "dialogue": {},
+  "objectives": [
+    {
+      "type": "mcaquests:deliver_to_villager",
+      "recipient": {
+        "mode": "self"
+      },
+      "item": "minecraft:apple",
+      "count": 1
+    }
+  ],
+  "guidance": {
+    "schema_version": 1,
+    "objectives": [
+      {
+        "objective": 0,
+        "key": "find_them",
+        "hints": [
+          {
+            "text": "Ask around the village."
+          }
+        ],
+        "reveal": "withheld"
+      }
+    ]
+  }
+}

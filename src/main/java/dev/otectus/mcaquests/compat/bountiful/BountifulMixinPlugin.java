@@ -161,7 +161,8 @@ public final class BountifulMixinPlugin implements IMixinConfigPlugin {
             if (insn.getOpcode() == Opcodes.INVOKESTATIC && owner.equals(call.owner)) {
                 return true;
             }
-            if (call.name != null && call.name.startsWith(CALLBACK_PREFIX)
+            if (call.name != null && (call.name.startsWith(CALLBACK_PREFIX)
+                    || call.name.contains("$" + CALLBACK_PREFIX))
                     && (target.name == null || target.name.equals(call.owner))) {
                 return true;
             }

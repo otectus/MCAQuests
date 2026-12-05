@@ -51,6 +51,7 @@ class CurrencyRewardTest {
         McaQuestsConfig.COMMON.currencyFallback.set(CurrencyFallback.EMERALDS);
         McaQuestsConfig.COMMON.currencyRewardMultiplier.set(1.0);
         McaQuestsConfig.COMMON.numismaticsCurrencyItem.set("numismatics:spur");
+        McaQuestsConfig.COMMON.numismaticOverhaulCurrencyItem.set("numismaticoverhaul:silver_coin");
         McaQuestsConfig.COMMON.customCurrencyItem.set("minecraft:emerald");
         CurrencyProvider.resetWarnings();
     }
@@ -119,6 +120,24 @@ class CurrencyRewardTest {
             McaQuestsConfig.COMMON.numismaticsCurrencyItem.set("minecraft:gold_ingot"); // stands in as "installed"
             assertEquals(Optional.of("minecraft:gold_ingot"), CurrencyProvider.resolveCurrencyId(this::exists));
             assertEquals(List.of("minecraft:gold_ingot"), lookedUp, "a resolvable coin must not consult the fallback");
+        }
+
+        @Test
+        @DisplayName("NUMISMATIC_OVERHAUL pays in its silver coin by default and falls back when absent")
+        void numismaticOverhaulDefaultsToSilver() {
+            McaQuestsConfig.COMMON.currencyProvider.set(CurrencyProviderMode.NUMISMATIC_OVERHAUL);
+            assertEquals("numismaticoverhaul:silver_coin", CurrencyProvider.configuredId());
+            assertEquals(Optional.of("minecraft:emerald"), CurrencyProvider.resolveCurrencyId(this::exists));
+            assertEquals(List.of("numismaticoverhaul:silver_coin", "minecraft:emerald"), lookedUp);
+        }
+
+        @Test
+        @DisplayName("an installed Numismatic Overhaul coin is used directly")
+        void installedNumismaticOverhaulIsUsed() {
+            McaQuestsConfig.COMMON.currencyProvider.set(CurrencyProviderMode.NUMISMATIC_OVERHAUL);
+            McaQuestsConfig.COMMON.numismaticOverhaulCurrencyItem.set("minecraft:gold_ingot"); // stands in as "installed"
+            assertEquals(Optional.of("minecraft:gold_ingot"), CurrencyProvider.resolveCurrencyId(this::exists));
+            assertEquals(List.of("minecraft:gold_ingot"), lookedUp);
         }
 
         @Test

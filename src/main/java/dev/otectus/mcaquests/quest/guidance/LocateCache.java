@@ -6,7 +6,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
@@ -62,6 +65,66 @@ public final class LocateCache {
     private static int remainingSearches = UNLIMITED;
 
     private LocateCache() {
+    }
+
+    /**
+     * What the last attempt to resolve a cached search came to (1.9.0).
+     *
+     * <p>{@link #resolveAsync} returns an empty {@link Optional} for five different reasons, and before
+     * 1.9.0 the caller could not tell them apart: a search still running, one refused because the queue
+     * was full, one that threw, one that looked and found nothing, and one not asked again yet because
+     * it recently found nothing. A full queue and a failed search were both recorded as a miss. They are
+     * separate outcomes here, and only a real miss starts the retry interval.
+     */
+    public enum State {
+        /** A position is cached. */
+        FOUND,
+        /** Queued or running. */
+        SEARCHING,
+        /** Refused for lack of queue room or search budget; asked again on the next pass. */
+        DEFERRED,
+        /** The search threw. Retried after the usual interval; not a statement about the world. */
+        FAILED,
+        /** The searched area held no match. Retried after the usual interval, from wherever the player is then. */
+        MISS
+    }
+
+    /**
+     * The last outcome per objective and cache key. Weak on the progress object, so an abandoned or
+     * finished quest takes its entries with it; never saved, because every outcome is re-derived on
+     * the next pass. Written and read on the server thread only.
+     */
+    private static final Map<ObjectiveProgress, Map<String, State>> STATES = new WeakHashMap<>();
+
+    private static void note(ObjectiveProgress progress, String key, State state) {
+        STATES.computeIfAbsent(progress, ignored -> new HashMap<>(2)).put(key, state);
+    }
+
+    /** What the last attempt to resolve {@code key} for {@code progress} came to, if it has been asked. */
+    public static Optional<State> state(ObjectiveProgress progress, String key) {
+        Map<String, State> states = STATES.get(progress);
+        return states == null ? Optional.empty() : Optional.ofNullable(states.get(key));
+    }
+
+    /**
+     * The outcome worth telling the player about across every search this objective has asked for:
+     * the most hopeful unfinished one, since a search still running outranks one that already missed.
+     */
+    public static Optional<State> pending(ObjectiveProgress progress) {
+        Map<String, State> states = STATES.get(progress);
+        if (states == null || states.isEmpty()) {
+            return Optional.empty();
+        }
+        State best = null;
+        for (State state : states.values()) {
+            if (state == State.FOUND) {
+                continue;
+            }
+            if (best == null || state.ordinal() < best.ordinal()) {
+                best = state;
+            }
+        }
+        return Optional.ofNullable(best);
     }
 
     /** Opens a guidance pass that may run at most {@code budget} real world searches. */
@@ -154,6 +217,7 @@ public final class LocateCache {
         CompoundTag extra = progress.extra();
         boolean sameDimension = dimension.equals(extra.getString(key + "Dim"));
         if (sameDimension && extra.contains(key + "X")) {
+            note(progress, key, State.FOUND);
             return Optional.of(new BlockPos(extra.getInt(key + "X"), extra.getInt(key + "Y"),
                     extra.getInt(key + "Z")));
         }
@@ -161,11 +225,21 @@ public final class LocateCache {
                 && now - extra.getLong(key + "Tried") < retryTicks) return Optional.empty();
         if (!sameDimension) forget(progress, key);
         CompletableFuture<Optional<BlockPos>> future = search.get();
-        if (!future.isDone()) return Optional.empty();
-        Optional<BlockPos> found = future.isCompletedExceptionally() ? Optional.empty()
-                : future.getNow(Optional.empty());
+        if (!future.isDone()) {
+            note(progress, key, State.SEARCHING);
+            return Optional.empty();
+        }
+        if (SearchQueue.isDeferred(future)) {
+            // The queue had no room. Nothing was searched, so nothing is recorded: the next pass asks
+            // again instead of waiting out a retry interval for a miss that never happened.
+            note(progress, key, State.DEFERRED);
+            return Optional.empty();
+        }
+        boolean failed = future.isCompletedExceptionally();
+        Optional<BlockPos> found = failed ? Optional.empty() : future.getNow(Optional.empty());
         extra.putString(key + "Dim", dimension);
         extra.putLong(key + "Tried", now);
+        note(progress, key, failed ? State.FAILED : found.isPresent() ? State.FOUND : State.MISS);
         found.ifPresent(pos -> {
             extra.putInt(key + "X", pos.getX());
             extra.putInt(key + "Y", pos.getY());
@@ -182,6 +256,10 @@ public final class LocateCache {
         extra.remove(key + "Z");
         extra.remove(key + "Tried");
         extra.remove(key + "Dim");
+        Map<String, State> states = STATES.get(progress);
+        if (states != null) {
+            states.remove(key);
+        }
     }
 
     private static int retryInterval() {

@@ -1,5 +1,12 @@
 package dev.otectus.mcaquests.quest.objective;
 
+import dev.otectus.mcaquests.compat.TownsteadFeatureAvailability;
+import dev.otectus.mcaquests.compat.TownsteadNeedLevelView;
+import dev.otectus.mcaquests.compat.TownsteadBridge;
+import dev.otectus.mcaquests.compat.TownsteadNeedsView;
+import dev.otectus.mcaquests.compat.McaCompat;
+import net.minecraft.network.chat.Component;
+import java.util.Optional;
 import dev.otectus.mcaquests.compat.TownsteadCapability;
 import dev.otectus.mcaquests.compat.TownsteadQuery;
 import dev.otectus.mcaquests.quest.target.TownsteadTargetResolver;
@@ -36,6 +43,7 @@ final class TownsteadObjectives {
             case BUILDING -> needed.add(TownsteadCapability.READ_BUILDING);
             case SPIRIT -> needed.add(TownsteadCapability.READ_SPIRIT);
             case GENE -> needed.add(TownsteadCapability.READ_GENE);
+            case HANGOUT -> needed.add(TownsteadCapability.READ_HANGOUTS);
             case ROOT -> {
                 needed.add(TownsteadCapability.READ_VILLAGER); // the root id comes off the villager
                 needed.add(TownsteadCapability.READ_ROOT);
@@ -53,6 +61,76 @@ final class TownsteadObjectives {
             }
         }
         return Collections.unmodifiableSet(needed);
+    }
+
+    /**
+     * The Townstead systems a query's reading stops meaning anything without (1.8.2): a spirit read needs the
+     * {@code spirit} system, a calendar read the {@code calendar}, a schedule read {@code shifts}, a profession
+     * read {@code careers} and a root or gene read {@code roots}. With the system off Townstead keeps the old
+     * value but nothing moves it, so a hold or change objective on it could never finish.
+     */
+    static Set<String> systemsFor(TownsteadQuery query) {
+        return switch (query.source()) {
+            case CALENDAR -> Set.of(TownsteadFeatureAvailability.CALENDAR);
+            case SPIRIT -> Set.of(TownsteadFeatureAvailability.SPIRIT);
+            case ROOT, GENE -> Set.of(TownsteadFeatureAvailability.ROOTS);
+            case BUILDING -> Set.of();
+            case HANGOUT -> Set.of(TownsteadFeatureAvailability.HANGOUTS);
+            case VILLAGER -> {
+                String head = query.path().isEmpty() ? "" : query.path().get(0);
+                if (head.equals("schedule")) {
+                    yield Set.of(TownsteadFeatureAvailability.SHIFTS);
+                }
+                yield head.startsWith("profession") ? Set.of(TownsteadFeatureAvailability.CAREERS) : Set.of();
+            }
+        };
+    }
+
+    /**
+     * The need whose world switch a {@code needs.*} reading depends on (1.8.2). Saturation travels with
+     * hunger, quenched with thirst, fatigue and collapse with energy; {@code needs.gated} is about thirst.
+     */
+    static Set<String> needsFor(TownsteadQuery query) {
+        if (query.source() != TownsteadQuery.Source.VILLAGER || query.path().size() < 2
+                || !query.path().get(0).equals("needs")) {
+            return Set.of();
+        }
+        return switch (query.path().get(1)) {
+            case "hunger", "saturation", "hungerExhaustion" -> Set.of(TownsteadNeedLevelView.HUNGER);
+            // needs.gated is itself the question "is thirst simulated", so it depends on no switch.
+            case "thirst", "quenched", "thirstExhaustion" -> Set.of(TownsteadNeedLevelView.THIRST);
+            case "fatigue", "energy", "collapsed" -> Set.of(TownsteadNeedLevelView.ENERGY);
+            case "temperature", "bodyTemperature" -> Set.of(TownsteadNeedLevelView.TEMPERATURE);
+            case "levels" -> query.path().size() >= 3
+                    ? TownsteadNeedLevelView.canonicalNeed(query.path().get(2)).map(Set::of).orElse(Set.of())
+                    : Set.of();
+            default -> Set.of();
+        };
+    }
+
+    /**
+     * A need this objective reads that Townstead is not simulating for its subject (1.8.2): thirst without a
+     * thirst mod, temperature without a temperature mod, a need switched off. Such a reading never moves, so the
+     * objective pauses with the reason instead of waiting forever; empty when the subject is not loaded, when
+     * structured needs cannot be read, or when every need it reads is simulated.
+     */
+    static Optional<Component> needNotSimulated(Set<String> needs, @Nullable Entity subject) {
+        TownsteadBridge bridge = TownsteadBridge.Holder.get();
+        if (needs.isEmpty() || subject == null || !bridge.has(TownsteadCapability.READ_NEED_LEVELS)) {
+            return Optional.empty();
+        }
+        Optional<TownsteadNeedsView> view = bridge.needs(subject);
+        if (view.isEmpty()) {
+            return Optional.empty();
+        }
+        for (String need : needs) {
+            Optional<TownsteadNeedLevelView> level = view.get().level(need);
+            if (level.isPresent() && !level.get().enabled()) {
+                return Optional.of(Component.translatable("mcaquests.objective.townstead.need_not_simulated",
+                        TownsteadFeatureAvailability.needName(need), McaCompat.getVillagerDisplayName(subject)));
+            }
+        }
+        return Optional.empty();
     }
 
     /** Scratch key holding the game time a hold objective was last polled. */

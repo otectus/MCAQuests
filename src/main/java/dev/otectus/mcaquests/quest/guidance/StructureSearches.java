@@ -74,14 +74,14 @@ public final class StructureSearches {
     // A pack with an extreme number of village types truncates rather than scanning unboundedly. The
     // list is distance-sorted, so what is dropped is the farthest and the gate errs permissive.
     private static final int MAX_CANDIDATES = 512;
-    private final SearchQueue<Key, BlockPos> queue = new SearchQueue<>(128, 200, 6000, 200);
+    private final SearchQueue<Key, BlockPos> queue = new SearchQueue<>(128, 200, 6000, 200, true);
     // An area answer is only as good as the region it was scanned for, and its miss is a real answer:
     // hit and miss expire on the same short timer.
     private final SearchQueue<AreaKey, List<BoundingBox>> areaQueue = new SearchQueue<>(64, 200, 200, 200);
     // A biome answer holds as long as a structure's: biomes do not move. A miss is retried sooner.
-    private final SearchQueue<BiomeKey, BlockPos> biomeQueue = new SearchQueue<>(64, 200, 6000, 200);
+    private final SearchQueue<BiomeKey, BlockPos> biomeQueue = new SearchQueue<>(64, 200, 6000, 200, true);
     // A block can be harvested, so a hit is only trusted briefly; guidance re-checks it every pass anyway.
-    private final SearchQueue<BlockKey, BlockPos> blockQueue = new SearchQueue<>(64, 200, 200, 200);
+    private final SearchQueue<BlockKey, BlockPos> blockQueue = new SearchQueue<>(64, 200, 200, 200, true);
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "MCA Quests structure requests");
         thread.setDaemon(true);

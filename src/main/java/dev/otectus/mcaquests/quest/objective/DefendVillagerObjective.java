@@ -48,6 +48,29 @@ public record DefendVillagerObjective(VillagerTarget villager, EntityTarget thre
     private static final String KEY_SEEN_TICK = "defend_seen_tick";
     private static final String KEY_SEEN_POS = "defend_seen_pos";
 
+    /**
+     * Never offered while the threat's tag is bound and empty, and paused — progress kept — if it empties
+     * after acceptance (1.8.1, {@code TagAvailability}). An exact id is unaffected.
+     */
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unofferableReason(
+            dev.otectus.mcaquests.quest.condition.QuestContext context) {
+        // The villager gate first: a quest about nobody is never offered, whatever its item.
+        return VillagerTargeted.super.unofferableReason(context)
+                .or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unofferable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.ENTITY, threat.tag()));
+    }
+
+    @Override
+    public java.util.Optional<net.minecraft.network.chat.Component> unavailableReason(
+            net.minecraft.server.level.ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+            net.minecraft.server.level.ServerLevel level) {
+        // A lost villager first (VillagerTargeted), then an impossible tag.
+        return VillagerTargeted.super.unavailableReason(player, active, progress, level)
+                .or(() -> dev.otectus.mcaquests.quest.target.TagAvailability.unavailable(
+                dev.otectus.mcaquests.quest.template.RegistryKind.ENTITY, threat.tag()));
+    }
+
     @Override
     public QuestObjectiveType<?> type() {
         return ObjectiveTypes.DEFEND_VILLAGER;

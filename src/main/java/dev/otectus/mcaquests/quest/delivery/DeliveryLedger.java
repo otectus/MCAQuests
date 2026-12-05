@@ -185,6 +185,29 @@ public final class DeliveryLedger {
         return total;
     }
 
+    /**
+     * Gives an objective that has just become a delivery a current-schema ledger with nothing paid
+     * and nothing shown (1.8.0), and drops the pre-1.6.5 markers that could otherwise be read as a
+     * finished hand-in.
+     *
+     * <p>For a position whose objective changed type under a held quest — a possession objective that
+     * now asks for the goods. What was observed there before was possession, and possession is not
+     * payment: without an explicit empty ledger, {@link #units} would interpret the old progress through
+     * {@link #legacySatisfied}, and a stray {@code count >= 1} on a {@code deliver_to_villager} position
+     * would be minted into a full donation that never happened.
+     */
+    public static void initializeClean(ObjectiveProgress progress, String fingerprint) {
+        CompoundTag extra = progress.extra();
+        extra.remove(LEGACY_VILLAGER_TRANSFER);
+        extra.remove(LEGACY_ITEM_TRANSFER);
+        CompoundTag tag = new CompoundTag();
+        tag.putInt(K_SCHEMA, SCHEMA);
+        tag.putInt(K_UNITS, 0);
+        tag.putBoolean(K_PROOF, false);
+        tag.putString(K_FINGERPRINT, fingerprint);
+        extra.put(KEY, tag);
+    }
+
     /** Records that a non-consuming proof objective has been shown its full quantity. */
     public static void acknowledgeProof(ObjectiveProgress progress, String fingerprint) {
         CompoundTag tag = mutableTag(progress);

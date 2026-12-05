@@ -56,6 +56,25 @@ public record ProjectPlaceBlockObjective(BlockTarget target, int count, int bord
     }
 
     @Override
+    public void validate(net.minecraft.resources.ResourceLocation projectId, String phaseKey, int index,
+                         java.util.List<String> errors) {
+        if (target.block().isEmpty() && target.tag().isEmpty()) {
+            errors.add("Project '" + projectId + "': phase '" + phaseKey + "' objective[" + index
+                    + "] project_place_block target must specify 'block' or 'tag'.");
+        } else if (target.block().isPresent() && target.tag().isPresent()) {
+            errors.add("Project '" + projectId + "': phase '" + phaseKey + "' objective[" + index
+                    + "] project_place_block target cannot specify both 'block' and 'tag'.");
+        }
+    }
+
+    @Override
+    public boolean isAvailable(net.minecraft.server.level.ServerLevel level,
+                               dev.otectus.mcaquests.project.state.ProjectState state) {
+        return !dev.otectus.mcaquests.quest.target.TagAvailability.isDefinitelyEmpty(
+                dev.otectus.mcaquests.quest.template.RegistryKind.BLOCK, target.tag());
+    }
+
+    @Override
     public boolean isEventDriven() {
         return true;
     }

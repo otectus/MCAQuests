@@ -230,6 +230,17 @@ public record ItemDeliveryObjective(Item item, int count, boolean consume,
                 remaining -= take;
             }
         }
+        if (remaining > 0) {
+            var unit = dev.otectus.mcaquests.compat.NumismaticPurseBridge.unitBronzeValue(item);
+            if (unit.isPresent()) {
+                int purseTake = Math.min(remaining,
+                        dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, item));
+                if (purseTake > 0 && dev.otectus.mcaquests.compat.NumismaticPurseBridge.debit(
+                        player, (long) purseTake * unit.getAsLong())) {
+                    remaining -= purseTake;
+                }
+            }
+        }
         return wanted - remaining;
     }
 
@@ -246,9 +257,11 @@ public record ItemDeliveryObjective(Item item, int count, boolean consume,
      * acknowledgement counts them.
      */
     private int countCarried(ServerPlayer player) {
-        return InventoryTransfer.countIn(player.getInventory(),
+        int physical = InventoryTransfer.countIn(player.getInventory(),
                 isProof() ? null : InventoryTransfer.defaultSourceSlots(player.getInventory()),
                 stack -> stack.is(item));
+        int purse = dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, item);
+        return (int) Math.min(Integer.MAX_VALUE, (long) physical + purse);
     }
 
     @Override

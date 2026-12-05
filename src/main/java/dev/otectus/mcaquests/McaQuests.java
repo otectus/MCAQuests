@@ -87,5 +87,6 @@ public final class McaQuests {
         // Village object through McaHandles, so MCA must already be resolved. Absent Townstead this is
         // one ModList check and nothing else (Townstead spec 3.2).
         event.enqueueWork(dev.otectus.mcaquests.compat.TownsteadCompat::init);
+        event.enqueueWork(dev.otectus.mcaquests.compat.HarvestAndChopCompat::init);
     }
 }

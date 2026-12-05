@@ -46,6 +46,17 @@ public record GiverDistanceFromVillageCondition(double minDistance, boolean requ
         return DataResult.success(condition);
     }
 
+    /**
+     * Whether {@code giver} is at least {@code minDistance} from {@code center}, measured on X and Z only
+     * (1.8.1). "Out in the wilds" is a question about how far the giver has walked, and a village centre's
+     * Y is an average of its buildings: in three dimensions a villager standing in their own square below
+     * a hill-top centre read as far from home and was offered the escort home. Pure, for the tests.
+     */
+    static boolean farEnough(BlockPos center, BlockPos giver, double minDistance) {
+        return minDistance <= 0.0D
+                || (double) McaCompat.horizontalDistanceSqr(center, giver) >= minDistance * minDistance;
+    }
+
     @Override
     public QuestConditionType<?> type() {
         return ConditionTypes.GIVER_DISTANCE_FROM_VILLAGE;
@@ -61,9 +72,7 @@ public record GiverDistanceFromVillageCondition(double minDistance, boolean requ
             return false;
         }
         BlockPos giverPos = context.villager().blockPosition();
-        boolean farEnough = minDistance <= 0.0D
-                || center.get().distSqr(giverPos) >= minDistance * minDistance;
-        if (!farEnough) {
+        if (!farEnough(center.get(), giverPos, minDistance)) {
             return false;
         }
         if (!requireOutsideBorder) {

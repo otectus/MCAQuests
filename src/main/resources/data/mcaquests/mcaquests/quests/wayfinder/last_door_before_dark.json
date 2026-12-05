@@ -1,0 +1,103 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:wayfinder_last_door_before_dark",
+  "enabled": true,
+  "weight": 5,
+  "priority": 3,
+  "category": "social",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 72000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.wayfinder_last_door_before_dark.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.wayfinder_last_door_before_dark.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.wayfinder_last_door_before_dark.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.wayfinder_last_door_before_dark.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.wayfinder_last_door_before_dark.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.wayfinder_last_door_before_dark.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.wayfinder_last_door_before_dark.dialogue.complete"
+    }
+  },
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:giver_distance_from_village",
+        "min_distance": 64
+      },
+      {
+        "type": "mcaquests:time",
+        "period": "EVENING"
+      }
+    ]
+  },
+  "failure": {
+    "deadline_ticks": 6000,
+    "fail_on_giver_death": true,
+    "failure_hearts": -4,
+    "retry_after": 24000
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:escort_entity",
+      "villager": {
+        "mode": "self"
+      },
+      "destination": {
+        "anchor": "home_village"
+      },
+      "radius": 8,
+      "wait_distance": 8,
+      "min_journey": 32,
+      "lead": true
+    }
+  ],
+  "guidance": {
+    "schema_version": 1,
+    "objectives": [
+      {
+        "objective": 0,
+        "key": "bring_them_home",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_last_door_before_dark.stay_close"
+          },
+          {
+            "translate": "mcaquests.guide.wayfinder_last_door_before_dark.the_border"
+          }
+        ],
+        "reveal": "standard"
+      }
+    ]
+  },
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 28
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 8
+    }
+  ]
+}

@@ -22,14 +22,16 @@ Machine-generated map of this mod. Read this first when picking the project up.
 
 ```
 dev.otectus.mcaquests                                2 files
-dev.otectus.mcaquests.api                            7 files
+dev.otectus.mcaquests.api                            9 files
+dev.otectus.mcaquests.api.client                     6 files
 dev.otectus.mcaquests.api.event                      12 files
-dev.otectus.mcaquests.client                         31 files
+dev.otectus.mcaquests.api.guide                      13 files
+dev.otectus.mcaquests.client                         37 files
 dev.otectus.mcaquests.client.gui                     7 files
 dev.otectus.mcaquests.client.map                     11 files
 dev.otectus.mcaquests.client.marker                  18 files
 dev.otectus.mcaquests.command                        6 files
-dev.otectus.mcaquests.compat                         71 files
+dev.otectus.mcaquests.compat                         86 files
 dev.otectus.mcaquests.compat.bountiful               15 files
 dev.otectus.mcaquests.compat.capitals                10 files
 dev.otectus.mcaquests.compat.crime                   2 files
@@ -43,41 +45,43 @@ dev.otectus.mcaquests.compat.mca                     7 files
 dev.otectus.mcaquests.compat.pack                    3 files
 dev.otectus.mcaquests.compat.reputation              5 files
 dev.otectus.mcaquests.compat.townstead               3 files
-dev.otectus.mcaquests.compat.townstead.v1            2 files
-dev.otectus.mcaquests.data                           29 files
-dev.otectus.mcaquests.event                          8 files
+dev.otectus.mcaquests.compat.townstead.v1            4 files
+dev.otectus.mcaquests.data                           31 files
+dev.otectus.mcaquests.event                          12 files
 dev.otectus.mcaquests.mixin                          3 files
 dev.otectus.mcaquests.mixin.compat                   1 file
 dev.otectus.mcaquests.mixin.mapatlases               2 files
 dev.otectus.mcaquests.mixin.mca                      8 files
-dev.otectus.mcaquests.network                        37 files
+dev.otectus.mcaquests.network                        44 files
 dev.otectus.mcaquests.profession                     1 file
-dev.otectus.mcaquests.project                        20 files
+dev.otectus.mcaquests.project                        21 files
 dev.otectus.mcaquests.project.data                   3 files
-dev.otectus.mcaquests.project.objective              15 files
+dev.otectus.mcaquests.project.objective              18 files
 dev.otectus.mcaquests.project.scope                  3 files
 dev.otectus.mcaquests.project.state                  7 files
-dev.otectus.mcaquests.quest                          27 files
+dev.otectus.mcaquests.quest                          32 files
 dev.otectus.mcaquests.quest.condition                6 files
 dev.otectus.mcaquests.quest.condition.composite      3 files
-dev.otectus.mcaquests.quest.condition.leaf           52 files
+dev.otectus.mcaquests.quest.condition.leaf           54 files
 dev.otectus.mcaquests.quest.delivery                 6 files
 dev.otectus.mcaquests.quest.dialogue                 3 files
 dev.otectus.mcaquests.quest.escort                   2 files
-dev.otectus.mcaquests.quest.guidance                 11 files
+dev.otectus.mcaquests.quest.external                 1 file
+dev.otectus.mcaquests.quest.guidance                 25 files
 dev.otectus.mcaquests.quest.kingdom                  5 files
-dev.otectus.mcaquests.quest.objective                49 files
+dev.otectus.mcaquests.quest.objective                60 files
 dev.otectus.mcaquests.quest.reputation               8 files
-dev.otectus.mcaquests.quest.reward                   33 files
+dev.otectus.mcaquests.quest.reward                   35 files
 dev.otectus.mcaquests.quest.situation                22 files
 dev.otectus.mcaquests.quest.situation.state          6 files
 dev.otectus.mcaquests.quest.situation.trigger        18 files
-dev.otectus.mcaquests.quest.target                   11 files
+dev.otectus.mcaquests.quest.target                   14 files
 dev.otectus.mcaquests.quest.template                 9 files
 dev.otectus.mcaquests.quest.title                    4 files
+dev.otectus.mcaquests.quest.townstead                3 files
 dev.otectus.mcaquests.quest.turnin                   1 file
 dev.otectus.mcaquests.quest.village                  1 file
-dev.otectus.mcaquests.state                          21 files
+dev.otectus.mcaquests.state                          24 files
 ```
 
 ## Registered content (0 entries)
@@ -99,10 +103,10 @@ _No datagen providers detected — assets and data JSON are hand-written._
 | item textures | 0 |
 | recipes | 0 |
 | block loot tables | 0 |
-| block tags | 0 |
+| block tags | 2 |
 | item tags | 2 |
 | biome modifiers | 0 |
-| lang files | en_us.json, pt_br.json |
+| lang files | en_us.json, es_es.json, pt_br.json, zh_cn.json |
 
 Run `check_mod.py` for a full consistency check (missing models, lang keys, textures).
 
@@ -115,9 +119,12 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
+
 ## Current focus
 
-_What you are working on right now. One or two lines._
+1.9.2: comprehensive review fixes, external contract delivery/completion durability (`ExternalContractApi`, `ExternalContractLedger`, `CompletionReceiptOutbox`), and Runecraft RPG compatibility (`NumismaticPurseBridge`, `HarvestAndChopCompat`, `BountifulMixinPlugin` `$`-suffix support, modpack tags, and `KingdomCompatProvider`).
 
 ## Roadmap
 
@@ -135,8 +142,24 @@ _What you are working on right now. One or two lines._
 - Real MCA behaviour is verified on production instances (`build/rt/row.sh`, fixture phases
   `single`, `delivery`, `client`, `restart1..3`), not dev runs, because MCA's mixins do not load in a dev
   mapping.
-- Ultima Kingdoms, institutional commissions and curated commission boards are Forge-only; the NeoForge
+- MCA: Kingdoms (Ultima Kingdoms before 0.1.1), institutional commissions and curated commission boards are Forge-only; the NeoForge
   port records every such difference in its `docs/PORT_PARITY.md`.
+
+- MCA: Kingdoms is recognised under `mcakingdoms` and, for one release, its pre-rename `ultima_kingdoms` id and
+  `com.ultimakingdoms.api` package (`KingdomIntegration`, `OptionalModNamespaces` aliases, the
+  `ultima_kingdoms:standing`/`faction_standing` type aliases, the legacy `mods.toml` entry). Remove them
+  together in the release after next. The outbox's schema-4 consumer rename stays: it is idempotent.
+
+- Guidance has three modes, persisted per player as `GuidanceSelection`: AUTO (recommend, `AutoFocus`),
+  FOCUS (one quest instance or project instance, optionally one objective key; never substituted) and
+  OFF (no marker, outline or map export, and no coordinates sent). Old saves: tracked -> FOCUS, untracked
+  with quests -> OFF (told once), no quests -> AUTO.
+- Every guide goes through `ObjectiveGuides.build`: provider profile, the objective's own
+  progress/availability/`guidance()` target, typed search state, provider live half, then the pack's
+  `GuidanceMeta` (hints, suggested sources, reveal capped by `guidanceMostExplicitReveal`). New read paths
+  are read-only; `guidance()`'s pre-1.9.0 side effects (family binding, whereabouts memo) remain.
+- `GuidanceMeta` lives beside objectives (never inside an objective codec) so it never moves a drift
+  fingerprint, and it is parsed leniently: a bad block costs guidance, never the quest.
 
 ## Known issues
 

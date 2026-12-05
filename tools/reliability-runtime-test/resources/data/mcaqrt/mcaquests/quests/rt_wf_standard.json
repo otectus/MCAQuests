@@ -1,0 +1,18 @@
+{
+  "id": "mcaqrt:rt_wf_standard",
+  "title": {
+    "text": "RT Wayfinder standard place"
+  },
+  "giver": {},
+  "dialogue": {},
+  "objectives": [
+    {
+      "type": "mcaquests:deliver_to_villager",
+      "recipient": {
+        "mode": "self"
+      },
+      "item": "minecraft:apple",
+      "count": 1
+    }
+  ]
+}

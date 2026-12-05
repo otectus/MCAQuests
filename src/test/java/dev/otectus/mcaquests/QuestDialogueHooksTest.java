@@ -1,11 +1,16 @@
 package dev.otectus.mcaquests;
 
 import dev.otectus.mcaquests.api.QuestDialogueHooks;
+import dev.otectus.mcaquests.quest.QuestManager;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
@@ -133,5 +138,35 @@ class QuestDialogueHooksTest {
             throw new RuntimeException("boom");
         });
         assertSame(fallback, QuestDialogueHooks.resolve(null, null, null, "offer", fallback));
+    }
+
+    @Test
+    void formatSpokenChatLineUsesPlainMcaStyleWithoutBracketsOrColor() {
+        Component speaker = Component.literal("Daisy Gonzalez");
+        Component line = Component.literal("Thank you!");
+        Component formatted = QuestManager.formatSpokenChatLine(speaker, line);
+
+        assertEquals("Daisy Gonzalez: Thank you!", formatted.getString());
+        assertEquals(3, formatted.getSiblings().size());
+        Component nameSibling = formatted.getSiblings().get(0);
+        assertEquals("Daisy Gonzalez", nameSibling.getString());
+        assertNull(nameSibling.getStyle().getColor());
+        assertFalse(nameSibling.getStyle().isBold());
+        assertNull(formatted.getSiblings().get(1).getStyle().getColor());
+        Component lineSibling = formatted.getSiblings().get(2);
+        assertEquals("Thank you!", lineSibling.getString());
+        assertEquals(TextColor.fromLegacyFormat(ChatFormatting.GRAY), lineSibling.getStyle().getColor());
+
+        Component coloredLine = Component.literal("Golden").withStyle(ChatFormatting.GOLD);
+        Component coloredFormatted = QuestManager.formatSpokenChatLine(speaker, coloredLine);
+        assertEquals(TextColor.fromLegacyFormat(ChatFormatting.GOLD),
+                coloredFormatted.getSiblings().get(2).getStyle().getColor());
+    }
+
+    @Test
+    void formatSpokenChatLineLeavesLineBareWithoutSpeaker() {
+        Component line = Component.literal("Quest accepted: Gather Logs");
+        assertSame(line, QuestManager.formatSpokenChatLine(null, line));
+        assertSame(line, QuestManager.formatSpokenChatLine(Component.literal("   "), line));
     }
 }

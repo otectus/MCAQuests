@@ -84,7 +84,8 @@ public record StructureTarget(Optional<ResourceLocation> structure, Optional<Tag
      * The radius counts placement regions (which may span many chunks), capped by server config.
      */
     public Optional<BlockPos> locate(ServerLevel level, BlockPos from, int chunkRadius) {
-        return locateAsync(level, from, chunkRadius).getNow(Optional.empty());
+        CompletableFuture<Optional<BlockPos>> search = locateAsync(level, from, chunkRadius);
+        return search.isCompletedExceptionally() ? Optional.empty() : search.getNow(Optional.empty());
     }
 
     /** Never waits for chunk generation. All results are inspected/persisted on the server thread. */
@@ -102,8 +103,10 @@ public record StructureTarget(Optional<ResourceLocation> structure, Optional<Tag
             if (set == null || set.size() == 0) {
                 return CompletableFuture.completedFuture(Optional.empty());
             }
-            return StructureSearches.request(level, this, set, from, chunkRadius)
-                    .exceptionally(error -> Optional.empty());
+            // Not flattened to "empty" (1.9.0): a search refused for lack of queue room, or one that
+            // threw, completes exceptionally so LocateCache can say "waiting" or "temporarily
+            // unavailable" instead of recording a miss nobody made.
+            return StructureSearches.request(level, this, set, from, chunkRadius);
         } catch (RuntimeException t) {
             return CompletableFuture.completedFuture(Optional.empty());
         }

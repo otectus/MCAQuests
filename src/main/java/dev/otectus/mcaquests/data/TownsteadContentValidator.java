@@ -107,8 +107,17 @@ public final class TownsteadContentValidator {
         checkObjectives(bridge, label, quest.objectives(), declared, out);
         checkRewards(bridge, label, quest.rewards(), out);
         checkPeriodRepeat(label, quest, declared, out);
-        checkDifficultyShape(label, quest, out);
-        checkDuplicateObjectives(label, quest.objectives(), out);
+    }
+
+    /** Non-Townstead authoring &amp; shape advisories surfaced only via {@code /mcaquests validate}. */
+    public static List<String> collectDesignNotes(Collection<QuestDefinition> quests) {
+        List<String> notes = new ArrayList<>();
+        for (QuestDefinition quest : quests) {
+            String label = "Quest '" + quest.id() + "'";
+            checkDifficultyShape(label, quest, notes);
+            checkDuplicateObjectives(label, quest.objectives(), notes);
+        }
+        return List.copyOf(notes);
     }
 
     /**
@@ -161,8 +170,29 @@ public final class TownsteadContentValidator {
                     }
                 }
             }
+            if (objective instanceof TownsteadObjective townstead) {
+                // A world can switch a Townstead system off (1.8.2); the content is withheld, not broken.
+                townstead.featureBlocker().ifPresent(blocker -> out.add(where + " needs Townstead's "
+                        + blocker.describe() + "; it is withheld until that is switched back on."));
+            }
             if (objective instanceof TownsteadProfessionProgressObjective progress) {
                 checkProfessionGoal(bridge, where, progress, out);
+                progress.profession().ifPresent(career -> checkCareer(bridge, where, "profession", career, out));
+            }
+            if (objective instanceof dev.otectus.mcaquests.quest.objective.TownsteadPlayerCareerObjective player) {
+                checkCareer(bridge, where, "career", player.career(), out);
+            }
+            if (objective instanceof dev.otectus.mcaquests.quest.objective.TownsteadWorkCompletedObjective work) {
+                work.profession().ifPresent(career -> checkCareer(bridge, where, "profession", career, out));
+            }
+            if (objective instanceof dev.otectus.mcaquests.quest.objective.TownsteadHangoutVisitObjective visit
+                    && bridge.has(TownsteadCapability.READ_HANGOUTS)) {
+                visit.venue().ifPresent(venue -> {
+                    if (!bridge.hangoutVenueIds().isEmpty() && !bridge.hangoutVenueIds().contains(venue)) {
+                        out.add(where + " field 'venue': '" + venue + "' is not a hangout venue the loaded Townstead "
+                                + "registers, so no visit could count.");
+                    }
+                });
             }
             if (objective instanceof TownsteadSpiritProgressObjective spirit) {
                 spirit.spirit().ifPresent(id -> {
@@ -212,6 +242,24 @@ public final class TownsteadContentValidator {
         });
     }
 
+    /**
+     * A career named by a definition must be one the loaded Townstead registers, by its id or a genuine alias
+     * (1.8.2). Only judged when career definitions can be read: without them a name cannot be checked, and an
+     * unchecked name is not a wrong one. A bare path shared by two mods' careers is ambiguous and named as such.
+     */
+    private static void checkCareer(TownsteadBridge bridge, String where, String field, String career,
+                                    List<String> out) {
+        if (!bridge.has(TownsteadCapability.READ_CAREERS) || career == null || career.isBlank()) {
+            return;
+        }
+        if (dev.otectus.mcaquests.quest.TownsteadCareers.definition(career).isEmpty()) {
+            out.add(where + " field '" + field + "': '" + career + "' is not a career the loaded Townstead "
+                    + "registers under that id or an alias" + (career.indexOf(':') < 0
+                    ? " (a bare name must belong to exactly one registered career; write it namespaced)" : "")
+                    + ".");
+        }
+    }
+
     private static void checkRewards(TownsteadBridge bridge, String label,
                                      List<QuestReward> rewards, List<String> out) {
         for (int index = 0; index < rewards.size(); index++) {
@@ -226,6 +274,12 @@ public final class TownsteadContentValidator {
             if (reward instanceof TownsteadReward townstead
                     && !bridge.has(townstead.capability())) {
                 out.add(where + " needs " + townstead.capability() + ", which did not bind.");
+            }
+            if (reward instanceof dev.otectus.mcaquests.quest.reward.TownsteadProfessionXpReward xp) {
+                checkCareer(bridge, where, "profession", xp.profession(), out);
+            }
+            if (reward instanceof dev.otectus.mcaquests.quest.reward.TownsteadPlayerCareerXpReward xp) {
+                checkCareer(bridge, where, "career", xp.career(), out);
             }
         }
     }
@@ -287,13 +341,22 @@ public final class TownsteadContentValidator {
 
     private static void checkProject(TownsteadBridge bridge, ProjectDefinition project,
                                      List<String> out) {
-        if (!bridge.has(TownsteadCapability.READ_PROFESSION_SPEC)) {
-            return;
-        }
         for (var phase : project.phases()) {
             for (ProjectObjective objective : phase.objectives()) {
-                if (!(objective instanceof TownsteadWorkforceProjectObjective workforce)) {
+                String where = "Project '" + project.id() + "' phase '" + phase.key() + "'";
+                if (objective instanceof dev.otectus.mcaquests.project.objective.TownsteadProjectObjective townstead) {
+                    townstead.featureBlocker().ifPresent(blocker -> out.add(where + " needs Townstead's "
+                            + blocker.describe() + "; the phase pauses until that is switched back on."));
+                }
+                if (objective instanceof dev.otectus.mcaquests.project.objective.TownsteadWorkProjectObjective work) {
+                    work.profession().ifPresent(career -> checkCareer(bridge, where, "profession", career, out));
+                }
+                if (!(objective instanceof TownsteadWorkforceProjectObjective workforce)
+                        || !bridge.has(TownsteadCapability.READ_PROFESSION_SPEC)) {
                     continue;
+                }
+                if (workforce.professionPolicy() == TownsteadWorkforceProjectObjective.ProfessionPolicy.LISTED) {
+                    workforce.professions().forEach(career -> checkCareer(bridge, where, "professions", career, out));
                 }
                 boolean anyReachable = workforce.professions().stream()
                         .map(bridge::professionTrack)

@@ -182,6 +182,24 @@ public final class TownsteadEventSignals {
     }
 
     /**
+     * A building left a village's register (1.8.2). Never news by itself -- nothing asks to be told a
+     * building went -- but the register's signature changed, and a scan that later saw the new signature
+     * against the old baseline would take the removal for a new building. So the baseline is re-seeded,
+     * silently, to what the register now reads.
+     */
+    public void buildingRemoved(@Nullable ServerLevel level, int villageId, OptionalInt signature) {
+        if (!wants.test(SituationSignalType.TOWNSTEAD_BUILDING)) {
+            return;
+        }
+        String key = TownsteadSignalKeys.village(level, villageId) + "|buildings";
+        if (signature.isEmpty()) {
+            state.forget(key);
+        } else {
+            state.observeChanged(key, signature.getAsInt());
+        }
+    }
+
+    /**
      * The calendar rolled over a day. Every period that actually changed is announced once per
      * village handed in, under the scan's own per-village key; a period that did not change costs
      * nothing. A profile switch is never a transition -- two calendars are not comparable -- so the

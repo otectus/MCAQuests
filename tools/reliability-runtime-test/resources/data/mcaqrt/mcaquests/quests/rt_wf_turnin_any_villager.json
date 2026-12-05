@@ -1,0 +1,18 @@
+{
+  "id": "mcaqrt:rt_wf_turnin_any_villager",
+  "title": {
+    "text": "RT Wayfinder hand-in (any_villager)"
+  },
+  "giver": {},
+  "dialogue": {},
+  "objectives": [
+    {
+      "type": "mcaquests:talk_to_profession",
+      "profession": "minecraft:cartographer",
+      "count": 1
+    }
+  ],
+  "turn_in": {
+    "mode": "any_villager"
+  }
+}

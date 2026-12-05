@@ -107,12 +107,13 @@ public record TownsteadProfessionTrackCondition(TownsteadTarget target, Optional
             // Only an explicit-profession remaining-XP test needs the villager's standing; skipping
             // the read otherwise keeps a pure "does this track exist" gate free of a target resolve.
             TownsteadVillagerView view = read(context, evaluation);
-            if (view != null && view.professionId().equalsIgnoreCase(wanted)) {
+            if (view != null && dev.otectus.mcaquests.quest.TownsteadCareers.same(view.professionId(), wanted)) {
                 currentXp = view.professionXp();
             }
         }
 
-        TownsteadProfessionTrackView track = evaluation.professionTrack(wanted);
+        TownsteadProfessionTrackView track = evaluation.professionTrack(
+                dev.otectus.mcaquests.quest.TownsteadCareers.canonical(wanted));
         if (!track.progressive()) {
             return false; // proven impossible, whatever `missing` says
         }

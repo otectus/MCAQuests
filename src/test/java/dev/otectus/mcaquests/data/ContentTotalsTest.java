@@ -34,22 +34,30 @@ class ContentTotalsTest {
     private static final Path DATA = Path.of("src/main/resources/data/mcaquests/mcaquests");
     private static final Path TAGS = Path.of("src/main/resources/data/mcaquests/tags");
 
-    /** 190 before Life of the Town, plus the 72 that release added. */
-    private static final int QUESTS = 262;
-    /** 13 before, plus 8. */
-    private static final int PROJECTS = 21;
+    /**
+     * 190 before Life of the Town, plus the 72 that release added, plus 1.8.2's five Townstead 0.8 quests, plus
+     * 1.9.0's eight Wayfinder showcase quests (six arcs, one of them three stages long).
+     */
+    private static final int QUESTS = 275;
+    /** 13 before, plus 8, plus 1.8.2's Village Larder. */
+    private static final int PROJECTS = 22;
     /** 15 before, plus 10. */
     private static final int SITUATIONS = 25;
     /** 2 before, plus the 7 the new major arcs grant. */
     private static final int TITLES = 9;
-    /** 25 before, plus 48. Counted separately because Townstead content must degrade as a set. */
-    private static final int TOWNSTEAD_QUESTS = 73;
+    /**
+     * 25 before, plus 48, plus 1.8.2's five (the order-sheet tutorial, the apprentice's rank, warmth for a cold
+     * worker, a place to gather, the council's charge), plus 1.9.0's A Place at the Table. Counted separately
+     * because Townstead content must degrade as a set.
+     */
+    private static final int TOWNSTEAD_QUESTS = 79;
 
     @Test
     @DisplayName("the pack ships exactly the documented number of definitions")
     void totalsMatch() {
         Map<String, Integer> actual = new LinkedHashMap<>();
-        actual.put("quests", count(DATA.resolve("quests")));
+        // 1.9.1's external-contract placeholder (quests/external) is never offered and is not content.
+        actual.put("quests", count(DATA.resolve("quests")) - count(DATA.resolve("quests/external")));
         actual.put("projects", count(DATA.resolve("projects")));
         actual.put("situations", count(DATA.resolve("situations")));
         actual.put("titles", count(DATA.resolve("titles")));
@@ -85,6 +93,18 @@ class ContentTotalsTest {
             }
         }
         assertEquals(List.of(), problems);
+    }
+
+    @Test
+    @DisplayName("the Wayfinder winter arc ships all three of its stages, each unlocking the next")
+    void winterArcIsComplete() {
+        // 1.9.0's one chained showcase arc. Three stages rather than four: stores, shelter, the hearth.
+        List<String> stages = questFiles()
+                .filter(body -> body.contains("\"chain\": \"a_village_ready_for_winter\""))
+                .toList();
+        assertEquals(3, stages.size(), "A Village Ready for Winter has three stages");
+        assertEquals(2, stages.stream().filter(body -> body.contains("\"unlocks\"")).count(),
+                "the first two stages each unlock the next");
     }
 
     @Test

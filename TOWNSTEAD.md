@@ -19,16 +19,17 @@ MCA: Quests changes.
 ## Install
 
 1. Install **MCA Reborn**, **MCA: Quests**, and **Townstead**. The declared range is
-   `[0.7.5,0.9)`. The only *released* 1.20.1 Townstead at the time of writing is **0.7.6**, which
-   needs MCA in the older `forge.net.mca` layout and **Patchouli** — if the game will not start,
-   check that first, it is the most common cause and has nothing to do with this integration.
-   Townstead 0.7.7, not yet released either, comes as two builds: a legacy one for the
-   `forge.net.mca` layout and a modern one for MCA 7.7.1's `forge.net.conczin.mca`. Townstead 0.8,
-   which ships the public `api.v1` this integration also targets, exists only on an unreleased
-   upstream branch: it needs MCA 7.7.1-alpha.3 or newer and drops the Patchouli requirement.
+   `[0.7.5,0.9)`. **Townstead 0.8.0** (and **0.8.1+**) released for Forge 1.20.1; it requires
+   MCA Reborn **7.7.1-beta.5+** (Modrinth), no longer needs Patchouli, and ships the public `api.v1`
+   this integration binds through. Townstead's 0.8.x for NeoForge 1.21.1 has not been released ("tied to
+   the new MCA:R"), so a NeoForge server runs **0.7.6**, through the reflective binding. 0.7.6 needs MCA
+   in the older `forge.net.mca` layout and **Patchouli** — if the game will not start, check that first,
+   it is the most common cause and has nothing to do with this integration.
 2. Start the server. That is all — no configuration is needed.
 
-Confirm it took with `/mcaquests compat townstead status`. You want to see all fifteen capabilities.
+Confirm it took with `/mcaquests compat townstead status`. On Townstead 0.8.0+ you want all twenty-five
+capabilities; on 0.7.x, all fifteen that 0.7.x can offer — the ten that need 0.8's public API are listed
+separately as "not offered by this Townstead", which is not a fault.
 
 ---
 
@@ -40,8 +41,14 @@ Townstead ships.
 **Typed, through Townstead's public API.** Townstead 0.8 and later ship a frozen, versioned
 integration surface, `com.aetherianartificer.townstead.api.v1`. It names no MCA type anywhere, so
 compiling against it can never link this mod to one MCA package layout. When that API is present
-*and* this build carries the compiled-in typed adapter, the typed bridge binds and every capability
-below reports bound. If the API is present but this build has no adapter (a `reflective-only`
+*and* this build carries the compiled-in typed adapter, the typed bridge binds. Since 1.8.2 each
+capability is bound only when every `api.v1` method it stands on is present in the *installed*
+Townstead: the methods are probed once at startup, a method whose only body is the API's permissive
+default (a settings API that says every system is on) does not count, and a Townstead event this
+build cannot subscribe to costs only the capability that needs it. API revision numbers are not
+compared — Townstead's prerelease reported revision 4 and the 0.8.0 release reports revision 2 —
+because a method either exists with the signature this build calls or it does not. Before 1.8.2
+every capability reported bound whenever the API generation was 1. If the API is present but this build has no adapter (a `reflective-only`
 build), or the installed Townstead speaks an API generation the adapter was not written for, or the
 typed bridge's own start-up throws, the integration is **disabled** with the reason and stops
 there — it is never handed to the reflective binding instead, because that binding was written
@@ -54,7 +61,14 @@ it stops working, and only the quests that declared it suspend.
 
 `/mcaquests compat townstead status` prints a "Bound through: …" line saying which path is live —
 `reflective`, `api-v1`, or `disabled: <reason>` — and the typed path reports its variant as
-`api-v1-r<revision>`.
+`api-v1-r<revision>`, beside Townstead's own version string.
+
+**A capability that breaks is a capability that is gone (1.8.2).** If a Townstead update moves a
+method the typed bridge calls, the JVM's `LinkageError` is caught where it happens, the method is
+named once in the log and in `status`, it is not called again, and exactly the capabilities that
+stand on it are withdrawn — which turns `FULL` into `PARTIAL`, withholds new offers that need them,
+and pauses accepted quests that read them, with their progress kept. Before 1.8.2 the method was
+logged and the capability kept being reported bound.
 
 On the typed path, every write this mod makes is attributed to the source `mcaquests:quests`, which
 a server can refuse per-source in Townstead's own `<world>/serverconfig/townstead-server.toml`
@@ -97,8 +111,69 @@ and schedule streaks, which have no event, and as the safety net for everything 
 | `MUTATE_SKILLS` | Rewards that teach or remove a skill |
 | `DISPATCH_REACTION` | Villagers reacting to quest, project and situation transitions |
 
+Townstead 0.8's public API adds ten more (1.8.2). The reflective 0.7.x binding never offers these:
+
+| Capability | What it unlocks |
+|---|---|
+| `READ_SETTINGS` | The world's Townstead settings: which systems run here, the per-need switches |
+| `READ_CAREERS` | Career profiles: a named career's own stored progress, acquired careers, canonical ids, aliases and rank names |
+| `READ_NEED_LEVELS` | Every need on its own scale with Townstead's band word, crisis flag and whether it is simulated — temperature included |
+| `READ_WORK` | Worksites and their production orders |
+| `OBSERVE_WORK` | Townstead's report that a worker finished a unit of work |
+| `READ_STOCK` | Items counted in a village's recognised storage |
+| `READ_HANGOUTS` | Hangout visits and whether one succeeded |
+| `OBSERVE_CONVERSATIONS` | Townstead's report that two villagers held a conversation |
+| `RECORD_CHRONICLES` | Recording a moment in the village's Chronicles |
+| `READ_POLITICS` | Factions, governance and Townstead-scoped authority, read-only |
+
 **Every bundled definition names the exact capabilities it uses**, and you should do the same. That is
 what makes content degrade precisely instead of all at once.
+
+---
+
+## World settings (1.8.2)
+
+Townstead 0.8 lets each world switch whole systems off — `careers`, `work`, `farming`, `fishing`,
+`shepherding`, `hospitality`, `clothing`, `shifts`, `hangouts`, `reactions`, `roots`, `cultures`,
+`naming`, `chronicles`, `politics`, `spirit`, `calendar`, `stories`, `personas` — and gives hunger,
+thirst, fatigue and temperature their own switches. That is a separate question from binding: the API
+is bound either way, and the switches can change while the server runs. MCA: Quests reads them when the
+server starts, when the Overworld loads, whenever Townstead reports a change, and every ten seconds in
+case a report was missed (Townstead does not report the settings a world *loads* with).
+
+What a switched-off system does, by the system each type runs on:
+
+| Runs on | Types |
+|---|---|
+| `careers` | `townstead_profession_progress`, `townstead_player_career`, `townstead_workforce_project`, the profession-XP, player-career-XP and skill rewards, the `townstead_profession_tier` trigger, `townstead_state`/`townstead_change` on a `profession*` path |
+| `work` | `townstead_work_completed` (plus any `systems` it names, such as `farming`), `townstead_order_configured`, `townstead_stock`, `townstead_work_project`, `townstead_stock_project` |
+| `shifts` | `townstead_schedule_streak`, `townstead_state`/`townstead_change` on a `schedule.*` path, the `townstead_schedule_disruption` trigger |
+| `hangouts` | `townstead_hangout_visit`, a query on the `hangout` source |
+| `spirit` | `townstead_spirit_progress`, `townstead_spirit_project`, the `townstead_spirit` trigger, a query on `spirit` |
+| `calendar` | a query on `calendar`, the `townstead_calendar_transition` trigger |
+| `roots` | a query on `root` or `gene` |
+| `reactions` | `townstead_reaction` |
+| `chronicles` | Chronicle recording, below |
+| a need's switch | anything reading that need: `needs.*` paths, `townstead_need_band`, `townstead_healthy_residents`, `townstead_resident_wellbeing_project`, the `townstead_need` and `townstead_collapse` triggers, the needs reward |
+
+- **A new offer** that needs a switched-off system is withheld; `/mcaquests debug quest` names it
+  (`TOWNSTEAD_SYSTEM_OFF (system 'careers' is switched off in this world)`). A project is not sponsored
+  and a situation does not open.
+- **Accepted content pauses** through the ordinary suspension path: progress, baselines and frozen
+  targets are kept, the deadline stops, and the log says which system is off. Switching it back on
+  resumes everything where it stopped — nothing is re-baselined and no transition is replayed.
+- **A reward** whose system is off does not withhold its quest; its card line says it will not be given
+  while the system is off, and the turn-in reports it.
+- Townstead's own **`quests` system switches its quest ledger**, not anybody else's quests: MCA: Quests
+  never consults it.
+
+A need can also be switched on but not simulated for one villager — thirst without a thirst mod,
+temperature without a temperature mod. An objective reading such a need pauses with "Townstead is not
+simulating thirst for Mira" rather than waiting for a reading that will never move.
+
+`/mcaquests compat townstead status` prints the switched-off systems and needs, or says the installed
+Townstead does not report its settings (0.7.x), in which case every system is assumed to be on, as
+before 1.8.2.
 
 ### Why `READ_PROFESSION_SPEC` is separate from `READ_PROFESSION`
 
@@ -110,14 +185,14 @@ their trade has a hundred tiers or none.
 
 So MCA: Quests 1.4.0 offered a fisherman 120 profession XP that no Townstead 0.7.6 work task ever awards.
 The quest parsed, validated, was offered, was accepted, and then waited forever. See
-[`townstead_profession_track`](#townstead_profession_track--is-this-trade-actually-going-anywhere) for
+[`townstead_profession_track`](#townsteadprofessiontrack--is-this-trade-actually-going-anywhere) for
 how to write content that cannot do that.
 
 **In Townstead 0.7.6, only farmer, butcher, cook and shepherd have progression.** Fisherman and
 leatherworker have work tasks that award no XP at all. That is a fact about the bundled content of one
-Townstead version, not a rule: a datapack that supplies a real fisherman track makes fisherman content
-eligible again with no change to this mod. Never write a hard-coded profession whitelist — ask the
-loaded registry.
+Townstead version, not a rule: Townstead 0.8.0 ships a track for every vanilla profession (a fisherman
+now has five ranks) and adds its own careers — baker, cook, hunter, scribe, tailor and others — and a
+datapack can add more. Never write a hard-coded profession whitelist — ask the loaded registry.
 
 ---
 
@@ -152,7 +227,7 @@ a `value`.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `source` | (required) | `villager`, `calendar`, `building`, `spirit`, `root`, `gene` |
+| `source` | (required) | `villager`, `calendar`, `building`, `spirit`, `root`, `gene`, `hangout` (1.8.2: the hangout visit the target is on — `phase`, `venue`, `exitReason`; missing when they are on none) |
 | `target` | `giver` | `giver`, `bound`, `related`, `nearest`, `village_any` |
 | `path` | (required) | Dot path, max 128 characters and 8 segments |
 | `operator` | (required) | `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `contains`, `in`, `matches`, `exists` |
@@ -178,6 +253,9 @@ installed must not read as "starving" and start handing out famine quests.
 | `needs.fatigue` | `0`–`20`, where **lower is more rested** |
 | `needs.energy` | The same axis the other way up, so higher is better. Usually what you want |
 | `needs.collapsed`, `needs.gated` | `gated` is true when Townstead is not simulating thirst |
+| `needs.levels.<need>.band` | Townstead 0.8: the need's own band word — `hungry`, `parched`, `tired`, `chilly`. `<need>` is `hunger`, `thirst`, `energy` or `temperature` (or the full `townstead:` id) |
+| `needs.levels.<need>.value`, `.min`, `.max`, `.neutral`, `.fraction`, `.crisis`, `.enabled` | The same need on its own scale; `enabled` is false when Townstead is not simulating it for this villager, and then the value means nothing |
+| `needs.temperature` | Body temperature in °C; *missing* — never a number — when Townstead is not simulating it |
 | `schedule.currentActivity` | What they are doing: `work`, `meet`, `rest`, `idle` |
 | `schedule.plannedActivity` | What their shift said they should be doing |
 | `schedule.onSchedule` | Whether those two agree |
@@ -200,6 +278,19 @@ so its output pastes straight into a condition.
 | `mcaquests:townstead_spirit` | `spirit`, `minimum_points`, `minimum_tier`, `classification`, `primary`, `minimum_share` |
 | `mcaquests:townstead_skill` | `target`, `skill` (required), `has` |
 | `mcaquests:townstead_profession_track` | `target`, `profession`, `minimum_max_tier`, `minimum_remaining_xp`, `missing` |
+| `mcaquests:townstead_faction` | `kinds`, `minimum_legitimacy`, `bands`, `missing` (1.8.2) |
+| `mcaquests:townstead_authority` | `capability` (required), `allowed`, `missing` (1.8.2) |
+
+`townstead_faction` is true when the giver's settlement — its world and village id — is held by a
+Townstead faction of one of the `kinds` (such as `townstead:village_council`), optionally governing with
+at least `minimum_legitimacy` (0–100) or in one of the legitimacy `bands` (`resented`, `uneasy`,
+`tolerated`, `accepted`, `beloved`). `townstead_authority` asks Townstead's own authority question: may
+this player use `capability` (such as `townstead:govern_faction`) for the faction holding the giver's
+settlement? It counts only bonds with that faction — an office, a membership — and `allowed: false`
+inverts it for content meant for outsiders; Townstead's reason for its answer goes to the debug log.
+Both are read-only: MCA: Quests writes no politics, and a Townstead faction is never treated as an MCA:
+Kingdoms settlement or an MCA: Reputation community. When politics cannot be read — 0.7.x, or politics
+switched off in this world — both take their `missing` answer, `false` by default.
 
 `building_type` matches a **family**, so `dock` covers `dock_l1` through `dock_l3` and `minimum_level`
 picks the tier. On `townstead_spirit`, points and share are per-spirit when `spirit` names one and
@@ -248,6 +339,145 @@ content hides rather than misleads.
 | `mcaquests:townstead_spirit_progress` | `spirit`, one of `points_delta` / `target_tier` | Grow a village's character |
 | `mcaquests:townstead_healthy_residents` | `minimum_observed`, `minimum_fraction`, `hunger_min`, `thirst_min`, `energy_min`, `require_not_collapsed`, `minimum_loaded_fraction`, `hold_ticks`, `last_known_max_age_days` | Keep a village well |
 | `mcaquests:townstead_schedule_streak` | `target`, `activity`, `required_shifts` (required), `minimum_coverage`, `require_on_schedule`, `reset_on_miss` | Work whole shifts, across days |
+| `mcaquests:townstead_player_career` | `career` (required), one of `xp_delta` / `target_xp` / `target_tier`, `require_acquired` | Advance the player's own career (1.8.2) |
+| `mcaquests:townstead_work_completed` | `target`, `profession`, `verb`, `object`, `count` (required), `unit`, `after_acceptance`, `systems` | Get work done (1.8.2) |
+| `mcaquests:townstead_order_configured` | `item`, `mode`, `minimum_target`, `require_unpaused`, `profession` | Set up a production order (1.8.2) |
+| `mcaquests:townstead_stock` | `scope`, `item` or `tag`, `minimum_count` (required), `hold_ticks`, `reset_on_false` | Keep the village's stores stocked (1.8.2) |
+| `mcaquests:townstead_need_band` | `target`, `need` (required), `bands` (required), `require_enabled`, `hold_ticks`, `reset_on_false` | Keep a need in a band, two-sided (1.8.2) |
+| `mcaquests:townstead_hangout_visit` | `target`, `venue`, `count` (required) | Hangout visits that succeeded (1.8.2) |
+| `mcaquests:townstead_villager_conversation` | `target`, `topic`, `outcome`, `count` (required) | Villagers talking with each other (1.8.2) |
+
+### `townstead_profession_progress` — the career is bound when the quest is accepted (1.8.2)
+
+On acceptance the objective binds **who** it is about, **which career** — the named `profession`,
+canonical, or with none named the career the villager practises at that moment — and, for `xp_delta`,
+that career's own starting experience. Every reading after that is the bound career's own stored
+progress (Townstead 0.8's career profiles), whether or not it is the career practised now.
+
+- `require_current_profession: true` (the default) pauses the objective while the villager practises
+  another career; it never moves the goal to the new one. Back at the old career, it resumes. A villager
+  with no trade practises none: Townstead 0.8 reports them as `minecraft:none`, which binds nothing and
+  counts toward no workforce.
+- `require_current_profession: false` keeps counting the bound career's stored progress whatever they
+  practise now. On Townstead 0.7.x, which can only read the career practised now, that pauses instead,
+  with the reason.
+- A career named by an alias binds the career it aliases; namespaces are kept, so `othermod:farmer` is
+  never merged into `minecraft:farmer`, and a bare name shared by two mods' careers is refused as
+  ambiguous rather than guessed. A career a datapack removes pauses the objective, naming it.
+- Rank names are the career's own where Townstead defines them, always with the number beside them,
+  because Townstead 0.8 publishes them already in the server's language. There is no universal
+  Novice-to-Master ladder: a career may have more or fewer ranks.
+
+**Before 1.8.2** the reading was the current profession's at every poll: a named farmer goal with
+`require_current_profession: false` could be met with butcher experience, and an absolute goal naming
+no career followed the villager into any new trade. **Quests accepted before 1.8.2** are migrated once,
+by evidence: a named career is the career; a career the old code froze for an `xp_delta` is kept; and an
+absolute goal that recorded nothing is unresolved until the villager is next read, when the career they
+practise then is bound — once, logged, never moved again — because no record of the career at
+acceptance exists to recover. No historical experience baseline is invented.
+
+### `townstead_player_career` — the player's own career (1.8.2)
+
+Townstead 0.8 keeps a career profile for players in the same shape as for villagers. This is its own
+type rather than a new `target`, so no selector written for villagers changes meaning. The career is
+named and canonical; the reading is the player's stored progress in it; `xp_delta` counts from the
+player's experience in it at acceptance; `require_acquired` additionally asks that the player has
+acquired the career. Needs `READ_CAREERS`.
+
+### `townstead_building_registered` — the accepted village (1.8.2)
+
+The village is the giver's village frozen when the quest was accepted — a world and an id together —
+read whether or not the giver is loaded or the player is in another dimension. It used to be the
+giver's *current* home, read through a giver loaded in the player's own world, so an unloaded giver or a
+trip to the Nether stopped all progress and a giver who moved towns took the quest along. A quest
+accepted before MCA: Quests recorded villages (1.5.1) binds the giver's home the first time the giver is
+loaded in the acceptance world, logs it, and pauses with that reason until then. On Townstead 0.8 the
+buildings are Townstead's own view of the village, with the type it recognises them as. A copy accepted
+on 1.8.2 or later counts only **complete** buildings, the rule Townstead's spirit and the building
+project already use; a copy accepted earlier keeps counting every registered building, as it was
+accepted under.
+
+### `townstead_work_completed` — work, counted in work (1.8.2)
+
+```json
+{ "type": "mcaquests:townstead_work_completed", "target": "bound", "profession": "minecraft:farmer",
+  "count": 12, "unit": "work_events", "after_acceptance": true }
+```
+
+Counted from Townstead's report that a worker finished a unit of work — which it makes even when the
+worker has reached the day's experience cap. Experience a quest *awards* is not work and is never
+reported, so it never counts. One report is one unit: the report carries a `magnitude`, but none of
+Townstead's tasks promise it is an item count, so `count: 32` means thirty-two pieces of work, not
+thirty-two loaves. `unit` must be `work_events`, and `after_acceptance` must be true — a definition
+asking for anything else fails the reload rather than counting wrongly. `target` `giver`, `bound`,
+`related` or `nearest` binds one villager at acceptance; `village_any` counts any resident of the village
+the quest was accepted in, by MCA's own residency. A player's own career work never counts. `verb` (such
+as `townstead:harvested`) and `object` (what was made) narrow it; `systems` names a production system it
+also needs, such as `farming`. Counted through one subscription only — Townstead also mirrors its events
+onto the loader's bus, and listening there too would count every unit twice — and never deduplicated by
+likeness: two loaves in one tick are two units. The count is saved progress like any other; Townstead's
+report names no order, worksite or event id, so nothing can be replayed after a crash or tied to one
+order.
+
+### `townstead_order_configured` — an order, not production (1.8.2)
+
+True the first time one of the accepted village's worksites has an order saying what the definition asks:
+what it makes (`item`, which may be omitted for "any order"), its `mode`, a `target` of at least
+`minimum_target`, not paused (`require_unpaused`), and the career it is restricted to (`profession`).
+Orders are a list the player reorders, and Townstead publishes no order id, so every poll re-reads what
+the orders *say*; nothing remembers "order 2". It proves an order is set up — never that anything was
+produced. A village with no worksite at all is told so at the offer instead of being handed a quest it
+cannot start.
+
+### `townstead_stock` — observed, never taken (1.8.2)
+
+```json
+{ "type": "mcaquests:townstead_stock", "scope": "accepted_village", "item": "minecraft:bread",
+  "minimum_count": 32, "hold_ticks": 1200, "reset_on_false": true }
+```
+
+Townstead's count of the accepted village's recognised storage — double chests, wrapped containers and
+the rest already handled by Townstead — held at or over `minimum_count` for `hold_ticks`. Nothing is
+taken and nothing proves new production; handing goods over is `item_delivery`'s job. **Zero is not
+evidence**: Townstead answers zero for an empty store, storage that is not loaded and an error alike, and
+says nothing about how much of the village it could see. So a reading at or over the minimum advances the
+hold; a reading under it but above zero, while the village's centre is loaded, is a real shortfall and
+resets it under `reset_on_false`; a zero, or any reading from a village that is not loaded, pauses it. The
+count is always taken in the village's own world. Item and tag ids only: a potion, a dyed stack, anything
+told apart by its components is counted under its item id, because Townstead publishes no exact-product
+count. `scope` accepts only `accepted_village`.
+
+### `townstead_need_band` — two-sided comfort (1.8.2)
+
+```json
+{ "type": "mcaquests:townstead_need_band", "target": "bound", "need": "townstead:temperature",
+  "bands": ["comfortable"], "require_enabled": true, "hold_ticks": 600 }
+```
+
+Holds while the villager's need sits in one of `bands`, Townstead's own words for where a reading is.
+Comfort is a band in the middle of the temperature scale, so too cold and too hot are both outside it,
+which no "at least this much" threshold can say. The need and bands are checked at load against what
+Townstead 0.8.0 publishes: `hunger` (`well_fed`, `adequate`, `hungry`, `famished`, `starving`), `thirst`
+(`quenched`, `hydrated`, `thirsty`, `parched`, `dehydrated`), `energy` — `fatigue` is accepted for it —
+(`rested`, `alert`, `tired`, `drowsy`, `exhausted`) and `temperature` (`freezing`, `cold`, `chilly`,
+`comfortable`, `warm`, `hot`, `sweltering`). A need Townstead is not simulating for the villager — no
+temperature mod, a switched-off need — pauses the objective under `require_enabled` (the default), and
+is never satisfied. Completion means the villager was observed in band; a delivery may start the
+recovery, but pressing Deliver is not recovering. When the villager eats or drinks, the objective is
+looked at again at once rather than at its next interval — which does not say who supplied the food.
+
+### `townstead_hangout_visit` and `townstead_villager_conversation` (1.8.2)
+
+A hangout visit counts when Townstead reports it **ended successfully** — setting out is not visiting,
+and a visit cut short is not one — each visit once by its own id, optionally only at one `venue`.
+`village_any` counts residents of the accepted village, placed by MCA's residency when they are loaded
+and by Townstead's resident register when not, never by loading a chunk.
+
+A conversation counts when Townstead reports two villagers finished one, optionally on a `topic` with an
+`outcome`. It is never a player's conversation: talking to a villager is `talk_to_profession`'s, credited
+through MCA: Quests' own conversation service, and no chatter between villagers can satisfy it.
+`village_any` needs one side to live in the accepted village; any other target binds one villager who
+must take part.
 
 ### `last_known_max_age_days` — counting who isn't standing in front of you
 
@@ -325,11 +555,39 @@ event, it is a condition that becomes true quietly, usually with nobody nearby.
 |---|---|---|
 | `mcaquests:townstead_building_project` | `building_type` (required), `minimum_level`, `count` | The village has the buildings |
 | `mcaquests:townstead_spirit_project` | `spirit`, `points_delta`, `target_tier`, `baseline` (`phase` or `project`) | The village has grown into something |
-| `mcaquests:townstead_workforce_project` | `professions` (required), `minimum_tier`, `count`, `profession_policy` (`listed` or `any_progressive`) | Enough people can do the job |
+| `mcaquests:townstead_workforce_project` | `professions` (required), `minimum_tier`, `count`, `profession_policy` (`listed` or `any_progressive`), `career_scope` (`current` or `any_acquired`), `count_mode` (`high_water`, `current_roster` or `distinct_trained`), `last_known_max_age_days` | Enough people can do the job |
 | `mcaquests:townstead_resident_wellbeing_project` | `minimum_observed`, `minimum_fraction`, `hunger_min`, `thirst_min`, `energy_min`, `require_not_collapsed`, `minimum_loaded_fraction`, `hold_ticks`, `last_known_max_age_days` | The village has been well for a while |
+| `mcaquests:townstead_work_project` | `profession`, `verb`, `object`, `count` (required), `unit`, `systems` | The village's own workers have done the work (1.8.2) |
+| `mcaquests:townstead_stock_project` | `item` or `tag`, `minimum_count` (required), `hold_ticks`, `reset_on_false` | The village's stores stayed stocked (1.8.2) |
+
+**`townstead_workforce_project` says what its count means (1.8.2).** Two fields, both defaulting to the
+behaviour every pack written before 1.8.2 has:
+
+- `career_scope`: `current` counts the career a resident practises now; `any_acquired` counts any career
+  they have acquired or practised, each read from its own stored progress (Townstead 0.8). A resident with
+  several qualifying careers counts once.
+- `count_mode`: `high_water` is the most qualified residents seen together in one sweep, never going down.
+  `current_roster` is the residents qualified *now*, remembered one by one by UUID — an unloaded resident
+  keeps their last observation while MCA still lists them, and one who dies or leaves stops counting; a
+  rank reached before the project began counts. `distinct_trained` is distinct residents trained during
+  the project — seen below the rank after the phase opened, then at it — and a training achievement stays
+  even if the resident later leaves; a resident first seen already at the rank is not counted, because
+  nothing shows when they got there.
+
+`last_known_max_age_days` (default `0`, off) lets a fresh-enough resident-register record stand in for an
+unloaded resident's current career, under the same rule as the wellbeing objectives. The project card now
+names who was counted and who is below the rank — "Counted: Ada (Farmer, 3), Bo (Baker, 2)" — how many
+residents could not be observed, and which rule the count follows. The village is the project's own
+world and village id; a village with the same number in another world is never read.
+
+**`townstead_work_project` and `townstead_stock_project`** are the project twins of
+`townstead_work_completed` (residents of the project's village, each report counted once however many
+players watch) and `townstead_stock` (the same observed-not-taken rule, progress counted in seconds).
+Residents did that work, so the phase records no contributors.
 
 **`townstead_workforce_project` counts Townstead profession tiers, and only trades that can get there.**
-The tier is Townstead's own work tier — Novice (1), Apprentice (2), Journeyman (3), Expert (4), Master (5)
+The tier is Townstead's own career rank — on its default ladder Novice (1), Apprentice (2), Journeyman
+(3), Expert (4), Master (5), though since 0.8 a career may name its ranks, and have more or fewer of them
 — which residents raise by doing their trade's work tasks, up to a daily XP cap (Townstead's guide:
 *Professions → Leveling Up*). It is not the vanilla trading level and not the player's experience. A
 resident is counted when they live in the project's village, their trade has a Townstead track whose
@@ -402,6 +660,7 @@ phase and put contributor-targeted rewards on the first. Every bundled project d
 | `mcaquests:townstead_profession_xp` | `target`, `profession` (required), `amount` (required), `respect_daily_cap` | |
 | `mcaquests:townstead_skill` | `target`, `skill` (required), `forget`, `force` | Teaching a known skill is a success that changes nothing |
 | `mcaquests:townstead_reaction` | `target`, `task` (required), `phase` | An *extra* flourish; lifecycle reactions are automatic |
+| `mcaquests:townstead_player_career_xp` | `career` (required), `amount` (required), `respect_daily_cap` | Career experience for the player (1.8.2). The only Townstead write made to a player |
 
 **Bypassing the daily XP cap takes two keys**: `"respect_daily_cap": false` in the pack *and*
 `allowUncappedProfessionXp` on the server. A repeatable quest with an uncapped award would let a player
@@ -409,8 +668,18 @@ outrun the pacing Townstead deliberately sets, and a datapack alone should not d
 else's server. `force` on a skill reward works the same way.
 
 **A reward that cannot be applied does not block the turn-in**, by default. The player has already done
-the work; trapping them with a finished quest they can never hand in is worse than quietly skipping the
+the work; trapping them with a finished quest they can never hand in is worse than skipping the
 villager-facing half. Set `rewardFailureBlocksCompletion` if you disagree.
+
+**Since 1.8.2 the player is told what happened**, instead of a DEBUG log line: "Mira could only take 40 of
+120 today (+120 Farmer experience): Townstead's daily limit", "not given: Townstead's Careers and skills
+system is switched off in this world", "this server does not let MCA: Quests change Townstead state",
+"has not met that skill's prerequisites". A failure a later attempt could fix — the villager could not be
+found, Townstead's call failed — is also **held** for an operator (`/mcaquests rewards retry`); nothing of
+it was applied, so paying it again cannot pay any part twice. A daily cap is Townstead's pacing, not a
+debt: what it held back is reported, never held. Reactions stay silent. A quest's claim latch makes the
+turn-in exactly-once on MCA: Quests' side; it does not make Townstead's villager data part of the same
+save, which is why nothing retries on its own.
 
 ---
 
@@ -529,6 +798,82 @@ stranded, and a zombie passing through is not a siege.
 
 ---
 
+## Chronicles — the village remembers (1.8.2)
+
+Townstead 0.8 keeps each village's history, told back by its villagers. MCA: Quests records selected
+outcomes there — a Townstead quest completed, a community project finished, a situation resolved — as
+stories under its own trigger keys (`mcaquests:quest_completed`, `mcaquests:project_completed`,
+`mcaquests:situation_resolved`), with templates in Townstead's own format bundled at
+`data/mcaquests/chronicle_event/`. Which outcomes are recorded is data:
+`data/<ns>/mcaquests/townstead_chronicles/*.json` names an `outcome`, the `trigger`, and optionally `ids`,
+`categories`, `exclude` and a `magnitude`; the first matching file by id wins. A trigger in the
+`townstead`, `minecraft` or `cd` namespace is refused, as Townstead refuses it. The bundled policy
+records Townstead-category quests, every project and every resolved situation; each template's own
+`cooldown_days` keeps one player from filling the history.
+
+Townstead owns the story; MCA: Quests owns the fact and everything paid for it — **nothing is ever paid
+from a story**. Quest completions come from MCA: Quests' public completion receipts, read as the consumer
+`mcaquests:townstead_chronicles`: the recorder subscribes when a player logs in and so sees completions
+from then on, never older history, and runs a tick after the turn-in, never inside it. It is **best
+effort**: Townstead's `emit` has no idempotency key, and an empty answer can mean "no template wrote a
+story" even though the moment was counted, so each receipt is offered once and acknowledged whatever the
+answer — no story is retried, and a crash between the two could at worst lose or repeat one story.
+Exactly-once would need an `emitOnce` contract Townstead does not publish. Switch it off with
+`compat.townstead.recordChronicles`; it also stops when the world switches `chronicles` off.
+
+---
+
+## The quest journal (1.8.2)
+
+Townstead 0.8.0 ships its own journal with an MCA: Quests page. That page is Townstead's code, and MCA:
+Quests cannot change what it reads; what it can do is give it, and anything like it, a stable surface:
+
+- Every synced log entry now carries the quest's **description** (the giver's request), its **reward
+  lines**, the sentence a **paused** quest is paused with, and a stable **instance key** that tells the
+  same quest from two givers, or a repeat of it, apart. Townstead 0.8.0's page already asks an entry for its
+  `description()`, so descriptions appear there with no Townstead update.
+- Each completion-archive line carries the **quest id** it counts — the archive's durable identity — not
+  only its title.
+- An unchanged resend no longer replaces the active list, and a change to the archive alone re-issues it,
+  so a journal that watches that list by identity (Townstead's does) refreshes exactly when something it
+  shows changed.
+- **`dev.otectus.mcaquests.api.client.McaQuestsClientApi`** is a supported, client-only read model:
+  immutable views of the active quests (`ClientQuestView`, with held, delivered, proof-only and
+  actionable hand-overs kept apart), the archive (`ClientArchiveView`) and community projects
+  (`ClientProjectView`); a change token, `revision()`, that is the same object until any of those changes
+  and then one new object; and the actions MCA: Quests' own log offers — `track`, `untrack`, and
+  `openQuestLog(instanceKey)`, which opens the log on that quest and returns to the calling screen when it
+  closes. MCA: Quests stays the owner of its one tracked quest and its world guidance; claims, hand-ins and
+  donations happen at the villager and are not offered here.
+
+Everything Townstead 0.8.0's page reaches by name — `ClientQuestData.active()`, the entry and objective
+accessors, `ClientJournalData.archive()`, the log screen's no-argument constructor, `QuestTrackC2SPacket`'s
+`none()`/`of(...)` and the network channel — is unchanged and pinned by a test. What would let Townstead's
+page use the richer model, and what this integration cannot do against 0.8.0's API is described below under "What 0.8.0's API does not allow, yet".
+
+---
+
+## What 0.8.0's API does not allow, yet
+
+These need something Townstead's public API does not publish, so they are not offered rather than built on
+internals:
+
+- **An exact order fulfilled** — orders have no durable id and work reports name no order, so "this order
+  made 32 loaves" cannot be proven. `townstead_order_configured` and `townstead_work_completed` say what can.
+- **Exact products** — counts are by item id or tag only; a potion or a component-bearing stack cannot be
+  told apart, and a zero count says nothing about coverage.
+- **Clothing, livery or a Curios slot** — no equipment snapshot is published. Quests can ask for a garment
+  to be delivered and observe the villager warming up; they cannot certify an outfit.
+- **A building tracker deep link** — the client API has no way to open Townstead's tracker; MCA: Quests'
+  own location guidance points at buildings instead.
+- **Personas, stories, vampirism and werewolf aspects, rebirth** — no public identity, state or lifecycle
+  is published. A root id alone does not prove an aspect or an infection, so nothing here asks for one.
+- **Changing a villager's root** — Townstead's `setRoot` re-rolls genes, heritage, personality and body; no
+  bundled reward ever calls it.
+- **Political writes** — authority is read-only here.
+
+---
+
 ## What happens when Townstead is removed
 
 This is the case worth understanding before you build a pack around it.
@@ -565,8 +910,8 @@ All at permission level 2, all read-only.
 
 | Command | What it tells you |
 |---|---|
-| `/mcaquests compat townstead status` | Townstead's detected version and variant (`api-v1-r<revision>` on the typed path, the MCA root it was built against on the reflective path), which path is bound ("Bound through: …"), how many capabilities bound, which did not, and the feature toggles. With `debugBindingLogs` on it also reports the performance counters |
-| `/mcaquests compat townstead probe` | Checks each capability by **actually using it** against a nearby villager — "bound" and "returns something" are not the same thing |
+| `/mcaquests compat townstead status` | Townstead's detected version and variant (`api-v1-r<revision>` on the typed path, the MCA root it was built against on the reflective path), which path is bound ("Bound through: …"), how many of the capabilities this path can offer bound, which did not, which this Townstead does not offer at all, any `api.v1` member that is absent or drifted, the world's switched-off systems and needs (1.8.2), and the feature toggles. With `debugBindingLogs` on it also reports the performance counters |
+| `/mcaquests compat townstead probe` | Checks each capability by **actually using it** against a nearby villager — "bound" and "returns something" are not the same thing. Read-only throughout: the work and conversation events and Chronicle recording can only be shown bound, because proving them would write to the world, and the work, stock and politics reads need a villager with a home village and say so when there is none |
 | `/mcaquests compat townstead snapshot` | The nearby villager's state, printed as quest-author paths you can paste into a condition |
 
 ---
@@ -653,15 +998,21 @@ dedicated server as published. On every build it covered scenario 1 and the
 daily-cap half of scenario 5; scenario 6 on 0.8, the only build whose registry had a known skill to
 learn. The reliability fixture's restart row covered the content half of scenario 12 — Townstead removed,
 its content excluded and the outage recorded, then restored and credited — without a real player.
-NeoForge rows ran 0.7.6 and 0.7.7. The runs and their exact output are in
-[docs/audit/STABILIZATION.md](docs/audit/STABILIZATION.md). The client column and the remaining scenarios
-still need a person.
+NeoForge rows ran 0.7.6 and 0.7.7. The run results and exact versions are in the `1.7.0` changelog entry. The client column and the remaining scenarios still need a person.
+
+**What 1.8.2 verified.** Against the released Townstead 0.8.0 (Forge 1.20.1, with MCA 7.7.1-beta.5) on a
+production dedicated server, through the Townstead runtime fixture: `FULL` with 25 of 25 capabilities,
+world settings and a live switch, careers, need bands, a real MCA village's buildings and stock, and a story
+recorded from each bundled Chronicle template. Also against Townstead 0.7.6 (`FULL`, 15 of 15, reflective)
+and without Townstead, on Forge and on NeoForge 21.1.250. The rows, versions and results are in this
+release's changelog entry. NeoForge has no Townstead 0.8.0 release to test against.
 
 Part of scenarios 1, 5 and 6 need no client at all: `./gradlew townsteadRuntimeTestJar -PtownsteadRuntimeFixture=true`
 builds a disposable fixture mod that spawns an MCA villager on a dedicated server, reads its state
-(scenario 1), then awards profession XP past any daily cap and confirms the award lands capped and a
-further award that day is refused (the daily-cap half of scenario 5 — the day-boundary tier-up still
-needs a real clock and a client), and learns then forgets a known skill twice each to confirm both
+(scenario 1), then awards profession XP past any daily cap and confirms the award lands capped (the
+daily-cap half of scenario 5 — the day-boundary tier-up still needs a real clock and a client; on 0.7.x a
+further award that day is refused, while Townstead 0.8.0's cap is soft and lands its track's
+`over_cap_percent`, 25 by default, of whatever goes past it), and learns then forgets a known skill twice each to confirm both
 are idempotent (scenario 6). Outcomes are written to `townstead-fixture-results.txt`. Run the built
 jar on a dedicated server alongside MCA and Townstead with `-Dmcaquests.townstead.fixture=true`.
 
@@ -696,11 +1047,19 @@ that is fixed.
 registered inn gives +2. Since 1.7.0 it is measured from when the project began, so the inn you built for
 the project counts.
 
-**Why does my Townstead quest say "On hold"?** Townstead is not installed, or the specific capability
-that quest needs did not bind. Run `/mcaquests compat townstead status`.
+**Why does my Townstead quest say "On hold"?** Townstead is not installed, the specific capability that
+quest needs did not bind, or — since 1.8.2 — the world has switched off the Townstead system it runs on,
+or Townstead is not simulating the need it reads for that villager. The quest's line says which. Run
+`/mcaquests compat townstead status`.
+
+**My villager changed jobs. What happens to their profession quest?** Since 1.8.2 the quest stays about
+the career it was accepted for. It pauses while they practise another one, keeps every point, and
+resumes when they return — unless it asked not to care which career they practise now, in which case it
+keeps counting the original career's own progress.
 
 **Why did my villager only get 40 of the 120 XP I awarded?** Townstead's daily cap. That is deliberate,
-and the reward reports what actually landed rather than what was asked for.
+and the reward reports what actually landed rather than what was asked for. On Townstead 0.8.0 the cap is
+soft: past it, the career's `over_cap_percent` of the excess (25 by default) still lands.
 
 **Why will my villager not take the bread?** Their inventory is full. The hand-over is refused rather
 than the goods vanishing — you keep them.

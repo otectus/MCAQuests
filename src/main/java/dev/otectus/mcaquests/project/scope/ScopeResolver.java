@@ -45,7 +45,21 @@ public final class ScopeResolver {
                     .map(v -> new ScopeIdentity(villageIdentity(v.id(), dim), OptionalInt.of(v.id()), dim, v.anchor()))
                     .or(() -> Optional.of(new ScopeIdentity("anchor:" + sponsor.getUUID(), OptionalInt.empty(), dim, sponsorPos)));
             case PROFESSION -> {
-                String prof = McaCompat.getProfessionId(sponsor).map(ResourceLocation::toString).orElse("none");
+                ResourceLocation sponsorProf = McaCompat.getProfessionId(sponsor).orElse(null);
+                String prof;
+                if (!spec.professions().isEmpty()) {
+                    if (!dev.otectus.mcaquests.profession.ProfessionMatcher.matchesAny(
+                            spec.professions(), sponsorProf,
+                            dev.otectus.mcaquests.McaQuestsConfig.COMMON.professionMatchingMode.get())) {
+                        yield Optional.empty();
+                    }
+                    prof = spec.professions().stream()
+                            .map(ResourceLocation::toString)
+                            .sorted()
+                            .collect(java.util.stream.Collectors.joining("+"));
+                } else {
+                    prof = sponsorProf != null ? sponsorProf.toString() : "none";
+                }
                 yield resolveVillage(level, sponsor, sponsorPos, dim, radius)
                         .map(v -> new ScopeIdentity(professionIdentity(v.id(), dim, prof), OptionalInt.of(v.id()), dim, v.anchor()))
                         .or(() -> Optional.of(new ScopeIdentity("p:anchor:" + sponsor.getUUID() + ":" + prof,

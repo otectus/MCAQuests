@@ -50,15 +50,21 @@ public final class ItemRewardDelivery {
         if (stack.isEmpty()) { return; }
         var data = QuestCapabilities.get(player).orElseThrow(() ->
                 new IllegalStateException("Cannot retain item reward without player quest data"));
-        ItemStack remainder = stack.copy();
-        if (player.isAlive() && !player.isRemoved()
-                && data.pendingItems().takeStackBudget(player.serverLevel().getGameTime(), 1, STACKS_PER_PASS) > 0) {
-            player.getInventory().add(remainder);
+        int pendingCount = 0;
+        long gameTime = player.serverLevel().getGameTime();
+        for (ItemStack chunk : dev.otectus.mcaquests.state.PendingItemRewards.splitStacks(stack)) {
+            if (player.isAlive() && !player.isRemoved()
+                    && data.pendingItems().takeStackBudget(gameTime, 1, STACKS_PER_PASS) > 0) {
+                player.getInventory().add(chunk);
+            }
+            if (!chunk.isEmpty()) {
+                pendingCount += chunk.getCount();
+                data.pendingItems().addStack(chunk);
+            }
         }
-        if (!remainder.isEmpty()) {
-            data.pendingItems().addStack(remainder);
+        if (pendingCount > 0) {
             player.sendSystemMessage(Component.translatable("mcaquests.reward.items_pending",
-                    remainder.getCount(), remainder.getHoverName()));
+                    pendingCount, stack.getHoverName()));
         }
     }
 

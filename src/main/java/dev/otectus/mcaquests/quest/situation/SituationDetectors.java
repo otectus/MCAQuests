@@ -172,6 +172,23 @@ public final class SituationDetectors {
      * not remembered as a near-miss.
      */
     private static void scanStranded(MinecraftServer server, ServerLevel level, int villageId) {
+        List<dev.otectus.mcaquests.quest.situation.trigger.VillagerStrandedTrigger> triggers =
+                SituationRegistry.all().stream()
+                        .filter(SituationDefinition::enabled)
+                        .map(SituationDefinition::trigger)
+                        .filter(dev.otectus.mcaquests.quest.situation.trigger.VillagerStrandedTrigger.class::isInstance)
+                        .map(dev.otectus.mcaquests.quest.situation.trigger.VillagerStrandedTrigger.class::cast)
+                        .toList();
+        int minDistance = triggers.stream()
+                .mapToInt(dev.otectus.mcaquests.quest.situation.trigger.VillagerStrandedTrigger::minimumDistance)
+                .min().orElse(STRANDED_DISTANCE);
+        boolean requireNightAll = triggers.stream()
+                .allMatch(dev.otectus.mcaquests.quest.situation.trigger.VillagerStrandedTrigger::requireNight);
+        int scanInterval = Math.max(1, McaQuestsConfig.COMMON.situationDetectionIntervalTicks.get());
+        int minHoldTicks = triggers.stream()
+                .mapToInt(dev.otectus.mcaquests.quest.situation.trigger.VillagerStrandedTrigger::holdTicks)
+                .min().orElse(STRANDED_HOLD_SCANS * scanInterval);
+
         boolean night = isNight(level);
         BlockPos centre = McaCompat.villageCenter(level, villageId).orElse(null);
         if (centre == null) {
@@ -182,18 +199,18 @@ public final class SituationDetectors {
             String key = resident.getUUID() + "|stranded";
             boolean outside = !McaCompat.isWithinVillage(level, villageId, resident.blockPosition());
             int distance = outside ? (int) Math.sqrt(centre.distSqr(resident.blockPosition())) : 0;
-            if (!outside || !night || distance < STRANDED_DISTANCE) {
+            if (!outside || (requireNightAll && !night) || distance < minDistance) {
                 state.observeChanged(key, 0);
                 continue;
             }
-            int held = state.lastReading(key, 0) + 1;
-            state.observeChanged(key, held);
-            if (held < STRANDED_HOLD_SCANS) {
+            int heldTicks = Math.min(Integer.MAX_VALUE / 2, state.lastReading(key, 0) + scanInterval);
+            state.observeChanged(key, heldTicks);
+            if (heldTicks < minHoldTicks) {
                 continue;
             }
             state.observeChanged(key, 0); // fired: start counting again rather than firing every scan
             SituationManager.onSignal(server,
-                    TriggerSignal.villagerStranded(level, villageId, resident.getUUID(), distance, true));
+                    TriggerSignal.villagerStranded(level, villageId, resident.getUUID(), distance, night));
             return; // one rescue at a time; the next scan finds the next one
         }
     }
@@ -208,10 +225,28 @@ public final class SituationDetectors {
      * the mobs a player would care about.
      */
     private static void scanHostilesNearHome(MinecraftServer server, ServerLevel level, int villageId) {
+        List<dev.otectus.mcaquests.quest.situation.trigger.HostilesNearHomeTrigger> triggers =
+                SituationRegistry.all().stream()
+                        .filter(SituationDefinition::enabled)
+                        .map(SituationDefinition::trigger)
+                        .filter(dev.otectus.mcaquests.quest.situation.trigger.HostilesNearHomeTrigger.class::isInstance)
+                        .map(dev.otectus.mcaquests.quest.situation.trigger.HostilesNearHomeTrigger.class::cast)
+                        .toList();
+        int minCount = triggers.stream()
+                .mapToInt(dev.otectus.mcaquests.quest.situation.trigger.HostilesNearHomeTrigger::count)
+                .min().orElse(HOSTILE_COUNT);
+        int maxRadius = triggers.stream()
+                .mapToInt(dev.otectus.mcaquests.quest.situation.trigger.HostilesNearHomeTrigger::radius)
+                .max().orElse(HOSTILE_RADIUS);
+        int scanInterval = Math.max(1, McaQuestsConfig.COMMON.situationDetectionIntervalTicks.get());
+        int minHoldTicks = triggers.stream()
+                .mapToInt(dev.otectus.mcaquests.quest.situation.trigger.HostilesNearHomeTrigger::holdTicks)
+                .min().orElse(HOSTILE_HOLD_SCANS * scanInterval);
+
         TownsteadSignalStateSavedData state = TownsteadSignalStateSavedData.get(server);
         for (Entity resident : McaCompat.loadedVillageResidents(level, villageId)) {
             BlockPos home = McaCompat.getHomePos(resident).orElse(resident.blockPosition());
-            AABB box = new AABB(home).inflate(HOSTILE_RADIUS);
+            AABB box = new AABB(home).inflate(maxRadius);
             int hostiles = 0;
             for (Entity nearby : level.getEntities((Entity) null, box, ObjectiveSupport::isHostile)) {
                 if (nearby.isAlive()) {
@@ -219,13 +254,13 @@ public final class SituationDetectors {
                 }
             }
             String key = resident.getUUID() + "|hostiles";
-            if (hostiles < HOSTILE_COUNT) {
+            if (hostiles < minCount) {
                 state.observeChanged(key, 0);
                 continue;
             }
-            int held = state.lastReading(key, 0) + 1;
-            state.observeChanged(key, held);
-            if (held < HOSTILE_HOLD_SCANS) {
+            int heldTicks = Math.min(Integer.MAX_VALUE / 2, state.lastReading(key, 0) + scanInterval);
+            state.observeChanged(key, heldTicks);
+            if (heldTicks < minHoldTicks) {
                 continue;
             }
             state.observeChanged(key, 0);

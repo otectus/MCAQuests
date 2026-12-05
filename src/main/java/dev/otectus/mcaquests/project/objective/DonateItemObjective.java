@@ -42,6 +42,25 @@ public record DonateItemObjective(ItemTarget target, int count, int perPlayerCap
     }
 
     @Override
+    public void validate(net.minecraft.resources.ResourceLocation projectId, String phaseKey, int index,
+                         java.util.List<String> errors) {
+        if (target.item().isEmpty() && target.tag().isEmpty()) {
+            errors.add("Project '" + projectId + "': phase '" + phaseKey + "' objective[" + index
+                    + "] donate_item target must specify 'item' or 'tag'.");
+        } else if (target.item().isPresent() && target.tag().isPresent()) {
+            errors.add("Project '" + projectId + "': phase '" + phaseKey + "' objective[" + index
+                    + "] donate_item target cannot specify both 'item' and 'tag'.");
+        }
+    }
+
+    @Override
+    public boolean isAvailable(net.minecraft.server.level.ServerLevel level,
+                               dev.otectus.mcaquests.project.state.ProjectState state) {
+        return !dev.otectus.mcaquests.quest.target.TagAvailability.isDefinitelyEmpty(
+                dev.otectus.mcaquests.quest.template.RegistryKind.ITEM, target.tag());
+    }
+
+    @Override
     public boolean isEventDriven() {
         return false;
     }
@@ -81,24 +100,51 @@ public record DonateItemObjective(ItemTarget target, int count, int perPlayerCap
     private int countInInventory(ServerPlayer player) {
         int found = 0;
         Inventory inv = player.getInventory();
-        for (int slot = 0; slot < inv.getContainerSize(); slot++) {
+        int stockLimit = Math.min(Inventory.INVENTORY_SIZE, inv.getContainerSize());
+        for (int slot = 0; slot < stockLimit; slot++) {
             ItemStack stack = inv.getItem(slot);
-            if (target.matches(stack)) {
+            if (target.matches(stack)
+                    && dev.otectus.mcaquests.quest.objective.InventoryTransfer.isPlain(stack)
+                    && !stack.isDamaged()) {
                 found += stack.getCount();
             }
+        }
+        if (target.item().isPresent() && target.tag().isEmpty()) {
+            int purse = dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, target.item().get());
+            return (int) Math.min(Integer.MAX_VALUE, (long) found + purse);
         }
         return found;
     }
 
     private void consume(ServerPlayer player, int amount) {
         int remaining = amount;
+        boolean changed = false;
         Inventory inv = player.getInventory();
-        for (int slot = 0; slot < inv.getContainerSize() && remaining > 0; slot++) {
+        int stockLimit = Math.min(Inventory.INVENTORY_SIZE, inv.getContainerSize());
+        for (int slot = 0; slot < stockLimit && remaining > 0; slot++) {
             ItemStack stack = inv.getItem(slot);
-            if (target.matches(stack)) {
+            if (target.matches(stack)
+                    && dev.otectus.mcaquests.quest.objective.InventoryTransfer.isPlain(stack)
+                    && !stack.isDamaged()) {
                 int take = Math.min(remaining, stack.getCount());
                 stack.shrink(take);
                 remaining -= take;
+                changed = true;
+            }
+        }
+        if (changed) {
+            inv.setChanged();
+        }
+        if (remaining > 0 && target.item().isPresent() && target.tag().isEmpty()) {
+            var coinItem = target.item().get();
+            var unit = dev.otectus.mcaquests.compat.NumismaticPurseBridge.unitBronzeValue(coinItem);
+            if (unit.isPresent()) {
+                int purseTake = Math.min(remaining,
+                        dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, coinItem));
+                if (purseTake > 0) {
+                    dev.otectus.mcaquests.compat.NumismaticPurseBridge.debit(
+                            player, (long) purseTake * unit.getAsLong());
+                }
             }
         }
     }

@@ -14,7 +14,7 @@ import javax.annotation.Nullable;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Exactly-once political standing reward applied through Ultima Factions when available. */
+/** Exactly-once political standing reward applied through MCA: Kingdoms' factions when available. */
 public record FactionStandingReward(int amount, Optional<ResourceLocation> kingdom, String subject,
                                     Optional<String> description, boolean quiet) implements QuestReward {
     public static final Codec<FactionStandingReward> CODEC = RecordCodecBuilder.create(instance -> instance.group(

@@ -9,13 +9,18 @@ displayName="${mod_name}"
 authors="${mod_authors}"
 description='''${mod_description}'''
 
-# Client-only mixin that injects the Quests button into MCA's villager menu.
+# Common + client mixins (PlayerListAccessor on common; glowing & screen widget accessors on client).
+# The Quests button itself is injected via Forge ScreenEvent.Init.Post.
 [[mixins]]
     config="mcaquests.mixins.json"
 
 # Common mixin, applied by its plugin only when Bountiful is installed.
 [[mixins]]
     config="mcaquests.compat.mixins.json"
+
+# Client-only mixins, applied by their plugin only when Map Atlases matches its pinned bytecode contract.
+[[mixins]]
+    config="mcaquests.mapatlases.mixins.json"
 
 # Common mixins, one variant per MCA package root for each of two observe-only hooks: MCA's Gift
 # hand-in and MCA's dialogue opening (talk objectives). The plugin applies the variants whose class
@@ -93,9 +98,18 @@ description='''${mod_description}'''
     ordering="AFTER"
     side="BOTH"
 
-# Ultima Kingdoms is optional. Ordering is deliberately NONE: Ultima loads after Quests to register
+# MCA: Kingdoms is optional. Ordering is deliberately NONE: Kingdoms loads after Quests to register
 # its public kingdom condition, while Quests resolves lifecycle/faction/Townstead services lazily from
 # active server state. AFTER here would create a load-order cycle.
+[[dependencies.${mod_id}]]
+    modId="mcakingdoms"
+    mandatory=false
+    versionRange="[0.1,)"
+    ordering="NONE"
+    side="BOTH"
+
+# The same mod under its loader id before its 0.1.1 rename (Ultima Kingdoms). Still recognised for one
+# release so a pack shipping the old jar keeps working; remove with the legacy id in KingdomIntegration.
 [[dependencies.${mod_id}]]
     modId="ultima_kingdoms"
     mandatory=false
@@ -138,6 +152,15 @@ description='''${mod_description}'''
     mandatory=false
     versionRange="[1.3.5,)"
     ordering="AFTER"
+    side="BOTH"
+
+# MCA: Crime is an OPTIONAL integration (compat.crime). MCA: Crime declares AFTER mcaquests so
+# we declare BEFORE here to keep Forge's mod sorter cycle-free.
+[[dependencies.${mod_id}]]
+    modId="mcacrime"
+    mandatory=false
+    versionRange="[0,)"
+    ordering="BEFORE"
     side="BOTH"
 
 # Optional adapter; unsupported atlas versions disable only this integration.

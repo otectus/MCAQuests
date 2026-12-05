@@ -139,16 +139,22 @@ class LocaleParityTest {
     }
 
     /**
-     * Every locale shipped so far is Latin-script. A stray character from another writing system is a
+     * A Latin-script locale should hold Latin script. A stray character from another writing system is a
      * slip — a word typed in the wrong language — not a translation, and it is very easy to miss by eye
-     * in a file of well over a thousand lines. Delete this test (or scope it to the Latin locales) the
-     * day a Cyrillic, Greek, or CJK locale is added.
+     * in a file of well over a thousand lines.
+     *
+     * <p>Scoped to the Latin locales, as this test always said it would be, now that a CJK locale exists:
+     * {@code zh_cn} is written in Han characters on purpose. Add any other non-Latin locale to
+     * {@link #NON_LATIN_LOCALES} when it arrives.
      */
     @Test
-    @DisplayName("no locale mixes in characters from a non-Latin writing system")
+    @DisplayName("no Latin-script locale mixes in characters from another writing system")
     void translationsStayInLatinScript() {
         List<String> problems = new ArrayList<>();
         for (String locale : translatedLocales()) {
+            if (NON_LATIN_LOCALES.contains(locale)) {
+                continue;
+            }
             load(locale).forEach((key, value) -> value.codePoints()
                     // Latin-1 Supplement + Latin Extended-A/B cover every accent Portuguese needs; the
                     // allow-list holds the punctuation and symbols the UI strings legitimately use.
@@ -160,6 +166,9 @@ class LocaleParityTest {
         }
         assertTrue(problems.isEmpty(), () -> "Stray non-Latin characters:\n  " + String.join("\n  ", problems));
     }
+
+    /** Shipped locales written in a script other than Latin, which the script check does not apply to. */
+    private static final java.util.Set<String> NON_LATIN_LOCALES = java.util.Set.of("zh_cn");
 
     /** Every shipped locale except the source one. */
     private static List<String> translatedLocales() {
@@ -220,6 +229,43 @@ class LocaleParityTest {
             return Files.readString(file, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read " + file, e);
+        }
+    }
+
+    @Test
+    @DisplayName("1.9.2 keys exist in every locale and 02_market_day_templates pt_br matches en_us")
+    void release192KeysAndMarketDaySampleLocaleAreComplete() {
+        List<String> required192 = List.of(
+                "mcaquests.reward.resolve_incident",
+                "mcaquests.reward.resolve_incident.active",
+                "mcaquests.reward.resolve_incident.apologized",
+                "mcaquests.reward.resolve_incident.atoned",
+                "mcaquests.reward.resolve_incident.disproven",
+                "mcaquests.reward.resolve_incident.expired",
+                "mcaquests.reward.resolve_incident.forgiven",
+                "mcaquests.compat.mcakingdoms.name",
+                "mcaquests.target.capital_role.archduke",
+                "mcaquests.atlas.kind.instruction");
+        List<String> allLocales = new ArrayList<>();
+        allLocales.add(SOURCE_LOCALE);
+        allLocales.addAll(translatedLocales());
+        for (String locale : allLocales) {
+            Map<String, String> entries = load(locale);
+            for (String key : required192) {
+                assertTrue(entries.containsKey(key) && !entries.get(key).isBlank(),
+                        locale + " is missing or blank for key " + key);
+            }
+        }
+
+        Path sampleLang = Path.of("datapack_samples", "02_market_day_templates", "assets", "marketday", "lang");
+        JsonObject sampleEn = JsonParser.parseString(read(sampleLang.resolve("en_us.json"))).getAsJsonObject();
+        JsonObject samplePt = JsonParser.parseString(read(sampleLang.resolve("pt_br.json"))).getAsJsonObject();
+        assertEquals(sampleEn.keySet(), samplePt.keySet(),
+                "02_market_day_templates pt_br.json keys must match en_us.json");
+        for (String key : sampleEn.keySet()) {
+            assertEquals(placeholders(sampleEn.get(key).getAsString()),
+                    placeholders(samplePt.get(key).getAsString()),
+                    "placeholder mismatch in marketday sample key " + key);
         }
     }
 }

@@ -199,4 +199,30 @@ class DeliveryLedgerMigrationTest {
         DeliverToVillagerObjective two = villagerDelivery(Items.BLAZE_ROD, 2, true);
         assertEquals(2, DeliveryLedger.units(two, progress), "a shrunken requirement clamps, not overflows");
     }
+
+    @Test
+    @DisplayName("a clean ledger outranks every legacy marker: nothing observed before becomes a deposit (1.8.0)")
+    void cleanLedgerDefeatsLegacyMarkers() {
+        DeliverToVillagerObjective flowers = villagerDelivery(Items.POPPY, 8, true);
+        ObjectiveProgress progress = new ObjectiveProgress(1);
+        progress.extra().putBoolean("delivered_to_inventory", true);
+        assertTrue(DeliveryLedger.legacySatisfied(flowers, progress), "read raw, this is a finished hand-in");
+
+        DeliveryLedger.initializeClean(progress, DeliveryLedger.fingerprintOf(flowers));
+
+        assertTrue(DeliveryLedger.present(progress));
+        assertEquals(0, DeliveryLedger.units(flowers, progress));
+        assertEquals(8, DeliveryLedger.outstanding(flowers, progress));
+        assertFalse(DeliveryLedger.proofAcknowledged(progress));
+        assertFalse(progress.extra().contains("delivered_to_inventory"), "the stale marker is gone");
+        assertFalse(DeliveryLedger.blocked(flowers, progress));
+
+        ItemDeliveryObjective eggs = new ItemDeliveryObjective(Items.EGG, 6, true);
+        ObjectiveProgress transfer = new ObjectiveProgress();
+        transfer.extra().putBoolean("delivered", true);
+        DeliveryLedger.initializeClean(transfer, DeliveryLedger.fingerprintOf(eggs));
+        assertEquals(0, eggs.deliveredUnits(transfer));
+        DeliveryLedger.credit(transfer, DeliveryLedger.fingerprintOf(eggs), 2, 6);
+        assertEquals(2, eggs.deliveredUnits(transfer), "and it is an ordinary ledger from then on");
+    }
 }

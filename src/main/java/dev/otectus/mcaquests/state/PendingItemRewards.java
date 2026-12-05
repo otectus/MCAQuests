@@ -27,8 +27,24 @@ public final class PendingItemRewards {
     }
 
     public void addStack(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) { return; }
-        stacks.add(stack.copy());
+        stacks.addAll(splitStacks(stack));
+    }
+
+    /** Split oversized counts into valid stacks that survive byte-sized NBT serialization cleanly. */
+    public static List<ItemStack> splitStacks(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) { return List.of(); }
+        int maxChunk = Math.max(1, Math.min(64, stack.getMaxStackSize()));
+        if (stack.getCount() <= maxChunk) {
+            return List.of(stack.copy());
+        }
+        List<ItemStack> parts = new ArrayList<>();
+        int remaining = stack.getCount();
+        while (remaining > 0) {
+            int count = Math.min(remaining, maxChunk);
+            parts.add(stack.copyWithCount(count));
+            remaining -= count;
+        }
+        return parts;
     }
 
     public Map<ResourceLocation, Long> snapshot() { return new LinkedHashMap<>(amounts); }
@@ -75,7 +91,7 @@ public final class PendingItemRewards {
         amounts.forEach((item, amount) -> tag.putLong(item.toString(), amount));
         if (!stacks.isEmpty()) {
             ListTag list = new ListTag();
-            stacks.forEach(stack -> list.add(stack.save(new CompoundTag())));
+            stacks.forEach(stack -> splitStacks(stack).forEach(part -> list.add(part.save(new CompoundTag()))));
             tag.put(STACKS_KEY, list);
         }
         return tag;

@@ -70,6 +70,10 @@ public record TownsteadSpiritTrigger(Optional<String> spirit, int minimumTier,
         if (signal.magnitude() < minimumTier) {
             return false;
         }
+        if (spirit.isPresent()
+                && !signal.signalContext().map(c -> c.matchesString(spirit.get())).orElse(false)) {
+            return false;
+        }
         boolean wantsClassification = fromClassification.isPresent() || toClassification.isPresent()
                 || transitionOnly;
         if (wantsClassification) {
@@ -79,10 +83,11 @@ public record TownsteadSpiritTrigger(Optional<String> spirit, int minimumTier,
             return signal.signalContext()
                     .map(context -> context.matchesFrom(fromClassification)
                             && context.matchesTo(toClassification)
-                            && (!transitionOnly || context.to().isPresent()))
+                            && (!transitionOnly || (context.from().isPresent()
+                                    && context.to().isPresent()
+                                    && !context.from().get().equalsIgnoreCase(context.to().get()))))
                     .orElse(false);
         }
-        return spirit.isEmpty()
-                || signal.signalContext().map(c -> c.matchesString(spirit.get())).orElse(false);
+        return true;
     }
 }

@@ -39,9 +39,10 @@
   },
   "objectives": [
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "minecraft:clay_ball",
-      "count": 16
+      "count": 16,
+      "consume": true
     }
   ],
   "rewards": [

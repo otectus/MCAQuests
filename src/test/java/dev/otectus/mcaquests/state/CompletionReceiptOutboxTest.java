@@ -1,5 +1,6 @@
 package dev.otectus.mcaquests.state;
 
+import dev.otectus.mcaquests.api.McaQuestsApi;
 import dev.otectus.mcaquests.api.QuestCompletionReceipt;
 import dev.otectus.mcaquests.support.TestBootstrap;
 import net.minecraft.nbt.CompoundTag;
@@ -13,6 +14,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -31,7 +33,10 @@ class CompletionReceiptOutboxTest {
     @Test
     void institutionalCompletionRequiresItsExactActiveConsumerLease() {
         CompletionReceiptOutbox outbox = new CompletionReceiptOutbox();
-        ResourceLocation civic = new ResourceLocation("ultima_kingdoms", "regional_civic_network");
+        ResourceLocation civic = new ResourceLocation("mcakingdoms", "regional_civic_network");
+        assertEquals(civic, McaQuestsApi.INSTITUTIONAL_COMPLETION_CONSUMER);
+        assertEquals(civic, McaQuestsApi.institutionalCompletionConsumer(),
+                "with no Kingdoms installed the consumer is the current generation's");
         assertFalse(outbox.hasActiveConsumer(civic, 10L));
         outbox.read(AUDIT, 8, 10L);
         assertFalse(outbox.hasActiveConsumer(civic, 10L), "an unrelated subscriber is insufficient");
@@ -56,7 +61,7 @@ class CompletionReceiptOutboxTest {
         QuestCompletionReceipt visible = outbox.read(CONSUMER, 8, 90L).get(0);
         assertEquals(captured, visible);
         assertEquals(12, visible.acceptedVillageId().orElseThrow());
-        assertEquals(new ResourceLocation("ultima_kingdoms", "madera"),
+        assertEquals(new ResourceLocation("mcakingdoms", "madera"),
                 visible.kingdomBinding().orElseThrow().kingdomId());
         assertEquals("guild_hall", visible.civicBuildingBinding().orElseThrow().family());
 
@@ -263,6 +268,97 @@ class CompletionReceiptOutboxTest {
         assertEquals(List.of(receipt), restored.readCompletionReceipts(CONSUMER, 8, 91L));
     }
 
+    private static final ResourceLocation LEGACY_CIVIC = new ResourceLocation("ultima_kingdoms", "regional_civic_network");
+    private static final ResourceLocation CIVIC = new ResourceLocation("mcakingdoms", "regional_civic_network");
+
+    /** An outbox written before schema 4, as Quests 1.7.1 and earlier did. */
+    private static CompoundTag asSchema3(CompletionReceiptOutbox outbox) {
+        CompoundTag tag = outbox.save();
+        tag.putInt("schema", 3);
+        return tag;
+    }
+
+    private static CompletionReceiptOutbox loadWithLegacyJar(CompoundTag tag, boolean legacyJarInstalled) {
+        BooleanSupplier previous = CompletionReceiptOutbox.legacyKingdomsInstalled;
+        CompletionReceiptOutbox.legacyKingdomsInstalled = () -> legacyJarInstalled;
+        try {
+            CompletionReceiptOutbox restored = new CompletionReceiptOutbox();
+            restored.load(tag);
+            return restored;
+        } finally {
+            CompletionReceiptOutbox.legacyKingdomsInstalled = previous;
+        }
+    }
+
+    @Test
+    void preRenameKingdomsConsumerMovesToTheNewNamespaceWithItsLeaseAndEvidence() {
+        CompletionReceiptOutbox outbox = new CompletionReceiptOutbox();
+        outbox.read(LEGACY_CIVIC, 8, 9L);
+        outbox.read(AUDIT, 8, 9L);
+        QuestCompletionReceipt unread = outbox.append(PLAYER, quest(10L), 90L);
+        outbox.markDurable(unread.receiptId());
+
+        CompletionReceiptOutbox restored = loadWithLegacyJar(asSchema3(outbox), false);
+        assertEquals("ready", restored.status());
+        assertTrue(restored.hasActiveConsumer(CIVIC, 91L), "the lease moves with the consumer");
+        assertFalse(restored.hasActiveConsumer(LEGACY_CIVIC, 91L));
+        assertEquals(List.of(unread), restored.read(CIVIC, 8, 91L), "unread evidence is owed to the renamed consumer");
+        assertEquals(List.of(unread), restored.read(AUDIT, 8, 91L), "other consumers are untouched");
+        assertTrue(restored.acknowledge(CIVIC, unread.providerEpoch(), unread.receiptId()));
+        CompoundTag saved = restored.save();
+        assertEquals(CompletionReceiptOutbox.SCHEMA, saved.getInt("schema"));
+        assertFalse(saved.toString().contains("ultima_kingdoms"), saved.toString());
+    }
+
+    @Test
+    void cohortSplitByTheRenameMergesAndAFullOutboxDrains() {
+        // The interval between Kingdoms' rename and this fix: Quests renewed the old id (a lease nobody
+        // polled) while Kingdoms read and acknowledged the new one, so every receipt waited on a phantom.
+        CompletionReceiptOutbox outbox = new CompletionReceiptOutbox();
+        QuestCompletionReceipt pending = null;
+        for (int i = 0; i < CompletionReceiptOutbox.MAX_RECEIPTS; i++) {
+            long now = i + 100L;
+            outbox.read(LEGACY_CIVIC, 8, now);
+            outbox.read(CIVIC, 8, now);
+            QuestCompletionReceipt receipt = outbox.append(PLAYER, quest(i + 1L), now);
+            outbox.markDurable(receipt.receiptId());
+            if (i == 0) pending = receipt;
+            else assertTrue(outbox.acknowledge(CIVIC, receipt.providerEpoch(), receipt.receiptId()));
+        }
+        long now = CompletionReceiptOutbox.MAX_RECEIPTS + 100L;
+        assertEquals("full", outbox.status());
+        assertFalse(outbox.canAppend(now), "the phantom consumer pins every receipt: the I-2 failure");
+
+        CompletionReceiptOutbox restored = loadWithLegacyJar(asSchema3(outbox), false);
+        assertTrue(restored.canAppend(now), "merged cohorts are fully acknowledged and retire under pressure");
+        assertEquals(List.of(pending), restored.read(CIVIC, 8, now),
+                "the one receipt the real consumer never acknowledged is still owed to it");
+        assertTrue(restored.acknowledge(CIVIC, pending.providerEpoch(), pending.receiptId()));
+        assertFalse(restored.save().toString().contains("ultima_kingdoms"));
+    }
+
+    @Test
+    void legacyConsumerIdsStayWhileThePreRenameJarIsInstalled() {
+        CompletionReceiptOutbox outbox = new CompletionReceiptOutbox();
+        outbox.read(LEGACY_CIVIC, 8, 9L);
+        QuestCompletionReceipt receipt = outbox.append(PLAYER, quest(10L), 90L);
+        outbox.markDurable(receipt.receiptId());
+
+        CompletionReceiptOutbox restored = loadWithLegacyJar(asSchema3(outbox), true);
+        assertTrue(restored.hasActiveConsumer(LEGACY_CIVIC, 91L), "the old jar still polls under its own id");
+        assertEquals(List.of(receipt), restored.read(LEGACY_CIVIC, 8, 91L));
+        assertFalse(restored.hasActiveConsumer(CIVIC, 91L));
+    }
+
+    @Test
+    void consumerRenameTouchesOnlyTheLegacyKingdomsNamespace() {
+        assertEquals("mcakingdoms:regional_civic_network",
+                CompletionReceiptOutbox.renamedConsumer("ultima_kingdoms:regional_civic_network"));
+        assertEquals("mcakingdoms:factions", CompletionReceiptOutbox.renamedConsumer("ultima_kingdoms:factions"));
+        assertEquals("test:guilds", CompletionReceiptOutbox.renamedConsumer("test:guilds"));
+        assertEquals("ultima_kingdomsx:a", CompletionReceiptOutbox.renamedConsumer("ultima_kingdomsx:a"));
+    }
+
     private static ActiveQuest quest(long acceptedAt) {
         ActiveQuest quest = new ActiveQuest(new ResourceLocation("mcaquests", "guild_commission"),
                 UUID.fromString("c7d1c8f0-1241-4cd8-b859-f6b6ba7862df"), Component.literal("Giver"),
@@ -271,7 +367,7 @@ class CompletionReceiptOutboxTest {
                 OptionalLong.of(acceptedAt), OptionalInt.of(12), List.of(), null, null);
         quest.bindKingdom(new KingdomBindingSnapshot(
                 UUID.fromString("41cfe97d-baf2-452e-91fe-ad8654e512fe"),
-                new ResourceLocation("ultima_kingdoms", "madera"), 7L,
+                new ResourceLocation("mcakingdoms", "madera"), 7L,
                 new ResourceLocation("minecraft", "overworld"),
                 Optional.of(new ResourceLocation("minecraft", "overworld")), OptionalInt.of(12)));
         quest.bindCivicBuilding(new CivicBuildingBinding(
@@ -279,5 +375,37 @@ class CompletionReceiptOutboxTest {
                 UUID.fromString("41cfe97d-baf2-452e-91fe-ad8654e512fe"),
                 new ResourceLocation("minecraft", "overworld"), 12, 4, "guild_hall", "masonry"));
         return quest;
+    }
+
+    @Test
+    void externalContractCapturesReceiptWithoutPriorConsumerLeaseAndAdoptsCleanly() throws Exception {
+        var json = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/data/mcaquests/mcaquests/quests/external/contract.json")));
+        var def = dev.otectus.mcaquests.quest.QuestDefinition.CODEC
+                .parse(com.mojang.serialization.JsonOps.INSTANCE, json)
+                .getOrThrow(false, msg -> { throw new AssertionError(msg); });
+
+        CompletionReceiptOutbox outbox = new CompletionReceiptOutbox();
+        ActiveQuest external = new ActiveQuest(new ResourceLocation("mcaquests", "external/contract"),
+                UUID.randomUUID(), Component.literal("Broker"),
+                new ResourceLocation("minecraft", "nitwit"),
+                new ResourceLocation("minecraft", "overworld"), 10L,
+                OptionalLong.of(10L), OptionalInt.of(1), List.of(), null, null);
+        assertTrue(external.bindExternal("ultima_kingdoms:realm_contracts", "job-42", def).isPresent());
+        assertTrue(outbox.canAppendFor(external, 50L),
+                "external contracts must be capturable even before the owning mod polls read()");
+
+        QuestCompletionReceipt captured = outbox.append(PLAYER, external, 50L);
+        assertEquals("external:ultima_kingdoms:realm_contracts|job-42", captured.institutionalBinding());
+        outbox.markDurable(captured.receiptId());
+
+        int adopted = outbox.adoptConsumer("ultima_kingdoms:realm_contracts", "mcakingdoms:realm_contracts", 60L);
+        assertEquals(1, adopted);
+        var newId = new ResourceLocation("mcakingdoms", "realm_contracts");
+        var oldId = new ResourceLocation("ultima_kingdoms", "realm_contracts");
+        assertEquals(List.of(captured), outbox.read(newId, 8, 60L));
+        assertTrue(outbox.read(oldId, 8, 60L).isEmpty(), "retired legacy consumer must no longer receive receipt");
+        assertTrue(outbox.acknowledge(newId, captured.providerEpoch(), captured.receiptId()));
+        assertTrue(outbox.read(newId, 8, 61L).isEmpty());
     }
 }

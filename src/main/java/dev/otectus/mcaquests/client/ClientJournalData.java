@@ -19,10 +19,17 @@ public final class ClientJournalData {
     }
 
     public static void update(JournalSyncS2CPacket packet) {
+        List<JournalArchiveEntry> nextArchive = List.copyOf(packet.archive());
+        boolean archiveChanged = !nextArchive.equals(archive);
         globalTitles = List.copyOf(packet.globalTitles());
         villages = List.copyOf(packet.villages());
-        archive = List.copyOf(packet.archive());
+        archive = nextArchive;
         reputationPresent = packet.reputationPresent();
+        if (archiveChanged) {
+            // An archive-only change is still a change to a journal that lists completed quests (1.8.2).
+            ClientQuestData.reissue();
+            ClientRevision.bump();
+        }
     }
 
     /** True when the server said MCA: Reputation is canonical — the View Deeds link's gate (§29.7). */
@@ -51,5 +58,6 @@ public final class ClientJournalData {
         villages = List.of();
         archive = List.of();
         reputationPresent = false;
+        ClientRevision.bump();
     }
 }

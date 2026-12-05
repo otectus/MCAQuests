@@ -506,12 +506,18 @@ tasks.register('townsteadProbeTest', Test) {
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
     doFirst {
+        systemProperty 'mcaquests.townstead.legacy.jars',
+                project.findProperty('townsteadLegacyJar')?.toString() ?: ''
+        systemProperty 'mcaquests.townstead.modern.jars',
+                project.findProperty('townsteadModernJar')?.toString() ?: ''
         systemProperty 'mcaquests.townstead.probe.jars',
                 ['townsteadModernJar', 'townsteadLegacyJar']
                         .findAll { project.hasProperty(it) }
                         .collect { project.property(it).toString() }
                         .join(File.pathSeparator)
-        systemProperty 'mcaquests.probe.jars', configurations.runtimeClasspath
+        systemProperty 'mcaquests.probe.jars', mcaProbeVersions.indices
+                .collect { i -> configurations.getByName("mcaProbe${i}").files }
+                .flatten()
                 .findAll { it.name.contains('minecraft-comes-alive') }
                 .join(File.pathSeparator)
     }
@@ -870,6 +876,8 @@ if (project.findProperty('townsteadRuntimeFixture')?.toString()?.toBoolean()) {
 // fails the build when an exported signature names a type missing from this list -- the way
 // QuestCondition shipped without the QuestContext its only method takes, until 1.7.0.
 def apiReadModel = [
+        'dev/otectus/mcaquests/state/ExternalContractLedger',
+        'dev/otectus/mcaquests/state/ExternalContractLedger$Delivery',
         'dev/otectus/mcaquests/quest/QuestDefinition',
         'dev/otectus/mcaquests/quest/QuestManager',
         'dev/otectus/mcaquests/quest/situation/QuestDefinitions',
@@ -885,6 +893,12 @@ def apiReadModel = [
         'dev/otectus/mcaquests/state/PlayerQuestData',
         'dev/otectus/mcaquests/state/QuestCapabilities',
         'dev/otectus/mcaquests/state/QuestHistory',
+        // --- reached through the signatures above (1.9.0, Wayfinder) ---
+        'dev/otectus/mcaquests/quest/guidance/GuidanceMeta',
+        'dev/otectus/mcaquests/quest/guidance/GuidanceMode',
+        'dev/otectus/mcaquests/state/GuidanceSelection',
+        'dev/otectus/mcaquests/state/KnownPlaces',
+        'dev/otectus/mcaquests/quest/target/SourceHint',
         // --- reached through the signatures above (1.7.0) ---
         'dev/otectus/mcaquests/compat/IncidentSelector',
         'dev/otectus/mcaquests/compat/McaVillagerSnapshot',
@@ -900,6 +914,7 @@ def apiReadModel = [
         'dev/otectus/mcaquests/compat/TownsteadGeneVariantView',
         'dev/otectus/mcaquests/compat/TownsteadGeneView',
         'dev/otectus/mcaquests/compat/TownsteadLifeStageView',
+        'dev/otectus/mcaquests/compat/TownsteadNeedLevelView',
         'dev/otectus/mcaquests/compat/TownsteadNeedsView',
         'dev/otectus/mcaquests/compat/TownsteadPeriod',
         'dev/otectus/mcaquests/compat/TownsteadProfessionTrackView',
@@ -964,6 +979,9 @@ def apiReadModel = [
         'dev/otectus/mcaquests/quest/situation/TriggerSignal',
         'dev/otectus/mcaquests/quest/target/FrozenLocation',
         'dev/otectus/mcaquests/quest/target/LocationAnchor',
+        // 1.8.1: named by LocationAnchor#area and the destination-search accessors on ActiveQuest.
+        'dev/otectus/mcaquests/quest/target/LocationSearch',
+        'dev/otectus/mcaquests/quest/target/ObjectiveArea',
         'dev/otectus/mcaquests/quest/target/VillagerTarget',
         'dev/otectus/mcaquests/quest/template/RegistryKind',
         'dev/otectus/mcaquests/quest/template/ResolvedTemplate',

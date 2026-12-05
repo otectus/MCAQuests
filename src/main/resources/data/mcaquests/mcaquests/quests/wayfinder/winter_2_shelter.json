@@ -1,0 +1,116 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:wayfinder_winter_2_shelter",
+  "enabled": true,
+  "weight": 6,
+  "priority": 3,
+  "category": "chain",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.wayfinder_winter_2_shelter.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.wayfinder_winter_2_shelter.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.wayfinder_winter_2_shelter.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.wayfinder_winter_2_shelter.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.wayfinder_winter_2_shelter.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.wayfinder_winter_2_shelter.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.wayfinder_winter_2_shelter.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:build_near_location",
+      "block": "minecraft:lantern",
+      "location": {
+        "anchor": "home_village"
+      },
+      "radius": 48,
+      "count": 6
+    },
+    {
+      "type": "mcaquests:build_near_location",
+      "block": "minecraft:campfire",
+      "location": {
+        "anchor": "home_village"
+      },
+      "radius": 48,
+      "count": 2
+    }
+  ],
+  "guidance": {
+    "schema_version": 1,
+    "objectives": [
+      {
+        "objective": 0,
+        "key": "lanterns_for_the_lanes",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_winter_2_shelter.inside"
+          },
+          {
+            "translate": "mcaquests.guide.wayfinder_winter_2_shelter.projects"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 1,
+        "key": "fires_to_gather_round",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.wayfinder_winter_2_shelter.inside"
+          }
+        ],
+        "reveal": "standard"
+      }
+    ]
+  },
+  "chain": {
+    "chain": "a_village_ready_for_winter",
+    "stage": 2,
+    "stage_total": 3,
+    "relationship_arc": {
+      "translate": "mcaquests.quest.wayfinder_winter_2_shelter.chain.arc"
+    },
+    "chapter": {
+      "translate": "mcaquests.quest.wayfinder_winter_2_shelter.chain.chapter"
+    },
+    "prerequisites": [
+      "mcaquests:wayfinder_winter_1_stores"
+    ],
+    "unlocks": [
+      "mcaquests:wayfinder_winter_3_hearth"
+    ]
+  },
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 26
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 8
+    }
+  ]
+}

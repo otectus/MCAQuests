@@ -125,6 +125,44 @@ public final class TownsteadEvaluation {
         });
     }
 
+    private final Map<String, Optional<List<TownsteadVillageBuilding>>> scopedBuildings = new HashMap<>();
+
+    /**
+     * Every registered building of one village, with its completeness, keyed by world and village id together
+     * (1.8.2): a village id is only unique within its world. Townstead's own view of the village when its API can
+     * give one -- the building family it recognises and MCA's completeness flag -- and otherwise MCA's registry,
+     * read only when that world is loaded. Empty means the village could not be read, which is never the same
+     * answer as "it has no buildings".
+     */
+    public Optional<List<TownsteadVillageBuilding>> villageBuildings(@Nullable MinecraftServer server,
+                                                                     @Nullable ResourceLocation dimension, int villageId) {
+        if (server == null || dimension == null || villageId < 0) {
+            return Optional.empty();
+        }
+        return scopedBuildings.computeIfAbsent(dimension + "/" + villageId, key -> {
+            Optional<List<TownsteadVillageBuilding>> typed = bridge().villageBuildings(server, dimension, villageId);
+            if (typed.isPresent()) {
+                return typed;
+            }
+            ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.DIMENSION, dimension));
+            Object village = level == null ? null : McaHandles.village(level, villageId);
+            if (village == null) {
+                return Optional.empty();
+            }
+            List<TownsteadVillageBuilding> out = new ArrayList<>();
+            for (Object building : McaHandles.villageBuildings(village)) {
+                String type = McaHandles.buildingType(building);
+                if (!type.isEmpty()) {
+                    out.add(new TownsteadVillageBuilding(McaHandles.buildingId(building), type,
+                            McaHandles.buildingSize(building), McaHandles.buildingCenter(building).orElse(BlockPos.ZERO),
+                            McaHandles.buildingComplete(building)));
+                }
+            }
+            return Optional.of(List.copyOf(out));
+        });
+    }
+
     /**
      * What a village has of one building type, told apart the way a player needs it told apart (1.7.0):
      * complete buildings, registered-but-incomplete ones, and whether the village could be read at all.
@@ -142,24 +180,22 @@ public final class TownsteadEvaluation {
         if (level == null || villageId < 0) {
             return BuildingCensus.UNREADABLE;
         }
-        Object village = McaHandles.village(level, villageId);
-        if (village == null) {
+        // Since 1.8.2 the census reads Townstead's own view of the village when its API offers one -- the type
+        // Townstead recognises a building as, with MCA's completeness -- and MCA's registry otherwise. Keyed by
+        // the level's world as well as the id, like every village read.
+        Optional<List<TownsteadVillageBuilding>> buildings =
+                villageBuildings(level.getServer(), level.dimension().location(), villageId);
+        if (buildings.isEmpty()) {
             return BuildingCensus.UNREADABLE;
         }
         int complete = 0;
         int incomplete = 0;
-        for (Object building : McaHandles.villageBuildings(village)) {
-            String buildingType = McaHandles.buildingType(building);
-            if (buildingType.isEmpty()) {
-                continue;
-            }
-            TownsteadVillageBuilding view = new TownsteadVillageBuilding(McaHandles.buildingId(building),
-                    buildingType, McaHandles.buildingSize(building), BlockPos.ZERO);
+        for (TownsteadVillageBuilding view : buildings.get()) {
             if (!view.matches(type) || view.level() < minimumLevel) {
                 continue;
             }
             // An MCA without the completeness read counts every registered building, as before 1.7.0.
-            if (McaHandles.buildingComplete(building).orElse(true)) {
+            if (view.completeOrUnknown()) {
                 complete++;
             } else {
                 incomplete++;
@@ -252,6 +288,7 @@ public final class TownsteadEvaluation {
                     .orElse(null);
             case BUILDING -> buildingFor(level, target).orElse(null);
             case GENE -> gene(ResourceLocation.tryParse(query.path().get(0))).orElse(null);
+            case HANGOUT -> target == null ? null : bridge().hangoutVisit(target).orElse(null);
         };
     }
 

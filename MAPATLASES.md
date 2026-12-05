@@ -86,7 +86,7 @@ the button just failing to do anything.
 ### Points from other mods (Forge, 1.7.0)
 
 A server-side mod can publish its own points onto the atlas through
-`McaQuestsApi.publishExternalMapPoints` — Ultima Kingdoms uses it for its sites and routes. They are drawn
+`McaQuestsApi.publishExternalMapPoints` — MCA: Kingdoms uses it for its sites and routes. They are drawn
 alongside quest destinations in the same style (a site like a structure destination, a route like a
 location), honouring `approximate` and `last known`, but they are kept apart from quest markers: a quest
 changing never removes them, and only the publishing mod's next snapshot (at most 128 points) or leaving

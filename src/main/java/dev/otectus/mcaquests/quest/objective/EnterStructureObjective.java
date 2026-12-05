@@ -38,6 +38,21 @@ public record EnterStructureObjective(StructureTarget structure) implements Ques
                         structure.describe()));
     }
 
+    /**
+     * The same question for a quest already accepted (1.8.1). A datapack or mod removed after acceptance
+     * leaves the structure unknown, and the poll then answers "not inside" forever; the copy now says so
+     * in place of its counter, keeps its progress, and resumes if the structure comes back. A structure
+     * that is registered but disabled by a pack's world generation still reads as known: registration
+     * is all this can see, and a bounded search finding nothing is not proof that none exists.
+     */
+    @Override
+    public Optional<Component> unavailableReason(ServerPlayer player, ActiveQuest active,
+                                                 ObjectiveProgress progress, ServerLevel level) {
+        return structure.isKnown(level) ? Optional.empty()
+                : Optional.of(Component.translatable("mcaquests.objective.unavailable.unknown_place",
+                        structure.describe()));
+    }
+
     @Override
     public QuestObjectiveType<?> type() {
         return ObjectiveTypes.ENTER_STRUCTURE;

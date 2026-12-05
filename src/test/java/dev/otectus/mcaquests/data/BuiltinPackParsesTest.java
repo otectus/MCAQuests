@@ -286,7 +286,7 @@ class BuiltinPackParsesTest {
      * probe, receive a test-only stand-in. Unknown IDs and malformed fields still fail their codec;
      * production parsing never substitutes an item or falls back to AIR.
      */
-    private static JsonElement structuralObjective(Path file, JsonElement objective) {
+    static JsonElement structuralObjective(Path file, JsonElement objective) {
         if (!file.toString().replace('\\', '/').contains("/compatpacks/iafce_quests/")
                 || !objective.isJsonObject()) return objective;
         var object = objective.getAsJsonObject();

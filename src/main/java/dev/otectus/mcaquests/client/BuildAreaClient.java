@@ -42,11 +42,30 @@ import java.util.List;
 @Mod.EventBusSubscriber(modid = McaQuests.MOD_ID, value = Dist.CLIENT)
 public final class BuildAreaClient {
 
-    private record Shown(Component title, ScopeGeometry geometry, long until) {
+    private record Shown(Component title, ScopeGeometry geometry, long until, @Nullable String key) {
     }
 
     @Nullable
     private static Shown shown;
+    /** The quest whose area was last asked for (1.8.1), so the answer can be told apart from a project's. */
+    @Nullable
+    private static String expected;
+
+    /** The key a personal quest's area is shown under. */
+    public static String questKey(java.util.UUID villager, net.minecraft.resources.ResourceLocation questId) {
+        return villager + "/" + questId;
+    }
+
+    /** Remembers that the next area to arrive answers this quest's request (or clears for a project). */
+    public static void expect(@Nullable String key) {
+        expected = key;
+    }
+
+    /** Whether the area currently outlined is this quest's. */
+    static boolean isShowing(String key) {
+        Shown current = active();
+        return current != null && key.equals(current.key());
+    }
 
     private BuildAreaClient() {
     }
@@ -70,7 +89,9 @@ public final class BuildAreaClient {
             minecraft.player.displayClientMessage(Component.translatable("mcaquests.project.buildarea.counts", counts), false);
         }
         int seconds = McaQuestsConfig.CLIENT.showBuildAreaSeconds.get();
-        shown = seconds <= 0 ? null : new Shown(title, geometry, minecraft.level.getGameTime() + seconds * 20L);
+        String key = expected;
+        expected = null;
+        shown = seconds <= 0 ? null : new Shown(title, geometry, minecraft.level.getGameTime() + seconds * 20L, key);
     }
 
     /** The area currently shown, if it has not expired and the player is still in its dimension. */
@@ -107,20 +128,45 @@ public final class BuildAreaClient {
             BoundingBox box = geometry.effectiveBox().get();
             LevelRenderer.renderLineBox(pose, lines, new AABB(box.minX(), box.minY(), box.minZ(),
                     box.maxX() + 1, box.maxY() + 1, box.maxZ() + 1), 0.25F, 0.85F, 0.35F, 1.0F);
+        } else if (geometry.shape() == ScopeGeometry.Shape.ANCHOR_RADIUS) {
+            // A sphere counts in three dimensions (1.9.0). Drawn as what counts at the player's own
+            // height -- the sphere's slice there, which shrinks as the player climbs or digs away from
+            // the centre -- plus the two upright great circles, so a roof or a cellar outside the
+            // sphere is visibly outside rather than inside a flat ring that hid the third dimension.
+            double cy = geometry.anchor().getY() + 0.5D;
+            double feet = camera.getPosition().y - 1.5D;
+            double dy = feet - cy;
+            int radius = geometry.radius();
+            if (Math.abs(dy) < radius) {
+                ring(pose, lines, geometry.anchor(), Math.sqrt((double) radius * radius - dy * dy), (float) feet,
+                        true, Plane.HORIZONTAL);
+            }
+            ring(pose, lines, geometry.anchor(), radius, (float) cy, true, Plane.VERTICAL_X);
+            ring(pose, lines, geometry.anchor(), radius, (float) cy, true, Plane.VERTICAL_Z);
         } else {
             int radius = geometry.radius() + (geometry.shape() == ScopeGeometry.Shape.VILLAGE_APPROXIMATE
                     ? geometry.margin() : 0);
+            // At the camera's feet for every horizontal area: it counts at any height (1.8.1), so the
+            // ring follows the player up and down the hill rather than sitting at the centre's Y. Posts
+            // above and below say the same thing in the picture: this is a column, not a disc.
             float y = (float) camera.getPosition().y - 1.5F;
-            ring(pose, lines, geometry.anchor(), radius, y, geometry.exact());
+            ring(pose, lines, geometry.anchor(), radius, y, geometry.exact(), Plane.HORIZONTAL);
+            posts(pose, lines, geometry.anchor(), radius, y);
         }
         pose.popPose();
         buffers.endBatch(RenderType.lines());
     }
 
-    /** A horizontal circle at the camera's feet; dashed when it is only an approximation. */
-    private static void ring(PoseStack pose, VertexConsumer lines, BlockPos centre, int radius, float y, boolean exact) {
+    /** Which plane a circle is drawn in. */
+    private enum Plane {
+        HORIZONTAL, VERTICAL_X, VERTICAL_Z
+    }
+
+    /** A circle around {@code centre}; dashed when it is only an approximation. */
+    private static void ring(PoseStack pose, VertexConsumer lines, BlockPos centre, double radius, float y,
+                             boolean exact, Plane plane) {
         Matrix4f matrix = pose.last().pose();
-        int segments = Math.max(32, Math.min(256, radius));
+        int segments = Math.max(32, Math.min(256, (int) radius));
         double cx = centre.getX() + 0.5D;
         double cz = centre.getZ() + 0.5D;
         for (int i = 0; i < segments; i++) {
@@ -129,19 +175,45 @@ public final class BuildAreaClient {
             }
             double a0 = Math.PI * 2 * i / segments;
             double a1 = Math.PI * 2 * (i + 1) / segments;
-            float x0 = (float) (cx + Math.cos(a0) * radius);
-            float z0 = (float) (cz + Math.sin(a0) * radius);
-            float x1 = (float) (cx + Math.cos(a1) * radius);
-            float z1 = (float) (cz + Math.sin(a1) * radius);
-            float nx = x1 - x0;
-            float nz = z1 - z0;
-            float length = (float) Math.sqrt(nx * nx + nz * nz);
+            float[] p0 = point(plane, cx, y, cz, radius, a0);
+            float[] p1 = point(plane, cx, y, cz, radius, a1);
+            float nx = p1[0] - p0[0];
+            float ny = p1[1] - p0[1];
+            float nz = p1[2] - p0[2];
+            float length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
             if (length > 0) {
                 nx /= length;
+                ny /= length;
                 nz /= length;
             }
-            lines.vertex(matrix, x0, y, z0).color(0.25F, 0.85F, 0.35F, 1.0F).normal(pose.last().normal(), nx, 0, nz).endVertex();
-            lines.vertex(matrix, x1, y, z1).color(0.25F, 0.85F, 0.35F, 1.0F).normal(pose.last().normal(), nx, 0, nz).endVertex();
+            lines.vertex(matrix, p0[0], p0[1], p0[2]).color(0.25F, 0.85F, 0.35F, 1.0F)
+                    .normal(pose.last().normal(), nx, ny, nz).endVertex();
+            lines.vertex(matrix, p1[0], p1[1], p1[2]).color(0.25F, 0.85F, 0.35F, 1.0F)
+                    .normal(pose.last().normal(), nx, ny, nz).endVertex();
+        }
+    }
+
+    private static float[] point(Plane plane, double cx, double cy, double cz, double radius, double angle) {
+        double c = Math.cos(angle) * radius;
+        double s = Math.sin(angle) * radius;
+        return switch (plane) {
+            case HORIZONTAL -> new float[]{(float) (cx + c), (float) cy, (float) (cz + s)};
+            case VERTICAL_X -> new float[]{(float) (cx + c), (float) (cy + s), (float) cz};
+            case VERTICAL_Z -> new float[]{(float) cx, (float) (cy + s), (float) (cz + c)};
+        };
+    }
+
+    /** Eight short upright posts on a horizontal area's edge, from below the player's feet to above their head. */
+    private static void posts(PoseStack pose, VertexConsumer lines, BlockPos centre, int radius, float y) {
+        Matrix4f matrix = pose.last().pose();
+        for (int i = 0; i < 8; i++) {
+            double angle = Math.PI * 2 * i / 8;
+            float x = (float) (centre.getX() + 0.5D + Math.cos(angle) * radius);
+            float z = (float) (centre.getZ() + 0.5D + Math.sin(angle) * radius);
+            lines.vertex(matrix, x, y - 4.0F, z).color(0.25F, 0.85F, 0.35F, 0.6F)
+                    .normal(pose.last().normal(), 0, 1, 0).endVertex();
+            lines.vertex(matrix, x, y + 6.0F, z).color(0.25F, 0.85F, 0.35F, 0.6F)
+                    .normal(pose.last().normal(), 0, 1, 0).endVertex();
         }
     }
 
@@ -157,7 +229,11 @@ public final class BuildAreaClient {
             Component line;
             HitResult hit = minecraft.hitResult;
             if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) {
-                BlockPos pos = block.getBlockPos().relative(block.getDirection());
+                // Where a held block would land: in the clicked block when it can be replaced (tall
+                // grass, snow), against the face otherwise. The server judges the real placement.
+                BlockPos clicked = block.getBlockPos();
+                BlockPos pos = minecraft.level.getBlockState(clicked).canBeReplaced()
+                        ? clicked : clicked.relative(block.getDirection());
                 ScopeGeometry geometry = current.geometry();
                 boolean inside = geometry.contains(minecraft.level.dimension().location(), pos);
                 // A glyph as well as the words, so inside and outside never differ by colour alone.
@@ -181,9 +257,11 @@ public final class BuildAreaClient {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         shown = null;
+        expected = null;
     }
 
     static void clear() {
         shown = null;
+        expected = null;
     }
 }

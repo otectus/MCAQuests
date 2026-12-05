@@ -72,7 +72,14 @@ public record TownsteadQuery(Source source, TownsteadTarget target, List<String>
         SPIRIT("spirit"),
         ROOT("root"),
         /** The first path segment is the gene id; the rest walks that gene's definition. */
-        GENE("gene");
+        GENE("gene"),
+        /**
+         * The hangout visit the target villager is on (1.8.2): {@code phase} ({@code traveling}, {@code present},
+         * {@code complete}, {@code interrupted}), {@code venue}, {@code exitReason}. Missing when they are on none,
+         * so {@code exists} asks "are they out at a hangout right now". A visit that has started is not one that
+         * succeeded; {@code townstead_hangout_visit} counts those.
+         */
+        HANGOUT("hangout");
 
         private static final Map<String, Source> BY_NAME = Arrays.stream(values())
                 .collect(Collectors.toUnmodifiableMap(Source::id, Function.identity()));

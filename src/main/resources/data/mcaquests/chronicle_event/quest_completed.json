@@ -1,0 +1,55 @@
+{
+  "schema": "townstead:chronicle_event/v1",
+  "category": "mcaquests.quest",
+  "weight": 10,
+  "rarity": "common",
+  "keep": false,
+  "contexts": [
+    "live"
+  ],
+  "trigger": {
+    "type": "external",
+    "key": "mcaquests:quest_completed"
+  },
+  "reach": "village",
+  "news_value": 2.0,
+  "cooldown_days": 1,
+  "roles": [
+    {
+      "id": "player",
+      "kind": "player"
+    },
+    {
+      "id": "giver",
+      "kind": "villager"
+    }
+  ],
+  "witnesses": {
+    "radius": 12.0,
+    "max": 4
+  },
+  "display": {
+    "headline": {
+      "translate": "chronicle.mcaquests.quest_completed"
+    },
+    "params": [
+      "player",
+      "quest"
+    ]
+  },
+  "impact": {
+    "giver": {
+      "mood": 2.0,
+      "memory": {
+        "valence": 0.6,
+        "strength": 1.0
+      }
+    },
+    "witness": {
+      "memory": {
+        "valence": 0.3,
+        "strength": 0.5
+      }
+    }
+  }
+}

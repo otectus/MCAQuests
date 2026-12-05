@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
@@ -49,10 +50,17 @@ import java.util.OptionalInt;
  *
  * <h2>Live anchors and frozen anchors</h2>
  *
- * <p>Most anchors resolve live on every poll, which is what you want: a bed that moves with its owner
- * stays the right destination. The two added in 1.4.1 are {@link #freezes() frozen} instead, because
- * they are <em>choices</em> among several valid answers — which dock, which neighbouring village — and
- * a choice re-made every second is not a destination. See {@link FrozenLocation}.
+ * <p>The point anchors resolve live on every poll, which is what you want: a bed that moves with its
+ * owner stays the right destination. The two added in 1.4.1 are {@link #freezes() frozen} instead,
+ * because they are <em>choices</em> among several valid answers — which dock, which neighbouring
+ * village — and a choice re-made every second is not a destination. See {@link FrozenLocation}.
+ *
+ * <p>Since 1.8.1 {@code home_village} and {@code nearest_village} are frozen too, bound at acceptance
+ * from the giver and the world the quest was accepted in ({@link #bindAtAccept}). They used to resolve
+ * through a live giver, so an unloaded giver emptied a home-village job, and {@code nearest_village}
+ * then measured from the <em>player</em>: walking to another town changed which village the job meant.
+ * Every accepted destination now carries its world, and {@link #binding} says whether it is bound,
+ * being searched for, or waiting, instead of answering a bare empty.
  */
 public record LocationAnchor(Type type, Optional<Integer> radius,
                              Optional<VillagerTarget> villager, Optional<BlockPos> pos,
@@ -124,10 +132,11 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
 
     /**
      * True for an anchor whose answer must be decided once and kept. See the class javadoc for why
-     * these two and not the others.
+     * these four and not the others.
      */
     public boolean freezes() {
-        return type == Type.TOWNSTEAD_BUILDING || type == Type.NEAREST_OTHER_VILLAGE;
+        return type == Type.TOWNSTEAD_BUILDING || type == Type.NEAREST_OTHER_VILLAGE
+                || type == Type.HOME_VILLAGE || type == Type.NEAREST_VILLAGE;
     }
 
     /**
@@ -142,7 +151,7 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
     private static final int VANILLA_VILLAGE_SEARCH_CHUNKS = 100;
 
     /**
-     * Vanilla's own village structures, for the {@link #vanillaVillage} fallback.
+     * Vanilla's own village structures, for the {@code nearest_village} fallback ({@link #binding}).
      *
      * <p>Built on demand rather than held in a {@code static final}. {@code TagKey.create} names
      * {@code Registries.STRUCTURE}, and touching that class runs {@code BuiltInRegistries}'
@@ -182,73 +191,321 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
     }
 
     /**
-     * Resolves the anchor, additionally carrying the village id for the village anchors. The village
-     * anchors resolve relative to the <em>giver/escortee</em> (not the player) so the target is stable
-     * when frozen at accept and never snaps to a different village as the player wanders.
+     * Resolves the anchor in {@code level}, additionally carrying the village id for the village anchors.
      *
-     * <p>For a {@link #freezes() frozen} anchor this reads the binding recorded on the quest, resolving
-     * and recording it on first use, so every later call gives the same answer.
+     * <p><b>Dimension-safe since 1.8.1.</b> The answer is the quest's {@link #binding} — the destination
+     * it accepted, in the world it was accepted in — and it is returned only when that world is
+     * {@code level}. Until 1.8.1 a frozen destination crossed into whichever level the caller passed, so
+     * the Overworld's coordinates were evaluated in the Nether; and a live village anchor was re-read
+     * from the player's own surroundings once the giver unloaded. A caller that needs to know where a
+     * destination in another world is asks {@link #binding} instead.
      */
     public Optional<Resolved> resolveTarget(ServerPlayer player, ActiveQuest active, ServerLevel level) {
-        if (freezes()) {
-            return frozen(player, active, level).map(FrozenLocation::resolved);
-        }
-        Optional<Resolved> resolved = resolveTarget(player, level.getEntity(active.villagerUuid()), level);
-        if (resolved.isEmpty() && type == Type.NEAREST_VILLAGE) {
-            return vanillaVillage(player, active, level);
-        }
-        return resolved;
+        return binding(player, active).location()
+                .filter(location -> location.dimension().equals(level.dimension().location()))
+                .map(FrozenLocation::resolved);
     }
 
     /**
-     * The nearest <em>vanilla</em> village, for a {@code nearest_village} anchor MCA cannot answer.
+     * What an accepted objective's destination is right now (1.8.1), as a status rather than a bare
+     * empty: an objective that cannot credit has to be able to say why.
      *
-     * <p>MCA keeps its own roll of villages and {@link McaCompat#findNearestVillageId} reads it, which
-     * is the right first answer: an MCA village has residents, a name, a border and a standing, and
-     * that is what a quest about a village means. But a settlement MCA has not taken over is not on
-     * that roll, so in a world where the nearest one is an untouched vanilla village the anchor
-     * resolved to nothing at all and every objective built on it silently pointed nowhere. The game
-     * can answer that question — {@code #minecraft:village} is a structure tag — so it is asked.
-     *
-     * <p>The answer carries no village id, so arrival falls back to the radius test rather than the
-     * border test. That is correct rather than a compromise: a vanilla village has no MCA border to be
-     * inside of.
-     *
-     * <p><b>MCA always wins.</b> This is only consulted when the roll had nothing, and the roll is
-     * re-read every pass, so a village that becomes an MCA one later takes over from the frozen
-     * fallback immediately. The fallback is frozen because it is a real {@code /locate}: recording it
-     * on the quest, under its own fingerprint, is how it is paid for exactly once and survives a
-     * restart.
+     * @param location the destination and its world when {@link Status#BOUND}; empty otherwise
      */
-    private Optional<Resolved> vanillaVillage(ServerPlayer player, ActiveQuest active, ServerLevel level) {
-        String key = fingerprint() + "/vanilla";
-        FrozenLocation existing = active.frozenLocation(key);
-        if (existing != null) {
-            return existing.dimension().equals(level.dimension().location())
-                    ? Optional.of(existing.resolved())
-                    : Optional.empty();
+    public record Binding(Status status, Optional<FrozenLocation> location) {
+
+        public enum Status {
+            /** Known: a position in a named world. Evaluate against it. */
+            BOUND,
+            /** A bounded search for it is still running; the job is "finding the destination". */
+            PENDING,
+            /**
+             * An older quest whose destination was never recorded, and nothing loaded can re-establish
+             * it. It is not chosen from the player's surroundings; it waits for the giver, or an operator.
+             */
+            UNBOUND,
+            /** The provider cannot answer right now — an unloaded entity, an unsurveyed building. */
+            UNAVAILABLE,
+            /** A bounded search finished with nothing inside the quest's own selection radius. */
+            NOT_FOUND
         }
-        Optional<BlockPos> found = new StructureTarget(Optional.empty(), Optional.of(vanillaVillages()))
-                .locate(level, player.blockPosition(), VANILLA_VILLAGE_SEARCH_CHUNKS);
-        found.ifPresent(pos -> active.freezeLocation(key,
-                FrozenLocation.of(pos, level.dimension().location())));
-        return found.map(Resolved::of);
+
+        public static Binding bound(FrozenLocation location) {
+            return new Binding(Status.BOUND, Optional.of(location));
+        }
+
+        public static Binding of(Status status) {
+            return new Binding(status, Optional.empty());
+        }
+
+        public boolean isBound() {
+            return status == Status.BOUND;
+        }
+    }
+
+    /** How long a vanilla-village search that found nothing waits before it is asked again: five minutes. */
+    static final long SEARCH_RETRY_TICKS = 6000L;
+
+    /**
+     * The destination an accepted objective means, deciding and recording it where that is still
+     * provable (1.8.1).
+     *
+     * <ul>
+     *   <li><b>Village anchors</b> ({@link #freezes}) read the binding recorded on the quest. A quest
+     *       accepted before 1.8.1 has none for {@code home_village} / {@code nearest_village}; it recovers
+     *       one only from evidence: {@code home_village} from the giver's village frozen at accept
+     *       ({@link ActiveQuest#villageId()}), {@code nearest_village} from the vanilla fallback 1.7.x
+     *       recorded, or either from the giver when the giver is loaded. Never from where the
+     *       <em>player</em> is standing: that is how a well in one town became a well in the next.</li>
+     *   <li><b>Live anchors</b> (the giver, a villager, a bed, a workstation, coordinates) are read now,
+     *       in the world the quest was accepted in first, and labelled with the world they were found
+     *       in. Coordinates mean the acceptance world.</li>
+     * </ul>
+     */
+    public Binding binding(ServerPlayer player, ActiveQuest active) {
+        MinecraftServer server = player.getServer();
+        ServerLevel accepted = server == null ? null : levelOf(server, active.dimension());
+        if (freezes()) {
+            FrozenLocation existing = active.frozenLocation(fingerprint());
+            if (existing != null) {
+                return Binding.bound(enrich(active, existing, server));
+            }
+            if (type == Type.NEAREST_VILLAGE) {
+                // 1.7.x froze its vanilla fallback under its own key and nothing else. That record is the
+                // evidence of which village this copy meant, so it becomes the binding.
+                FrozenLocation legacy = active.frozenLocation(fingerprint() + LEGACY_VANILLA_SUFFIX);
+                if (legacy != null) {
+                    FrozenLocation adopted = FrozenLocation.vanillaVillage(legacy.pos(), legacy.dimension());
+                    active.freezeLocation(fingerprint(), adopted);
+                    return Binding.bound(enrich(active, adopted, server));
+                }
+            }
+            if (accepted == null) {
+                return Binding.of(Binding.Status.UNAVAILABLE);
+            }
+            Entity giver = accepted.getEntity(active.villagerUuid());
+            return switch (type) {
+                case HOME_VILLAGE -> bindHome(active, giver, accepted);
+                case NEAREST_VILLAGE -> bindNearest(active, giver, accepted, server);
+                default -> giver == null ? Binding.of(Binding.Status.UNBOUND)
+                        : choose(player, giver, accepted).map(chosen -> {
+                            active.freezeLocation(fingerprint(), chosen);
+                            return Binding.bound(chosen);
+                        }).orElseGet(() -> Binding.of(Binding.Status.UNAVAILABLE));
+            };
+        }
+        return live(player, active, accepted);
+    }
+
+    /**
+     * Binds this anchor at acceptance (1.8.1), from the giver the player is talking to and the world they
+     * are both in. A no-op for live anchors, which are read when they are asked. A village search that
+     * cannot finish on this tick is recorded with its origin and finished later, from there.
+     */
+    public Binding bindAtAccept(ServerPlayer player, ActiveQuest active, Entity giver, ServerLevel level) {
+        if (!freezes()) {
+            return live(player, active, level);
+        }
+        FrozenLocation existing = active.frozenLocation(fingerprint());
+        if (existing != null) {
+            return Binding.bound(existing);
+        }
+        return switch (type) {
+            case HOME_VILLAGE -> bindHome(active, giver, level);
+            case NEAREST_VILLAGE -> bindNearest(active, giver, level, level.getServer());
+            default -> choose(player, giver, level).map(chosen -> {
+                active.freezeLocation(fingerprint(), chosen);
+                return Binding.bound(chosen);
+            }).orElseGet(() -> Binding.of(Binding.Status.UNAVAILABLE));
+        };
+    }
+
+    /** The key 1.7.x froze a {@code nearest_village} fallback under, beside its fingerprint. */
+    static final String LEGACY_VANILLA_SUFFIX = "/vanilla";
+
+    private Binding bindHome(ActiveQuest active, @Nullable Entity giver, ServerLevel level) {
+        OptionalInt id = OptionalInt.empty();
+        if (giver != null) {
+            id = McaCompat.getHomeVillageId(giver);
+        }
+        if (id.isEmpty() && active.villageId().isPresent()) {
+            // The village the giver lived in when the quest was accepted (frozen since 1.5.1). A
+            // home_village quest is never offered by a villager with no home, so this is that home.
+            id = active.villageId();
+        }
+        if (id.isEmpty()) {
+            return Binding.of(giver == null ? Binding.Status.UNBOUND : Binding.Status.UNAVAILABLE);
+        }
+        int villageId = id.getAsInt();
+        Optional<BlockPos> center = McaCompat.villageCenter(level, villageId);
+        if (center.isEmpty()) {
+            return Binding.of(Binding.Status.UNAVAILABLE); // MCA could not be asked; never evidence it is gone
+        }
+        FrozenLocation bound = FrozenLocation.village(center.get(), level.dimension().location(), villageId);
+        active.freezeLocation(fingerprint(), bound);
+        return Binding.bound(bound);
+    }
+
+    /**
+     * {@code nearest_village}: MCA's nearest village to the giver within the anchor's radius, else the
+     * nearest vanilla village start found from the giver's position, accepted only when it lies within
+     * that same radius horizontally. The radius is gameplay blocks; the structure search's own budget is
+     * placement regions, and its answer is never trusted as a bound on its own.
+     */
+    private Binding bindNearest(ActiveQuest active, @Nullable Entity giver, ServerLevel level,
+                                @Nullable MinecraftServer server) {
+        String key = fingerprint();
+        LocationSearch search = active.locationSearch(key);
+        long now = level.getGameTime();
+        if (search == null) {
+            if (giver == null) {
+                return Binding.of(Binding.Status.UNBOUND);
+            }
+            BlockPos from = giver.blockPosition();
+            Optional<FrozenLocation> mca = nearestMcaVillage(level, from);
+            if (mca.isPresent()) {
+                active.freezeLocation(key, mca.get());
+                return Binding.bound(mca.get());
+            }
+            search = LocationSearch.start(from, level.dimension().location(), now);
+            active.recordLocationSearch(key, search);
+        }
+        ServerLevel searchLevel = server == null ? null : levelOf(server, search.dimension());
+        if (searchLevel == null) {
+            return Binding.of(Binding.Status.UNAVAILABLE);
+        }
+        // MCA may have taken the village over since the search began: the same bounded question, from
+        // the same origin, answered by the better provider.
+        Optional<FrozenLocation> mca = nearestMcaVillage(searchLevel, search.origin());
+        if (mca.isPresent()) {
+            active.freezeLocation(key, mca.get());
+            return Binding.bound(mca.get());
+        }
+        if (search.missed() && now - search.missedAt() < SEARCH_RETRY_TICKS) {
+            return Binding.of(Binding.Status.NOT_FOUND);
+        }
+        java.util.concurrent.CompletableFuture<Optional<BlockPos>> found =
+                new StructureTarget(Optional.empty(), Optional.of(vanillaVillages()))
+                        .locateAsync(searchLevel, search.origin(), vanillaSearchRegions(effectiveNearestRadius()));
+        if (!found.isDone() || found.isCompletedExceptionally()) {
+            // Still running, refused for lack of queue room, or failed: none of those is "no village
+            // here", so the search stays open and is asked again rather than recorded as a miss (1.9.0).
+            return Binding.of(Binding.Status.PENDING);
+        }
+        Optional<BlockPos> start = found.getNow(Optional.empty());
+        if (start.isPresent() && withinSelection(search.origin(), start.get(), effectiveNearestRadius())) {
+            FrozenLocation bound = FrozenLocation.vanillaVillage(start.get(), search.dimension());
+            active.freezeLocation(key, bound);
+            return Binding.bound(bound);
+        }
+        active.recordLocationSearch(key, search.miss(now));
+        return Binding.of(Binding.Status.NOT_FOUND);
+    }
+
+    private Optional<FrozenLocation> nearestMcaVillage(ServerLevel level, BlockPos from) {
+        OptionalInt id = McaCompat.findNearestVillageId(level, from, effectiveNearestRadius());
+        if (id.isEmpty()) {
+            return Optional.empty();
+        }
+        return McaCompat.villageCenter(level, id.getAsInt())
+                .map(center -> FrozenLocation.village(center, level.dimension().location(), id.getAsInt()));
+    }
+
+    /** The radius a {@code nearest_village} anchor selects within, in blocks. */
+    public int effectiveNearestRadius() {
+        return radius.orElse(DEFAULT_NEAREST_RADIUS);
+    }
+
+    /**
+     * Whether a located village start lies within the anchor's selection radius of where the search
+     * began, horizontally and inclusively, in {@code long} arithmetic. Pure, for the tests.
+     */
+    static boolean withinSelection(BlockPos origin, BlockPos candidate, int radius) {
+        long dx = (long) candidate.getX() - origin.getX();
+        long dz = (long) candidate.getZ() - origin.getZ();
+        return dx * dx + dz * dz <= (long) radius * radius;
+    }
+
+    /**
+     * How many placement regions the vanilla-village search may look through for a selection radius
+     * of {@code blocks}: enough to cover the radius even for a structure set spaced eight chunks apart,
+     * and never more than the old fixed ceiling. The search stops at its first valid start anyway; this
+     * only bounds how far a fruitless one walks.
+     */
+    static int vanillaSearchRegions(int blocks) {
+        return Math.max(1, Math.min(VANILLA_VILLAGE_SEARCH_CHUNKS, (int) Math.ceil(blocks / 128.0D)));
+    }
+
+    /**
+     * Adds the MCA village a vanilla-located binding turned out to be, if MCA now has one whose border
+     * (with MCA's own 32-block player margin) contains the bound position. The position is kept: the
+     * village becomes known, the destination does not move (1.8.1).
+     */
+    private FrozenLocation enrich(ActiveQuest active, FrozenLocation location, @Nullable MinecraftServer server) {
+        if (location.villageId().isPresent() || server == null
+                || location.effectiveProvenance(type) != FrozenLocation.Provenance.VANILLA_VILLAGE) {
+            return location;
+        }
+        ServerLevel level = levelOf(server, location.dimension());
+        if (level == null) {
+            return location;
+        }
+        OptionalInt id = McaCompat.findNearestVillageId(level, location.pos(), ENRICH_MARGIN);
+        if (id.isEmpty() || !McaCompat.isWithinVillage(level, id.getAsInt(), location.pos(), ENRICH_MARGIN)) {
+            return location;
+        }
+        FrozenLocation enriched = location.withVillage(id.getAsInt());
+        return active.enrichLocation(fingerprint(), enriched) ? enriched : location;
+    }
+
+    /** MCA's own margin for "a player is in this village". */
+    private static final int ENRICH_MARGIN = 32;
+
+    /**
+     * A live anchor read now: in the world the quest was accepted in first, then — for a giver or villager
+     * who has since crossed over — the player's own. Labelled with the world it was found in.
+     */
+    private Binding live(ServerPlayer player, ActiveQuest active, @Nullable ServerLevel accepted) {
+        if (type == Type.COORDS) {
+            ResourceLocation dimension = accepted != null ? accepted.dimension().location() : active.dimension();
+            return pos.map(p -> Binding.bound(FrozenLocation.live(p, dimension, OptionalInt.empty(),
+                            FrozenLocation.Provenance.POSITION)))
+                    .orElseGet(() -> Binding.of(Binding.Status.UNAVAILABLE));
+        }
+        ServerLevel here = player.serverLevel();
+        for (ServerLevel level : accepted == null || accepted == here
+                ? List.of(here) : List.of(accepted, here)) {
+            Optional<Resolved> resolved = resolveTarget(player, level.getEntity(active.villagerUuid()), level);
+            if (resolved.isPresent()) {
+                return Binding.bound(FrozenLocation.live(resolved.get().pos(), level.dimension().location(),
+                        resolved.get().villageId(), FrozenLocation.Provenance.ENTITY));
+            }
+        }
+        return Binding.of(Binding.Status.UNAVAILABLE);
+    }
+
+    @Nullable
+    private static ServerLevel levelOf(MinecraftServer server, ResourceLocation dimension) {
+        return server.getLevel(net.minecraft.resources.ResourceKey.create(Registries.DIMENSION, dimension));
+    }
+
+    /**
+     * The area an objective with this anchor and {@code workRadius} credits, when its destination is
+     * bound (1.8.1). Empty otherwise; {@link #binding} says why.
+     */
+    public Optional<ObjectiveArea> area(ServerPlayer player, ActiveQuest active, int workRadius) {
+        return binding(player, active).location().map(location -> ObjectiveArea.of(type, location, workRadius));
     }
 
     /**
      * The frozen destination for this anchor on this quest, choosing and recording one if the quest
      * does not have it yet. Empty when no candidate is currently resolvable — the objective pauses,
      * exactly as it does for an unloaded giver, and tries again later.
+     *
+     * <p>Kept for callers written against 1.4.1; {@link #binding} is the same question with its status.
      */
     public Optional<FrozenLocation> frozen(ServerPlayer player, ActiveQuest active, ServerLevel level) {
-        FrozenLocation existing = active.frozenLocation(fingerprint());
-        if (existing != null) {
-            return Optional.of(existing);
-        }
-        Optional<FrozenLocation> chosen =
-                choose(player, level.getEntity(active.villagerUuid()), level);
-        chosen.ifPresent(location -> active.freezeLocation(fingerprint(), location));
-        return chosen;
+        return freezes() ? binding(player, active).location() : Optional.empty();
     }
 
     /**

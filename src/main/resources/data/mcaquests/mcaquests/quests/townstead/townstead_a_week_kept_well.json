@@ -106,6 +106,14 @@
           "READ_SCHEDULE",
           "READ_CALENDAR"
         ]
+      },
+      {
+        "type": "mcaquests:townstead_value",
+        "source": "villager",
+        "target": "giver",
+        "path": "needs.gated",
+        "operator": "eq",
+        "value": false
       }
     ]
   }

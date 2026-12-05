@@ -41,9 +41,10 @@
       "dimension": "minecraft:the_nether"
     },
     {
-      "type": "mcaquests:obtain_item",
+      "type": "mcaquests:item_delivery",
       "item": "minecraft:nether_wart",
       "count": 6,
+      "consume": true,
       "source": {
         "structure": "minecraft:fortress"
       }
@@ -57,6 +58,68 @@
       }
     }
   ],
+  "guidance": {
+    "schema_version": 1,
+    "objectives": [
+      {
+        "objective": 0,
+        "key": "enter_nether",
+        "hints": [
+          {
+            "translate": "mcaquests.guide.nether_relay.portal"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 1,
+        "key": "gather_wart",
+        "sources": [
+          {
+            "key": "fortress",
+            "provider": "mcaquests:source_hint",
+            "role": "suggested_source",
+            "source": {
+              "dimension": "minecraft:the_nether",
+              "structure": "minecraft:fortress"
+            }
+          }
+        ],
+        "hints": [
+          {
+            "translate": "mcaquests.guide.remedy_embers_and_wart.wart"
+          }
+        ],
+        "reveal": "standard"
+      },
+      {
+        "objective": 2,
+        "key": "defeat_blazes",
+        "sources": [
+          {
+            "key": "fortress",
+            "provider": "mcaquests:source_hint",
+            "role": "suggested_source",
+            "source": {
+              "dimension": "minecraft:the_nether",
+              "structure": "minecraft:fortress"
+            }
+          }
+        ],
+        "hints": [
+          {
+            "translate": "mcaquests.guide.nether_relay.blazes"
+          }
+        ],
+        "reveal": "standard"
+      }
+    ],
+    "navigation_order": [
+      "enter_nether",
+      "gather_wart",
+      "defeat_blazes"
+    ]
+  },
   "rewards": [
     {
       "type": "mcaquests:currency"
