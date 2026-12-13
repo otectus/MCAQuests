@@ -75,6 +75,28 @@ class ContentTotalsTest {
                 + "and the changelog");
     }
 
+    private static final int CIRCUMSTANCES = 24;
+    private static final int PROFESSION_CATEGORIES = 16;
+    private static final int STORY_ARCHETYPES = 24;
+    private static final int NARRATIVE_DIALOGUES = 6;
+
+    @Test
+    @DisplayName("the pack ships the documented 2.0.0 emergent narrative definitions and every one parses cleanly")
+    void emergentNarrativeTotalsMatch() {
+        Map<String, Integer> actual = new LinkedHashMap<>();
+        actual.put("circumstances", count(DATA.resolve("circumstances")));
+        actual.put("profession_categories", count(DATA.resolve("profession_categories")));
+        actual.put("story_archetypes", count(DATA.resolve("story_archetypes")));
+        actual.put("narrative_dialogue", count(DATA.resolve("narrative_dialogue")));
+
+        Map<String, Integer> expected = new LinkedHashMap<>();
+        expected.put("circumstances", CIRCUMSTANCES);
+        expected.put("profession_categories", PROFESSION_CATEGORIES);
+        expected.put("story_archetypes", STORY_ARCHETYPES);
+        expected.put("narrative_dialogue", NARRATIVE_DIALOGUES);
+        assertEquals(expected, actual, "2.0.0 emergent narrative definition counts must match");
+    }
+
     @Test
     @DisplayName("every new four-stage arc ships all four of its stages")
     void arcsAreComplete() {

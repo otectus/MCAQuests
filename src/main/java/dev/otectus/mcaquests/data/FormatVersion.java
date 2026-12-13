@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class FormatVersion {
 
     /** The newest format this build reads. */
-    public static final int SUPPORTED = 1;
+    public static final int SUPPORTED = 2;
 
     private FormatVersion() {
     }

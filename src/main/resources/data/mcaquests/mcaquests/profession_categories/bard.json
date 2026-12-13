@@ -1,0 +1,18 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:bard",
+  "category_key": "cultural_arts",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:shepherd",
+    "minecraft:librarian"
+  ],
+  "item_tags": [
+    "minecraft:music_discs"
+  ],
+  "skill_ids": [
+    "performance",
+    "charisma"
+  ],
+  "base_weight": 10
+}

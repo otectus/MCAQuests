@@ -59,6 +59,7 @@ public final class OfferSession {
 
     private final UUID villagerUuid;
     private long refreshedAtGameTime;
+    private long professionReconciledAt;
     private int packGeneration;
     private long seed;
     private final List<Slot> slots = new ArrayList<>();
@@ -93,6 +94,16 @@ public final class OfferSession {
 
     public long refreshedAtGameTime() {
         return refreshedAtGameTime;
+    }
+
+    public long professionReconciledAt() {
+        return professionReconciledAt;
+    }
+
+    public void markProfessionReconciledAt(long gameTime) {
+        if (gameTime > professionReconciledAt) {
+            professionReconciledAt = gameTime;
+        }
     }
 
     public int packGeneration() {
@@ -131,6 +142,7 @@ public final class OfferSession {
         slots.clear();
         slots.addAll(drawn);
         refreshedAtGameTime = gameTime;
+        professionReconciledAt = 0L;
         packGeneration = generation;
         seed = drawSeed;
         restrictedQuestIds = restriction == null ? null : Set.copyOf(restriction);
@@ -238,6 +250,26 @@ public final class OfferSession {
                 && now >= entry.getValue());
     }
 
+    /**
+     * Removes any remembered offer slot — and any set-scoped ({@code UNTIL_REFRESH}) refusal — whose
+     * quest is no longer eligible after the villager changed profession. Shared/generic slots (with their
+     * frozen template values and voiced lines) and explicit timed {@code declineCooldownTicks} cooldowns
+     * are preserved intact.
+     *
+     * @return {@code true} if any slot or set-scoped refusal was removed
+     */
+    public boolean pruneForProfession(java.util.function.Predicate<ResourceLocation> stillEligible) {
+        boolean removedSlot = slots.removeIf(slot -> !stillEligible.test(slot.questId()));
+        boolean removedDecline = declinedUntil.entrySet().removeIf(entry -> {
+            if (entry.getValue() != UNTIL_REFRESH) {
+                return false;
+            }
+            ResourceLocation questId = ResourceLocation.tryParse(entry.getKey());
+            return questId != null && !stillEligible.test(questId);
+        });
+        return removedSlot || removedDecline;
+    }
+
     /** True when this set is old enough, or stale enough, that it must be drawn again. */
     public boolean isStale(long now, int refreshTicks, int generation) {
         // An empty set is normally one that was never drawn — but it is also what is left when the player
@@ -255,6 +287,9 @@ public final class OfferSession {
         CompoundTag tag = new CompoundTag();
         tag.putUUID("villager", villagerUuid);
         tag.putLong("refreshed", refreshedAtGameTime);
+        if (professionReconciledAt > 0L) {
+            tag.putLong("profession_reconciled", professionReconciledAt);
+        }
         tag.putInt("generation", packGeneration);
         tag.putLong("seed", seed);
         if (restrictedQuestIds != null) {
@@ -295,6 +330,9 @@ public final class OfferSession {
     public static OfferSession load(CompoundTag tag) {
         OfferSession session = new OfferSession(tag.getUUID("villager"));
         session.refreshedAtGameTime = tag.getLong("refreshed");
+        if (tag.contains("profession_reconciled")) {
+            session.professionReconciledAt = tag.getLong("profession_reconciled");
+        }
         session.packGeneration = tag.getInt("generation");
         session.seed = tag.getLong("seed");
         if (tag.contains("restricted_quests", Tag.TAG_LIST)) {
@@ -336,6 +374,7 @@ public final class OfferSession {
 
     public void copyFrom(OfferSession other) {
         refreshedAtGameTime = other.refreshedAtGameTime;
+        professionReconciledAt = other.professionReconciledAt;
         packGeneration = other.packGeneration;
         seed = other.seed;
         restrictedQuestIds = other.restrictedQuestIds == null ? null : Set.copyOf(other.restrictedQuestIds);

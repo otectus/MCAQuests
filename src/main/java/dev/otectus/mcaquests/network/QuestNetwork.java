@@ -72,7 +72,7 @@ public final class QuestNetwork {
     // quest or nothing; and GuideDetailRequestC2SPacket, GuideDetailS2CPacket, ProgressAckS2CPacket,
     // InspectTargetC2SPacket, InspectResultS2CPacket and QuestHintC2SPacket are new. A 1.8 client would
     // read a task guide as the old destination record, so client and server must match.
-    private static final String PROTOCOL_VERSION = "21";
+    private static final String PROTOCOL_VERSION = "22";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(McaQuests.MOD_ID, "main"),
@@ -230,5 +230,22 @@ public final class QuestNetwork {
         CHANNEL.registerMessage(nextId++, QuestHintC2SPacket.class,
                 QuestHintC2SPacket::encode, QuestHintC2SPacket::decode,
                 QuestHintC2SPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+
+        // 2.0.0 — Emergent Narrative & World Affairs (appended, protocol 22).
+        CHANNEL.registerMessage(nextId++, S2CSyncWorldAffairsPacket.class,
+                S2CSyncWorldAffairsPacket::encode, S2CSyncWorldAffairsPacket::decode,
+                S2CSyncWorldAffairsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextId++, C2SRequestWorldAffairsPacket.class,
+                C2SRequestWorldAffairsPacket::encode, C2SRequestWorldAffairsPacket::decode,
+                C2SRequestWorldAffairsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextId++, C2SAcceptOpportunityPacket.class,
+                C2SAcceptOpportunityPacket::encode, C2SAcceptOpportunityPacket::decode,
+                C2SAcceptOpportunityPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextId++, C2SSelectQuestChoicePacket.class,
+                C2SSelectQuestChoicePacket::encode, C2SSelectQuestChoicePacket::decode,
+                C2SSelectQuestChoicePacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextId++, S2CNarrativeNotificationPacket.class,
+                S2CNarrativeNotificationPacket::encode, S2CNarrativeNotificationPacket::decode,
+                S2CNarrativeNotificationPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 }

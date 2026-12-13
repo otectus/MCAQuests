@@ -1,0 +1,80 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:frontier_exploration",
+  "enabled": true,
+  "category": "exploration",
+  "lifestyle_tags": [
+    "exploration",
+    "scholarship"
+  ],
+  "profession_categories": [
+    "explorer",
+    "merchant"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:newly_discovered_ruins"
+  ],
+  "trigger_motivations": [
+    "discovery"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "explorer"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 12,
+  "opportunities": [
+    {
+      "approach": "relic_survey",
+      "quest": "mcaquests:adventurer_relic_hunt",
+      "ownership": "personal",
+      "discovery_channel": "exploration",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 3,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "explorer",
+        "merchant"
+      ]
+    },
+    {
+      "approach": "deep_ruins",
+      "quest": "mcaquests:echoes_below",
+      "ownership": "personal",
+      "discovery_channel": "exploration",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "explorer",
+        "merchant"
+      ]
+    },
+    {
+      "approach": "horizon_chart",
+      "quest": "mcaquests:cartographer_edge_of_the_world",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "explorer",
+        "merchant"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1
+}

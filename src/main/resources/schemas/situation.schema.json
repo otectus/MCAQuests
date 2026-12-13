@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcaquests.otectus.dev/schemas/situation.schema.json",
+  "title": "MCA: Quests Situation Definition",
+  "type": "object",
+  "required": ["id", "trigger", "offer"],
+  "properties": {
+    "format_version": { "type": "integer", "minimum": 1, "default": 2 },
+    "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+    "enabled": { "type": "boolean", "default": true },
+    "scope": { "type": "string", "enum": ["village", "player"], "default": "village" },
+    "duration_ticks": { "type": "integer", "minimum": 1, "default": 24000 },
+    "cooldown_ticks": { "type": "integer", "minimum": 0, "default": 24000 },
+    "trigger": { "type": "object", "required": ["type"] },
+    "outcomes": { "type": "object" },
+    "offer": { "type": "object" }
+  }
+}

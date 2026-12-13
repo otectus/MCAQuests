@@ -124,6 +124,7 @@ public final class QuestProgressEvents {
             // Before the log is synced, so a quest whose giver died while this player was offline is
             // already gone from it rather than appearing for a moment and then vanishing.
             reconcileDeadGivers(player);
+            QuestManager.reconcilePlayerProfessionsOnLogin(player);
             SituationManager.reconcileFailedCopies(player);
             if (player.getServer() != null) {
                 QuestCapabilities.get(player).ifPresent(data -> {
@@ -142,6 +143,7 @@ public final class QuestProgressEvents {
                 });
             }
             QuestManager.syncLog(player);
+            dev.otectus.mcaquests.narrative.WorldAffairsSync.sendTo(player);
             dev.otectus.mcaquests.quest.JournalService.markDirty(player.getUUID());
             // Task M5.1: FTB editor known-ids sync (no-op unless FTB Quests is loaded + syncFtbqEditorIds).
             FtbqEditorIdsSync.maybeSend(player);
@@ -591,6 +593,7 @@ public final class QuestProgressEvents {
      */
     @SubscribeEvent
     public static void onLoggedOutClearHighlights(PlayerEvent.PlayerLoggedOutEvent event) {
+        QuestManager.forgetLogDigest(event.getEntity().getUUID());
         HighlightService.forget(event.getEntity().getUUID());
         GuidanceService.forgetSession(event.getEntity().getUUID());
         // The two throttle stamps below are per player and were never cleared, so a long-running server
@@ -601,6 +604,7 @@ public final class QuestProgressEvents {
 
     @SubscribeEvent
     public static void onChangedDimensionClearHighlights(PlayerEvent.PlayerChangedDimensionEvent event) {
+        QuestManager.forgetLogDigest(event.getEntity().getUUID());
         HighlightService.forget(event.getEntity().getUUID());
         GuidanceService.forget(event.getEntity().getUUID());
         if (event.getEntity() instanceof ServerPlayer player) {
@@ -623,6 +627,7 @@ public final class QuestProgressEvents {
     @SubscribeEvent
     public static void onRespawnResendGuidance(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            QuestManager.forgetLogDigest(player.getUUID());
             GuidanceService.forget(player.getUUID());
             GuidanceService.markDirty(player);
             dev.otectus.mcaquests.quest.JournalService.markDirty(player.getUUID());
@@ -704,53 +709,24 @@ public final class QuestProgressEvents {
             return;
         }
         ServerLevel level = (ServerLevel) player.level();
-        // Per-tick: keep led escortees moving smoothly. The walk target must be re-issued every tick so
-        // MCA's per-tick brain behaviors can't steal it; the once-per-second poll below can't keep up.
-        forActiveObjectives(player, EscortEntityObjective.class,
-                (objective, active, progress) -> objective.drive(player, active, progress, level));
+        PlayerQuestData playerData = QuestCapabilities.get(player).orElse(null);
+        // Per-tick: keep led escortees moving smoothly ONLY when this player actually holds an escort
+        // objective, avoiding a 20 Hz walk over all quests and profession checks every tick.
+        if (playerData != null && playerData.hasActiveEscortObjective()) {
+            forActiveObjectives(player, EscortEntityObjective.class, null,
+                    (objective, active, index, progress) -> objective.drive(player, active, progress, level),
+                    null, false);
+        }
         if (player.tickCount % 20 != 0) {
             return; // ~once per second is plenty for location checks
         }
         dev.otectus.mcaquests.quest.reward.ItemRewardDelivery.flush(player);
-        forActiveObjectives(player, VisitBiomeObjective.class,
-                (objective, progress) -> {
-                    if (progress.count() == 0 && objective.matches(player)) {
-                        progress.setCount(1);
-                    }
-                });
-        forActiveObjectives(player, VisitDimensionObjective.class,
-                (objective, progress) -> {
-                    if (progress.count() == 0 && objective.matches(player)) {
-                        progress.setCount(1);
-                    }
-                });
-        forActiveObjectives(player, EscortEntityObjective.class,
-                (objective, active, progress) -> objective.poll(player, active, progress, level));
-        forActiveObjectives(player, ProtectEntityObjective.class,
-                (objective, active, progress) -> objective.poll(player, active, progress, level));
-        forActiveObjectives(player, CureVillagerObjective.class,
-                (objective, active, progress) -> objective.poll(player, active, progress, level));
-        forActiveObjectives(player, EnterStructureObjective.class,
-                (objective, active, progress) -> objective.poll(player, progress, level));
-        forActiveObjectives(player, ReachLocationObjective.class,
-                (objective, active, progress) -> objective.poll(player, active, progress, level));
-        // Generic poll pass (spec section 11.3): any objective type implementing PollingObjective is
-        // picked up here automatically, after all built-ins above, so this is a pure additive extension
-        // point — new poll-driven objective types no longer require editing this method.
-        //
-        // Townstead-backed objectives are additionally gated on townsteadPollIntervalTicks. That key had
-        // promised since 1.4.0 that it "shares the existing once-per-second objective pass", and this pass
-        // had never read it; a server owner raising it to trade responsiveness for tick time got nothing.
-        // At its default of 20 the gate opens every second, so nothing changes for anyone who left it be.
-        boolean townsteadDue = townsteadPollDue(player, level);
-        forActiveObjectives(player, PollingObjective.class,
-                (objective, active, progress) -> {
-                    if (objective instanceof TownsteadObjective && !townsteadDue) {
-                        return;
-                    }
-                    objective.poll(player, active, progress);
-                });
+        if (playerData != null && playerData.hasPollingObjectives()) {
+            boolean townsteadDue = townsteadPollDue(player, level);
+            pollActiveObjectivesSinglePass(player, playerData, level, townsteadDue);
+        }
         accrueSuspendedTime(player);
+        QuestManager.reconcileLoadedGiverProfessions(player);
         checkFailureTriggers(player);
         autoCompleteSelfQuests(player);
         maybeScanSituations(player);
@@ -760,12 +736,63 @@ public final class QuestProgressEvents {
         // Mark guidance once after failures, completions and project polls settle so the end-of-tick
         // flush runs a single guidance/highlight pass per tick instead of duplicating work mid-tick.
         GuidanceService.markDirty(player);
-        // Refresh the client quest log + HUD (~once per second) for players with active quests.
-        QuestCapabilities.get(player).ifPresent(data -> {
-            if (!data.active().isEmpty()) {
-                QuestManager.syncLog(player);
-            }
-        });
+        // Refresh the client quest log + HUD (~once per second) only when relevant state actually changed.
+        if (playerData != null && !playerData.active().isEmpty()) {
+            QuestManager.syncLogIfDirty(player);
+        }
+    }
+
+    /**
+     * Single-pass 1 Hz polling sweep across all poll-driven active objectives so we resolve definitions,
+     * templates, Capitals/drift gates once per active quest instead of eight times.
+     */
+    private static void pollActiveObjectivesSinglePass(ServerPlayer player, PlayerQuestData data,
+                                                       ServerLevel level, boolean townsteadDue) {
+        for (ActiveQuest active : new ArrayList<>(data.active())) {
+            QuestDefinitions.resolve(active.questId()).ifPresent(base -> {
+                QuestDefinition def = active.resolve(base);
+                if (CapitalsQuestRequirements.unavailableReason(def).isPresent()
+                        || dev.otectus.mcaquests.quest.QuestDrift.drifted(active, def)) {
+                    return;
+                }
+                List<QuestObjective> objectives = def.objectives();
+                for (int i = 0; i < objectives.size(); i++) {
+                    QuestObjective objective = objectives.get(i);
+                    ObjectiveProgress progress = active.progress(i);
+                    if (objective.unavailableReason(player, active, progress, level).isPresent()) {
+                        continue;
+                    }
+                    if (objective instanceof VisitBiomeObjective vb) {
+                        if (progress.count() == 0 && vb.matches(player)) {
+                            progress.setCount(1);
+                        }
+                    } else if (objective instanceof VisitDimensionObjective vd) {
+                        if (progress.count() == 0 && vd.matches(player)) {
+                            progress.setCount(1);
+                        }
+                    } else if (objective instanceof EscortEntityObjective escort) {
+                        escort.poll(player, active, progress, level);
+                    } else if (objective instanceof ProtectEntityObjective protect) {
+                        protect.poll(player, active, progress, level);
+                    } else if (objective instanceof CureVillagerObjective cure) {
+                        cure.poll(player, active, progress, level);
+                    } else if (objective instanceof EnterStructureObjective structure) {
+                        structure.poll(player, progress, level);
+                    } else if (objective instanceof ReachLocationObjective reach) {
+                        reach.poll(player, active, progress, level);
+                    } else if (objective instanceof PollingObjective polling) {
+                        if (objective instanceof TownsteadObjective && !townsteadDue) {
+                            continue;
+                        }
+                        polling.poll(player, active, progress);
+                    }
+                }
+                if (active.graphState() != null
+                        || def.narrativeMeta().flatMap(dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta::graph).isPresent()) {
+                    dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.evaluateState(player, data, active, def);
+                }
+            });
+        }
     }
 
     /** Game time of the last server-wide situation scan, so the per-player tick runs it only once per interval. */
@@ -1465,6 +1492,45 @@ public final class QuestProgressEvents {
                     progress.add(1);
                     advanced[0] = true;
                 });
+        forActiveObjectives(player, dev.otectus.mcaquests.quest.objective.InvestigateClueObjective.class,
+                (objective, active, progress) -> {
+                    if (progress.count() >= objective.required()) {
+                        return;
+                    }
+                    if (!objective.matchesVillager(villager, player, active, level)) {
+                        return;
+                    }
+                    if (progress.markTalkedTo(villagerUuid)) {
+                        progress.add(1);
+                        advanced[0] = true;
+                    }
+                });
+        forActiveObjectives(player, dev.otectus.mcaquests.quest.objective.SocialActivityObjective.class,
+                (objective, active, progress) -> {
+                    if (progress.count() >= objective.required()) {
+                        return;
+                    }
+                    if (!objective.matchesVillager(villager, player, active, level)) {
+                        return;
+                    }
+                    if (progress.markTalkedTo(villagerUuid)) {
+                        progress.add(1);
+                        advanced[0] = true;
+                    }
+                });
+        forActiveObjectives(player, dev.otectus.mcaquests.quest.objective.NegotiateAgreementObjective.class,
+                (objective, active, progress) -> {
+                    if (progress.count() >= objective.required()) {
+                        return;
+                    }
+                    if (!objective.canNegotiate(player, active, progress, level, villager)) {
+                        return;
+                    }
+                    if (progress.markTalkedTo(villagerUuid)) {
+                        progress.add(1);
+                        advanced[0] = true;
+                    }
+                });
         if (advanced[0]) {
             QuestManager.settleProgress(player);
         } else if (refusal[0] != null) {
@@ -1526,6 +1592,12 @@ public final class QuestProgressEvents {
     static <T extends QuestObjective> void forActiveObjectives(
             ServerPlayer player, Class<T> type, @Nullable Set<UUID> instances, IndexedAction<T> action,
             @Nullable SkippedAction<T> skipped) {
+        forActiveObjectives(player, type, instances, action, skipped, true);
+    }
+
+    static <T extends QuestObjective> void forActiveObjectives(
+            ServerPlayer player, Class<T> type, @Nullable Set<UUID> instances, IndexedAction<T> action,
+            @Nullable SkippedAction<T> skipped, boolean checkProfession) {
         QuestCapabilities.get(player).ifPresent(data -> {
             for (ActiveQuest active : new ArrayList<>(data.active())) {
                 if (instances != null && !instances.contains(active.instance())) {
@@ -1543,6 +1615,7 @@ public final class QuestProgressEvents {
                         paused = dev.otectus.mcaquests.quest.objective.WorkOutcome.Reason.DEFINITION_CHANGED;
                     }
                     List<QuestObjective> objectives = def.objectives();
+                    boolean professionChecked = !checkProfession;
                     for (int i = 0; i < objectives.size(); i++) {
                         QuestObjective objective = objectives.get(i);
                         if (!type.isInstance(objective)) {
@@ -1564,6 +1637,12 @@ public final class QuestProgressEvents {
                                         dev.otectus.mcaquests.quest.objective.WorkOutcome.Reason.REQUIRED_CONTENT_UNAVAILABLE);
                             }
                             continue;
+                        }
+                        if (!professionChecked) {
+                            professionChecked = true;
+                            if (QuestManager.reconcileActiveQuestGiverProfession(player, active, data, true)) {
+                                return;
+                            }
                         }
                         action.accept(type.cast(objective), active, i, progress);
                     }

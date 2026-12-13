@@ -5,7 +5,7 @@ import dev.otectus.mcaquests.McaQuestsConfig.ProfessionMatchingMode;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.compat.McaVillagerSnapshot;
 import dev.otectus.mcaquests.compat.TownsteadContentGate;
-import dev.otectus.mcaquests.profession.ProfessionMatcher;
+import dev.otectus.mcaquests.profession.ProfessionEligibility;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.kingdom.KingdomQuestLifecycle;
 import dev.otectus.mcaquests.quest.objective.EscortEntityObjective;
@@ -130,8 +130,7 @@ public final class OfferFilters {
         if (SituationIds.isSyntheticId(def.id()) && !DynamicOfferSource.isStillOpen(pass, def.id())) {
             return Result.fail("SITUATION_CLOSED (the situation this offer came from is over)");
         }
-        if (!def.giver().isGeneric()
-                && !ProfessionMatcher.matchesAny(def.giver().professions(), pass.profession(), pass.matching())) {
+        if (!ProfessionEligibility.matchesGiver(def.giver(), pass.profession(), pass.matching())) {
             return Result.fail("PROFESSION (giver is not one of " + def.giver().professions() + ")");
         }
         if (def.giver().adultOnly() && !pass.adult()) {

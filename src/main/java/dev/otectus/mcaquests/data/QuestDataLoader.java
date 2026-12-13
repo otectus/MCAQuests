@@ -44,6 +44,10 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
     @SubscribeEvent
     public static void onAddReloadListener(AddReloadListenerEvent event) {
         event.addListener(new QuestDataLoader());
+        event.addListener(new CircumstanceTypeLoader());
+        event.addListener(new ProfessionCategoryLoader());
+        event.addListener(new StoryArchetypeLoader());
+        event.addListener(new NarrativeDialogueLoader());
     }
 
     @Override
@@ -141,6 +145,7 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
         TemplateValidator.validate(loaded, errors);
         FailureValidator.validate(loaded, errors);
         ObjectiveValidator.validate(loaded, errors, warnings);
+        NarrativeContentValidator.validateQuests(loaded, errors, warnings);
         GuidanceValidator.validate(loaded, warnings);
         AgeEligibilityValidator.validate(loaded, warnings);
         warnOnRewardless(loaded, warnings);

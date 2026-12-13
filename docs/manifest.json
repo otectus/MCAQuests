@@ -21,7 +21,7 @@
       "nav_title": "Getting Started",
       "section": "players",
       "order": 1,
-      "summary": "Install MCA: Quests across supported loaders, learn keybinds and controls, and complete your first villager quest in minutes."
+      "summary": "Install MCA: Quests 2.0.0 across supported loaders, learn the 4-tab Quest Book, keybinds, and complete your first villager quest in minutes."
     },
     {
       "file": "QUESTS_AND_DELIVERY.md",
@@ -30,7 +30,7 @@
       "nav_title": "Quests & Delivery",
       "section": "players",
       "order": 2,
-      "summary": "How villager offers roll, Quest Log management, branching chains, deadlines, escorts, and multi-turn MCA Gift item delivery."
+      "summary": "Offer sessions, Dynamic Opportunities (5 ownership modes & 6 channels), branching DAG choices, new 2.0.0 objectives, and atomic Gift delivery."
     },
     {
       "file": "WAYFINDER_AND_MAPS.md",
@@ -48,7 +48,7 @@
       "nav_title": "Villages & Progression",
       "section": "players",
       "order": 4,
-      "summary": "Collaborate on multi-phase Village Projects, respond to emergent Situations, and climb Village Reputation tiers for titles and rewards."
+      "summary": "Collaborate on multi-phase Village Projects, respond to Situations and 2.0.0 World Affairs, climb Reputation tiers, and read the World Chronicle."
     },
     {
       "file": "COMMANDS.md",
@@ -57,7 +57,7 @@
       "nav_title": "Commands",
       "section": "pack-makers",
       "order": 5,
-      "summary": "Complete server and client command reference for quest inspection, active instance repair, projects, reputation, FTB Quests, and maps."
+      "summary": "Complete server and client command reference for quest inspection, narrative diagnostics/repair, projects, reputation, FTB Quests, and maps."
     },
     {
       "file": "CONFIGURATION.md",
@@ -66,7 +66,7 @@
       "nav_title": "Configuration",
       "section": "pack-makers",
       "order": 6,
-      "summary": "Every key, default, range, and TOML section path across mcaquests-common.toml and mcaquests-client.toml."
+      "summary": "Every key, default, range, and TOML section path across mcaquests-common.toml ([narrative]) and mcaquests-client.toml."
     },
     {
       "file": "COMPATIBILITY.md",
@@ -75,7 +75,7 @@
       "nav_title": "Compatibility",
       "section": "pack-makers",
       "order": 7,
-      "summary": "Integration details for Townstead, MCA Capitals, Bountiful, Ice and Fire, FTB Quests, map mods, currency mods, and MCA sister mods."
+      "summary": "Integration details for Townstead, Capitals, Bountiful, Ice and Fire, FTB Quests, Runic/Immersive bridges, map mods, currency mods, and MCA sister mods."
     },
     {
       "file": "PACK_AUTHORS.md",
@@ -84,7 +84,7 @@
       "nav_title": "Pack Authors",
       "section": "pack-makers",
       "order": 8,
-      "summary": "Copy-pasteable inline JSON examples and complete type tables for quests, templates, chains, projects, situations, and voice pools."
+      "summary": "Inline JSON examples, 1.21.1 pack_format 48 & singular tags, complete type tables, bundled counts, schemas, and sample packs."
     },
     {
       "file": "PORTS_AND_MIGRATION.md",
@@ -93,7 +93,7 @@
       "nav_title": "Ports & Migration",
       "section": "pack-makers",
       "order": 9,
-      "summary": "Compare Forge 1.20.1, NeoForge 1.21.1, and Fabric 1.20.1/26.2 feature parity, tag changes, and save migration steps."
+      "summary": "Compare Forge 1.20.1 (2.0.0), NeoForge 1.21.1 (2.0.0), and Fabric 1.20.1/26.2 feature parity, tag changes, and save migration steps."
     },
     {
       "file": "FAQ.md",
@@ -102,7 +102,52 @@
       "nav_title": "FAQ & Troubleshooting",
       "section": "players",
       "order": 10,
-      "summary": "Solve common issues with villager offers, Gift item delivery, Map Atlases or Wayfinder visibility, held rewards, and config reloading."
+      "summary": "Solve issues with offers, Gift delivery, contradiction checks, Protocol 22, 4 Quest Book tabs, J keybind conflicts, Map Atlases, and config reloading."
+    },
+    {
+      "file": "ARCHITECTURE_2_0.md",
+      "slug": "mca-quests-architecture-2-0",
+      "title": "MCA: Quests: 2.0.0 Architecture Overview",
+      "nav_title": "Architecture (2.0.0)",
+      "section": "pack-makers",
+      "order": 11,
+      "summary": "System architecture, data ownership boundaries, persistence layout, tick budgets, and Protocol 22 networking across Forge 1.20.1 and NeoForge 1.21.1."
+    },
+    {
+      "file": "CIRCUMSTANCES_AND_NARRATIVE.md",
+      "slug": "mca-quests-circumstances-narrative",
+      "title": "MCA: Quests: Circumstances & Narrative Director",
+      "nav_title": "Circumstances & Narrative",
+      "section": "pack-makers",
+      "order": 12,
+      "summary": "How persistent circumstances, contradiction checks, narrative weighting, branching DAGs, NPC autonomy, and rumors operate."
+    },
+    {
+      "file": "INTEGRATION_API.md",
+      "slug": "mca-quests-integration-api",
+      "title": "MCA: Quests: Public & Integration SPI API",
+      "nav_title": "Integration API",
+      "section": "pack-makers",
+      "order": 13,
+      "summary": "NarrativeApi, 13 IntegrationContracts SPI interfaces, Forge/NeoForge events, ExternalContractApi, and McaQuestsClientApi 2.0 views."
+    },
+    {
+      "file": "EVENT_AND_CONSEQUENCE_CONTRACTS.md",
+      "slug": "mca-quests-event-consequences",
+      "title": "MCA: Quests: Event & Consequence Contracts",
+      "nav_title": "Events & Consequences",
+      "section": "pack-makers",
+      "order": 14,
+      "summary": "Versioned narrative events, anti-loop/backpressure guarantees, and immediate or delayed consequence contracts."
+    },
+    {
+      "file": "MIGRATION_2_0.md",
+      "slug": "mca-quests-migration-2-0",
+      "title": "MCA: Quests: 2.0.0 Save & Datapack Migration",
+      "nav_title": "Migration (2.0.0)",
+      "section": "pack-makers",
+      "order": 15,
+      "summary": "Upgrade 1.9.x saves, PlayerQuestData v2, ForgeCaps-to-NeoForge attachments, overworld SavedData, optional mods, and datapacks to 2.0.0."
     }
   ]
 }

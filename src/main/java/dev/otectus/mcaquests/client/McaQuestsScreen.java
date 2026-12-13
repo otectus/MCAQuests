@@ -270,7 +270,9 @@ abstract class McaQuestsScreen extends Screen {
      */
     protected enum BookTab {
         LOG("mcaquests.screen.log.title", GuiTextures.ICON_QUEST),
-        JOURNAL("mcaquests.screen.journal.title", GuiTextures.ICON_BOOK);
+        OPPORTUNITIES("mcaquests.screen.opportunities.title", GuiTextures.ICON_SITUATION),
+        JOURNAL("mcaquests.screen.journal.title", GuiTextures.ICON_BOOK),
+        CHRONICLE("mcaquests.screen.chronicle.title", GuiTextures.ICON_SCROLL);
 
         private final String titleKey;
         private final GuiTextures.Sprite icon;
@@ -324,7 +326,9 @@ abstract class McaQuestsScreen extends Screen {
         }
         this.minecraft.setScreen(switch (tab) {
             case LOG -> new QuestLogScreen();
+            case OPPORTUNITIES -> new OpportunitiesScreen();
             case JOURNAL -> new JournalScreen();
+            case CHRONICLE -> new ChronicleScreen();
         });
     }
 

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcaquests.otectus.dev/schemas/story_archetype.schema.json",
+  "title": "MCA: Quests Emergent Story Archetype Definition",
+  "type": "object",
+  "required": ["id", "opportunities"],
+  "properties": {
+    "format_version": { "type": "integer", "minimum": 1, "default": 2 },
+    "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+    "enabled": { "type": "boolean", "default": true },
+    "category": { "type": "string", "default": "custom" },
+    "lifestyle_tags": { "type": "array", "items": { "type": "string" } },
+    "profession_categories": { "type": "array", "items": { "type": "string" } },
+    "trigger_circumstances": { "type": "array", "items": { "type": "string" } },
+    "trigger_events": { "type": "array", "items": { "type": "string" } },
+    "trigger_motivations": { "type": "array", "items": { "type": "string" } },
+    "min_severity": { "type": "integer", "minimum": 0, "maximum": 100, "default": 0 },
+    "max_severity": { "type": "integer", "minimum": 0, "maximum": 100, "default": 100 },
+    "required_capabilities": { "type": "array", "items": { "type": "string" } },
+    "participant_roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role"],
+        "properties": {
+          "role": { "type": "string" },
+          "profession_categories": { "type": "array", "items": { "type": "string" } },
+          "require_adult": { "type": "boolean", "default": true },
+          "min_hearts": { "type": "integer" },
+          "allow_any_resident": { "type": "boolean", "default": false }
+        }
+      }
+    },
+    "location_mode": { "type": "string", "default": "settlement" },
+    "base_weight": { "type": "integer", "minimum": 1, "default": 10 },
+    "weight_modifiers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": { "type": "string" },
+          "key": { "type": "string" },
+          "multiplier": { "type": "number", "default": 1.0 },
+          "flat_bonus": { "type": "number", "default": 0.0 }
+        }
+      }
+    },
+    "opportunities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["approach", "quest"],
+        "properties": {
+          "approach": { "type": "string" },
+          "quest": { "type": "string" },
+          "competing_group": { "type": "string", "default": "" },
+          "ownership": {
+            "type": "string",
+            "enum": ["personal", "shared_cooperative", "settlement_exclusive", "faction_exclusive", "competitive"],
+            "default": "personal"
+          },
+          "discovery_channel": {
+            "type": "string",
+            "enum": ["direct_offer", "conversation", "noticeboard", "correspondence", "exploration", "autonomous_rumor"],
+            "default": "direct_offer"
+          },
+          "informal_invitation": { "type": "boolean", "default": false },
+          "giver_role": { "type": "string", "default": "primary" },
+          "priority": { "type": "integer", "default": 2 },
+          "duration_ticks": { "type": "integer", "minimum": 0, "default": 24000 },
+          "role_tags": { "type": "array", "items": { "type": "string" } },
+          "consequences": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "autonomous_resolution": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "min_elapsed_ticks": { "type": "integer", "minimum": 0, "default": 12000 },
+        "duration_ticks": { "type": "integer", "minimum": 1, "default": 6000 },
+        "success_chance": { "type": "number", "minimum": 0.0, "maximum": 1.0, "default": 0.65 },
+        "outcome": { "type": "string", "default": "npc_resolved" },
+        "severity_delta": { "type": "integer", "default": -40 },
+        "allow_competition": { "type": "boolean", "default": true }
+      }
+    },
+    "consequences": { "type": "array", "items": { "type": "string" } },
+    "cooldown_ticks": { "type": "integer", "minimum": 0, "default": 24000 },
+    "narrative_complexity_min": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1 }
+  }
+}

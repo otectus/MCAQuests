@@ -4,12 +4,16 @@ import dev.otectus.mcaquests.client.ClientJournalData;
 import dev.otectus.mcaquests.client.ClientProjectData;
 import dev.otectus.mcaquests.client.ClientQuestData;
 import dev.otectus.mcaquests.client.ClientRevision;
+import dev.otectus.mcaquests.client.ClientWorldAffairsData;
 import dev.otectus.mcaquests.client.QuestLogScreen;
 import dev.otectus.mcaquests.network.CardObjective;
 import dev.otectus.mcaquests.network.JournalArchiveEntry;
 import dev.otectus.mcaquests.network.ProjectObjectiveLine;
 import dev.otectus.mcaquests.network.QuestNetwork;
 import dev.otectus.mcaquests.network.QuestTrackC2SPacket;
+import dev.otectus.mcaquests.network.S2CSyncWorldAffairsPacket.ChoiceEntry;
+import dev.otectus.mcaquests.network.S2CSyncWorldAffairsPacket.ChronicleSummary;
+import dev.otectus.mcaquests.network.S2CSyncWorldAffairsPacket.OpportunitySummary;
 import dev.otectus.mcaquests.project.ProjectLogEntry;
 import dev.otectus.mcaquests.quest.QuestLogEntry;
 import net.minecraft.client.Minecraft;
@@ -53,6 +57,8 @@ public final class McaQuestsClientApi {
     private static List<ClientQuestView> quests = List.of();
     private static List<ClientArchiveView> archive = List.of();
     private static List<ClientProjectView> projects = List.of();
+    private static List<ClientOpportunityView> opportunities = List.of();
+    private static List<ClientChronicleView> chronicle = List.of();
 
     private McaQuestsClientApi() {
     }
@@ -88,6 +94,28 @@ public final class McaQuestsClientApi {
     public static List<ClientProjectView> projects() {
         refresh();
         return projects;
+    }
+
+    /** Emergent opportunities currently synced for the player's known settlements and personal leads. */
+    public static List<ClientOpportunityView> opportunities() {
+        refresh();
+        return opportunities;
+    }
+
+    /** Bounded historical chronicle entries (facts and rumors) synced from the server. */
+    public static List<ClientChronicleView> chronicle() {
+        refresh();
+        return chronicle;
+    }
+
+    /** Pending interactive branching choices for an active quest instance, if any. */
+    public static List<ClientChoiceView> pendingChoices(String instanceKey) {
+        if (!available() || instanceKey == null || instanceKey.isEmpty()) {
+            return List.of();
+        }
+        return ClientWorldAffairsData.choicesFor(instanceKey).stream()
+                .map(McaQuestsClientApi::choice)
+                .toList();
     }
 
     /** The quest MCA: Quests' marker and tracker are following, if any. */
@@ -159,6 +187,8 @@ public final class McaQuestsClientApi {
         quests = ClientQuestData.active().stream().map(McaQuestsClientApi::quest).toList();
         archive = ClientJournalData.archive().stream().map(McaQuestsClientApi::archiveLine).toList();
         projects = ClientProjectData.projects().stream().map(McaQuestsClientApi::project).toList();
+        opportunities = ClientWorldAffairsData.opportunities().stream().map(McaQuestsClientApi::opportunity).toList();
+        chronicle = ClientWorldAffairsData.chronicle().stream().map(McaQuestsClientApi::chronicleEntry).toList();
         cachedFor = token;
     }
 
@@ -212,5 +242,23 @@ public final class McaQuestsClientApi {
         }
         return new ClientProjectView(e.instanceKey(), e.projectId(), e.title(), e.phaseLabel(), e.scopeLabel(),
                 e.pausedReason(), lines);
+    }
+
+    private static ClientOpportunityView opportunity(OpportunitySummary s) {
+        return new ClientOpportunityView(
+                s.opportunityId(), s.circumstanceId(), s.questId(), s.title(), s.contextLine(),
+                s.ownership(), s.discoveryChannel(), s.informalInvitation(), s.status(),
+                s.dimension(), s.settlementId(), s.settlementName(), s.urgency(), s.expiresTick(),
+                s.claimedByMe(), s.claimCount(), s.maxParticipants());
+    }
+
+    private static ClientChronicleView chronicleEntry(ChronicleSummary c) {
+        return new ClientChronicleView(
+                c.recordId(), c.gameTime(), c.dimension(), c.settlementId(), c.settlementName(),
+                c.significance(), c.reliability(), c.category(), c.summary(), c.sourceModId());
+    }
+
+    private static ClientChoiceView choice(ChoiceEntry c) {
+        return new ClientChoiceView(c.choiceId(), c.label(), c.tooltip(), c.available(), c.unavailableReason());
     }
 }

@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:merchant_dispute",
+  "enabled": true,
+  "category": "economy",
+  "default_scope": "settlement",
+  "default_severity": 40,
+  "default_urgency": 40,
+  "default_duration_ticks": 48000,
+  "cooldown_ticks": 48000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "mediation_accord"
+      ]
+    }
+  ],
+  "contradiction_checks": [],
+  "potential_consequences": [
+    "mediation_accord",
+    "contract_reassignment"
+  ],
+  "tags": [
+    "economy",
+    "settlement"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.merchant_dispute",
+  "description_key": "mcaquests.circumstance.mcaquests.merchant_dispute.desc"
+}

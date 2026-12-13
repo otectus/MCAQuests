@@ -1,0 +1,19 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:carpenter",
+  "category_key": "crafting_carpentry",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:fletcher",
+    "minecraft:toolsmith"
+  ],
+  "item_tags": [
+    "minecraft:planks",
+    "minecraft:logs"
+  ],
+  "skill_ids": [
+    "carpentry",
+    "woodworking"
+  ],
+  "base_weight": 11
+}

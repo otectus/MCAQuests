@@ -1,0 +1,89 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:sacred_pilgrimage",
+  "enabled": true,
+  "category": "religion",
+  "lifestyle_tags": [
+    "religion",
+    "community"
+  ],
+  "profession_categories": [
+    "physician",
+    "scholar"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:religious_celebration"
+  ],
+  "trigger_motivations": [
+    "religious"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "physician"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 11,
+  "opportunities": [
+    {
+      "approach": "night_vigil",
+      "quest": "mcaquests:cleric_night_pilgrimage",
+      "ownership": "personal",
+      "discovery_channel": "conversation",
+      "informal_invitation": true,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "physician",
+        "scholar"
+      ]
+    },
+    {
+      "approach": "sanctum_trial",
+      "quest": "mcaquests:cleric_brave_the_nether",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "physician",
+        "scholar"
+      ]
+    },
+    {
+      "approach": "tend_parish",
+      "quest": "mcaquests:cleric_tend_the_flock",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "noticeboard",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "physician",
+        "scholar"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_ceremony_kept",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

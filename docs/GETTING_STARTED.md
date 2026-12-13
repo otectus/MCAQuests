@@ -12,8 +12,8 @@ MCA: Quests is maintained across four version/loader targets. Check the target y
 
 | Target | Mod Version | Loader Requirement | Java | MCA Reborn Requirement | Protocol | Notes |
 |---|---|---|---|---|---|---|
-| **1.20.1 Forge** | `1.9.2` | Forge `47.x` (`47.4.10+`) | Java 17 | `[7.6, 8)` | `"21"` | Primary full-feature release (includes all optional integrations, including MCA: Kingdoms) |
-| **1.21.1 NeoForge** | `1.9.2` | NeoForge `21.1.0–21.1.x` | Java 21 | `[7.7, 8)` | `"21"` | Full `1.9.2` Wayfinder parity except Forge-only MCA: Kingdoms (includes Townstead `0.7.x`/`0.8.x` `api.v1`, `ExternalContractApi`, Numismatic purse bridge, Harvest/TreeChop, and 4 locales); auto-migrates Forge `ForgeCaps` player saves |
+| **1.20.1 Forge** | `2.0.0` | Forge `47.x` (`47.4.10+`) | Java 17 | `[7.6, 8)` | `"22"` | Full `2.0.0` release (Wayfinder, Emergent Narrative, 4-tab Quest Book, Runecraft/Immersive bridges, plus built-in MCA: Kingdoms bridge) |
+| **1.21.1 NeoForge** | `2.0.0` | NeoForge `21.1.0–21.1.x` (`21.1.268`) | Java 21 | `[7.7, 8)` (verified `7.8.2`) | `"22"` | Full `2.0.0` parity (Wayfinder, Emergent Narrative, 4-tab Quest Book, Townstead `0.7.x`/`0.8.1` `api.v1`, `ExternalContractApi`, Numismatic `4.0.0`/`2.0.1` purse bridge, Runecraft/Immersive bridges, FTBQ `2101.1.37+`, Reputation `0.6.6+`, Crime `0.9.7+`); omits Forge-only built-in MCA: Kingdoms bridge; auto-migrates `ForgeCaps` player saves |
 | **1.20.1 Fabric** | `1.3.0` | Fabric Loader `0.16.14+` & Fabric API `0.92.0+` | Java 17 | `7.7.1-alpha.2` (`>=7.7.1-alpha.2 <7.8.0`) | `9` | Pre-Wayfinder feature set (1.3.0); supports FTB Quests & Create: Numismatics; see [Ports & Migration](PORTS_AND_MIGRATION.md) |
 | **26.2 Fabric** | `1.6.4` | Fabric Loader `0.19.5+` & Fabric API `0.160.0+` | Java 25 | `>=8.1.11` | `17` | Requires Forge Config API Port (`26.2.1+`); core + MCA: Reputation + JourneyMap/Xaero; see [Ports & Migration](PORTS_AND_MIGRATION.md) |
 
@@ -32,15 +32,15 @@ MCA: Quests registers no blocks, items, or entities on its own and does nothing 
 | **MCA Capitals** | Optional (`1.3.5+`) | Client & Server | Adds sovereign/court quests (`8` quests, `2` situations); requires MCA `7.7.1-alpha.2+` (Forge & NeoForge) |
 | **Bountiful** | Optional | Client & Server | Links bounty boards and cash-ins to quests; adds 3 quests + optional Ice & Fire bounty pools (Forge & NeoForge) |
 | **Ice & Fire** | Optional | Client & Server | Original or Community Edition; adds 8 dragon/dread/armor quests (Forge & NeoForge) |
-| **FTB Quests** | Optional | Client & Server | Two-way bridge: 10 FTB tasks, 3 FTB rewards, and MCA-side conditions/objectives/rewards |
-| **MCA: Reputation** | Optional (`0.2+`) | Client & Server | Canonical village standing, incidents, villager opinion, and public profiles |
-| **MCA: Crime** | Optional | Client & Server | Wanted refusals, jail clock pause, and `crime_status` condition (Forge & NeoForge) |
-| **MCA: Conversations** | Optional | Client & Server | Voiced personality quest dialogue and topic objectives |
-| **MCA: Kingdoms** | Optional | Client & Server | **1.20.1 Forge only** — kingdom gates, faction standing, institutional commissions, and realm jobs |
-| **Create: Numismatics / Numismatic Overhaul** | Optional | Client & Server | Pay `mcaquests:currency` rewards in coins by setting `currencyProvider` |
+| **FTB Quests** | Optional (`2001.4.22` Forge / `2101.1.37+` NeoForge) | Client & Server | Two-way bridge: 10 FTB tasks, 3 FTB rewards, and MCA-side conditions/objectives/rewards |
+| **MCA: Reputation** | Optional (`0.2+`, verified `0.6.6+`) | Client & Server | Canonical village standing, incidents, villager opinion, and public profiles |
+| **MCA: Crime** | Optional (`0.9.7+`) | Client & Server | Wanted refusals, jail clock pause, arrest/crime narrative events, and `crime_status` condition (Forge & NeoForge) |
+| **MCA: Conversations** | Optional (`2.0.0` / `[0.8,)`) | Client & Server | Voiced personality quest dialogue, topic objectives, and narrative conversation hooks |
+| **MCA: Kingdoms** | Optional | Client & Server | **Built-in bridge is `1.20.1` Forge only** (`mcakingdoms:*` gates, faction standing, institutional commissions, `KingdomNarrativeBridge`) |
+| **Create: Numismatics / Numismatic Overhaul** | Optional (`4.0.0` / `2.0.1` on `1.21.1`) | Client & Server | Pay `mcaquests:currency` rewards in coins by setting `currencyProvider`; Numismatic purse debiting included |
 | **JourneyMap** | Optional (`6.0.0+`) | **Client only** | Map-only automatic quest waypoints and persistent pins |
 | **Xaero's Minimap** | Optional (`26.0.0+`) | **Client only** | Automatic quest waypoints and session pins (active dimension only) |
-| **Map Atlases** | Optional (`1.20-6.0.20` on 1.20.1 Forge; `1.21-6.7.3` on 1.21.1 NeoForge) | **Client only** | Fullscreen atlas, minimap, and held-atlas overlays plus native pins (pinned exact versions) |
+| **Map Atlases** | Optional (`1.20-6.0.20` on 1.20.1 Forge; `1.21-6.7.3` & `1.21-7.0.1` + Moonlight `3.9.6` on 1.21.1 NeoForge) | **Client only** | Fullscreen atlas, minimap, and held-atlas overlays plus native pins |
 
 See [Compatibility](COMPATIBILITY.md) for full version rules and integration details.
 
@@ -57,7 +57,10 @@ See [Compatibility](COMPATIBILITY.md) for full version rules and integration det
 
 ## Controls and keybinds
 
-Open **Options → Controls → Key Binds** and scroll to the **MCA: Quests** category. Only the HUD tracker toggle ships bound by default so MCA: Quests never conflicts with keys claimed by other mods:
+Open **Options → Controls → Key Binds** and scroll to the **MCA: Quests** category. Only the HUD tracker toggle ships bound by default:
+
+> [!NOTE]
+> **Default `J` keybind conflict with MCA: Conversations `2.0.0`:** Both MCA: Quests (`key.mcaquests.toggle_hud`) and MCA: Conversations `2.0.0+` (`key.mcaconversations.open_journal`) bind **`J`** by default. If you play with both installed, rebind one key in Options → Controls → Key Binds.
 
 | Keybind | Translation Key | Default | What it does |
 |---|---|---|---|
@@ -81,8 +84,9 @@ Open **Options → Controls → Key Binds** and scroll to the **MCA: Quests** ca
    - The **HUD tracker** shows what to do next, live progress, distance, compass bearing, and coordinates.
    - The **world marker** highlights the person, block, village, or search area you need next.
    - Need help? Click **Ask about this quest** in the villager menu or open **Task Details** from the Quest Log.
-5. **Complete or hand in goods.**
-   - For gathering, crafting, hunting, or exploration tasks, finish the objectives in the world; a toast + chime notifies you when the quest is ready.
+5. **Complete, decide, or hand in goods.**
+   - For gathering, crafting, hunting, or exploration tasks, finish the objectives in the world; a toast + chime notifies you when the quest is ready (`NarrativeToast` also notifies you of `2.0.0` opportunity claims and narrative choice outcomes per `[client] narrativeNotificationsMode`).
+   - For quests carrying a `2.0.0` branching graph (`QuestGraphDefinition`), open **Task Details** from the Quest Log to make interactive **Narrative Decisions** (`QuestDetailScreen`).
    - For **delivery** quests, return to the recipient, open **Quests**, and click **Deliver** (or **Deliver & complete**), or hold the item and use MCA's **Gift** button to hand them over one at a time.
    - Click **Complete** on a ready quest to collect your currency, items, XP, MCA hearts, and village reputation.
-6. **Check your Journal.** Switch to the **Journal** tab in the Quest Log (or press your **Open Journal** keybind) to view your village standing tier, earned titles, and completed quest archive.
+6. **Browse the 4-tab Quest Book (`Log`, `World & Opportunities`, `Journal`, `World Chronicle`).** Switch tabs at the top of the Quest Log screen to manage active quests (**Log**), browse and claim emergent village affairs (**World & Opportunities**), track village standing, earned titles, and completed quests (**Journal**), and read verified facts vs. rumors in **World Chronicle**.

@@ -238,7 +238,7 @@ public final class ProjectManager {
         data.setDirty();
 
         sendProjectMenu(player, villager);
-        server.getPlayerList().getPlayers().forEach(ProjectManager::syncProjects);
+        syncRelevantProjects(server, data);
     }
 
     // ---------------------------------------------------------------- offers / menu
@@ -952,7 +952,7 @@ public final class ProjectManager {
         }
         if (dirty) {
             data.setDirty();
-            server.getPlayerList().getPlayers().forEach(ProjectManager::syncProjects);
+            syncRelevantProjects(server, data);
             ProjectMenuSessions.refreshAll(server);
         }
         return anyCredited;
@@ -1179,7 +1179,7 @@ public final class ProjectManager {
         }
         if (dirty) {
             data.setDirty();
-            server.getPlayerList().getPlayers().forEach(ProjectManager::syncProjects);
+            syncRelevantProjects(server, data);
         }
     }
 
@@ -1285,6 +1285,40 @@ public final class ProjectManager {
     /** The margin a conversation may be outside a village and still count for its project (1.9.0). */
     public static int talkMargin() {
         return TALK_VILLAGE_MARGIN;
+    }
+
+    /**
+     * Scopes project log synchronization to online players who participate in any instance, hold an
+     * open project menu session, or are within 256 blocks of an active project anchor in their dimension.
+     */
+    private static void syncRelevantProjects(MinecraftServer server, ProjectSavedData data) {
+        if (!enabled() || server == null) {
+            return;
+        }
+        double radiusSq = 256.0 * 256.0;
+        var allInstances = data.allInstances();
+        for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+            UUID playerId = online.getUUID();
+            boolean relevant = ProjectMenuSessions.hasActiveSession(playerId);
+            if (!relevant) {
+                ResourceLocation playerDim = online.level().dimension().location();
+                for (ProjectState state : allInstances) {
+                    if (state.participants().contains(playerId)) {
+                        relevant = true;
+                        break;
+                    }
+                    if (!state.status().isTerminal() && !isScopeStale(state)
+                            && state.anchorDimension().equals(playerDim)
+                            && state.anchorPos().distSqr(online.blockPosition()) <= radiusSq) {
+                        relevant = true;
+                        break;
+                    }
+                }
+            }
+            if (relevant) {
+                syncProjects(online);
+            }
+        }
     }
 
     public static void syncProjects(ServerPlayer player) {
@@ -1606,9 +1640,7 @@ public final class ProjectManager {
             // Work events can come several a second in a busy village; the card is refreshed at most once a second.
             if (now - lastEventSync >= 20L || now < lastEventSync) {
                 lastEventSync = now;
-                for (ServerPlayer online : server.getPlayerList().getPlayers()) {
-                    syncProjects(online);
-                }
+                syncRelevantProjects(server, data);
             }
         }
     }
@@ -1625,9 +1657,7 @@ public final class ProjectManager {
         }
         if (dirty) {
             data.setDirty();
-            for (ServerPlayer online : server.getPlayerList().getPlayers()) {
-                syncProjects(online);
-            }
+            syncRelevantProjects(server, data);
             ProjectMenuSessions.refreshAll(server);
         }
     }
@@ -1732,7 +1762,7 @@ public final class ProjectManager {
         }
         state.bumpRevision();
         data.setDirty();
-        server.getPlayerList().getPlayers().forEach(ProjectManager::syncProjects);
+        syncRelevantProjects(server, data);
         ProjectMenuSessions.refreshAll(server);
     }
 

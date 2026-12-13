@@ -1,0 +1,21 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:farmer",
+  "category_key": "agriculture",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:farmer",
+    "minecraft:butcher",
+    "minecraft:fisherman"
+  ],
+  "item_tags": [
+    "minecraft:crops",
+    "minecraft:fishes"
+  ],
+  "skill_ids": [
+    "farming",
+    "agriculture",
+    "harvesting"
+  ],
+  "base_weight": 14
+}

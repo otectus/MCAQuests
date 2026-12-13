@@ -137,6 +137,23 @@ public final class QuestClientHandlers {
         }
     }
 
+    public static void showNarrativeToast(Component title, Component body, String kind) {
+        var mode = McaQuestsConfig.CLIENT.narrativeNotificationsMode.get();
+        if (mode == McaQuestsConfig.Client.NarrativeNotificationMode.OFF) {
+            return;
+        }
+        if (mode == McaQuestsConfig.Client.NarrativeNotificationMode.IMPORTANT_ONLY
+                && !"urgent".equals(kind) && !"outcome".equals(kind) && !"choice".equals(kind)) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        minecraft.getToasts().addToast(new NarrativeToast(title, body));
+        if (McaQuestsConfig.CLIENT.playQuestSounds.get()) {
+            minecraft.getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0F));
+        }
+    }
+
     /** The full set of villagers this player's active quests want outlined; replaces whatever was set. */
     public static void setHighlights(int[] entityIds) {
         ClientHighlightData.update(entityIds);

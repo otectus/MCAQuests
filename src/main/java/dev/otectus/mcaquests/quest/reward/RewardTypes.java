@@ -109,6 +109,32 @@ public final class RewardTypes {
     public static final QuestRewardType<FtbqProgressReward> FTBQ_PROGRESS =
             register(new ResourceLocation(McaQuests.MOD_ID, "ftbq_progress"), FtbqProgressReward.CODEC);
 
+    // 2.0.0 — Emergent narrative, personal progression, and social/professional rewards.
+    public static final QuestRewardType<ProfessionalRecognitionReward> PROFESSIONAL_RECOGNITION =
+            register(new ResourceLocation(McaQuests.MOD_ID, "professional_recognition"),
+                    ProfessionalRecognitionReward.CODEC);
+    public static final QuestRewardType<NarrativeConsequenceReward> NARRATIVE_CONSEQUENCE =
+            register(new ResourceLocation(McaQuests.MOD_ID, "narrative_consequence"),
+                    NarrativeConsequenceReward.CODEC);
+    public static final QuestRewardType<KnowledgeUnlockReward> KNOWLEDGE_UNLOCK =
+            register(new ResourceLocation(McaQuests.MOD_ID, "knowledge_unlock"),
+                    KnowledgeUnlockReward.CODEC);
+    public static final QuestRewardType<ApprenticeshipGrantReward> APPRENTICESHIP_GRANT =
+            register(new ResourceLocation(McaQuests.MOD_ID, "apprenticeship_grant"),
+                    ApprenticeshipGrantReward.CODEC);
+    public static final QuestRewardType<SocialInvitationReward> SOCIAL_INVITATION =
+            register(new ResourceLocation(McaQuests.MOD_ID, "social_invitation"),
+                    SocialInvitationReward.CODEC);
+    public static final QuestRewardType<TradeAgreementReward> TRADE_AGREEMENT =
+            register(new ResourceLocation(McaQuests.MOD_ID, "trade_agreement"),
+                    TradeAgreementReward.CODEC);
+    public static final QuestRewardType<SkillTrainingReward> SKILL_TRAINING =
+            register(new ResourceLocation(McaQuests.MOD_ID, "skill_training"),
+                    SkillTrainingReward.CODEC);
+    public static final QuestRewardType<DivineFavorReward> DIVINE_FAVOR =
+            register(new ResourceLocation(McaQuests.MOD_ID, "divine_favor"),
+                    DivineFavorReward.CODEC);
+
     public static final Codec<QuestRewardType<?>> TYPE_CODEC = ResourceLocation.CODEC.flatXmap(
             id -> {
                 QuestRewardType<?> type = BY_ID.get(id);

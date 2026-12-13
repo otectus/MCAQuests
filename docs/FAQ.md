@@ -49,6 +49,15 @@ Villagers only offer quests they currently pass conditions for. Common reasons i
 ### Why didn't Townstead / Capitals / Bountiful / Ice and Fire quests load?
 Optional compatibility packs only activate when **both** the host mod is loaded **and** its toggle in `config/mcaquests-common.toml` is `true` (`bountiful.mode` not `OFF`, `enableDefaultQuestPack = true`, etc.). Run `/mcaquests compat status` and `/mcaquests validate` to confirm which optional packs loaded and why any were skipped.
 
+### Why did `/mcaquests circumstance spawn` refuse my generated circumstance or why am I kicked on join?
+- **Authoritative world-state contradiction checks (`CircumstanceManager.ContradictionEvaluator`):** `GENERATED_NARRATIVE` settlement circumstances check live world state before opening — for instance rejecting `"food_shortage"` / `"failed_harvest"` / `"surplus_food"` style food shortages when `McaCompat.getVillageFoodCount` already reports `>= 64`, rejecting raid circumstances when no raid is active nearby, or honoring a `WorldCircumstanceContributor` veto.
+- **Protocol `"22"` mismatch:** Both `1.20.1` Forge `2.0.0` and `1.21.1` NeoForge `2.0.0` use network protocol `"22"` (upgraded from `"21"` in `1.9.x`). Update both client and server to `2.0.0` so handshake succeeds cleanly.
+
+### How do the 4 Quest Book tabs, `NarrativeToast`, and `J` keybind work?
+- **4 Quest Book tabs:** Opening your Quest Book exposes **Log**, **World & Opportunities** (emergent circumstances and claimable opportunities), **Journal** (reputation, earned titles, completed quests), and **World Chronicle** (confirmed facts vs. rumors).
+- **Narrative notifications:** Use `[client] narrativeNotificationsMode` (`ALL`, `IMPORTANT_ONLY` default, or `OFF`) in `config/mcaquests-client.toml` to tune `NarrativeToast` popups for opportunity claims and choice outcomes.
+- **Default `J` keybind conflict:** Both **MCA: Quests** (`key.mcaquests.toggle_hud` HUD tracker toggle) and **MCA: Conversations `2.0.0+`** (`key.mcaconversations.open_journal`) bind **`J`** by default. Rebind either key in Options → Controls → Key Binds if both mods are installed.
+
 ---
 
 ## Configuration & Server Setup

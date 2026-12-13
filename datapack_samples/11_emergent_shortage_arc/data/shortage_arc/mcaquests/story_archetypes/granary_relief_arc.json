@@ -1,0 +1,45 @@
+{
+  "format_version": 2,
+  "id": "shortage_arc:granary_relief_arc",
+  "enabled": true,
+  "category": "food_supply",
+  "lifestyle_tags": ["agriculture", "trade", "diplomacy"],
+  "profession_categories": ["farmer", "merchant"],
+  "trigger_circumstances": ["shortage_arc:granary_blight"],
+  "min_severity": 25,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "steward",
+      "profession_categories": ["farmer"],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 15,
+  "opportunities": [
+    {
+      "approach": "direct_relief",
+      "quest": "shortage_arc:emergency_grain_shipment",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "noticeboard",
+      "giver_role": "steward",
+      "priority": 3,
+      "duration_ticks": 48000,
+      "role_tags": ["farmer", "merchant"],
+      "consequences": ["granary_stabilized"]
+    }
+  ],
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 36000,
+    "duration_ticks": 12000,
+    "success_chance": 0.65,
+    "outcome": "npc_granary_rationed",
+    "severity_delta": -40,
+    "allow_competition": true
+  },
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1
+}

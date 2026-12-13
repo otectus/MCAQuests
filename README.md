@@ -13,6 +13,8 @@ An RPG-style, **datapack-driven quest system** for **[Minecraft Comes Alive: Reb
 
 ## Features
 
+- 🌱 **Emergent Storytelling & Living World (`2.0.0`)** — MCA: Quests `2.0.0` introduces persistent **world circumstances** (`24` built-in circumstance types across shortages, damaged infrastructure, crime, health, family, trade, religion, exploration, and politics), **`16` profession categories**, **`24` weighted story archetypes**, and **`6` knowledge-scoped narrative dialogue pools**. Towns evolve independently of player prompts, residents pursue bounded autonomous endeavors without force-loading chunks, branching quest graphs support real player choices and delayed consequences, and non-combat lifestyles (craftsmanship commissions, scholarship, diplomacy, celebrations, and investigations) stand on equal footing with combat.
+- 📓 **4-Tab Quest Book & Branching Decisions (`2.0.0`)** — browse your active quests (**Log**), **World & Opportunities** (filtered by Commissions, Settlement, Personal, and Invitations), **Journal** (village standing & titles), and **World Chronicle** (confirmed history vs unverified rumors). Branching quests surface interactive **Narrative Decisions** directly in **Quest Details**, while client notification verbosity respects `narrativeNotificationsMode` (`ALL`, `IMPORTANT_ONLY`, `OFF`).
 - 🗨️ **Integrated menu** — a **Quests** button is injected directly into MCA's villager interaction screen (no extra steps, no separate UI to learn).
 - 📜 **196 built-in quests** on a plain MCA install (**275** with Townstead, **283** with Townstead and MCA Capitals, **294** across all built-in compatibility packs) spanning **every villager profession** — farmer, fisherman, shepherd, librarian, cleric, armorer, weaponsmith, toolsmith, mason, butcher, fletcher, leatherworker, cartographer — plus **jobless/nitwit** villagers and MCA's **guard** (with bonus content for archers, adventurers, and mercenaries).
 - 🎭 **Multi-offer conversation UI** — villagers present several quests at once, each with flavor dialogue, objectives, and a reward summary; Accept / Decline / Complete / Abandon inline. The villager themselves stands in the header, turning to follow your cursor.
@@ -145,7 +147,8 @@ For server operators, two commands look at and repair one *accepted* quest:
 Full player and pack-maker guides live in **[docs/README.md](docs/README.md)** (start with **[Getting Started](docs/GETTING_STARTED.md)**):
 
 - **Players**: [Getting Started](docs/GETTING_STARTED.md), [Quests & Delivery](docs/QUESTS_AND_DELIVERY.md), [Wayfinder & Maps](docs/WAYFINDER_AND_MAPS.md), [Villages & Progression](docs/LIVING_VILLAGE_AND_PROGRESSION.md), and [FAQ & Troubleshooting](docs/FAQ.md)
-- **Pack Makers & Server Admins**: [Commands](docs/COMMANDS.md), [Configuration](docs/CONFIGURATION.md), [Compatibility](docs/COMPATIBILITY.md), [Pack Authors & Datapacks](docs/PACK_AUTHORS.md), and [Ports & Migration](docs/PORTS_AND_MIGRATION.md)
+- **Pack Makers & Server Admins**: [Commands](docs/COMMANDS.md), [Configuration](docs/CONFIGURATION.md), [Compatibility](docs/COMPATIBILITY.md), [Pack Authors & Datapacks](docs/PACK_AUTHORS.md), [Ports & Migration](docs/PORTS_AND_MIGRATION.md), and [Save Migration (2.0.0)](docs/MIGRATION_2_0.md)
+- **2.0.0 Architecture & Specs**: [Architecture Overview](docs/ARCHITECTURE_2_0.md), [Circumstances & Narrative Director](docs/CIRCUMSTANCES_AND_NARRATIVE.md), [Event & Consequence Contracts](docs/EVENT_AND_CONSEQUENCE_CONTRACTS.md), [Public & Integration API](docs/INTEGRATION_API.md), [Performance Report](docs/PERFORMANCE_REPORT_2_0.md), [Manual Testing](docs/MANUAL_TESTING_2_0.md), and [Implementation Report](docs/IMPLEMENTATION_REPORT_2_0.md)
 
 ## Configuration
 

@@ -37,12 +37,12 @@ class ReliabilityWireShapeTest {
     }
 
     @Test
-    @DisplayName("the protocol is 21")
+    @DisplayName("the protocol is 22")
     void protocol() throws java.io.IOException {
         // Read from the source: loading QuestNetwork builds a Forge channel, which needs a running game.
         String source = java.nio.file.Files.readString(
                 java.nio.file.Path.of("src/main/java/dev/otectus/mcaquests/network/QuestNetwork.java"));
-        assertTrue(source.contains("PROTOCOL_VERSION = \"21\""));
+        assertTrue(source.contains("PROTOCOL_VERSION = \"22\""));
     }
 
     @Test

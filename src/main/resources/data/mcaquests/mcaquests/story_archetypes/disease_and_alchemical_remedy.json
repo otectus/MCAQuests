@@ -1,0 +1,89 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:disease_and_alchemical_remedy",
+  "enabled": true,
+  "category": "health",
+  "lifestyle_tags": [
+    "medicine",
+    "alchemy"
+  ],
+  "profession_categories": [
+    "physician",
+    "alchemist"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:disease_outbreak"
+  ],
+  "trigger_motivations": [
+    "survival"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "physician"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 13,
+  "opportunities": [
+    {
+      "approach": "urgent_tincture",
+      "quest": "mcaquests:cleric_urgent_medicine",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "noticeboard",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 4,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "physician",
+        "alchemist"
+      ]
+    },
+    {
+      "approach": "soothing_honey",
+      "quest": "mcaquests:honey_for_the_healer",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 3,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "physician",
+        "alchemist"
+      ]
+    },
+    {
+      "approach": "convalescence",
+      "quest": "mcaquests:cleric_urgent_medicine_recovery",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "physician",
+        "alchemist"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_infirmary_contained",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

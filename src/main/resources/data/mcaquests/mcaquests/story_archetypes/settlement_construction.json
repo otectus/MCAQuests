@@ -1,0 +1,88 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:settlement_construction",
+  "enabled": true,
+  "category": "infrastructure",
+  "lifestyle_tags": [
+    "construction",
+    "crafting"
+  ],
+  "profession_categories": [
+    "architect",
+    "carpenter"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:construction_project",
+    "mcaquests:population_growth"
+  ],
+  "trigger_motivations": [],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "architect"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 12,
+  "opportunities": [
+    {
+      "approach": "foundations",
+      "quest": "mcaquests:mason_solid_foundations",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "noticeboard",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 3,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "architect",
+        "carpenter"
+      ]
+    },
+    {
+      "approach": "hayloft_framing",
+      "quest": "mcaquests:farmer_build_the_hayloft",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "architect",
+        "carpenter"
+      ]
+    },
+    {
+      "approach": "kiln_clay",
+      "quest": "mcaquests:mason_clay_works",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "architect",
+        "carpenter"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_crew_built",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

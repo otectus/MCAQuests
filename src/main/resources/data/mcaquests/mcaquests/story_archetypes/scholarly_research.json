@@ -1,0 +1,76 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:scholarly_research",
+  "enabled": true,
+  "category": "scholarship",
+  "lifestyle_tags": [
+    "scholarship",
+    "crafting"
+  ],
+  "profession_categories": [
+    "scholar"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:academic_discovery"
+  ],
+  "trigger_motivations": [
+    "discovery"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "scholar"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 11,
+  "opportunities": [
+    {
+      "approach": "archival_texts",
+      "quest": "mcaquests:librarian_well_read",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "scholar"
+      ]
+    },
+    {
+      "approach": "scribe_ink",
+      "quest": "mcaquests:librarian_ink_and_quill",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "scholar"
+      ]
+    },
+    {
+      "approach": "map_vellum",
+      "quest": "mcaquests:cartographer_spare_parchment",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "scholar"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1
+}

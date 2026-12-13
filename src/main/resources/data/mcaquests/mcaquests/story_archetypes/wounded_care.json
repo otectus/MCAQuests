@@ -1,0 +1,85 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:wounded_care",
+  "enabled": true,
+  "category": "health",
+  "lifestyle_tags": [
+    "medicine",
+    "crafting"
+  ],
+  "profession_categories": [
+    "physician"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:injured_villager"
+  ],
+  "trigger_motivations": [
+    "survival"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "physician"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 12,
+  "opportunities": [
+    {
+      "approach": "field_bandages",
+      "quest": "mcaquests:cleric_tend_the_wounded",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 3,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "physician"
+      ]
+    },
+    {
+      "approach": "padded_splints",
+      "quest": "mcaquests:fletcher_feather_light",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "physician"
+      ]
+    },
+    {
+      "approach": "tonics_foraged",
+      "quest": "mcaquests:unemployed_berry_picking",
+      "ownership": "personal",
+      "discovery_channel": "conversation",
+      "informal_invitation": true,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "physician"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_patient_stabilized",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

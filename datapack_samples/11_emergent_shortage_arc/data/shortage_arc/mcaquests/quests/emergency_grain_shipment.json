@@ -1,0 +1,145 @@
+{
+  "format_version": 2,
+  "id": "shortage_arc:emergency_grain_shipment",
+  "enabled": true,
+  "weight": 10,
+  "category": "agriculture",
+  "difficulty": "medium",
+  "title": { "translate": "quest.shortage_arc.emergency_grain_shipment.title" },
+  "repeat": { "type": "cooldown", "cooldown_ticks": 24000 },
+  "giver": {
+    "professions": ["minecraft:farmer"],
+    "adult_only": true,
+    "min_hearts": 0
+  },
+  "dialogue": {
+    "offer": { "translate": "quest.shortage_arc.emergency_grain_shipment.offer" },
+    "accept": { "translate": "quest.shortage_arc.emergency_grain_shipment.accept" },
+    "decline": { "translate": "quest.shortage_arc.emergency_grain_shipment.decline" },
+    "in_progress": { "translate": "quest.shortage_arc.emergency_grain_shipment.in_progress" },
+    "ready": { "translate": "quest.shortage_arc.emergency_grain_shipment.ready" },
+    "complete": { "translate": "quest.shortage_arc.emergency_grain_shipment.complete" }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:wheat",
+      "count": 24,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:negotiate_agreement",
+      "topic_tag": "grain_reserve",
+      "count": 1,
+      "counterparty": { "mode": "self" },
+      "min_hearts": 5
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:bread",
+      "count": 8,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    { "type": "mcaquests:currency" },
+    { "type": "mcaquests:xp", "amount": 35 },
+    { "type": "mcaquests:professional_recognition", "category": "farmer", "amount": 15 },
+    { "type": "mcaquests:narrative_consequence", "circumstance_type": "shortage_arc:granary_blight", "progress_delta": 50, "severity_delta": -30, "outcome_tag": "granary_saved" }
+  ],
+  "turn_in": { "mode": "original_giver" },
+  "narrative": {
+    "archetype": "shortage_arc:granary_relief_arc",
+    "circumstance_category": "food_supply",
+    "lifestyle_tags": ["agriculture", "trade", "diplomacy"],
+    "allow_random_direct_offer": false,
+    "allow_emergent_opportunity": true,
+    "ownership": "shared_cooperative",
+    "discovery_channel": "noticeboard",
+    "graph": {
+      "entry": "assess_blight",
+      "allow_dynamic_substitution": true,
+      "nodes": [
+        {
+          "id": "assess_blight",
+          "title_key": "graph.shortage_arc.node.assess",
+          "execution_mode": "sequential",
+          "objective_mode": "any",
+          "objective_indices": [0, 1],
+          "substitutions": [
+            {
+              "when_circumstance_status": "escalating",
+              "target_objective": 0,
+              "replacement_objective": 2,
+              "message_key": "graph.shortage_arc.sub.urgent_bread"
+            }
+          ],
+          "choices": [
+            {
+              "id": "supply_grain",
+              "label_key": "graph.shortage_arc.choice.supply",
+              "tooltip_key": "graph.shortage_arc.choice.supply.tip",
+              "next_node": "supply_route"
+            },
+            {
+              "id": "negotiate_ration",
+              "label_key": "graph.shortage_arc.choice.negotiate",
+              "tooltip_key": "graph.shortage_arc.choice.negotiate.tip",
+              "skill_check": {
+                "skill": "charisma",
+                "min_level": 2,
+                "mode": "bonus",
+                "success_tag": "fair_terms"
+              },
+              "next_node": "negotiated_outcome",
+              "outcome": "negotiated",
+              "consequences": [
+                {
+                  "delay_ticks": 1200,
+                  "outcome_tag": "ration_accord",
+                  "circumstance_progress_delta": 60,
+                  "circumstance_severity_delta": -30,
+                  "history_category": "agriculture",
+                  "reputation_delta": 8,
+                  "knowledge_flag": "shortage_arc_accord_signed"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "supply_route",
+          "title_key": "graph.shortage_arc.node.supply",
+          "execution_mode": "sequential",
+          "objective_mode": "all",
+          "objective_indices": [0],
+          "transitions": [
+            {
+              "target": "full_relief",
+              "trigger": "all_required_complete"
+            }
+          ]
+        },
+        {
+          "id": "negotiated_outcome",
+          "title_key": "graph.shortage_arc.node.negotiated",
+          "objective_indices": [1],
+          "terminal_outcome": "negotiated"
+        },
+        {
+          "id": "full_relief",
+          "title_key": "graph.shortage_arc.node.resolved",
+          "terminal_outcome": "success",
+          "consequences": [
+            {
+              "circumstance_progress_delta": 100,
+              "circumstance_severity_delta": -50,
+              "history_category": "agriculture",
+              "reputation_delta": 12
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

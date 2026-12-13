@@ -119,6 +119,11 @@ public final class ActiveQuest {
      */
     @Nullable
     private UUID instance;
+    /** Emergent 2.0 opportunity link and optional branching graph state; null on legacy/static quests. */
+    @Nullable
+    private UUID opportunityId;
+    @Nullable
+    private dev.otectus.mcaquests.narrative.graph.ActiveGraphState graphState;
     /** Opaque Kingdoms contract UUID; empty on every ordinary and legacy quest. */
     private boolean institutionalMarker;
     private String institutionalBinding = "";
@@ -823,6 +828,24 @@ public final class ActiveQuest {
         this.readyNotified = notified;
     }
 
+    @Nullable
+    public UUID opportunityId() {
+        return opportunityId;
+    }
+
+    public void setOpportunityId(@Nullable UUID opportunityId) {
+        this.opportunityId = opportunityId;
+    }
+
+    @Nullable
+    public dev.otectus.mcaquests.narrative.graph.ActiveGraphState graphState() {
+        return graphState;
+    }
+
+    public void setGraphState(@Nullable dev.otectus.mcaquests.narrative.graph.ActiveGraphState graphState) {
+        this.graphState = graphState;
+    }
+
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putString("quest", questId.toString());
@@ -878,6 +901,12 @@ public final class ActiveQuest {
         }
         if (situationInstance != null) {
             tag.putUUID("situation", situationInstance);
+        }
+        if (opportunityId != null) {
+            tag.putUUID("opportunity", opportunityId);
+        }
+        if (graphState != null) {
+            tag.put("graph_state", graphState.save());
         }
         if (instance != null) {
             // Absent on every quest that never needed an identity, so an untouched save stays untouched.
@@ -948,6 +977,13 @@ public final class ActiveQuest {
                 situationInstance);
         if (tag.hasUUID("instance")) {
             quest.instance = tag.getUUID("instance");
+        }
+        if (tag.hasUUID("opportunity")) {
+            quest.opportunityId = tag.getUUID("opportunity");
+        }
+        if (tag.contains("graph_state", Tag.TAG_COMPOUND)) {
+            quest.graphState = dev.otectus.mcaquests.narrative.graph.ActiveGraphState.load(
+                    tag.getCompound("graph_state"));
         }
         // Raw key presence is the trust boundary. A corrupt wrong-type value must stay institutional
         // and fail its bounded typed reads below, never silently downgrade into an ordinary quest.

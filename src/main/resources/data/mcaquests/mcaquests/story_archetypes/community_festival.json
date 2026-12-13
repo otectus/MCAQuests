@@ -1,0 +1,89 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:community_festival",
+  "enabled": true,
+  "category": "celebration",
+  "lifestyle_tags": [
+    "social",
+    "culture"
+  ],
+  "profession_categories": [
+    "bard",
+    "farmer"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:community_celebration"
+  ],
+  "trigger_motivations": [
+    "celebration"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "bard"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 12,
+  "opportunities": [
+    {
+      "approach": "lanterns_and_dyes",
+      "quest": "mcaquests:unemployed_a_splash_of_color",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "conversation",
+      "informal_invitation": true,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "bard",
+        "farmer"
+      ]
+    },
+    {
+      "approach": "festival_banners",
+      "quest": "mcaquests:shepherd_a_dyers_dozen",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "noticeboard",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "bard",
+        "farmer"
+      ]
+    },
+    {
+      "approach": "festival_feast",
+      "quest": "mcaquests:fisherman_fresh_catch",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "bard",
+        "farmer"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_festival_held",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

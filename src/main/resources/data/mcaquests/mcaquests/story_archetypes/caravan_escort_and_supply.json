@@ -1,0 +1,87 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:caravan_escort_and_supply",
+  "enabled": true,
+  "category": "economy",
+  "lifestyle_tags": [
+    "trade",
+    "exploration"
+  ],
+  "profession_categories": [
+    "merchant",
+    "guard"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:disrupted_trade_route"
+  ],
+  "trigger_motivations": [],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "merchant"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 12,
+  "opportunities": [
+    {
+      "approach": "escort_wagons",
+      "quest": "mcaquests:road_caravan_through",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "noticeboard",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 3,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "merchant",
+        "guard"
+      ]
+    },
+    {
+      "approach": "clear_pass",
+      "quest": "mcaquests:road_clear_the_cut",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "merchant",
+        "guard"
+      ]
+    },
+    {
+      "approach": "waystation",
+      "quest": "mcaquests:road_raise_the_waystation",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "noticeboard",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "merchant",
+        "guard"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_detour_secured",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

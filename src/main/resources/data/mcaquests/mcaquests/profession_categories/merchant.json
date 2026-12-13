@@ -1,0 +1,20 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:merchant",
+  "category_key": "commerce",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:cartographer",
+    "minecraft:butcher",
+    "mca:trader"
+  ],
+  "item_tags": [
+    "minecraft:emeralds"
+  ],
+  "skill_ids": [
+    "trading",
+    "charisma",
+    "barter"
+  ],
+  "base_weight": 13
+}

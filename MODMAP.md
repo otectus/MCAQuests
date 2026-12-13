@@ -8,6 +8,7 @@ Machine-generated map of this mod. Read this first when picking the project up.
 
 | | |
 |---|---|
+| Loader | forge-1.20.1 |
 | Minecraft | 1.20.1 |
 | Forge | 47.4.10 |
 | Java | 17 |
@@ -23,37 +24,54 @@ Machine-generated map of this mod. Read this first when picking the project up.
 ```
 dev.otectus.mcaquests                                2 files
 dev.otectus.mcaquests.api                            9 files
-dev.otectus.mcaquests.api.client                     6 files
-dev.otectus.mcaquests.api.event                      12 files
+dev.otectus.mcaquests.api.client                     9 files
+dev.otectus.mcaquests.api.event                      18 files
 dev.otectus.mcaquests.api.guide                      13 files
-dev.otectus.mcaquests.client                         37 files
+dev.otectus.mcaquests.api.integration                14 files
+dev.otectus.mcaquests.api.narrative                  6 files
+dev.otectus.mcaquests.client                         41 files
 dev.otectus.mcaquests.client.gui                     7 files
 dev.otectus.mcaquests.client.map                     11 files
 dev.otectus.mcaquests.client.marker                  18 files
-dev.otectus.mcaquests.command                        6 files
-dev.otectus.mcaquests.compat                         86 files
+dev.otectus.mcaquests.command                        7 files
+dev.otectus.mcaquests.compat                         88 files
 dev.otectus.mcaquests.compat.bountiful               15 files
 dev.otectus.mcaquests.compat.capitals                10 files
 dev.otectus.mcaquests.compat.crime                   2 files
 dev.otectus.mcaquests.compat.ftbq                    23 files
 dev.otectus.mcaquests.compat.iceandfire              5 files
+dev.otectus.mcaquests.compat.immersive               1 file
 dev.otectus.mcaquests.compat.journeymap              2 files
+dev.otectus.mcaquests.compat.kingdoms                1 file
 dev.otectus.mcaquests.compat.map                     2 files
 dev.otectus.mcaquests.compat.mapatlases              6 files
 dev.otectus.mcaquests.compat.mapatlases.client       7 files
 dev.otectus.mcaquests.compat.mca                     7 files
+dev.otectus.mcaquests.compat.mobcompat               1 file
 dev.otectus.mcaquests.compat.pack                    3 files
 dev.otectus.mcaquests.compat.reputation              5 files
+dev.otectus.mcaquests.compat.runic                   5 files
 dev.otectus.mcaquests.compat.townstead               3 files
 dev.otectus.mcaquests.compat.townstead.v1            4 files
-dev.otectus.mcaquests.data                           31 files
-dev.otectus.mcaquests.event                          12 files
-dev.otectus.mcaquests.mixin                          3 files
+dev.otectus.mcaquests.data                           36 files
+dev.otectus.mcaquests.event                          13 files
+dev.otectus.mcaquests.mixin                          4 files
 dev.otectus.mcaquests.mixin.compat                   1 file
 dev.otectus.mcaquests.mixin.mapatlases               2 files
 dev.otectus.mcaquests.mixin.mca                      8 files
-dev.otectus.mcaquests.network                        44 files
-dev.otectus.mcaquests.profession                     1 file
+dev.otectus.mcaquests.narrative                      1 file
+dev.otectus.mcaquests.narrative.circumstance         11 files
+dev.otectus.mcaquests.narrative.dialogue             5 files
+dev.otectus.mcaquests.narrative.director             6 files
+dev.otectus.mcaquests.narrative.event                7 files
+dev.otectus.mcaquests.narrative.graph                15 files
+dev.otectus.mcaquests.narrative.history              6 files
+dev.otectus.mcaquests.narrative.npc                  10 files
+dev.otectus.mcaquests.narrative.opportunity          6 files
+dev.otectus.mcaquests.narrative.profession           5 files
+dev.otectus.mcaquests.narrative.reward               1 file
+dev.otectus.mcaquests.network                        49 files
+dev.otectus.mcaquests.profession                     2 files
 dev.otectus.mcaquests.project                        21 files
 dev.otectus.mcaquests.project.data                   3 files
 dev.otectus.mcaquests.project.objective              18 files
@@ -62,16 +80,16 @@ dev.otectus.mcaquests.project.state                  7 files
 dev.otectus.mcaquests.quest                          32 files
 dev.otectus.mcaquests.quest.condition                6 files
 dev.otectus.mcaquests.quest.condition.composite      3 files
-dev.otectus.mcaquests.quest.condition.leaf           54 files
+dev.otectus.mcaquests.quest.condition.leaf           60 files
 dev.otectus.mcaquests.quest.delivery                 6 files
 dev.otectus.mcaquests.quest.dialogue                 3 files
 dev.otectus.mcaquests.quest.escort                   2 files
 dev.otectus.mcaquests.quest.external                 1 file
 dev.otectus.mcaquests.quest.guidance                 25 files
 dev.otectus.mcaquests.quest.kingdom                  5 files
-dev.otectus.mcaquests.quest.objective                60 files
+dev.otectus.mcaquests.quest.objective                64 files
 dev.otectus.mcaquests.quest.reputation               8 files
-dev.otectus.mcaquests.quest.reward                   35 files
+dev.otectus.mcaquests.quest.reward                   43 files
 dev.otectus.mcaquests.quest.situation                22 files
 dev.otectus.mcaquests.quest.situation.state          6 files
 dev.otectus.mcaquests.quest.situation.trigger        18 files
@@ -81,7 +99,7 @@ dev.otectus.mcaquests.quest.title                    4 files
 dev.otectus.mcaquests.quest.townstead                3 files
 dev.otectus.mcaquests.quest.turnin                   1 file
 dev.otectus.mcaquests.quest.village                  1 file
-dev.otectus.mcaquests.state                          24 files
+dev.otectus.mcaquests.state                          25 files
 ```
 
 ## Registered content (0 entries)
@@ -122,15 +140,21 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
 
-1.9.2: comprehensive review fixes, external contract delivery/completion durability (`ExternalContractApi`, `ExternalContractLedger`, `CompletionReceiptOutbox`), and Runecraft RPG compatibility (`NumismaticPurseBridge`, `HarvestAndChopCompat`, `BountifulMixinPlugin` `$`-suffix support, modpack tags, and `KingdomCompatProvider`).
+2.0.0: Emergent Storytelling & Living World overhaul — persistent `Circumstance` lifecycle (`CircumstanceManager`, contradiction evaluators), loop-safe `NarrativeEventBus` (28 event types), staggered `NarrativeDirector` (`DirectorBudget`, `NarrativeWeights` floor 0.25), dynamic `QuestOpportunity` (`DiscoveryChannel`, cooperative/competitive ownership), validated DAG `QuestGraphEngine` + `DelayedConsequenceSavedData`, epistemic `NarrativeDialogueComposer`, lazy `NpcMotivationEngine`, chunk-safe `NpcAutonomyEngine`, `ProfessionCategoryRegistry` + `ItemQualityRegistry` + `RewardEconomyGuard`, `WorldHistoryService`, `IntegrationContracts` SPIs + zero-static-link optional Runecraft/Immersive bridges + `contract_only` SPIs, 4-tab Quest Book UI (`OpportunitiesScreen`, `ChronicleScreen`, choice buttons, `NarrativeToast`), protocol `"22"`, 7 draft-2020-12 schemas, `/mcaquests narrative|circumstance|event|opportunity|graph|npc|history|repair narrative`, 24/16/24/6 emergent content pack, 4-locale parity (4,347 keys), and deterministic simulation/benchmark tests (`EmergentWorldSimulationTest`, `NarrativePerformanceBenchmarkTest`).
 
 ## Roadmap
 
-- [ ] …
+- [x] Milestones I–VI implemented and verified on `1.20.1` Forge (`2.0.0`)
+- [ ] Port `2.0.0` feature parity to paired `/home/otectus/Projects/1.21.1 Ports/MCAQuests_1.21.1` repository (follow-up task)
 
 ## Decisions
+
+- **Journal & Projects Sync (`2.0.0`)**: `JournalService` now aggregates village standing across all loaded `ServerLevel` dimensions plus unloaded composite village entries (sorted deterministically with the player's current dimension first); `ProjectManager#syncRelevantProjects` scopes sync broadcasts strictly to project participants, open menu viewers (`ProjectMenuSessions`), and players within 256 blocks of project anchors.
+- **Zero Static Linkage (`2.0.0`)**: All new companion adapters (`MobCompatBridge`, `Runic*`, `ImmersiveCraftingCompat`, `KingdomNarrativeBridge`) use dotted-name reflection (`ReflectiveEvents`) or `IntegrationContracts` SPIs verified by `NoNewCompatStaticLinkTest`; unbuilt companion mods report `contract_only` (`ABSENT`) via `FutureIntegrationContracts`.
+- **Protocol `"22"` & Schema `v2`**: `PlayerQuestData` v2 writes `knowledge_flags`, `profession_recognition`, `apprenticeships`, `trade_agreements`, and `reward_tokens` only when non-empty; `QuestNetwork.PROTOCOL_VERSION` is `"22"` (packets `33..37`).
 
 - A quest outcome's standing goes to the village the villager in hand lives in, else the giver's
   village frozen at accept, else a resident scan (`QuestManager.reputationCommunity`). Every reward that
@@ -164,5 +188,5 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 ## Known issues
 
 - `McaHandles.rewardHearts` swallows an invocation failure without logging (relies on the binding probe).
-- The journal lists villages in the player's current dimension only, and with MCA: Reputation installed
-  names tiers from Quests' ladder (open questions in `AUDIT.md`).
+- With `MCA: Reputation` installed, journal tier names still resolve from Quests' ladder rather than external reputation tier names (`AUDIT.md`).
+- Unbuilt future companion mods (`MCA: Activities`, `MCA: Commerce`, `MCA: Guilds` without Kingdoms, `MCA: Traditions`, standalone `Runic Roots`/`Runic Chronicles`/`Lorecraft`/`Runecraft Core`/`Immersive Apotheosis`/`Immersive Spellcraft`) run as documented `contract_only` SPIs reporting `ABSENT` until implemented externally.

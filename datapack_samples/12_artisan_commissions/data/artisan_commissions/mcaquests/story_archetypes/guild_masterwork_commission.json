@@ -1,0 +1,37 @@
+{
+  "format_version": 2,
+  "id": "artisan_commissions:guild_masterwork_commission",
+  "enabled": true,
+  "category": "profession",
+  "lifestyle_tags": ["crafting", "trade", "scholarship"],
+  "profession_categories": ["blacksmith"],
+  "trigger_circumstances": ["mcaquests:professional_ambition"],
+  "trigger_motivations": ["professional_ambition"],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "master_artisan",
+      "profession_categories": ["blacksmith"],
+      "require_adult": true,
+      "min_hearts": 10
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 12,
+  "opportunities": [
+    {
+      "approach": "commission_forging",
+      "quest": "artisan_commissions:masterwork_blade_order",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "giver_role": "master_artisan",
+      "priority": 2,
+      "duration_ticks": 48000,
+      "role_tags": ["blacksmith"],
+      "consequences": ["guild_standing_gained"]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1
+}

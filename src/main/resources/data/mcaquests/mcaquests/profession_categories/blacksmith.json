@@ -1,0 +1,20 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:blacksmith",
+  "category_key": "crafting_blacksmith",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:armorer",
+    "minecraft:weaponsmith",
+    "minecraft:toolsmith"
+  ],
+  "item_tags": [
+    "minecraft:tools",
+    "minecraft:swords"
+  ],
+  "skill_ids": [
+    "smithing",
+    "blacksmithing"
+  ],
+  "base_weight": 12
+}

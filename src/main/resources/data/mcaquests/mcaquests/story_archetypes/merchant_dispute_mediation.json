@@ -1,0 +1,90 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:merchant_dispute_mediation",
+  "enabled": true,
+  "category": "economy",
+  "lifestyle_tags": [
+    "trade",
+    "diplomacy"
+  ],
+  "profession_categories": [
+    "merchant",
+    "diplomat"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:merchant_dispute"
+  ],
+  "trigger_motivations": [
+    "financial"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "merchant"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 12,
+  "opportunities": [
+    {
+      "approach": "mediate_terms",
+      "quest": "mcaquests:relations_mend_the_quarrel",
+      "competing_group": "dispute_outcome",
+      "ownership": "competitive",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 3,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "merchant",
+        "diplomat"
+      ]
+    },
+    {
+      "approach": "audit_ledgers",
+      "quest": "mcaquests:librarian_paper_trail",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "merchant",
+        "diplomat"
+      ]
+    },
+    {
+      "approach": "broker_stock",
+      "quest": "mcaquests:butcher_smoked_supply",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "merchant",
+        "diplomat"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_arbitration_settled",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

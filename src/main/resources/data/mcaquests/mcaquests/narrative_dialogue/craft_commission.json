@@ -1,0 +1,24 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:craft_commission",
+  "enabled": true,
+  "circumstance_categories": [
+    "economy",
+    "profession",
+    "infrastructure",
+    "resource_shortage"
+  ],
+  "speaker_roles": [
+    "artisan",
+    "producer"
+  ],
+  "knowledge_scopes": [
+    "direct_witness",
+    "settlement_common"
+  ],
+  "tone": "warm",
+  "line_key": "mcaquests.dialogue.narrative.template.craft_commission",
+  "rumor_frame_key": "mcaquests.dialogue.narrative.rumor_frame",
+  "topic_tag": "commission",
+  "weight": 13
+}

@@ -5,7 +5,8 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "mcaquests.refmap.json",
   "mixins": [
-    "PlayerListAccessor"
+    "PlayerListAccessor",
+    "VillagerProfessionMixin"
   ],
   "client": [
     "MinecraftGlowMixin",

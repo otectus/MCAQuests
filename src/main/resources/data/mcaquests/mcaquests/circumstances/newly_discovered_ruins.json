@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:newly_discovered_ruins",
+  "enabled": true,
+  "category": "exploration",
+  "default_scope": "region",
+  "default_severity": 40,
+  "default_urgency": 35,
+  "default_duration_ticks": 120000,
+  "cooldown_ticks": 96000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "cartography_survey"
+      ]
+    }
+  ],
+  "contradiction_checks": [],
+  "potential_consequences": [
+    "cartography_survey",
+    "relic_recovery"
+  ],
+  "tags": [
+    "exploration",
+    "region"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.newly_discovered_ruins",
+  "description_key": "mcaquests.circumstance.mcaquests.newly_discovered_ruins.desc"
+}

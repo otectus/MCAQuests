@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcaquests.otectus.dev/schemas/quest.schema.json",
+  "title": "MCA: Quests Quest Definition",
+  "type": "object",
+  "required": ["id", "giver", "dialogue"],
+  "properties": {
+    "format_version": { "type": "integer", "minimum": 1, "default": 2 },
+    "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+    "enabled": { "type": "boolean", "default": true },
+    "weight": { "type": "integer", "minimum": 1, "default": 1 },
+    "category": { "type": "string" },
+    "title": { "type": "object" },
+    "repeat": { "type": "object" },
+    "giver": { "type": "object" },
+    "dialogue": { "type": "object" },
+    "objectives": { "type": "array", "items": { "type": "object", "required": ["type"] } },
+    "rewards": { "type": "array", "items": { "type": "object", "required": ["type"] } },
+    "turn_in": { "type": "object" },
+    "conditions": { "type": "object" },
+    "chain": { "type": "object" },
+    "failure": { "type": "object" },
+    "template": { "type": "object" },
+    "priority": { "type": "integer" },
+    "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+    "offer_group": { "type": "string" },
+    "weight_bonus": { "type": "array", "items": { "type": "object" } },
+    "reputation": { "type": "object" },
+    "kingdom_lifecycle": { "type": "object" },
+    "institutional_commission": { "type": "boolean" },
+    "guidance": { "type": "object" },
+    "narrative": {
+      "type": "object",
+      "properties": {
+        "archetype": { "type": "string" },
+        "circumstance_category": { "type": "string" },
+        "lifestyle_tags": { "type": "array", "items": { "type": "string" } },
+        "allow_random_direct_offer": { "type": "boolean", "default": true },
+        "allow_emergent_opportunity": { "type": "boolean", "default": true },
+        "ownership": { "type": "string", "default": "personal" },
+        "discovery_channel": { "type": "string", "default": "direct_offer" },
+        "informal_invitation": { "type": "boolean", "default": false },
+        "exploration_prompt_key": { "type": "string" },
+        "graph": { "$ref": "quest_graph.schema.json" }
+      }
+    }
+  }
+}

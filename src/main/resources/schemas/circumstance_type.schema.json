@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcaquests.otectus.dev/schemas/circumstance_type.schema.json",
+  "title": "MCA: Quests Circumstance Type Definition",
+  "type": "object",
+  "required": ["id", "category"],
+  "properties": {
+    "format_version": { "type": "integer", "minimum": 1, "default": 2 },
+    "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+    "enabled": { "type": "boolean", "default": true },
+    "category": {
+      "type": "string",
+      "enum": ["food_supply", "resource_shortage", "infrastructure", "safety", "crime", "health", "economy", "social", "family", "profession", "politics", "conflict", "religion", "scholarship", "exploration", "celebration", "migration", "custom"]
+    },
+    "default_scope": {
+      "type": "string",
+      "enum": ["personal", "npc", "settlement", "faction", "region", "world"],
+      "default": "settlement"
+    },
+    "default_severity": { "type": "integer", "minimum": 1, "maximum": 100, "default": 40 },
+    "default_urgency": { "type": "integer", "minimum": 0, "maximum": 100, "default": 35 },
+    "default_duration_ticks": { "type": "integer", "minimum": 0, "default": 72000 },
+    "cooldown_ticks": { "type": "integer", "minimum": 0, "default": 48000 },
+    "max_stage": { "type": "integer", "minimum": 1, "default": 3 },
+    "escalation_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from_stage": { "type": "integer", "minimum": 1 },
+          "to_stage": { "type": "integer", "minimum": 2 },
+          "min_elapsed_ticks": { "type": "integer", "minimum": 0 },
+          "min_severity": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "severity_delta": { "type": "integer" },
+          "urgency_delta": { "type": "integer" },
+          "spawn_circumstance": { "type": "string" },
+          "emit_event": { "type": "string" },
+          "consequence_tags": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "auto_clear_conditions": { "type": "array", "items": { "type": "string" } },
+    "contradiction_checks": { "type": "array", "items": { "type": "string" } },
+    "potential_consequences": { "type": "array", "items": { "type": "string" } },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "title_key": { "type": "string" },
+    "description_key": { "type": "string" }
+  }
+}

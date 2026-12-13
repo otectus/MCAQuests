@@ -1,0 +1,80 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:arcane_study",
+  "enabled": true,
+  "category": "scholarship",
+  "lifestyle_tags": [
+    "magic",
+    "scholarship"
+  ],
+  "profession_categories": [
+    "mage",
+    "scholar"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:academic_discovery"
+  ],
+  "trigger_motivations": [
+    "religious"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "mage"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 10,
+  "opportunities": [
+    {
+      "approach": "luminescent_ink",
+      "quest": "mcaquests:cleric_glow_in_the_dark",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "mage",
+        "scholar"
+      ]
+    },
+    {
+      "approach": "nether_reagents",
+      "quest": "mcaquests:cleric_grim_harvest",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "mage",
+        "scholar"
+      ]
+    },
+    {
+      "approach": "cursed_threats",
+      "quest": "mcaquests:mercenary_witch_hunt",
+      "ownership": "competitive",
+      "discovery_channel": "noticeboard",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "mage",
+        "scholar"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1
+}

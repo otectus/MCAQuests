@@ -91,10 +91,7 @@ public final class JournalService {
         List<Component> globalTitles = new ArrayList<>();
         data.titles().global().forEach(id -> globalTitles.add(Titles.displayName(id)));
 
-        List<JournalVillageEntry> villages = new ArrayList<>();
-        for (int villageId : knownVillages(level, player, data)) {
-            villages.add(villageEntry(level, player, data, ladder, villageId));
-        }
+        List<JournalVillageEntry> villages = collectAllDimensionVillages(level, player, data, ladder);
 
         // The journal is this player's history, so resolve {player} in archived titles to their MCA name.
         PlaceholderResolver resolver = PlaceholderResolver.forPlayer(player);
@@ -114,12 +111,78 @@ public final class JournalService {
      * installed the Journal lists the villages <em>this player</em> actually has a history with
      * instead of every village anyone has ever touched (§29.7).
      */
-    private static Set<Integer> knownVillages(ServerLevel level, ServerPlayer player, PlayerQuestData data) {
-        Set<Integer> ids = new LinkedHashSet<>(
-                dev.otectus.mcaquests.quest.reputation.QuestReputation.villageScores(level.getServer(), player.getUUID(),
-                        level.dimension().location()).keySet());
-        ids.addAll(data.titles().villageIdsIn(level.dimension().location()));
-        return ids;
+    private static List<JournalVillageEntry> collectAllDimensionVillages(ServerLevel currentLevel,
+                                                                           ServerPlayer player,
+                                                                           PlayerQuestData data,
+                                                                           ReputationTierSet ladder) {
+        MinecraftServer server = currentLevel.getServer();
+        ResourceLocation currentDim = currentLevel.dimension().location();
+        java.util.Map<ResourceLocation, ServerLevel> levelsByDim = new java.util.LinkedHashMap<>();
+        java.util.Map<ResourceLocation, Set<Integer>> idsByDim = new java.util.LinkedHashMap<>();
+        for (ServerLevel sl : server.getAllLevels()) {
+            ResourceLocation dim = sl.dimension().location();
+            levelsByDim.put(dim, sl);
+            Set<Integer> ids = new LinkedHashSet<>(
+                    dev.otectus.mcaquests.quest.reputation.QuestReputation
+                            .villageScores(server, player.getUUID(), dim).keySet());
+            ids.addAll(data.titles().villageIdsIn(dim));
+            if (!ids.isEmpty()) {
+                idsByDim.put(dim, ids);
+            }
+        }
+        // Include any dimension present in saved village titles whose ServerLevel is not currently loaded.
+        for (String compositeKey : data.titles().byVillage().keySet()) {
+            int sep = compositeKey.indexOf('|');
+            if (sep <= 0 || sep >= compositeKey.length() - 1) {
+                continue;
+            }
+            ResourceLocation dim = ResourceLocation.tryParse(compositeKey.substring(0, sep));
+            if (dim == null) {
+                continue;
+            }
+            try {
+                int vid = Integer.parseInt(compositeKey.substring(sep + 1));
+                idsByDim.computeIfAbsent(dim, k -> new LinkedHashSet<>()).add(vid);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        List<ResourceLocation> orderedDims = new ArrayList<>(idsByDim.keySet());
+        orderedDims.sort(java.util.Comparator.<ResourceLocation>comparingInt(d -> d.equals(currentDim) ? 0 : 1)
+                .thenComparing(ResourceLocation::toString));
+
+        List<JournalVillageEntry> entries = new ArrayList<>();
+        for (ResourceLocation dim : orderedDims) {
+            ServerLevel targetLevel = levelsByDim.get(dim);
+            List<Integer> sortedIds = new ArrayList<>(idsByDim.get(dim));
+            java.util.Collections.sort(sortedIds);
+            for (int villageId : sortedIds) {
+                if (targetLevel != null) {
+                    entries.add(villageEntry(targetLevel, player, data, ladder, villageId));
+                } else {
+                    entries.add(unloadedVillageEntry(server, dim, player, data, ladder, villageId));
+                }
+            }
+        }
+        return entries;
+    }
+
+    private static JournalVillageEntry unloadedVillageEntry(MinecraftServer server,
+                                                            ResourceLocation dimension,
+                                                            ServerPlayer player,
+                                                            PlayerQuestData data,
+                                                            ReputationTierSet ladder,
+                                                            int villageId) {
+        Component name = Component.translatable("mcaquests.journal.village_fallback", villageId);
+        var community = new dev.otectus.mcaquests.quest.reputation.QuestReputation.Community(dimension, villageId);
+        int rep = dev.otectus.mcaquests.quest.reputation.QuestReputation.score(server, player.getUUID(), community);
+        Component currentTier = Component.literal(ladder.tierFor(rep).name());
+        ReputationTier next = ladder.nextTier(rep).orElse(null);
+        Component nextTier = next != null ? Component.literal(next.name()) : Component.empty();
+        int nextThreshold = next != null ? next.threshold() : -1;
+        List<Component> titles = new ArrayList<>();
+        data.titles().forVillage(dimension, villageId).forEach(id -> titles.add(Titles.displayName(id)));
+        return new JournalVillageEntry(dimension, villageId, name, rep, currentTier, nextTier, nextThreshold, titles);
     }
 
     private static JournalVillageEntry villageEntry(ServerLevel level, ServerPlayer player,

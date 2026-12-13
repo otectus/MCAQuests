@@ -44,8 +44,10 @@ public final class PendingHeartsData extends SavedData {
     private static final String KEY_OWED = "owed";
     private static final String KEY_PLAYER = "player";
     private static final String KEY_AMOUNT = "amount";
+    private static final String KEY_UPDATED_TICK = "updated_tick";
 
     private final Map<UUID, Map<UUID, Integer>> owed = new LinkedHashMap<>();
+    private final Map<UUID, Long> updatedAt = new LinkedHashMap<>();
 
     public PendingHeartsData() {
     }
@@ -60,6 +62,11 @@ public final class PendingHeartsData extends SavedData {
      * pair whose running total reaches zero is removed — so equal and opposite grants leave no trace.
      */
     public void queue(UUID villager, UUID player, int amount) {
+        queue(villager, player, amount, -1L);
+    }
+
+    /** Variant recording the current game tick for bounded age eviction. */
+    public void queue(UUID villager, UUID player, int amount, long gameTime) {
         if (villager == null || player == null || amount == 0) {
             return;
         }
@@ -71,6 +78,9 @@ public final class PendingHeartsData extends SavedData {
         }
         if (perPlayer.isEmpty()) {
             owed.remove(villager);
+            updatedAt.remove(villager);
+        } else if (gameTime >= 0L) {
+            updatedAt.put(villager, gameTime);
         }
         setDirty();
     }
@@ -99,8 +109,44 @@ public final class PendingHeartsData extends SavedData {
         }
         if (perPlayer.isEmpty()) {
             owed.remove(villager);
+            updatedAt.remove(villager);
         }
         setDirty();
+    }
+
+    /**
+     * Evicts debts belonging to known-dead villagers, expired entries past {@code maxAgeTicks}, and
+     * oldest entries beyond {@code maxEntries}. Returns how many villager buckets were removed.
+     */
+    public int pruneDeadAndExpired(DeadGiversData deadGivers, long now, long maxAgeTicks, int maxEntries) {
+        int removed = 0;
+        var it = owed.entrySet().iterator();
+        while (it.hasNext()) {
+            UUID villager = it.next().getKey();
+            boolean dead = deadGivers != null && deadGivers.isDead(villager);
+            Long stamp = updatedAt.get(villager);
+            boolean expired = maxAgeTicks > 0L && stamp != null && stamp >= 0L && (now - stamp) > maxAgeTicks;
+            if (dead || expired) {
+                it.remove();
+                updatedAt.remove(villager);
+                removed++;
+            }
+        }
+        if (maxEntries > 0 && owed.size() > maxEntries) {
+            int excess = owed.size() - maxEntries;
+            var capIt = owed.entrySet().iterator();
+            while (capIt.hasNext() && excess > 0) {
+                UUID villager = capIt.next().getKey();
+                capIt.remove();
+                updatedAt.remove(villager);
+                removed++;
+                excess--;
+            }
+        }
+        if (removed > 0) {
+            setDirty();
+        }
+        return removed;
     }
 
     @Override
@@ -109,6 +155,10 @@ public final class PendingHeartsData extends SavedData {
         owed.forEach((villager, perPlayer) -> {
             CompoundTag entry = new CompoundTag();
             entry.putUUID(KEY_VILLAGER, villager);
+            Long stamp = updatedAt.get(villager);
+            if (stamp != null && stamp >= 0L) {
+                entry.putLong(KEY_UPDATED_TICK, stamp);
+            }
             ListTag debts = new ListTag();
             perPlayer.forEach((player, amount) -> {
                 CompoundTag debt = new CompoundTag();
@@ -146,6 +196,9 @@ public final class PendingHeartsData extends SavedData {
             }
             if (!perPlayer.isEmpty()) {
                 data.owed.put(villager, perPlayer);
+                if (entry.contains(KEY_UPDATED_TICK, Tag.TAG_LONG)) {
+                    data.updatedAt.put(villager, entry.getLong(KEY_UPDATED_TICK));
+                }
             }
         }
         return data;

@@ -1,0 +1,60 @@
+# MCA: Quests 2.0.0 Save & Datapack Migration Guide
+
+**Applies to:** Upgrading existing `1.9.x` (`1.20.1` Forge or `1.21.1` NeoForge, protocol `"21"`) worlds and custom datapacks to **MCA: Quests `2.0.0`** (protocol `"22"`).
+
+> [!WARNING]
+> Always take a full backup of `<world>/` before upgrading an active modded server across a major version. Clients and servers must match on protocol `"22"`.
+
+---
+
+## 1. World & Player Save Migration (`v1` -> `2.0.0`)
+
+### Player Capability / Attachment Data (`PlayerQuestData.SCHEMA_VERSION = 2`)
+
+- Existing `1.x` player saves (`schema_version = 1` or absent) load cleanly into `PlayerQuestData` with zero destructive resets (including automatic one-way `ForgeCaps` → `neoforge:attachments` migration via `ForgeCapsMigration` when moving a `1.20.1` Forge save onto `1.21.1` NeoForge):
+  - Active quests (`active`), completion history (`history`), titles (`titles`), stats (`stats`), offer sessions (`offers`), pending items (`pending_items`), external contracts (`external_contracts`), completion receipts (`completion_receipts`), held rewards (`held_rewards`), and Wayfinder selection (`guidance` / `known_places`) all preserve intact.
+  - New `2.0.0` optional fields (`knowledge_flags`, `profession_recognition`, `apprenticeships`, `trade_agreements`, `reward_tokens`) and per-quest `ActiveQuest.graphState` are omitted on serialization until used and default to empty/null when absent on disk.
+  - Unreadable active quest compounds are preserved verbatim in `unreadableActive` (instead of dropped) with a warning in `latest.log`.
+
+### World `SavedData` Additions
+
+On first load of a `1.9.x` world in `2.0.0`, existing `mcaquests_*.dat` files remain intact while the new Overworld `SavedData` files initialize lazily on demand:
+
+- `mcaquests_circumstances.dat` (`CircumstanceSavedData`)
+- `mcaquests_opportunities.dat` (`OpportunitySavedData`)
+- `mcaquests_narrative_events.dat` (`NarrativeEventSavedData`)
+- `mcaquests_delayed_consequences.dat` (`DelayedConsequenceSavedData`)
+- `mcaquests_npc_profiles.dat` (`NpcProfileSavedData`)
+- `mcaquests_npc_autonomy.dat` (`NpcAutonomySavedData`)
+- `mcaquests_world_history.dat` (`WorldHistorySavedData`)
+
+Legacy `1.9.2` situation dimension keys (`minecraft:overworld|<villageId>`) continue to upgrade automatically in `SituationSavedData`.
+
+---
+
+## 2. Removing or Changing Optional Companion Mods Mid-World
+
+MCA: Quests `2.0.0` ensures removing optional companion mods never corrupts world or player save data:
+
+- **Optional Integrations Removed (`Townstead`, `MCA Capitals`, `MCA: Kingdoms`, `MCA: Crime`, `MCA: Reputation`, `Runic*`, `Immersive*`):**
+  - Dependent quests/objectives/projects pause safely with baselines preserved (`QuestQuarantineTest` / `ContentOutageData`).
+  - Commission quality requirements fall back cleanly to vanilla durability/enchantment verification (`ItemQualityRegistry`).
+  - `ExternalContractApi` ledgers preserve pending delivery/completion receipts cleanly across restarts.
+- **Optional Mods Added Mid-World:** `CompatRegistry.reprobeAll(...)` runs on server load and `/reload`, activating newly installed bridges automatically and allowing `NarrativeDirector` / situation detectors to consume authoritative state from that tick forward.
+
+---
+
+## 3. Datapack Backward Compatibility & Recovery
+
+- Existing `format_version: 1` quests, templates, chains, projects, situations, dialogue pools, titles, and reputation ladders load unmodified without rewriting any JSON.
+- New emergent features (`circumstances/`, `profession_categories/`, `story_archetypes/`, `narrative_dialogue/`, `"narrative"` & `"graph"` quest fields) use `format_version: 2` optionally and degrade safely when omitted.
+- **Definition Drift & Orphaned References:**
+  - Use `/mcaquests validate` to inspect any cyclic graph, missing quest reference, or broken objective index introduced by pack edits.
+  - Run `/mcaquests repair narrative` (admin permission `3`) to cleanly retire live opportunities whose parent circumstance or quest definition was removed from datapacks and reset broken graph node pointers on online players' active quests without deleting unrelated quest progress.
+  - Use `/mcaquests quest rebase <player> <id>` for drifted objective lists on in-progress quests.
+
+---
+
+## 4. Network Protocol Change (`"21"` -> `"22"`)
+
+`QuestNetwork.PROTOCOL_VERSION` bumped from `"21"` (`1.9.x`) to `"22"` (`2.0.0`) to carry packets `33..37` (`S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`). World save files remain unaffected, but connecting clients and dedicated servers must both run `2.0.0`.

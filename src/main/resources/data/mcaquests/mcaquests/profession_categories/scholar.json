@@ -1,0 +1,19 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:scholar",
+  "category_key": "scholarship",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:librarian",
+    "mca:researcher"
+  ],
+  "item_tags": [
+    "minecraft:books"
+  ],
+  "skill_ids": [
+    "scholarship",
+    "lore",
+    "research"
+  ],
+  "base_weight": 12
+}

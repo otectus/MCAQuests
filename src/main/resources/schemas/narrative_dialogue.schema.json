@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcaquests.otectus.dev/schemas/narrative_dialogue.schema.json",
+  "title": "MCA: Quests Contextual Narrative Dialogue Template",
+  "type": "object",
+  "required": ["id", "line_key"],
+  "properties": {
+    "format_version": { "type": "integer", "minimum": 1, "default": 2 },
+    "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+    "enabled": { "type": "boolean", "default": true },
+    "circumstance_categories": { "type": "array", "items": { "type": "string" } },
+    "speaker_roles": { "type": "array", "items": { "type": "string" } },
+    "knowledge_scopes": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["direct_witness", "settlement_common", "profession_network", "rumor_hearsay", "faction_internal", "unknown"] }
+    },
+    "tone": { "type": "string", "default": "neutral" },
+    "line_key": { "type": "string", "minLength": 1 },
+    "rumor_frame_key": { "type": "string", "default": "mcaquests.dialogue.narrative.rumor_frame" },
+    "topic_tag": { "type": "string", "default": "general" },
+    "weight": { "type": "integer", "minimum": 1, "default": 10 }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:mage",
+  "category_key": "arcane",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:cleric",
+    "minecraft:librarian"
+  ],
+  "item_tags": [
+    "minecraft:enchanted_book"
+  ],
+  "skill_ids": [
+    "magic",
+    "enchanting",
+    "arcana"
+  ],
+  "base_weight": 11
+}

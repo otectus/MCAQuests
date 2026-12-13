@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:personal_rivalry",
+  "enabled": true,
+  "category": "social",
+  "default_scope": "npc",
+  "default_severity": 35,
+  "default_urgency": 35,
+  "default_duration_ticks": 48000,
+  "cooldown_ticks": 48000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "peace_brokered"
+      ]
+    }
+  ],
+  "contradiction_checks": [],
+  "potential_consequences": [
+    "peace_brokered",
+    "friendly_wager"
+  ],
+  "tags": [
+    "social",
+    "npc"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.personal_rivalry",
+  "description_key": "mcaquests.circumstance.mcaquests.personal_rivalry.desc"
+}

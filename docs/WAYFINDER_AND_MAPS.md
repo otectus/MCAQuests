@@ -128,7 +128,7 @@ All map integrations are **optional and client-side only** (master toggle: `mapW
 - Because Xaero third-party waypoints carry no dimension field, Xaero shows **only destinations in your current dimension**.
 - On Xaero-only installs, manual pins are explicitly labelled **session waypoints** (they last until you quit/disconnect and are never written to Xaero's saved files).
 
-### Map Atlases (`1.20-6.0.20` on Forge / `1.21-6.7.3` on NeoForge, pinned)
+### Map Atlases (`1.20-6.0.20` on Forge / `1.21-6.7.3` & `1.21-7.0.1` + Moonlight `3.9.6` on NeoForge)
 
 - Draws quest markers directly onto Map Atlases' **fullscreen atlas screen** (`mapAtlasesWorldMap`), **native minimap** (`mapAtlasesMinimap`), **held atlas item** (`mapAtlasesInHand`), and a primary **rim arrow** (`mapAtlasesPrimaryEdgeArrow`).
 - Adds a **Quest destinations** list button and **Focus followed quest** button to the fullscreen atlas screen; clicking a marker opens the list or **Map actions** (`Show in atlas` and `Save pin in Map Atlases`).

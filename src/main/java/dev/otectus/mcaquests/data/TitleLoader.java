@@ -57,6 +57,11 @@ public final class TitleLoader extends SimpleJsonResourceReloadListener {
 
         for (Map.Entry<ResourceLocation, JsonElement> entry : files.entrySet()) {
             ResourceLocation fileId = entry.getKey();
+            var refusal = FormatVersion.refusal(entry.getValue());
+            if (refusal.isPresent()) {
+                recordError(errors, strict, "Title '" + fileId + "': " + refusal.get());
+                continue;
+            }
             dev.otectus.mcaquests.data.StrictCodecs.parse(TitleDefinition.CODEC, JsonOps.INSTANCE, entry.getValue(), message -> recordError(errors, strict, "Title '" + fileId + "': " + message))
                     .ifPresent(def -> {
                         if (TitleValidator.validate(fileId, def, errors)) {

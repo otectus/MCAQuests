@@ -1,0 +1,10 @@
+{
+  "profession.artisan_commissions.master_smith": "Master Smithing",
+  "quest.artisan_commissions.masterwork_blade_order.title": "Masterwork Commission: Ceremonial Blade",
+  "quest.artisan_commissions.masterwork_blade_order.offer": "A patron has asked for a ceremonial steel blade of unblemished condition. Can your forge meet the mark?",
+  "quest.artisan_commissions.masterwork_blade_order.accept": "Measure twice before the final quench, and return once we finalize delivery terms.",
+  "quest.artisan_commissions.masterwork_blade_order.decline": "Understood — another smith may claim the commission.",
+  "quest.artisan_commissions.masterwork_blade_order.in_progress": "Bring an iron sword in pristine shape, then discuss the guild ledger.",
+  "quest.artisan_commissions.masterwork_blade_order.ready": "Balance, edge, and polish — fit for the guild hall!",
+  "quest.artisan_commissions.masterwork_blade_order.complete": "Word of your workmanship will travel far across neighboring markets."
+}

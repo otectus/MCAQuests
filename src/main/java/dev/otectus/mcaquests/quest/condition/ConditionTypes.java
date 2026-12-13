@@ -10,12 +10,14 @@ import dev.otectus.mcaquests.quest.condition.composite.AnyOfCondition;
 import dev.otectus.mcaquests.quest.condition.composite.NotCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.AdvancementCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.AgeGroupCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.ApprenticeshipCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.BiomeCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalAllegianceCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalInterregnumCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalPresentCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalRelationCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalRoleCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.CircumstanceActiveCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CompatCapabilityCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.DimensionCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.FtbqChapterCompletedCondition;
@@ -26,6 +28,7 @@ import dev.otectus.mcaquests.quest.condition.leaf.GiverDistanceFromVillageCondit
 import dev.otectus.mcaquests.quest.condition.leaf.HasHomeCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.HealthBelowCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.HeartsCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.KnowledgeFlagCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadAvailableCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadBuildingCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadProfessionTrackCondition;
@@ -38,9 +41,11 @@ import dev.otectus.mcaquests.quest.condition.leaf.IsFamilyMemberCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.IsPlayerSpouseCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.ItemHeldCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.MoodCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.NpcMotivationCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.PersonalityCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.PlayerLevelCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.ProfessionCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.ProfessionRecognitionCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.QuestAbandonedCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.QuestDeclinedCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.QuestCompletedCondition;
@@ -54,6 +59,7 @@ import dev.otectus.mcaquests.quest.condition.leaf.TimeCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.VillageMemberCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.VillageReputationCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.WeatherCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.WorldHistoryCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.KingdomStandingCondition;
 import net.minecraft.resources.ResourceLocation;
 
@@ -232,6 +238,20 @@ public final class ConditionTypes {
             register("capital_relation", CapitalRelationCondition.CODEC);
     public static final QuestConditionType<CapitalInterregnumCondition> CAPITAL_INTERREGNUM =
             register("capital_interregnum", CapitalInterregnumCondition.CODEC);
+
+    // 2.0.0 — Emergent narrative, history, profession recognition, and NPC motivation conditions.
+    public static final QuestConditionType<CircumstanceActiveCondition> CIRCUMSTANCE_ACTIVE =
+            register("circumstance_active", CircumstanceActiveCondition.CODEC);
+    public static final QuestConditionType<WorldHistoryCondition> WORLD_HISTORY =
+            register("world_history", WorldHistoryCondition.CODEC);
+    public static final QuestConditionType<KnowledgeFlagCondition> KNOWLEDGE_FLAG =
+            register("knowledge_flag", KnowledgeFlagCondition.CODEC);
+    public static final QuestConditionType<ProfessionRecognitionCondition> PROFESSION_RECOGNITION =
+            register("profession_recognition", ProfessionRecognitionCondition.CODEC);
+    public static final QuestConditionType<ApprenticeshipCondition> APPRENTICESHIP =
+            register("apprenticeship", ApprenticeshipCondition.CODEC);
+    public static final QuestConditionType<NpcMotivationCondition> NPC_MOTIVATION =
+            register("npc_motivation", NpcMotivationCondition.CODEC);
 
     public static final Codec<QuestConditionType<?>> TYPE_CODEC = ResourceLocation.CODEC.flatXmap(
             id -> {

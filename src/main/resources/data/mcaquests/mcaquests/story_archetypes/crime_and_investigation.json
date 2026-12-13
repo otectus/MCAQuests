@@ -1,0 +1,94 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:crime_and_investigation",
+  "enabled": true,
+  "category": "crime",
+  "lifestyle_tags": [
+    "investigation",
+    "combat"
+  ],
+  "profession_categories": [
+    "guard",
+    "scholar",
+    "criminal"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:criminal_activity"
+  ],
+  "trigger_motivations": [
+    "safety"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "guard"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 13,
+  "opportunities": [
+    {
+      "approach": "bounty_warrant",
+      "quest": "mcaquests:mercenary_bounty",
+      "competing_group": "crime_track",
+      "ownership": "competitive",
+      "discovery_channel": "noticeboard",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 3,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "guard",
+        "scholar",
+        "criminal"
+      ]
+    },
+    {
+      "approach": "ledger_census",
+      "quest": "mcaquests:librarian_take_the_census",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "guard",
+        "scholar",
+        "criminal"
+      ]
+    },
+    {
+      "approach": "watch_report",
+      "quest": "mcaquests:guard_carry_word_home",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "guard",
+        "scholar",
+        "criminal"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_watch_apprehended",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

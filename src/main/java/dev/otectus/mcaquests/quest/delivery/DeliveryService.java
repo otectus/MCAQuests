@@ -208,6 +208,9 @@ public final class DeliveryService {
                 continue;
             }
             QuestDefinition def = active.resolve(base);
+            if (QuestManager.isActiveQuestGiverProfessionKnownInvalid(player, active, def)) {
+                continue;
+            }
             List<QuestObjective> objectives = def.objectives();
             for (int i = 0; i < objectives.size(); i++) {
                 Obligation obligation = Obligation.of(objectives.get(i), i).orElse(null);
@@ -242,6 +245,9 @@ public final class DeliveryService {
                 continue;
             }
             QuestDefinition def = active.resolve(base);
+            if (QuestManager.isActiveQuestGiverProfessionKnownInvalid(player, active, def)) {
+                continue;
+            }
             List<QuestObjective> objectives = def.objectives();
             for (int i = 0; i < objectives.size(); i++) {
                 Obligation obligation = Obligation.of(objectives.get(i), i).orElse(null);
@@ -471,6 +477,9 @@ public final class DeliveryService {
         }
         QuestDefinition base = QuestDefinitions.resolve(active.questId()).orElse(null);
         if (base == null) {
+            return Outcome.of(DeliveryResult.STALE_REQUEST);
+        }
+        if (QuestManager.reconcileActiveQuestGiverProfession(player, active, data, true)) {
             return Outcome.of(DeliveryResult.STALE_REQUEST);
         }
         QuestDefinition def = active.resolve(base);

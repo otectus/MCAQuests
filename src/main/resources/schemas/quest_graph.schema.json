@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcaquests.otectus.dev/schemas/quest_graph.schema.json",
+  "title": "MCA: Quests Branching Quest Graph",
+  "type": "object",
+  "required": ["entry", "nodes"],
+  "properties": {
+    "entry": { "type": "string", "minLength": 1 },
+    "allow_dynamic_substitution": { "type": "boolean", "default": true },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title_key": { "type": "string" },
+          "summary_key": { "type": "string" },
+          "execution_mode": { "type": "string", "enum": ["sequential", "parallel", "optional"], "default": "sequential" },
+          "objective_mode": { "type": "string", "enum": ["all", "any", "weighted"], "default": "all" },
+          "required_count": { "type": "integer", "minimum": 0, "default": 0 },
+          "objective_indices": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label_key"],
+              "properties": {
+                "id": { "type": "string" },
+                "label_key": { "type": "string" },
+                "tooltip_key": { "type": "string" },
+                "condition": { "type": "object" },
+                "skill_check": {
+                  "type": "object",
+                  "required": ["skill"],
+                  "properties": {
+                    "skill": { "type": "string" },
+                    "min_level": { "type": "integer", "minimum": 1, "default": 1 },
+                    "mode": { "type": "string", "enum": ["require", "bonus"], "default": "require" },
+                    "success_tag": { "type": "string" },
+                    "fail_tag": { "type": "string" }
+                  }
+                },
+                "next_node": { "type": "string" },
+                "outcome": { "type": "string", "enum": ["none", "success", "partial_success", "negotiated", "failed", "abandoned", "circumstance_obsolete"], "default": "none" },
+                "consequences": { "type": "array", "items": { "$ref": "#/$defs/consequence" } }
+              }
+            }
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["target"],
+              "properties": {
+                "target": { "type": "string" },
+                "trigger": { "type": "string", "enum": ["all_required_complete", "any_objective_complete", "time_elapsed", "circumstance_changed", "condition_met", "player_choice"], "default": "all_required_complete" },
+                "priority": { "type": "integer", "default": 0 },
+                "elapsed_ticks": { "type": "integer", "minimum": 0, "default": 0 },
+                "condition": { "type": "object" },
+                "circumstance_status": { "type": "string" },
+                "consequences": { "type": "array", "items": { "$ref": "#/$defs/consequence" } }
+              }
+            }
+          },
+          "substitutions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["target_objective"],
+              "properties": {
+                "when_circumstance_status": { "type": "string" },
+                "when_circumstance_type": { "type": "string" },
+                "condition": { "type": "object" },
+                "target_objective": { "type": "integer", "minimum": 0 },
+                "replacement_objective": { "type": "integer", "default": -1 },
+                "message_key": { "type": "string" }
+              }
+            }
+          },
+          "terminal_outcome": { "type": "string", "enum": ["none", "success", "partial_success", "negotiated", "failed", "abandoned", "circumstance_obsolete"], "default": "none" },
+          "consequences": { "type": "array", "items": { "$ref": "#/$defs/consequence" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "consequence": {
+      "type": "object",
+      "properties": {
+        "delay_ticks": { "type": "integer", "minimum": 0, "default": 0 },
+        "outcome_tag": { "type": "string" },
+        "circumstance_progress_delta": { "type": "integer" },
+        "circumstance_severity_delta": { "type": "integer" },
+        "history_category": { "type": "string" },
+        "reputation_delta": { "type": "integer" },
+        "follow_up_archetype": { "type": "string" },
+        "knowledge_flag": { "type": "string" },
+        "message_key": { "type": "string" }
+      }
+    }
+  }
+}

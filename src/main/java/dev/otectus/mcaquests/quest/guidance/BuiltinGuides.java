@@ -231,6 +231,29 @@ public final class BuiltinGuides {
                 t("mcaquests.guide.ftbq_complete_quest.how", o.describe()),
                 t("mcaquests.guide.ftbq_complete_quest.counts")));
 
+        reg(ObjectiveTypes.PROFESSION_COMMISSION, o -> GuideProfile.anywhere(
+                o.consume() ? GuideVerb.DELIVER : GuideVerb.CRAFT,
+                ProgressUnit.ITEMS,
+                ProgressKind.POSSESSION,
+                t("mcaquests.guide.profession_commission.how", o.count(), o.target().describe()),
+                t("mcaquests.guide.profession_commission.counts")),
+                (context, o, guide) -> suggestedSource(guide, o.source()));
+
+        reg(ObjectiveTypes.INVESTIGATE_CLUE, o -> GuideProfile.at(
+                GuideVerb.TALK, ProgressUnit.CLUES, ProgressKind.ACCUMULATED,
+                t("mcaquests.guide.investigate_clue.how", o.count(), o.clueTag()),
+                t("mcaquests.guide.investigate_clue.counts")));
+
+        reg(ObjectiveTypes.SOCIAL_ACTIVITY, o -> GuideProfile.at(
+                GuideVerb.TALK, ProgressUnit.CONVERSATIONS, ProgressKind.ACCUMULATED,
+                t("mcaquests.guide.social_activity.how", o.count(), o.activityTag()),
+                t("mcaquests.guide.social_activity.counts")));
+
+        reg(ObjectiveTypes.NEGOTIATE_AGREEMENT, o -> GuideProfile.at(
+                GuideVerb.TALK, ProgressUnit.CONVERSATIONS, ProgressKind.ACCUMULATED,
+                t("mcaquests.guide.negotiate_agreement.how", o.topicTag(), o.counterparty().describe()),
+                t("mcaquests.guide.negotiate_agreement.counts")));
+
         // ---------------------------------------------------------------- travel, places, building
         reg(ObjectiveTypes.VISIT_BIOME, o -> GuideProfile.at(GuideVerb.ENTER, ProgressUnit.VISITS,
                 ProgressKind.ONCE,

@@ -1,0 +1,10 @@
+{
+  "format_version": 2,
+  "id": "artisan_commissions:master_smith",
+  "category_key": "artisan_smithing",
+  "combat": false,
+  "villager_professions": ["minecraft:weaponsmith", "minecraft:armorer", "minecraft:toolsmith"],
+  "item_tags": ["minecraft:swords", "minecraft:tools"],
+  "skill_ids": ["smithing", "blacksmithing"],
+  "base_weight": 14
+}

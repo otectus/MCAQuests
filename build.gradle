@@ -999,6 +999,20 @@ def apiReadModel = [
         'dev/otectus/mcaquests/state/PlayerTitles',
         'dev/otectus/mcaquests/state/ProgressionStats',
         'dev/otectus/mcaquests/state/TrackedQuest',
+        // --- 2.0.0 emergent narrative read-only schema & active graph state reached through QuestDefinition/ActiveQuest ---
+        'dev/otectus/mcaquests/narrative/graph/QuestNarrativeMeta',
+        'dev/otectus/mcaquests/narrative/graph/QuestGraphDefinition',
+        'dev/otectus/mcaquests/narrative/graph/QuestGraphNode',
+        'dev/otectus/mcaquests/narrative/graph/BranchTransition',
+        'dev/otectus/mcaquests/narrative/graph/NarrativeChoice',
+        'dev/otectus/mcaquests/narrative/graph/SkillCheckSpec',
+        'dev/otectus/mcaquests/narrative/graph/NarrativeConsequenceSpec',
+        'dev/otectus/mcaquests/narrative/graph/ObjectiveSubstitutionRule',
+        'dev/otectus/mcaquests/narrative/graph/ObjectiveMode',
+        'dev/otectus/mcaquests/narrative/graph/NodeExecutionMode',
+        'dev/otectus/mcaquests/narrative/graph/OutcomeKind',
+        'dev/otectus/mcaquests/narrative/graph/TransitionTrigger',
+        'dev/otectus/mcaquests/narrative/graph/ActiveGraphState',
 ]
 
 def apiExports = ['dev/otectus/mcaquests/api/**'] + apiReadModel.collectMany { [it + '.class', it + '$*.class'] }

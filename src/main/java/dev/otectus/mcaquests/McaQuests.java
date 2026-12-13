@@ -72,6 +72,13 @@ public final class McaQuests {
         ConditionTypes.bootstrap();
         ProjectObjectiveTypes.bootstrap();
         SituationTriggerTypes.bootstrap();
+        dev.otectus.mcaquests.narrative.event.NarrativeEventTypes.bootstrap();
+        event.enqueueWork(dev.otectus.mcaquests.narrative.opportunity.OpportunityManager::bootstrap);
+        event.enqueueWork(dev.otectus.mcaquests.narrative.graph.QuestGraphEngine::bootstrap);
+        event.enqueueWork(dev.otectus.mcaquests.narrative.npc.NpcAutonomyEngine::bootstrap);
+        event.enqueueWork(dev.otectus.mcaquests.narrative.npc.NpcMotivationEngine::bootstrap);
+        event.enqueueWork(dev.otectus.mcaquests.narrative.history.WorldHistoryService::bootstrap);
+        event.enqueueWork(dev.otectus.mcaquests.narrative.dialogue.NarrativeDialogueComposer::bootstrap);
         event.enqueueWork(QuestNetwork::register);
         // Choose the reputation backend once every mod has loaded, so ModList is authoritative. This
         // is the only place the optional MCA: Reputation integration is ever switched on; without the
@@ -88,5 +95,13 @@ public final class McaQuests {
         // one ModList check and nothing else (Townstead spec 3.2).
         event.enqueueWork(dev.otectus.mcaquests.compat.TownsteadCompat::init);
         event.enqueueWork(dev.otectus.mcaquests.compat.HarvestAndChopCompat::init);
+        event.enqueueWork(dev.otectus.mcaquests.compat.kingdoms.KingdomNarrativeBridge::init);
+        event.enqueueWork(dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge::init);
+        event.enqueueWork(dev.otectus.mcaquests.compat.runic.RunicSkillsCompat::init);
+        event.enqueueWork(dev.otectus.mcaquests.compat.runic.RunicClassesCompat::init);
+        event.enqueueWork(dev.otectus.mcaquests.compat.runic.RunicRacesCompat::init);
+        event.enqueueWork(dev.otectus.mcaquests.compat.runic.RunicGodsCompat::init);
+        event.enqueueWork(dev.otectus.mcaquests.compat.runic.RpgLoreCompat::init);
+        event.enqueueWork(dev.otectus.mcaquests.compat.immersive.ImmersiveCraftingCompat::init);
     }
 }

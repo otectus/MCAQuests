@@ -119,3 +119,33 @@ MCA: Quests separates **bringing goods**, **showing goods**, **crafting/catching
   - `heal_entity` counts right-clicking a hurt villager (never at full health) with the specified remedy item.
   - `cure_villager` watches a zombie-infected MCA villager until cured.
 - **Missing relatives (`find_missing_relative`):** Searches for kin who are alive in the family tree with no entity anywhere in the world or on any village roll. When you enter the target biome/structure at the required distance, the missing villager materializes nearby with their real name, UUID, and family links intact—walk close (`discover_radius`) to complete the search.
+- **2.0.0 Non-combat & narrative objectives:**
+  - `profession_commission`: Craft or supply commissioned goods meeting optional item quality/condition criteria for an artisan or merchant.
+  - `investigate_clue`: Inspect clues, landmarks, or witnesses tagged by `clue_tag`.
+  - `social_activity`: Participate in shared gatherings or informal outings (`activity_tag`, integrates with `SocialActivityProvider` when present).
+  - `negotiate_agreement`: Settle disputes or trade terms with a counterparty (`topic_tag`, integrating skill checks or dialogue negotiation).
+
+---
+
+## Dynamic Opportunities & Branching Quest Graphs (`2.0.0`)
+
+On `1.20.1` Forge (`2.0.0`) and `1.21.1` NeoForge (`2.0.0`), quests also spawn from persistent **world circumstances** and support multi-path branching choices. See [Circumstances & Narrative](CIRCUMSTANCES_AND_NARRATIVE.md) for the full director specification.
+
+### Dynamic opportunities (`World & Opportunities` tab)
+
+Open the **World & Opportunities** tab (`OpportunitiesScreen`) in your Quest Book to browse active settlement affairs and available opportunities across five ownership models and six discovery channels:
+
+- **5 ownership modes (`OpportunityOwnership`):**
+  1. `personal` — Claimed privately by one player.
+  2. `shared_cooperative` — Multiple players can join together (up to `maxParticipants`, default `maxCooperativeParticipants = 4`).
+  3. `settlement_exclusive` — First qualified player in the settlement claims the sole slot.
+  4. `faction_exclusive` — Reserved for one player or aligned faction member.
+  5. `competitive` — Multiple players compete to resolve the opportunity; completing or claiming an exclusive `competing_group` retires rival sibling opportunities atomically.
+- **6 discovery channels (`DiscoveryChannel`):** `direct_offer` (villager menu), `conversation` (dialogue prompts), `noticeboard` (Opportunities tab), `correspondence` (mail/commissions), `exploration` (field/ruin discoveries withheld until explored), and `autonomous_rumor`.
+
+### Branching quest graphs (`QuestGraphEngine`)
+
+Quests with an optional `narrative.graph` (`QuestGraphDefinition`) advance across a validated Directed Acyclic Graph:
+- **Interactive decisions (`NarrativeChoice`):** When an active node offers choices, **Quest Details** (`QuestDetailScreen`) renders interactive decision buttons (`C2SSelectQuestChoicePacket`), optionally gated by `QuestCondition`s or `SkillCheckSpec` (`require` or `advantage` modes).
+- **Dynamic substitutions (`ObjectiveSubstitutionRule`):** If a linked circumstance shifts state mid-quest (for example a crisis resolves before you arrive), `ObjectiveSubstitutionRule` automatically swaps objectives to match the new world situation.
+- **Delayed consequences (`DelayedConsequenceSavedData`):** Choices and transitions can schedule persisted delayed consequences (`delay_ticks > 0`) that fire across server restarts and dimension changes, updating circumstances, reputation, knowledge flags, or `WorldHistoryService`.

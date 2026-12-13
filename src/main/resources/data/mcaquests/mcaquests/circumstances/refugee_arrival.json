@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:refugee_arrival",
+  "enabled": true,
+  "category": "migration",
+  "default_scope": "settlement",
+  "default_severity": 55,
+  "default_urgency": 60,
+  "default_duration_ticks": 72000,
+  "cooldown_ticks": 60000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "shelter_relief"
+      ]
+    }
+  ],
+  "contradiction_checks": [],
+  "potential_consequences": [
+    "shelter_relief",
+    "grain_resupply"
+  ],
+  "tags": [
+    "migration",
+    "settlement"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.refugee_arrival",
+  "description_key": "mcaquests.circumstance.mcaquests.refugee_arrival.desc"
+}

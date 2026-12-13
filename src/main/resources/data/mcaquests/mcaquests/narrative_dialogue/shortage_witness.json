@@ -1,0 +1,23 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:shortage_witness",
+  "enabled": true,
+  "circumstance_categories": [
+    "food_supply",
+    "resource_shortage",
+    "economy"
+  ],
+  "speaker_roles": [
+    "producer",
+    "merchant"
+  ],
+  "knowledge_scopes": [
+    "direct_witness",
+    "settlement_common"
+  ],
+  "tone": "concerned",
+  "line_key": "mcaquests.dialogue.narrative.template.shortage_witness",
+  "rumor_frame_key": "mcaquests.dialogue.narrative.rumor_frame",
+  "topic_tag": "supply",
+  "weight": 14
+}

@@ -1,0 +1,20 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:explorer",
+  "category_key": "exploration",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:cartographer",
+    "mca:adventurer"
+  ],
+  "item_tags": [
+    "minecraft:filled_map",
+    "minecraft:compass"
+  ],
+  "skill_ids": [
+    "exploration",
+    "navigation",
+    "cartography"
+  ],
+  "base_weight": 12
+}
