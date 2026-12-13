@@ -1,0 +1,19 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:architect",
+  "category_key": "construction",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:mason",
+    "mca:architect"
+  ],
+  "item_tags": [
+    "minecraft:stone_bricks"
+  ],
+  "skill_ids": [
+    "architecture",
+    "building",
+    "masonry"
+  ],
+  "base_weight": 12
+}

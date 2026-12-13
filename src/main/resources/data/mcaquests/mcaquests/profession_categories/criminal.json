@@ -1,0 +1,19 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:criminal",
+  "category_key": "underground",
+  "combat": false,
+  "villager_professions": [
+    "mca:outlaw",
+    "mca:bandit"
+  ],
+  "item_tags": [
+    "minecraft:tripwire_hook"
+  ],
+  "skill_ids": [
+    "stealth",
+    "lockpicking",
+    "smuggling"
+  ],
+  "base_weight": 9
+}

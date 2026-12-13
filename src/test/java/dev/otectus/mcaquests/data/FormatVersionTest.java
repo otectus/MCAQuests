@@ -14,16 +14,17 @@ class FormatVersionTest {
     }
 
     @Test
-    @DisplayName("absent or 1 reads as always")
+    @DisplayName("absent, 1, or 2 reads cleanly")
     void currentFormatReads() {
         assertTrue(!refused("{\"id\":\"a:b\"}"));
         assertTrue(!refused("{\"format_version\":1}"));
+        assertTrue(!refused("{\"format_version\":2}"));
     }
 
     @Test
     @DisplayName("a newer format, zero, a fraction or a string is refused")
     void otherFormatsAreRefused() {
-        assertTrue(refused("{\"format_version\":2}"));
+        assertTrue(refused("{\"format_version\":3}"));
         assertTrue(refused("{\"format_version\":0}"));
         assertTrue(refused("{\"format_version\":1.5}"));
         assertTrue(refused("{\"format_version\":\"1\"}"));

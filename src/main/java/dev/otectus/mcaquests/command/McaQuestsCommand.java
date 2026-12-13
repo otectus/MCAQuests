@@ -167,6 +167,14 @@ public final class McaQuestsCommand {
                 .then(Commands.literal("export-schema")
                         .requires(src -> src.hasPermission(3))
                         .executes(McaQuestsCommand::exportSchema))
+                .then(NarrativeCommands.narrativeCommand())
+                .then(NarrativeCommands.circumstanceCommand())
+                .then(NarrativeCommands.eventCommand())
+                .then(NarrativeCommands.opportunityCommand())
+                .then(NarrativeCommands.graphCommand())
+                .then(NarrativeCommands.npcCommand())
+                .then(NarrativeCommands.historyCommand())
+                .then(NarrativeCommands.repairCommand())
                 .then(Commands.literal("debug")
                         .requires(src -> src.hasPermission(2))
                         .then(Commands.literal("villager")
@@ -1108,18 +1116,41 @@ public final class McaQuestsCommand {
         return 1;
     }
 
+    private static final String[] BUNDLED_SCHEMAS = {
+            "circumstance_type.schema.json",
+            "profession_category.schema.json",
+            "story_archetype.schema.json",
+            "narrative_dialogue.schema.json",
+            "quest_graph.schema.json",
+            "quest.schema.json",
+            "situation.schema.json"
+    };
+
     private static int exportSchema(CommandContext<CommandSourceStack> ctx) {
         Path dir = FMLPaths.CONFIGDIR.get().resolve(McaQuests.MOD_ID);
         Path file = dir.resolve("example_quest.json");
+        Path schemaDir = dir.resolve("schemas");
+        int copied = 0;
         try {
             Files.createDirectories(dir);
             Files.writeString(file, EXAMPLE_QUEST);
+            Files.createDirectories(schemaDir);
+            for (String schemaName : BUNDLED_SCHEMAS) {
+                try (java.io.InputStream in = McaQuestsCommand.class.getResourceAsStream("/schemas/" + schemaName)) {
+                    if (in != null) {
+                        Files.write(schemaDir.resolve(schemaName), in.readAllBytes());
+                        copied++;
+                    }
+                }
+            }
         } catch (IOException e) {
-            ctx.getSource().sendFailure(Component.literal("Failed to write example quest: " + e.getMessage()));
+            ctx.getSource().sendFailure(Component.literal("Failed to write schemas: " + e.getMessage()));
             return 0;
         }
+        int finalCopied = copied;
         ctx.getSource().sendSuccess(() -> Component.literal(
-                "Wrote an annotated example quest to " + file + " (see DATAPACK.md for the full field reference)."), false);
+                "Wrote example quest to " + file + " and " + finalCopied + " draft-2020-12 schema(s) to "
+                        + schemaDir + " (see DATAPACK.md)."), false);
         return 1;
     }
 

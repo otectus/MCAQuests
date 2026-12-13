@@ -1,0 +1,18 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:jeweler",
+  "category_key": "crafting_jewelry",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:mason",
+    "minecraft:librarian"
+  ],
+  "item_tags": [
+    "forge:gems"
+  ],
+  "skill_ids": [
+    "jewelry",
+    "gemcraft"
+  ],
+  "base_weight": 10
+}

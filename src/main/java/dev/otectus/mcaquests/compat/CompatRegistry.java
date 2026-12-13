@@ -60,6 +60,14 @@ public final class CompatRegistry {
         registry.register(new BountifulCompat());
         registry.register(new CapitalsCompat());
         registry.register(new CrimeCompatProvider());
+        registry.register(new dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge());
+        registry.register(new dev.otectus.mcaquests.compat.runic.RunicSkillsCompat());
+        registry.register(new dev.otectus.mcaquests.compat.runic.RunicClassesCompat());
+        registry.register(new dev.otectus.mcaquests.compat.runic.RunicRacesCompat());
+        registry.register(new dev.otectus.mcaquests.compat.runic.RunicGodsCompat());
+        registry.register(new dev.otectus.mcaquests.compat.runic.RpgLoreCompat());
+        registry.register(new dev.otectus.mcaquests.compat.immersive.ImmersiveCraftingCompat());
+        FutureIntegrationContracts.registerAll(registry);
     }
 
     /** Adds a provider, replacing any earlier one with the same {@link CompatProvider#id()}. */

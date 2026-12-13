@@ -4,17 +4,19 @@ Every difference between this port and the Forge 1.20.1 tree at `../../MCAQuests
 family rule is that this tree mirrors every change made there; anything that does not is listed here as
 **pending** (owed, not yet ported), **not ported** (a recorded decision), or a **loader adaptation** (the
 same behaviour, built the way 1.21.1 and NeoForge require). Compiled from a file-level comparison of
-both working trees through `1.9.2` (updated 2026-12-05).
+both working trees through `1.9.3` (updated 2026-12-09).
 
 ## Numbers
 
 | | Forge 1.20.1 | This port |
 |---|---|---|
-| `mod_version` | 1.9.2 | 1.9.2 |
-| Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"21"` | `"21"` |
-| Townstead API pin (`townstead_api_commit`) | `c0c1634` (`0.8.x` `api.v1`) | `c0c1634` (`0.8.x` `api.v1`, verified on `0.8.1+1.21.1`) |
-| MCA range | `[7.6,8)` | `[7.7,8)` |
-| Shipped locales | 4 (`4,190` keys each) | 4 (`4,172` keys each; differs only by 18 Forge-only MCA: Kingdoms keys) |
+| `mod_version` | `2.0.0` | `2.0.0` |
+| Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"22"` | `"22"` |
+| Townstead API pin (`townstead_api_commit`) | `32499d7` (`0.8.1` `api.v1`) | `32499d7` (`0.8.1` `api.v1`, verified on `0.8.1+1.21.1`) |
+| MCA range | `[7.6,8)` | `[7.7,8)` (verified through `7.8.2+1.21.1`, 5-version probe fleet) |
+| FTB Quests pin / range | `2001.21.x` | `2101.1.41` (`[2101.1.37,)`, boolean `Reward#claim`) |
+| Vendored sibling APIs | `mcareputation 0.6.6`, `mcacrime 0.9.7` | `mcareputation 0.6.6`, `mcacrime 0.9.7` (`libs/api/`, checksum-verified) |
+| Shipped locales | 4 (`4,357` keys each) | 4 (`4,339` keys each; differs only by the 18 Forge-only MCA: Kingdoms keys) |
 
 ## Features the port does not have
 
@@ -194,3 +196,26 @@ All non-Kingdoms `1.9.1` and `1.9.2` features, durability hardening, modpack bri
 | Engine, Situations, Projects, Objectives, Guidance, UI & Commands hardening (`1.9.2`) | Mirrored across `PendingItemRewards`, `ItemRewardDelivery`, `InventoryTransfer`, `DonateItemObjective`, `ObtainItemObjective`, `ItemDeliveryObjective`, `EscortEntityObjective`, `SituationInstance`/`SituationSavedData`/`SituationManager`/`SituationFocus`, `DynamicOfferSource`, `TownsteadSpiritTrigger`, `ProjectManager`/`ProjectValidator`/`ProjectDataLoader`, `ReputationTierLoader`, `TitleLoader`, `TownsteadLifecycle`, `ResolveIncidentReward`, `GuidancePlanner`/`ActionLens`/`BuiltinGuides`/`TurnInCandidates`/`ProgressLog`/`GuidanceService`, `McaQuestsClientApi`/`McaScreenButtons`/`PanelGeometry`/screens/markers, and `McaQuestsCommand` |
 | Data & 4-locale parity (`en_us`, `es_es`, `pt_br`, `zh_cn`) | All non-Kingdoms `data/mcaquests/mcaquests/**` files are byte-identical to Forge `1.9.2`; all four locales ship complete at `4,172` keys (`LocaleParityTest` enforces zero missing keys), and `datapack_samples/02_market_day_templates/` ships all four locales (`es_es`, `pt_br`, `zh_cn`, `README.md`) |
 | Unit tests & `1.21.1` live companion probes | Added `CompanionContractsTest`, `NumismaticPurseBridgeTest`, `DonateItemProtectionTest`, and `ExternalContractLedgerTest`; `verifyNeoQuestArchive`, `verifyApiJar`, `jarSmokeCheck`, and live `1.21.1` companion probes pass against `townstead-0.7.7+1.21.1.jar`, `townstead-0.8.1+1.21.1.jar` (typed `api.v1`), `journeymap-neoforge-1.21.1-6.0.9.jar`, and `mcacapitals-1.3.5.jar` |
+
+## 1.9.3 Parity
+
+Villager profession-change quest and offer reconciliation is mirrored in full without Forge-only `InstitutionalCommissionBridge` cancellation hooks:
+
+| Change | Here |
+| --- | --- |
+| Shared eligibility, offer pruning & active quest withdrawal (`ProfessionEligibility`, `VillagerProfessionsData`, `OfferSession`, `OfferSessionService`, `QuestManager`, `DeliveryService`, `QuestProgressEvents`) | Mirrored identically using NeoForge `SavedData.Factory` + `HolderLookup.Provider` on `VillagerProfessionsData` (`"mcaquests_villager_professions"`) |
+| Live transition & save-load hooks (`VillagerProfessionMixin`, `VillagerProfessionEvents`), localization (`mcaquests.message.giver_profession_changed`), and regression tests (`ProfessionEligibilityTest`, `OfferSessionProfessionChangeTest`, `ProfessionChangeReconcileTest`) | Mirrored using NeoForge `EventBusSubscriber` / `EntityJoinLevelEvent` and `PacketDistributor.sendToPlayer(..., QuestMenusStaleS2CPacket.INSTANCE)` |
+
+## 2.0.0 Parity
+
+All non-Kingdoms `2.0.0` emergent storytelling systems, datapack formats, Runecraft RPG / Immersive bridges, API contracts, UI tabs, and dependency compatibility upgrades are mirrored in full:
+
+| Change | Here |
+| --- | --- |
+| Toolchain & dependency upgrades | NeoForge `21.1.268` (`@SuppressWarnings("removal")` on `MOD`-bus subscribers), ModDevGradle `2.0.150`, MCA Reborn `7.8.2+1.21.1` (`McaHandles#genderName` Genetics lookup + 5-version probe fleet), FTB Quests `2101.1.41` (`[2101.1.37,)`, boolean `Reward#claim` in `McaRewardBase`), Map Atlases `1.21-6.7.3` & `1.21-7.0.1` dual-variant mixins/bindings (`AtlasDisplayV7Mixin`, `AtlasHookManifest`, `AtlasNativeBinding`, `Moonlight 3.9.6`), Numismatic Overhaul `4.0.0` + `2.0.1` + legacy layouts in `NumismaticPurseBridge`, and vendored `mcareputation-0.6.6-api.jar` / `mcacrime-0.9.7-api.jar` verified by `verifySiblingApis` |
+| Emergent narrative core (`narrative/**`, `api/narrative/*`, `api/integration/*`, `api/event/*`) | Mirrored cleanly: 7 `*SavedData` stores use `SavedData.Factory` + `HolderLookup.Provider`; `NarrativeDirector` uses `ServerTickEvent.Post` & NeoForge `ServerLifecycleHooks`; `WorldAffairsSync` sends via `PacketDistributor.sendToPlayer`; `NarrativeApi`, `IntegrationContracts` (13 SPIs), and `apiReadModel` closure match Forge |
+| `ItemQualityRegistry` & craft provenance | Adapted to `1.21.1` `DataComponents`: reads `DataComponents.CUSTOM_NAME`, `DataComponents.CUSTOM_DATA` (`CustomData#copyTag` for `runicskills.*`, `rpg_lore`, and legacy `immersive_*`), plus reflective `BuiltInRegistries.DATA_COMPONENT_TYPE` lookup for `immersive_smithing:quality` & `immersive_smithing:makers_mark` |
+| Objectives, Conditions, Rewards & Core Engine | Ported all 18 new dispatched codecs as `MapCodec`s (`RecordCodecBuilder.mapCodec`): 4 objectives (`profession_commission`, `investigate_clue`, `social_activity`, `negotiate_agreement` + `BuiltinGuides`), 6 conditions, 8 rewards; merged `PlayerQuestData` (`SCHEMA_VERSION = 2`, `isEmpty()`, `copyFrom()`, `computeLogDigest`), `ActiveQuest`, `PendingHeartsData`, `PendingItemRewards`, `QuestHistory`, `QuestDefinition.narrativeMeta` (appended after `guidance`), `JournalService` cross-dimension aggregation, `ProjectManager.syncRelevantProjects`, `QuestManager` (`acceptOpportunity`, `syncLogIfDirty`, `QuestWithdrawnEvent`), `QuestProgressEvents`, and `[narrative]` config section (`ModConfigSpec`, root `[narrative]`) |
+| Ecosystem & sibling event bridges | Ported `ReflectiveEvents` (`NeoForge.EVENT_BUS.addListener`), `FutureIntegrationContracts`, `MobCompatBridge`, `ImmersiveCraftingCompat`, `RunicSkillsCompat`, `RunicClassesCompat`, `RunicRacesCompat`, `RunicGodsCompat`, `RpgLoreCompat`; omitted Forge-only `KingdomNarrativeBridge`, `KingdomIntegration`, `KingdomCompatProvider`; bridged `MCAReputation 0.6.6` & `MCACrime 0.9.7` events and Townstead Roots SPI |
+| Protocol `"22"` & 4-Tab Client UI | Upgraded `QuestNetwork.PROTOCOL_VERSION` to `"22"` (`37` `CustomPacketPayload` channels: `18` C2S + `19` S2C using `NetComponents` & `PacketRequests.allow`); ported `OpportunitiesScreen`, `ChronicleScreen` (1.21.1 `renderBackground` panel/content + `render` widgets-only pattern), `NarrativeToast`, `ClientWorldAffairsData`, `McaQuestsClientApi` 2.0 views, and choice UI in `QuestDetailScreen`/`QuestLogScreen` |
+| Content, Schemas, Locales & Docs | Mirrored `circumstances/` (`24`), `narrative_dialogue/` (`6`), `profession_categories/` (`16`), `story_archetypes/` (`24`), `schemas/` (`7`), `datapack_samples/11..12` (`pack_format: 48`), all `4,339` synced translation keys across 4 locales (exact 18 Kingdoms delta), and 2.0.0 docs (`docs/PORT_PARITY.md` updated) |

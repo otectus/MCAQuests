@@ -2,9 +2,11 @@ package dev.otectus.mcaquests.quest;
 
 import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.McaQuestsConfig;
+import dev.otectus.mcaquests.McaQuestsConfig.ProfessionMatchingMode;
 import dev.otectus.mcaquests.api.QuestDialogueHooks;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.data.QuestRegistry;
+import dev.otectus.mcaquests.profession.ProfessionEligibility;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.situation.QuestDefinitions;
 import dev.otectus.mcaquests.quest.template.PlaceholderResolver;
@@ -12,18 +14,21 @@ import dev.otectus.mcaquests.quest.template.ResolvedTemplate;
 import dev.otectus.mcaquests.quest.template.TemplateSpec;
 import dev.otectus.mcaquests.state.OfferSession;
 import dev.otectus.mcaquests.state.PlayerQuestData;
+import dev.otectus.mcaquests.state.VillagerProfessionsData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Draws a villager's offers once, remembers them, and hands the same ones back until they are due to
@@ -96,6 +101,10 @@ public final class OfferSessionService {
         session.pruneDeclines(now);
 
         OfferFilters.Pass pass = OfferFilters.Pass.of(player, villager, data);
+        VillagerProfessionsData.Entry ledgerEntry = level.getServer() == null
+                ? null : VillagerProfessionsData.get(level.getServer()).entryOf(villagerUuid).orElse(null);
+        reconcileSessionProfession(session, pass.profession(), ledgerEntry, now, pass.matching(),
+                QuestDefinitions::resolve);
         if (session.isStale(now, refreshTicks, QuestRegistry.generation())) {
             redraw(pass, session, now, refreshTicks);
         } else {
@@ -139,6 +148,69 @@ public final class OfferSessionService {
     /** Forces the next open to draw a fresh set — {@code /mcaquests debug offers reroll}. */
     public static void forceReroll(PlayerQuestData data, UUID villagerUuid) {
         data.offers().remove(villagerUuid);
+    }
+
+    /**
+     * Prunes stale slots and set-scoped declines from {@code data}'s remembered session for
+     * {@code villagerUuid} if one exists. Does not allocate an empty session when absent.
+     */
+    public static boolean reconcileProfession(PlayerQuestData data, UUID villagerUuid,
+                                              @Nullable ResourceLocation actualProfession,
+                                              @Nullable VillagerProfessionsData.Entry ledgerEntry,
+                                              long now, ProfessionMatchingMode mode) {
+        return reconcileProfession(data, villagerUuid, actualProfession, ledgerEntry, now, mode,
+                QuestDefinitions::resolve);
+    }
+
+    public static boolean reconcileProfession(PlayerQuestData data, UUID villagerUuid,
+                                              @Nullable ResourceLocation actualProfession,
+                                              @Nullable VillagerProfessionsData.Entry ledgerEntry,
+                                              long now, ProfessionMatchingMode mode,
+                                              Function<ResourceLocation, Optional<QuestDefinition>> resolver) {
+        OfferSession session = data.offers().find(villagerUuid).orElse(null);
+        if (session == null) {
+            return false;
+        }
+        return reconcileSessionProfession(session, actualProfession, ledgerEntry, now, mode, resolver);
+    }
+
+    public static boolean reconcileSessionProfession(OfferSession session,
+                                                     @Nullable ResourceLocation actualProfession,
+                                                     ProfessionMatchingMode mode) {
+        return reconcileSessionProfession(session, actualProfession, null, 0L, mode, QuestDefinitions::resolve);
+    }
+
+    /**
+     * Prunes slots and set-scoped ({@code UNTIL_REFRESH}) declines that are ineligible for the
+     * villager's actual profession (or across any recorded offline profession transitions since
+     * {@link OfferSession#refreshedAtGameTime()}). Returns {@code false} when neither a live profession
+     * nor a ledger entry is available so unloaded villagers are left untouched.
+     */
+    public static boolean reconcileSessionProfession(OfferSession session,
+                                                     @Nullable ResourceLocation actualProfession,
+                                                     @Nullable VillagerProfessionsData.Entry ledgerEntry,
+                                                     long now, ProfessionMatchingMode mode,
+                                                     Function<ResourceLocation, Optional<QuestDefinition>> resolver) {
+        ResourceLocation current = actualProfession != null
+                ? actualProfession
+                : (ledgerEntry != null ? ledgerEntry.currentProfession() : null);
+        if (current == null) {
+            return false;
+        }
+        long reconciled = now < session.professionReconciledAt() ? 0L : session.professionReconciledAt();
+        long sinceGameTime = Math.max(session.refreshedAtGameTime(), reconciled);
+        boolean pruned = session.pruneForProfession(questId -> resolver.apply(questId)
+                .map(def -> ProfessionEligibility.isEligible(def, current, mode)
+                        && (ledgerEntry == null || ledgerEntry.allProfessionsEligible(
+                                def, sinceGameTime, now, true, mode)))
+                .orElse(true));
+        if (ledgerEntry != null) {
+            long watermark = Math.min(now, ledgerEntry.updatedAtGameTime());
+            if (watermark > 0L) {
+                session.markProfessionReconciledAt(watermark);
+            }
+        }
+        return pruned;
     }
 
     // ---------------------------------------------------------------- drawing

@@ -1,0 +1,28 @@
+{
+  "format_version": 2,
+  "id": "shortage_arc:granary_blight",
+  "enabled": true,
+  "category": "food_supply",
+  "default_scope": "settlement",
+  "default_severity": 45,
+  "default_urgency": 40,
+  "default_duration_ticks": 72000,
+  "cooldown_ticks": 48000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 24000,
+      "min_severity": 35,
+      "severity_delta": 20,
+      "urgency_delta": 25,
+      "consequence_tags": ["rationing_started"]
+    }
+  ],
+  "contradiction_checks": ["surplus_food"],
+  "potential_consequences": ["emergency_rations", "merchant_relief"],
+  "tags": ["agriculture", "food_supply"],
+  "title_key": "circumstance.shortage_arc.granary_blight",
+  "description_key": "circumstance.shortage_arc.granary_blight.desc"
+}

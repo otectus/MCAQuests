@@ -1,0 +1,27 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:conflict_and_diplomacy",
+  "enabled": true,
+  "circumstance_categories": [
+    "conflict",
+    "safety",
+    "politics",
+    "exploration",
+    "scholarship"
+  ],
+  "speaker_roles": [
+    "guard",
+    "scholar",
+    "resident"
+  ],
+  "knowledge_scopes": [
+    "direct_witness",
+    "settlement_common",
+    "rumor_hearsay"
+  ],
+  "tone": "urgent",
+  "line_key": "mcaquests.dialogue.narrative.template.conflict_and_diplomacy",
+  "rumor_frame_key": "mcaquests.dialogue.narrative.rumor_frame",
+  "topic_tag": "affairs",
+  "weight": 11
+}

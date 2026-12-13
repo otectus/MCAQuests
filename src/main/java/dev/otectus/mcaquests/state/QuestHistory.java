@@ -4,6 +4,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -112,6 +113,60 @@ public final class QuestHistory {
 
     public void setCooldownUntil(ResourceLocation quest, UUID villager, long gameTime) {
         cooldownUntil.put(key(quest, villager), gameTime);
+        if (cooldownUntil.size() > 1024) {
+            prune(gameTime, 1024, 2048);
+        }
+    }
+
+    /**
+     * Bounds historical cooldown and per-giver outcome maps without touching global {@link #completions}
+     * counts or permanent {@code ONCE} completion locks ({@code Long.MAX_VALUE}). Returns count removed.
+     */
+    public int prune(long now, int maxCooldownEntries, int maxGiverOutcomeEntries) {
+        int removed = 0;
+        var cdIt = cooldownUntil.entrySet().iterator();
+        while (cdIt.hasNext()) {
+            long until = cdIt.next().getValue();
+            if (until != Long.MAX_VALUE && now >= until) {
+                cdIt.remove();
+                removed++;
+            }
+        }
+        if (maxCooldownEntries > 0 && cooldownUntil.size() > maxCooldownEntries) {
+            List<Map.Entry<String, Long>> finite = new java.util.ArrayList<>();
+            for (Map.Entry<String, Long> e : cooldownUntil.entrySet()) {
+                if (e.getValue() != Long.MAX_VALUE) {
+                    finite.add(e);
+                }
+            }
+            finite.sort(Map.Entry.comparingByValue());
+            int toDrop = Math.min(finite.size(), cooldownUntil.size() - maxCooldownEntries);
+            for (int i = 0; i < toDrop; i++) {
+                if (cooldownUntil.remove(finite.get(i).getKey()) != null) {
+                    removed++;
+                }
+            }
+        }
+        if (maxGiverOutcomeEntries > 0) {
+            removed += trimMap(completionsByGiver, maxGiverOutcomeEntries);
+            removed += trimMap(outcomesByGiver, maxGiverOutcomeEntries);
+        }
+        return removed;
+    }
+
+    private static int trimMap(Map<String, Integer> map, int maxEntries) {
+        if (map.size() <= maxEntries) {
+            return 0;
+        }
+        int excess = map.size() - maxEntries;
+        int removed = 0;
+        var it = map.entrySet().iterator();
+        while (it.hasNext() && removed < excess) {
+            it.next();
+            it.remove();
+            removed++;
+        }
+        return removed;
     }
 
     /** Records a completion globally only. Prefer {@link #recordCompletion(ResourceLocation, UUID)}. */

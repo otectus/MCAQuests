@@ -1,9 +1,6 @@
 # MCA: Quests — sample datapacks
 
-Ten complete, installable datapacks for **MCA: Quests** (Minecraft 1.21.1 / NeoForge). Between them they
-use every datapack-facing capability the mod has: quests, quest chains, templates, deadlines and
-failure branches, village projects, situations, voice pools, reputation ladders, titles, incidents,
-optional-mod integrations — and one pack that exists purely to switch bundled content **off**.
+Twelve complete, installable datapacks for **MCA: Quests 2.0.0** (Minecraft 1.21.1 / NeoForge). Between them they use every datapack-facing capability the mod has: quests, quest chains, templates, deadlines and failure branches, village projects, situations, emergent circumstances, branching quest graphs, profession commissions, story archetypes, voice pools, reputation ladders, titles, incidents, optional-mod integrations — and one pack that exists purely to switch bundled content **off**.
 
 Every pack is written for a subject the bundled quest pack does not already cover (beekeeping, a mason's
 kiln, a drove road, a bathhouse, a merchants' ledger), so you can install several at once without them
@@ -25,6 +22,8 @@ Each folder has its own `README.md` with the reasoning behind every field it use
 | 08 | `08_ledger_of_standing` | A merchants' guild | Village **reputation**, custom tier **ladders**, **titles**, the quest-level `reputation` block, and the optional **MCA: Reputation** conditions and rewards |
 | 09 | `09_trim_and_retune` | *The mod's own content* | **Disabling and overriding bundled quests, projects, situations, ladders, titles and voice pools** by shadowing their resource paths |
 | 10 | `10_crossroads_compat` | Docks, dragons, contracts, a court | Optional-mod gating for **Townstead**, **Ice & Fire**, **Bountiful**, **FTB Quests** and **MCA Capitals**, plus an authored alternative for servers with none of them |
+| 11 | `11_emergent_shortage_arc` | Granary spoilage emergency | **2.0.0 Emergent narrative**: custom `circumstances`, `story_archetypes`, branching `narrative.graph` (nodes, interactive choices, skill check, dynamic objective substitution, negotiated/success endings, delayed consequence), and `narrative_dialogue` |
+| 12 | `12_artisan_commissions` | Guild forge commissions | **2.0.0 Non-combat lifestyles**: custom `profession_categories`, `mcaquests:profession_commission` quality/condition validation, `mcaquests:negotiate_agreement`, and progression rewards (`professional_recognition`, `apprenticeship_grant`, `trade_agreement`) |
 
 ## Installing
 
@@ -70,8 +69,12 @@ data/<namespace>/mcaquests/quests/**/*.json            one quest per file
 data/<namespace>/mcaquests/projects/**/*.json          shared, multi-player community goals
 data/<namespace>/mcaquests/situations/**/*.json        transient, village-shared events
 data/<namespace>/mcaquests/dialogue/<state>.json       shared villager voice pools
-data/<namespace>/mcaquests/reputation_tiers/<id>.json  named reputation ladders
-data/<namespace>/mcaquests/titles/<id>.json            title display names
+data/<namespace>/mcaquests/reputation_tiers/<id>.json      named reputation ladders
+data/<namespace>/mcaquests/titles/<id>.json                title display names
+data/<namespace>/mcaquests/circumstances/*.json            2.0.0 emergent circumstance types
+data/<namespace>/mcaquests/profession_categories/*.json    2.0.0 profession & skill mappings
+data/<namespace>/mcaquests/story_archetypes/*.json         2.0.0 emergent story archetypes
+data/<namespace>/mcaquests/narrative_dialogue/*.json       2.0.0 knowledge-scoped dialogue lines
 ```
 
 **Use your own namespace** for everything except a deliberate override. The file path is cosmetic — a

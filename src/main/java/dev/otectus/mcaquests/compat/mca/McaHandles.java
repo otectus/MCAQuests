@@ -90,6 +90,8 @@ public final class McaHandles {
     private static final MethodHandle H_AGE_STATE = R.handle(McaBinding.GET_AGE_STATE);
     private static final MethodHandle H_INITIALIZE = R.handle(McaBinding.INITIALIZE);
     private static final MethodHandle H_SET_NAME = R.handle(McaBinding.SET_NAME);
+    private static final MethodHandle H_GET_GENETICS = R.handle(McaBinding.GET_GENETICS);
+    private static final MethodHandle H_GENETICS_GENDER = R.handle(McaBinding.GENETICS_GENDER);
 
     private static final MethodHandle H_MEMORIES_FOR = R.handle(McaBinding.GET_MEMORIES_FOR_PLAYER);
     private static final MethodHandle H_REWARD_HEARTS = R.handle(McaBinding.REWARD_HEARTS);
@@ -410,6 +412,22 @@ public final class McaHandles {
 
     public static String personalityName(Object villager) {
         return enumName(ref(H_PERSONALITY, brain(villager)));
+    }
+
+    /** The villager's MCA gender name (lowercased enum name), via Genetics or FamilyTreeNode. */
+    public static String genderName(Entity villager) {
+        if (villager == null) {
+            return null;
+        }
+        if (R.has(McaBinding.GET_GENETICS) && R.has(McaBinding.GENETICS_GENDER) && VILLAGER_LIKE != null
+                && VILLAGER_LIKE.isInstance(villager)) {
+            String fromGenetics = enumName(ref(H_GENETICS_GENDER, ref(H_GET_GENETICS, villager)));
+            if (fromGenetics != null) {
+                return fromGenetics;
+            }
+        }
+        Object rel = relationshipOf(villager);
+        return enumName(ref(H_NODE_GENDER, familyEntry(rel)));
     }
 
     /** MCA mood value, or {@link Integer#MIN_VALUE} when unavailable (callers map that to empty). */

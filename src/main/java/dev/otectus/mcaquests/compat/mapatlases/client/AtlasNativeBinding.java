@@ -18,7 +18,7 @@ public final class AtlasNativeBinding {
     private static final String ROOT = "pepjebs.mapatlases.";
     private final Class<?> screenType = type("client.screen.AtlasOverviewScreen");
     private final Class<?> hudType = type("client.ui.MapAtlasesHUD");
-    private final Class<?> holderType = type("utils.MapDataHolder");
+    private final Class<?> holderType = resolveHolderType();
     private final Class<?> sliceType = type("utils.Slice");
     private final Class<?> clientType = type("client.MapAtlasesClient");
     private final Class<?> collectionType = type("map_collection.MapCollection");
@@ -35,7 +35,7 @@ public final class AtlasNativeBinding {
             getSelected = method(screenType, "getSelectedSlice"),
             selectedForAtlas = method(type("item.MapAtlasItem"), "getSelectedSlice", ItemStack.class, ResourceKey.class),
             selectDimension = method(screenType, "selectDimension", ResourceKey.class),
-            updateSlice = method(screenType, "updateSlice", sliceType),
+            updateSlice = firstMethod(screenType, new String[]{"selectSlice", "updateSlice"}, sliceType),
             center = method(type("client.screen.MapWidget"), "resetAndCenter", int.class, int.class, boolean.class, boolean.class),
             iconTransform = method(clientType, "modifyDecorationTransform", PoseStack.class),
 
@@ -111,7 +111,7 @@ public final class AtlasNativeBinding {
     public boolean navigationSupported() { return navigationFailure.isEmpty() && send != null; }
     public String pinsFailure() { return pinsFailure; }
     public boolean pinsEnabled() {
-        return pinsSupported() && setting("MapAtlasesClientConfig", "moonlightCompat")
+        return pinsSupported() && settingFirst("MapAtlasesClientConfig", "pinsEnabled", "moonlightCompat")
                 && !((Supplier<?>) read(field(type("config.MapAtlasesConfig"), "pinMarkerId"), null)).get().toString().isEmpty();
     }
     public boolean pinStyleAvailable() {
@@ -135,8 +135,26 @@ public final class AtlasNativeBinding {
         // The native store may coalesce identical points. Report acceptance only with an observed insertion.
         return after.stream().anyMatch(marker -> !before.contains(marker));
     }
+    private static Class<?> resolveHolderType() {
+        // Map Atlases 7.0.x still ships an empty MapDataHolder class while moving tile fields to AtlasMap.
+        try {
+            Class<?> atlasMap = type("utils.AtlasMap");
+            atlasMap.getDeclaredField("data");
+            return atlasMap;
+        } catch (IllegalStateException | NoSuchFieldException ignored) {
+            return type("utils.MapDataHolder");
+        }
+    }
     private static boolean setting(String owner, String name) {
         return Boolean.TRUE.equals(((Supplier<?>) read(field(type("config." + owner), name), null)).get());
+    }
+    private static boolean settingFirst(String owner, String primary, String fallback) {
+        Class<?> cfg = type("config." + owner);
+        try {
+            return Boolean.TRUE.equals(((Supplier<?>) read(field(cfg, primary), null)).get());
+        } catch (IllegalStateException ignored) {
+            return Boolean.TRUE.equals(((Supplier<?>) read(field(cfg, fallback), null)).get());
+        }
     }
     private static Class<?> type(String name) { return typeAbsolute(ROOT + name); }
     private static Class<?> typeAbsolute(String name) {
@@ -150,6 +168,13 @@ public final class AtlasNativeBinding {
     private static Method method(Class<?> type, String name, Class<?>... params) {
         try { Method m = type.getDeclaredMethod(name, params); m.setAccessible(true); return m; }
         catch (ReflectiveOperationException error) { throw new IllegalStateException(type.getName() + "." + name, error); }
+    }
+    private static Method firstMethod(Class<?> type, String[] names, Class<?>... params) {
+        for (String name : names) {
+            try { Method m = type.getDeclaredMethod(name, params); m.setAccessible(true); return m; }
+            catch (NoSuchMethodException ignored) { }
+        }
+        throw new IllegalStateException(type.getName() + "." + Arrays.toString(names));
     }
     private static Object read(Field field, Object owner) {
         try { return field.get(owner); }

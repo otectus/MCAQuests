@@ -458,6 +458,49 @@ class PayloadRoundTripTest {
         assertEquals(hint, roundTrip(QuestHintC2SPacket.STREAM_CODEC, hint));
     }
 
+    @Test
+    @DisplayName("the 2.0.0 emergent narrative payloads round-trip (protocol 22)")
+    void emergentNarrative() {
+        C2SRequestWorldAffairsPacket req = new C2SRequestWorldAffairsPacket();
+        assertEquals(req, roundTrip(C2SRequestWorldAffairsPacket.STREAM_CODEC, req));
+
+        C2SAcceptOpportunityPacket accept = new C2SAcceptOpportunityPacket(VILLAGER);
+        assertEquals(accept, roundTrip(C2SAcceptOpportunityPacket.STREAM_CODEC, accept));
+
+        C2SSelectQuestChoicePacket choice = new C2SSelectQuestChoicePacket("quest-instance", "negotiate");
+        assertEquals(choice, roundTrip(C2SSelectQuestChoicePacket.STREAM_CODEC, choice));
+
+        S2CNarrativeNotificationPacket toast = new S2CNarrativeNotificationPacket(
+                styled("Affair"), styled("A grain shortage has begun"), "crisis");
+        S2CNarrativeNotificationPacket decodedToast = roundTrip(S2CNarrativeNotificationPacket.STREAM_CODEC, toast);
+        assertEquals(toast.kind(), decodedToast.kind());
+        assertEquals(toast.title().getString(), decodedToast.title().getString());
+        assertEquals(toast.body().getString(), decodedToast.body().getString());
+
+        S2CSyncWorldAffairsPacket affairs = new S2CSyncWorldAffairsPacket(
+                List.of(new S2CSyncWorldAffairsPacket.CircumstanceSummary(
+                        VILLAGER, QUEST, "agriculture", "active", OVERWORLD, 7, styled("Oakvale"),
+                        60, 75, 2, styled("Shortage"), styled("Granary reserves are low"))),
+                List.of(new S2CSyncWorldAffairsPacket.OpportunitySummary(
+                        OTHER_VILLAGER, VILLAGER, QUEST, styled("Relief"), styled("Triggered by shortage"),
+                        "shared_cooperative", "noticeboard", false, "available", OVERWORLD, 7,
+                        styled("Oakvale"), 70, 96000L, true, 1, 4)),
+                List.of(new S2CSyncWorldAffairsPacket.PendingQuestChoices(
+                        "quest-instance", QUEST, "node_a",
+                        List.of(new S2CSyncWorldAffairsPacket.ChoiceEntry(
+                                "help", styled("Help"), styled("Supply grain"), true, Component.empty())))),
+                List.of(new S2CSyncWorldAffairsPacket.ChronicleSummary(
+                        VILLAGER, 48000L, OVERWORLD, 7, styled("Oakvale"),
+                        "notable", "verified_fact", "agriculture", styled("Saved harvest"), "mcaquests")));
+        S2CSyncWorldAffairsPacket decodedAffairs = roundTrip(S2CSyncWorldAffairsPacket.STREAM_CODEC, affairs);
+        assertEquals(1, decodedAffairs.circumstances().size());
+        assertEquals(1, decodedAffairs.opportunities().size());
+        assertEquals(1, decodedAffairs.pendingChoices().size());
+        assertEquals(1, decodedAffairs.chronicle().size());
+        assertEquals(VILLAGER, decodedAffairs.circumstances().get(0).id());
+        assertEquals(OTHER_VILLAGER, decodedAffairs.opportunities().get(0).opportunityId());
+    }
+
     // ---------------------------------------------------------------- empty collections
 
     @Test

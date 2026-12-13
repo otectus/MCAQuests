@@ -11,10 +11,15 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -161,5 +166,35 @@ class NumismaticPurseBridgeTest {
         assertTrue(destination.isEmpty(), "destination must be restored");
         assertTrue(sawSilentRefund.get(), "rollback must silently refund the debited purse balance");
         assertEquals(500L, balance.get(), "purse balance must return to exact pre-commit total");
+    }
+
+    @Test
+    @DisplayName("resolveAgainst rejects an empty ClassLoader and binds Numismatic 4.0.0 & 2.0.1 jars when supplied")
+    void resolveAgainstKnownLayoutsAndOptionalRealJars() throws Exception {
+        ClassLoader empty = new URLClassLoader(new URL[0], NumismaticPurseBridgeTest.class.getClassLoader());
+        assertEquals(null, NumismaticPurseBridge.resolveAgainst(empty),
+                "empty ClassLoader must not resolve a fake purse backend");
+
+        String jar4Prop = System.getProperty("numismaticJar4", "");
+        if (!jar4Prop.isBlank()) {
+            Path jar4 = Path.of(jar4Prop);
+            Assumptions.assumeTrue(Files.isRegularFile(jar4), "numismaticJar4 missing: " + jar4);
+            try (URLClassLoader loader = new URLClassLoader(new URL[]{jar4.toUri().toURL()},
+                    NumismaticPurseBridgeTest.class.getClassLoader())) {
+                NumismaticPurseBridge.Backend resolved = NumismaticPurseBridge.resolveAgainst(loader);
+                assertTrue(resolved != null, "Expected notsosig 4.0.0 backend for " + jar4);
+            }
+        }
+
+        String jar2Prop = System.getProperty("numismaticJar2", "");
+        if (!jar2Prop.isBlank()) {
+            Path jar2 = Path.of(jar2Prop);
+            Assumptions.assumeTrue(Files.isRegularFile(jar2), "numismaticJar2 missing: " + jar2);
+            try (URLClassLoader loader = new URLClassLoader(new URL[]{jar2.toUri().toURL()},
+                    NumismaticPurseBridgeTest.class.getClassLoader())) {
+                NumismaticPurseBridge.Backend resolved = NumismaticPurseBridge.resolveAgainst(loader);
+                assertTrue(resolved != null, "Expected tallestred 2.0.1 backend for " + jar2);
+            }
+        }
     }
 }

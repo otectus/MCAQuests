@@ -1,0 +1,89 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:resource_procurement",
+  "enabled": true,
+  "category": "resource_shortage",
+  "lifestyle_tags": [
+    "crafting",
+    "trade"
+  ],
+  "profession_categories": [
+    "blacksmith",
+    "architect"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:resource_shortage"
+  ],
+  "trigger_motivations": [
+    "professional_ambition"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "blacksmith"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 13,
+  "opportunities": [
+    {
+      "approach": "iron_supply",
+      "quest": "mcaquests:armorer_iron_for_the_forge",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "noticeboard",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 3,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "blacksmith",
+        "architect"
+      ]
+    },
+    {
+      "approach": "winter_fuel",
+      "quest": "mcaquests:armorer_coal_for_winter",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "blacksmith",
+        "architect"
+      ]
+    },
+    {
+      "approach": "stone_quarry",
+      "quest": "mcaquests:mason_quarry_work",
+      "ownership": "shared_cooperative",
+      "discovery_channel": "noticeboard",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "blacksmith",
+        "architect"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_stock_ordered",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

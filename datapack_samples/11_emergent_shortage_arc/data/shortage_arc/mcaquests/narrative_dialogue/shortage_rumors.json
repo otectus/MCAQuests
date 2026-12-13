@@ -1,0 +1,13 @@
+{
+  "format_version": 2,
+  "id": "shortage_arc:shortage_witness_rumor",
+  "enabled": true,
+  "circumstance_categories": ["food_supply"],
+  "speaker_roles": ["resident", "producer", "merchant"],
+  "knowledge_scopes": ["settlement_common", "rumor_hearsay"],
+  "tone": "concerned",
+  "line_key": "dialogue.shortage_arc.granary_rumor",
+  "rumor_frame_key": "mcaquests.dialogue.narrative.rumor_frame",
+  "topic_tag": "granary_blight",
+  "weight": 12
+}

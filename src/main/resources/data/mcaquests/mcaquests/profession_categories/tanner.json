@@ -1,0 +1,18 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:tanner",
+  "category_key": "crafting_leatherwork",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:leatherworker",
+    "minecraft:shepherd"
+  ],
+  "item_tags": [
+    "minecraft:wool"
+  ],
+  "skill_ids": [
+    "tanning",
+    "leatherworking"
+  ],
+  "base_weight": 11
+}

@@ -1,0 +1,27 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:personal_and_celebration",
+  "enabled": true,
+  "circumstance_categories": [
+    "social",
+    "family",
+    "celebration",
+    "migration",
+    "religion",
+    "health"
+  ],
+  "speaker_roles": [
+    "resident",
+    "clergy",
+    "producer"
+  ],
+  "knowledge_scopes": [
+    "direct_witness",
+    "settlement_common"
+  ],
+  "tone": "warm",
+  "line_key": "mcaquests.dialogue.narrative.template.personal_and_celebration",
+  "rumor_frame_key": "mcaquests.dialogue.narrative.rumor_frame",
+  "topic_tag": "community",
+  "weight": 12
+}

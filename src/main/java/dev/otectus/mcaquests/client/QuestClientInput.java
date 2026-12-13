@@ -38,6 +38,7 @@ public final class QuestClientInput {
         ClientQuestData.clear();
         ClientProjectData.clear();
         ClientJournalData.clear();
+        ClientWorldAffairsData.clear();
         ClientKnownIds.clear();
         dev.otectus.mcaquests.client.marker.QuestMarkerRenderer.clear();
     }

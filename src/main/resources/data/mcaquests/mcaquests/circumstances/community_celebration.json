@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:community_celebration",
+  "enabled": true,
+  "category": "celebration",
+  "default_scope": "settlement",
+  "default_severity": 25,
+  "default_urgency": 30,
+  "default_duration_ticks": 48000,
+  "cooldown_ticks": 72000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "feast_preparations"
+      ]
+    }
+  ],
+  "contradiction_checks": [],
+  "potential_consequences": [
+    "feast_preparations",
+    "dyes_and_banners"
+  ],
+  "tags": [
+    "celebration",
+    "settlement"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.community_celebration",
+  "description_key": "mcaquests.circumstance.mcaquests.community_celebration.desc"
+}

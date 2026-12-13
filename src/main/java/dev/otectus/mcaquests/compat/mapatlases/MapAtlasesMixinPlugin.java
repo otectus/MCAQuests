@@ -11,6 +11,8 @@ import java.util.*;
 
 /** Optional client hook preflight inspects bytes without initializing an atlas class. */
 public final class MapAtlasesMixinPlugin implements IMixinConfigPlugin {
+    private static final String DISPLAY_V7_MIXIN = "AtlasDisplayV7Mixin";
+
     @Override public void onLoad(String mixinPackage) { }
     @Override public String getRefMapperConfig() { return null; }
     @Override public List<String> getMixins() { return null; }
@@ -23,13 +25,35 @@ public final class MapAtlasesMixinPlugin implements IMixinConfigPlugin {
             var file = LoadingModList.get().getModFileById("map_atlases");
             if (file == null) return false;
             boolean version = file.getMods().stream().anyMatch(m -> m.getModId().equals("map_atlases")
-                    && AtlasHookManifest.VERSION.equals(m.getVersion().toString()));
+                    && AtlasHookManifest.isSupportedVersion(m.getVersion().toString()));
             if (!version) { fail(hand, "unsupported atlas version"); return false; }
             ClassNode node = MixinService.getService().getBytecodeProvider().getClassNode(target);
-            List<String> errors = hand ? AtlasHookManifest.inspectHand(node) : AtlasHookManifest.inspect(node);
-            if (!errors.isEmpty()) { fail(hand, String.join(", ", errors)); return false; }
-            if (!hand) AtlasHookState.preflightPassed();
-            return true;
+            if (hand) {
+                List<String> errors = AtlasHookManifest.inspectHand(node);
+                if (!errors.isEmpty()) { fail(true, String.join(", ", errors)); return false; }
+                return true;
+            }
+            boolean v7Mixin = isV7DisplayMixin(mixin);
+            List<String> v7Errors = AtlasHookManifest.inspectV7(node);
+            List<String> legacyErrors = AtlasHookManifest.inspect(node);
+            if (v7Mixin) {
+                if (v7Errors.isEmpty()) {
+                    AtlasHookState.preflightPassed();
+                    return true;
+                }
+                // Silently skip the v7 mixin when the installed jar matches the 6.7.3 contract.
+                if (legacyErrors.isEmpty()) return false;
+                fail(false, String.join(", ", v7Errors));
+                return false;
+            }
+            if (legacyErrors.isEmpty()) {
+                AtlasHookState.preflightPassed();
+                return true;
+            }
+            // Silently skip the 6.7.3 mixin when the installed jar matches the 7.0.1 contract.
+            if (v7Errors.isEmpty()) return false;
+            fail(false, String.join(", ", legacyErrors));
+            return false;
         } catch (Exception | LinkageError error) {
             fail(hand, "atlas preflight: " + error.getClass().getSimpleName()); return false;
         }
@@ -40,8 +64,14 @@ public final class MapAtlasesMixinPlugin implements IMixinConfigPlugin {
             else AtlasHookState.handFailed("held atlas handler missing after transformation");
             return;
         }
-        if (AtlasHookManifest.handlersInstalled(node)) AtlasHookState.appliedSuccessfully();
+        boolean installed = isV7DisplayMixin(mixin)
+                ? AtlasHookManifest.handlersInstalledV7(node)
+                : AtlasHookManifest.handlersInstalled(node);
+        if (installed) AtlasHookState.appliedSuccessfully();
         else AtlasHookState.failed("atlas handlers missing after transformation");
+    }
+    private static boolean isV7DisplayMixin(String mixin) {
+        return mixin != null && (mixin.endsWith("." + DISPLAY_V7_MIXIN) || mixin.equals(DISPLAY_V7_MIXIN));
     }
     private static void fail(boolean hand, String reason) {
         if (hand) AtlasHookState.handFailed(reason); else AtlasHookState.failed(reason);

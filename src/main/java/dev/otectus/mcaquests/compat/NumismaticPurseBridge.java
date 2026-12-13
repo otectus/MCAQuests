@@ -15,9 +15,11 @@ import java.lang.invoke.MethodType;
 import java.util.OptionalLong;
 
 /**
- * Reflection-only bridge to Numismatic Overhaul's player purse ({@code CurrencyHolderAttacher}), used when a
- * modpack moves picked-up coins directly out of the inventory and into the purse. Zero static references to
- * {@code tallestred.numismaticoverhaul.*}; server-safe and test-seamed.
+ * Reflection-only bridge to Numismatic Overhaul's player purse across all three 1.21.1 forks:
+ * {@code notsosig.numismaticoverhaul.cap.CurrencyHolderAttacher} (4.0.0),
+ * {@code tallestred.numismaticoverhaul.cap.CurrencyHolder} static attachment API (2.0.1), and
+ * legacy {@code tallestred.numismaticoverhaul.cap.CurrencyHolderAttacher}. Zero static references;
+ * server-safe and test-seamed.
  */
 public final class NumismaticPurseBridge {
 
@@ -41,13 +43,7 @@ public final class NumismaticPurseBridge {
     private static volatile Backend testBackend;
     private static volatile boolean reflectionResolved;
     @Nullable
-    private static MethodHandle unwrapHolderHandle;
-    @Nullable
-    private static MethodHandle getValueHandle;
-    @Nullable
-    private static MethodHandle modifyHandle;
-    @Nullable
-    private static MethodHandle silentModifyHandle;
+    private static volatile Backend resolvedOps;
     private static volatile boolean errorLogged;
 
     private NumismaticPurseBridge() {
@@ -118,19 +114,10 @@ public final class NumismaticPurseBridge {
         if (seam != null) {
             return Math.max(0L, seam.balance(player));
         }
-        if (!ensureHandles()) {
+        if (!ensureHandles() || resolvedOps == null) {
             return 0L;
         }
-        try {
-            Object holder = unwrapHolderHandle.invoke(player);
-            if (holder == null) {
-                return 0L;
-            }
-            return Math.max(0L, (long) getValueHandle.invoke(holder));
-        } catch (Throwable t) {
-            logOnce("Failed to read Numismatic Overhaul purse balance", t);
-            return 0L;
-        }
+        return Math.max(0L, resolvedOps.balance(player));
     }
 
     /** Debits {@code bronze} from the player's purse (showing Numismatic's delta toast). */
@@ -163,71 +150,216 @@ public final class NumismaticPurseBridge {
         if (seam != null) {
             return seam.modify(player, deltaBronze, silent);
         }
-        if (!ensureHandles()) {
+        if (!ensureHandles() || resolvedOps == null) {
             return false;
         }
-        try {
-            Object holder = unwrapHolderHandle.invoke(player);
-            if (holder == null) {
-                return false;
-            }
-            MethodHandle target = silent && silentModifyHandle != null ? silentModifyHandle : modifyHandle;
-            target.invoke(holder, deltaBronze);
-            return true;
-        } catch (Throwable t) {
-            logOnce("Failed to update Numismatic Overhaul purse balance", t);
-            return false;
-        }
+        return resolvedOps.modify(player, deltaBronze, silent);
     }
 
     private static boolean ensureHandles() {
         if (reflectionResolved) {
-            return unwrapHolderHandle != null && getValueHandle != null && modifyHandle != null;
+            return resolvedOps != null;
         }
         synchronized (NumismaticPurseBridge.class) {
             if (reflectionResolved) {
-                return unwrapHolderHandle != null && getValueHandle != null && modifyHandle != null;
+                return resolvedOps != null;
             }
-            try {
-                ModList mods = ModList.get();
-                if (mods == null) {
-                    return false; // NeoForge not initialized yet (e.g. unit test bootstrap)
-                }
-                reflectionResolved = true;
-                if (!mods.isLoaded(MOD_ID)) {
-                    return false;
-                }
-                ClassLoader loader = NumismaticPurseBridge.class.getClassLoader();
-                Class<?> attacherClass = Class.forName(
-                        "tallestred.numismaticoverhaul.cap.CurrencyHolderAttacher", false, loader);
-                Class<?> holderClass = Class.forName(
-                        "tallestred.numismaticoverhaul.cap.CurrencyHolder", false, loader);
-                MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                MethodHandle rawUnwrap = lookup.findStatic(attacherClass, "getExampleHolderUnwrap",
-                        MethodType.methodType(holderClass, Entity.class));
-                unwrapHolderHandle = rawUnwrap.asType(MethodType.methodType(Object.class, Player.class));
-                MethodHandle rawGet = lookup.findVirtual(holderClass, "getValue", MethodType.methodType(long.class));
-                getValueHandle = rawGet.asType(MethodType.methodType(long.class, Object.class));
-                MethodHandle rawMod = lookup.findVirtual(holderClass, "modify",
-                        MethodType.methodType(void.class, long.class));
-                modifyHandle = rawMod.asType(MethodType.methodType(void.class, Object.class, long.class));
-                try {
-                    MethodHandle rawSilent = lookup.findVirtual(holderClass, "silentModify",
-                            MethodType.methodType(void.class, long.class));
-                    silentModifyHandle = rawSilent.asType(MethodType.methodType(void.class, Object.class, long.class));
-                } catch (NoSuchMethodException | IllegalAccessException ignored) {
-                    silentModifyHandle = null;
-                }
-                return true;
-            } catch (Throwable t) {
-                reflectionResolved = true;
-                unwrapHolderHandle = null;
-                getValueHandle = null;
-                modifyHandle = null;
-                silentModifyHandle = null;
-                logOnce("Numismatic Overhaul detected but CurrencyHolder reflection binding failed", t);
+            ModList mods = ModList.get();
+            if (mods == null) {
+                return false; // NeoForge not initialized yet (e.g. unit test bootstrap)
+            }
+            reflectionResolved = true;
+            if (!mods.isLoaded(MOD_ID)) {
                 return false;
             }
+            resolvedOps = resolveAgainst(NumismaticPurseBridge.class.getClassLoader());
+            if (resolvedOps == null) {
+                logOnce("Numismatic Overhaul detected but CurrencyHolder reflection binding failed",
+                        new IllegalStateException("No compatible Numismatic Overhaul CurrencyHolder API found"));
+                return false;
+            }
+            return true;
+        }
+    }
+
+    /**
+     * Resolves a {@link Backend} against {@code loader} across all three known Numismatic Overhaul 1.21.1
+     * layouts. Package-private so unit tests can probe real jars inside isolated {@code URLClassLoader}s.
+     */
+    @Nullable
+    static Backend resolveAgainst(ClassLoader loader) {
+        Backend ops = tryResolveNotsosig(loader);
+        if (ops != null) return ops;
+        ops = tryResolveTallestredStatic(loader);
+        if (ops != null) return ops;
+        return tryResolveTallestredAttacher(loader);
+    }
+
+    /** Layout 1: numismatic-overhaul-neoforged 4.0.0 ({@code notsosig.numismaticoverhaul.cap.*}). */
+    @Nullable
+    private static Backend tryResolveNotsosig(ClassLoader loader) {
+        try {
+            Class<?> attacherClass = Class.forName(
+                    "notsosig.numismaticoverhaul.cap.CurrencyHolderAttacher", false, loader);
+            Class<?> holderClass = Class.forName(
+                    "notsosig.numismaticoverhaul.cap.CurrencyHolder", false, loader);
+            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            MethodHandle unwrap = lookup.findStatic(attacherClass, "getCurrencyHolder",
+                    MethodType.methodType(holderClass, Entity.class))
+                    .asType(MethodType.methodType(Object.class, Player.class));
+            MethodHandle getValue = lookup.findVirtual(holderClass, "getValue", MethodType.methodType(long.class))
+                    .asType(MethodType.methodType(long.class, Object.class));
+            MethodHandle modify = lookup.findVirtual(holderClass, "modify",
+                    MethodType.methodType(void.class, long.class, Player.class))
+                    .asType(MethodType.methodType(void.class, Object.class, long.class, Player.class));
+            MethodHandle silentModify = optionalVirtual(lookup, holderClass, "silentModify",
+                    MethodType.methodType(void.class, long.class),
+                    MethodType.methodType(void.class, Object.class, long.class));
+            MethodHandle sync = optionalVirtual(lookup, holderClass, "sync",
+                    MethodType.methodType(void.class, Player.class),
+                    MethodType.methodType(void.class, Object.class, Player.class));
+            return new Backend() {
+                @Override
+                public long balance(Player player) {
+                    try {
+                        Object holder = unwrap.invoke(player);
+                        return holder == null ? 0L : Math.max(0L, (long) getValue.invoke(holder));
+                    } catch (Throwable t) {
+                        logOnce("Failed to read Numismatic Overhaul purse balance", t);
+                        return 0L;
+                    }
+                }
+
+                @Override
+                public boolean modify(Player player, long deltaBronze, boolean silent) {
+                    try {
+                        Object holder = unwrap.invoke(player);
+                        if (holder == null) return false;
+                        if (silent && silentModify != null) {
+                            silentModify.invoke(holder, deltaBronze);
+                            if (sync != null) {
+                                sync.invoke(holder, player);
+                            }
+                        } else {
+                            modify.invoke(holder, deltaBronze, player);
+                        }
+                        return true;
+                    } catch (Throwable t) {
+                        logOnce("Failed to update Numismatic Overhaul purse balance", t);
+                        return false;
+                    }
+                }
+            };
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Layout 2: numismatic-overhaul-reforged-again 2.0.1 static {@code tallestred.numismaticoverhaul.cap.CurrencyHolder}. */
+    @Nullable
+    private static Backend tryResolveTallestredStatic(ClassLoader loader) {
+        try {
+            Class<?> holderClass = Class.forName(
+                    "tallestred.numismaticoverhaul.cap.CurrencyHolder", false, loader);
+            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            MethodHandle getValue = lookup.findStatic(holderClass, "getValue",
+                    MethodType.methodType(long.class, Player.class));
+            MethodHandle modify = lookup.findStatic(holderClass, "modify",
+                    MethodType.methodType(void.class, Player.class, long.class));
+            MethodHandle silentModify;
+            try {
+                silentModify = lookup.findStatic(holderClass, "silentModify",
+                        MethodType.methodType(void.class, Player.class, long.class));
+            } catch (NoSuchMethodException | IllegalAccessException ignored) {
+                silentModify = null;
+            }
+            MethodHandle finalSilent = silentModify;
+            return new Backend() {
+                @Override
+                public long balance(Player player) {
+                    try {
+                        return Math.max(0L, (long) getValue.invoke(player));
+                    } catch (Throwable t) {
+                        logOnce("Failed to read Numismatic Overhaul purse balance", t);
+                        return 0L;
+                    }
+                }
+
+                @Override
+                public boolean modify(Player player, long deltaBronze, boolean silent) {
+                    try {
+                        MethodHandle target = (silent && finalSilent != null) ? finalSilent : modify;
+                        target.invoke(player, deltaBronze);
+                        return true;
+                    } catch (Throwable t) {
+                        logOnce("Failed to update Numismatic Overhaul purse balance", t);
+                        return false;
+                    }
+                }
+            };
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Layout 3: legacy {@code tallestred.numismaticoverhaul.cap.CurrencyHolderAttacher}. */
+    @Nullable
+    private static Backend tryResolveTallestredAttacher(ClassLoader loader) {
+        try {
+            Class<?> attacherClass = Class.forName(
+                    "tallestred.numismaticoverhaul.cap.CurrencyHolderAttacher", false, loader);
+            Class<?> holderClass = Class.forName(
+                    "tallestred.numismaticoverhaul.cap.CurrencyHolder", false, loader);
+            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            MethodHandle unwrap = lookup.findStatic(attacherClass, "getExampleHolderUnwrap",
+                    MethodType.methodType(holderClass, Entity.class))
+                    .asType(MethodType.methodType(Object.class, Player.class));
+            MethodHandle getValue = lookup.findVirtual(holderClass, "getValue", MethodType.methodType(long.class))
+                    .asType(MethodType.methodType(long.class, Object.class));
+            MethodHandle modify = lookup.findVirtual(holderClass, "modify",
+                    MethodType.methodType(void.class, long.class))
+                    .asType(MethodType.methodType(void.class, Object.class, long.class));
+            MethodHandle silentModify = optionalVirtual(lookup, holderClass, "silentModify",
+                    MethodType.methodType(void.class, long.class),
+                    MethodType.methodType(void.class, Object.class, long.class));
+            return new Backend() {
+                @Override
+                public long balance(Player player) {
+                    try {
+                        Object holder = unwrap.invoke(player);
+                        return holder == null ? 0L : Math.max(0L, (long) getValue.invoke(holder));
+                    } catch (Throwable t) {
+                        logOnce("Failed to read Numismatic Overhaul purse balance", t);
+                        return 0L;
+                    }
+                }
+
+                @Override
+                public boolean modify(Player player, long deltaBronze, boolean silent) {
+                    try {
+                        Object holder = unwrap.invoke(player);
+                        if (holder == null) return false;
+                        MethodHandle target = (silent && silentModify != null) ? silentModify : modify;
+                        target.invoke(holder, deltaBronze);
+                        return true;
+                    } catch (Throwable t) {
+                        logOnce("Failed to update Numismatic Overhaul purse balance", t);
+                        return false;
+                    }
+                }
+            };
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private static MethodHandle optionalVirtual(MethodHandles.Lookup lookup, Class<?> owner, String name,
+                                                MethodType rawType, MethodType erasedType) {
+        try {
+            return lookup.findVirtual(owner, name, rawType).asType(erasedType);
+        } catch (NoSuchMethodException | IllegalAccessException ignored) {
+            return null;
         }
     }
 

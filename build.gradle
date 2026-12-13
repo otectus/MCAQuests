@@ -2,7 +2,7 @@ plugins {
     id 'idea'
     id 'eclipse'
     id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.141'
+    id 'net.neoforged.moddev' version '2.0.150'
 }
 
 version = mod_version
@@ -246,6 +246,42 @@ configurations {
     }
 }
 
+// The sibling add-on APIs are vendored as compile-only jars in libs/api/ and pinned by
+// gradle/sibling-apis.properties: version, provider commit and SHA-256 for each. Compiling against
+// a checked-in artifact rather than a sibling checkout's class output makes a clean clone or CI
+// build cleanly, and verifySiblingApis refuses the build if a jar is swapped underneath it.
+ext.siblingApis = new Properties()
+file('gradle/sibling-apis.properties').withInputStream { ext.siblingApis.load(it) }
+
+ext.siblingApi = { String key, List<String> overrideProperties ->
+    def overrideProperty = overrideProperties.find { project.findProperty(it) }
+    if (overrideProperty) {
+        def overridden = file(project.property(overrideProperty))
+        if (!overridden.exists()) {
+            throw new GradleException("-P${overrideProperty}=${project.property(overrideProperty)} does not exist; " +
+                    "point it at a ${key} API jar or class directory, or drop the property to use " +
+                    "the vendored ${siblingApis.getProperty("${key}.jar")}.")
+        }
+        logger.lifecycle("sibling API override in effect: ${key} <- ${overridden} (SHA-256 check skipped)")
+        return [file: overridden, pinned: false]
+    }
+    def relative = siblingApis.getProperty("${key}.jar")
+    if (!relative) {
+        throw new GradleException("gradle/sibling-apis.properties has no '${key}.jar' key; " +
+                "the ${key} API artifact cannot be resolved.")
+    }
+    def jar = file(relative)
+    if (!jar.exists()) {
+        throw new GradleException("${key} API jar missing at ${jar} (manifest key '${key}.jar' in " +
+                "gradle/sibling-apis.properties). Build the provider (gradlew-quiet.sh <dir> apiJar) and copy " +
+                "build/libs/${key}-${siblingApis.getProperty("${key}.version")}-api.jar into libs/api/, " +
+                "or point -P${overrideProperties[0]} at a local jar or class directory.")
+    }
+    return [file: jar, pinned: true]
+}
+ext.mcaReputationApi = siblingApi('mcareputation', ['mcaReputationApiPath', 'mcaReputationClasses'])
+ext.mcaCrimeApi = siblingApi('mcacrime', ['mcaCrimeApiPath', 'mcaCrimeClasses'])
+
 dependencies {
     // MCA Reborn -- the NeoForge jar is mojmap and loads as a mod in dev runs.
     //
@@ -262,23 +298,13 @@ dependencies {
         add("mcaProbe${i}", "maven.modrinth:minecraft-comes-alive-reborn:${version}")
     }
 
-    // MCA: Reputation -- OPTIONAL integration, compile-only. The sibling mod is not published to a
-    // Maven, so we compile against its class output (the 1.21.1 NeoForge port). Never bundled: the
+    // MCA: Reputation -- OPTIONAL integration, compile-only. Resolved from the vendored, hash-pinned API
+    // jar in libs/api/ (see gradle/sibling-apis.properties and ext.siblingApi above). Never bundled: the
     // real mod supplies these classes at runtime, and everything that touches them is gated behind
-    // ReputationBridge's ModList check.
-    //
-    // A missing sibling is a hard error, not a warning: a jar built without this compile surface
-    // advertises an integration it cannot perform (spec 9.2). -PskipReputationCompat=true exists for
-    // a local compile-only loop and deliberately makes `jar` fail, so the skip cannot be shipped.
-    def mcaReputationClasses = file(project.findProperty('mcaReputationClasses')
-            ?: "${projectDir}/../MCAReputation_1.21.1/build/classes/java/main")
+    // ReputationBridge's ModList check (spec 9.2).
     def skipReputationCompat = project.findProperty('skipReputationCompat')?.toString() == 'true'
-    if (mcaReputationClasses.exists()) {
-        compileOnly files(mcaReputationClasses)
-    } else if (!skipReputationCompat) {
-        throw new GradleException("MCA: Reputation compile surface missing at ${mcaReputationClasses}. " +
-                "Build the sibling (cd ../MCAReputation_1.21.1 && ./gradlew classes) or pass " +
-                "-PskipReputationCompat=true for a non-shippable build.")
+    if (!skipReputationCompat) {
+        compileOnly files(mcaReputationApi.file)
     } else {
         logger.warn("MCA: Reputation compile surface skipped; excluding compat/reputation/** from " +
                 "compilation and refusing to package a jar.")
@@ -290,18 +316,12 @@ dependencies {
         }
     }
 
-    // MCA: Crime -- OPTIONAL integration (1.7.1), compile-only, on the same terms as Reputation above:
-    // the class output of the sibling's 1.21.1 port, never bundled, reached at runtime only through
-    // CrimeBridge's ModList check and a by-name adapter load (compat/crime/**, NoCrimeStaticLinkTest).
-    def mcaCrimeClasses = file(project.findProperty('mcaCrimeClasses')
-            ?: "${projectDir}/../MCACrime_1.21.1/build/classes/java/main")
+    // MCA: Crime -- OPTIONAL integration (1.7.1), compile-only, on the same vendored-API terms as
+    // Reputation above; reached at runtime only through CrimeBridge's ModList check and a by-name
+    // adapter load (compat/crime/**, NoCrimeStaticLinkTest).
     def skipCrimeCompat = project.findProperty('skipCrimeCompat')?.toString() == 'true'
-    if (mcaCrimeClasses.exists()) {
-        compileOnly files(mcaCrimeClasses)
-    } else if (!skipCrimeCompat) {
-        throw new GradleException("MCA: Crime compile surface missing at ${mcaCrimeClasses}. " +
-                "Build the sibling port's classes (../MCACrime_1.21.1) or pass " +
-                "-PskipCrimeCompat=true for a non-shippable build.")
+    if (!skipCrimeCompat) {
+        compileOnly files(mcaCrimeApi.file)
     } else {
         logger.warn("MCA: Crime compile surface skipped; excluding compat/crime/** from " +
                 "compilation and refusing to package a jar.")
@@ -428,6 +448,13 @@ test {
     systemProperty 'mcaquests.projectRoot', project.projectDir.absolutePath
     // What NoTownsteadStaticLinkTest checks the compiled adapter against: typed or reflective-only.
     systemProperty 'mcaquests.townstead.api', townsteadApiMode
+    // Forward optional Numismatic Overhaul probe jars (-P or -D) into the forked JUnit JVM.
+    ['numismaticJar4', 'numismaticJar2'].each { key ->
+        def value = project.findProperty(key)?.toString() ?: System.getProperty(key, '')
+        if (!value.isBlank()) {
+            systemProperty key, file(value).absolutePath
+        }
+    }
     // The MCA jars travel as paths, not a classpath: McaBindingProbeTest opens each in its own
     // URLClassLoader, so the binding manifest is verified against real MCA without MCA ever being
     // linked into the test JVM. They come from the mcaProbe* configurations, one per version, so that
@@ -744,6 +771,57 @@ def verifyTownsteadAdapter = { File archive, String mode ->
     logger.lifecycle("${archive.name}: Townstead binding verified (${mode}).")
 }
 
+tasks.register('verifySiblingApis') {
+    group = 'verification'
+    description = 'Fails if a vendored sibling API jar does not match its pinned SHA-256.'
+    doLast {
+        def problems = []
+        [[key: 'mcareputation', property: 'mcaReputationApiPath', skip: 'skipReputationCompat', api: mcaReputationApi],
+         [key: 'mcacrime', property: 'mcaCrimeApiPath', skip: 'skipCrimeCompat', api: mcaCrimeApi]].each { provider ->
+            if (project.findProperty(provider.skip)?.toString() == 'true') {
+                logger.lifecycle("verifySiblingApis: ${provider.key} skipped.")
+                return
+            }
+            if (!provider.api.pinned) {
+                logger.lifecycle("verifySiblingApis: ${provider.key} is overridden, hash not checked.")
+                return
+            }
+            def expected = siblingApis.getProperty("${provider.key}.sha256")
+            if (!expected) {
+                problems << "gradle/sibling-apis.properties has no '${provider.key}.sha256' key"
+                return
+            }
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            provider.api.file.withInputStream { stream ->
+                byte[] buffer = new byte[8192]
+                int read
+                while ((read = stream.read(buffer)) != -1) {
+                    digest.update(buffer, 0, read)
+                }
+            }
+            def actual = digest.digest().encodeHex().toString()
+            if (!expected.equalsIgnoreCase(actual)) {
+                problems << "${provider.api.file} does not match ${provider.key}.sha256:" +
+                        System.lineSeparator() + "      expected ${expected}" +
+                        System.lineSeparator() + "      actual   ${actual}" +
+                        System.lineSeparator() + "      Refresh: rebuild the provider (gradlew-quiet.sh <dir> apiJar), copy " +
+                        "build/libs/${provider.key}-${siblingApis.getProperty("${provider.key}.version")}-api.jar " +
+                        "into libs/api/ and update version, commit and sha256 in gradle/sibling-apis.properties. " +
+                        "To compile against a working tree instead, pass -P${provider.property}=<jar or class dir>."
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException("verifySiblingApis failed:" + System.lineSeparator()
+                    + problems.collect { "  - ${it}" }.join(System.lineSeparator()))
+        }
+        logger.lifecycle('verifySiblingApis: every pinned sibling API jar matches its SHA-256.')
+    }
+}
+
+tasks.named('compileJava') {
+    dependsOn 'verifySiblingApis'
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     // javac stops at 100 diagnostics by default; the port needs the full picture.
@@ -991,6 +1069,20 @@ def apiReadModel = [
         'dev/otectus/mcaquests/state/PlayerTitles',
         'dev/otectus/mcaquests/state/ProgressionStats',
         'dev/otectus/mcaquests/state/TrackedQuest',
+        // --- 2.0.0 emergent narrative read-only schema & active graph state reached through QuestDefinition/ActiveQuest ---
+        'dev/otectus/mcaquests/narrative/graph/QuestNarrativeMeta',
+        'dev/otectus/mcaquests/narrative/graph/QuestGraphDefinition',
+        'dev/otectus/mcaquests/narrative/graph/QuestGraphNode',
+        'dev/otectus/mcaquests/narrative/graph/BranchTransition',
+        'dev/otectus/mcaquests/narrative/graph/NarrativeChoice',
+        'dev/otectus/mcaquests/narrative/graph/SkillCheckSpec',
+        'dev/otectus/mcaquests/narrative/graph/NarrativeConsequenceSpec',
+        'dev/otectus/mcaquests/narrative/graph/ObjectiveSubstitutionRule',
+        'dev/otectus/mcaquests/narrative/graph/ObjectiveMode',
+        'dev/otectus/mcaquests/narrative/graph/NodeExecutionMode',
+        'dev/otectus/mcaquests/narrative/graph/OutcomeKind',
+        'dev/otectus/mcaquests/narrative/graph/TransitionTrigger',
+        'dev/otectus/mcaquests/narrative/graph/ActiveGraphState',
 ]
 def apiExports = apiReadModel
 

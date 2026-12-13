@@ -90,3 +90,16 @@ Built-in quest heart rewards are balanced by difficulty (**4 / 8 / 14** hearts f
   - `NUMISMATIC_OVERHAUL` — Numismatic Overhaul Reforged / Reforged Again coins (`numismaticoverhaul:silver_coin` by default)
   - `CUSTOM` — Any item ID in `customCurrencyItem`
 - **Large reward queue:** Immediate item/currency payouts insert up to `16` stacks per tick; any remainder is safely queued on the player and inserted automatically as inventory space opens (surviving logout, respawn, and temporarily missing modded item IDs).
+
+---
+
+## Emergent World Affairs & Living Storytelling (`2.0.0`)
+
+Beyond discrete villager favors and transient Situations, `2.0.0` tracks long-running **world circumstances** (`24` built-in definitions covering harvests, shortages, infrastructure, injuries, disease, crime, disputes, refugees, celebrations, exploration, and politics).
+
+- **4-Tab Quest Book UI:** Open your Quest Book to switch between **Log**, **World & Opportunities**, **Journal**, and **World Chronicle** (`McaQuestsScreen.BookTab`).
+  - **World & Opportunities (`OpportunitiesScreen`):** Shows active settlement/regional affairs alongside available & claimed opportunities, filterable by **All**, **Commissions**, **Settlement**, **Personal**, and **Invitations**, with **Accept** / **Join** actions for `personal`, `shared_cooperative`, and `competitive` offerings.
+  - **World Chronicle (`ChronicleScreen`):** Displays bounded historical records split between **Confirmed Facts** (`VERIFIED_FACT`) and **Rumors & Hearsay** (`RUMOR` / unconfirmed reports).
+- **Non-Combat Lifestyles & Commissions:** Artisans, merchants, scholars, healers, farmers, architects, bards, and diplomats issue non-combat work (`profession_commission`, `investigate_clue`, `social_activity`, `negotiate_agreement`) alongside combat patrols, with `NarrativeWeights.MINIMUM_DISCOVERY_FLOOR = 0.25` ensuring players continue discovering new roles rather than being pigeonholed.
+- **Branching Choices:** Active quests carrying a `QuestGraphDefinition` display interactive **Narrative Decisions** inside **Quest Details**, allowing skill checks or negotiated compromises instead of single-track completion.
+- **Notification Controls:** Set `[client] narrativeNotificationsMode` (`ALL`, `IMPORTANT_ONLY`, `OFF`) in `mcaquests-client.toml` to tune emergent narrative toasts.

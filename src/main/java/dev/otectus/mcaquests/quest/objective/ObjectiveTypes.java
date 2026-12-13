@@ -152,6 +152,20 @@ public final class ObjectiveTypes {
     public static final QuestObjectiveType<FtbqCompleteQuestObjective> FTBQ_COMPLETE_QUEST =
             register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "ftbq_complete_quest"), FtbqCompleteQuestObjective.CODEC);
 
+    // 2.0.0 — Emergent professional commissions, investigation, social activity, and negotiation.
+    public static final QuestObjectiveType<ProfessionCommissionObjective> PROFESSION_COMMISSION =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "profession_commission"),
+                    ProfessionCommissionObjective.CODEC);
+    public static final QuestObjectiveType<InvestigateClueObjective> INVESTIGATE_CLUE =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "investigate_clue"),
+                    InvestigateClueObjective.CODEC);
+    public static final QuestObjectiveType<SocialActivityObjective> SOCIAL_ACTIVITY =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "social_activity"),
+                    SocialActivityObjective.CODEC);
+    public static final QuestObjectiveType<NegotiateAgreementObjective> NEGOTIATE_AGREEMENT =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "negotiate_agreement"),
+                    NegotiateAgreementObjective.CODEC);
+
     /** Maps a type id to/from its registry entry, failing parsing on an unknown id. */
     public static final Codec<QuestObjectiveType<?>> TYPE_CODEC = ResourceLocation.CODEC.flatXmap(
             id -> {

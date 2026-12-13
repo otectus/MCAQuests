@@ -1,0 +1,19 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:physician",
+  "category_key": "medicine",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:cleric",
+    "mca:healer"
+  ],
+  "item_tags": [
+    "minecraft:honey_bottle"
+  ],
+  "skill_ids": [
+    "medicine",
+    "healing",
+    "alchemy"
+  ],
+  "base_weight": 12
+}

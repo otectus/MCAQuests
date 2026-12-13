@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:disrupted_trade_route",
+  "enabled": true,
+  "category": "economy",
+  "default_scope": "region",
+  "default_severity": 55,
+  "default_urgency": 55,
+  "default_duration_ticks": 72000,
+  "cooldown_ticks": 48000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "escort_caravan"
+      ]
+    }
+  ],
+  "contradiction_checks": [],
+  "potential_consequences": [
+    "escort_caravan",
+    "clear_road"
+  ],
+  "tags": [
+    "economy",
+    "region"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.disrupted_trade_route",
+  "description_key": "mcaquests.circumstance.mcaquests.disrupted_trade_route.desc"
+}

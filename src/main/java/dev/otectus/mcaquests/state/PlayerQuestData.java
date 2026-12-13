@@ -20,6 +20,9 @@ import java.util.UUID;
  */
 public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
 
+    /** Top-level capability save schema version (introduced in 2.0.0; legacy saves load as v1). */
+    public static final int SCHEMA_VERSION = 2;
+
     private final List<ActiveQuest> active = new ArrayList<>();
     /** Unreadable entries survive a save for recovery without preventing the player from logging in. */
     private final List<CompoundTag> unreadableActive = new ArrayList<>();
@@ -30,6 +33,101 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     private final PendingItemRewards pendingItems = new PendingItemRewards();
     private final CompletionReceiptOutbox completionReceipts = new CompletionReceiptOutbox();
     private final ExternalContractLedger externalContracts = new ExternalContractLedger();
+    private final java.util.Set<String> knowledgeFlags = new java.util.LinkedHashSet<>();
+    private final java.util.Map<String, Integer> professionRecognition = new java.util.LinkedHashMap<>();
+    private final java.util.Map<String, String> apprenticeships = new java.util.LinkedHashMap<>();
+    private final java.util.Set<String> tradeAgreements = new java.util.LinkedHashSet<>();
+    private final java.util.Set<String> grantedRewardTokens = new java.util.LinkedHashSet<>();
+
+    private int activeIndexVersion;
+    private int cachedEscortIndexVersion = -1;
+    private int cachedEscortRegistryGen = -1;
+    private boolean cachedHasEscortObjective;
+    private int cachedPollingIndexVersion = -1;
+    private int cachedPollingRegistryGen = -1;
+    private boolean cachedHasPollingObjectives;
+
+    /** Emergent narrative knowledge flags unlocked through choices, investigations, and dialogue. */
+    public java.util.Set<String> knowledgeFlags() {
+        return java.util.Collections.unmodifiableSet(knowledgeFlags);
+    }
+
+    public boolean hasKnowledgeFlag(String flag) {
+        return flag != null && knowledgeFlags.contains(flag);
+    }
+
+    public boolean addKnowledgeFlag(String flag) {
+        if (flag != null && !flag.isBlank() && knowledgeFlags.size() < 512) {
+            return knowledgeFlags.add(flag.trim());
+        }
+        return false;
+    }
+
+    /** Per-profession-category standing points earned via commissions and mentoring. */
+    public java.util.Map<String, Integer> professionRecognition() {
+        return java.util.Collections.unmodifiableMap(professionRecognition);
+    }
+
+    public int professionRecognitionScore(String categoryId) {
+        return categoryId == null ? 0 : professionRecognition.getOrDefault(categoryId, 0);
+    }
+
+    public int addProfessionRecognition(String categoryId, int delta) {
+        if (categoryId == null || categoryId.isBlank() || delta == 0) {
+            return professionRecognitionScore(categoryId);
+        }
+        if (professionRecognition.size() >= 128 && !professionRecognition.containsKey(categoryId)) {
+            return 0;
+        }
+        int next = Math.max(0, Math.min(10000, professionRecognitionScore(categoryId) + delta));
+        professionRecognition.put(categoryId, next);
+        return next;
+    }
+
+    /** Granted apprenticeships keyed by category id -> rank/mentor descriptor. */
+    public java.util.Map<String, String> apprenticeships() {
+        return java.util.Collections.unmodifiableMap(apprenticeships);
+    }
+
+    public boolean hasApprenticeship(String categoryId) {
+        return categoryId != null && apprenticeships.containsKey(categoryId);
+    }
+
+    public void grantApprenticeship(String categoryId, String rank) {
+        if (categoryId != null && !categoryId.isBlank() && apprenticeships.size() < 64) {
+            apprenticeships.put(categoryId.trim(), rank == null ? "apprentice" : rank.trim());
+        }
+    }
+
+    /** Established settlement or merchant trade agreement tokens. */
+    public java.util.Set<String> tradeAgreements() {
+        return java.util.Collections.unmodifiableSet(tradeAgreements);
+    }
+
+    public boolean hasTradeAgreement(String agreementId) {
+        return agreementId != null && tradeAgreements.contains(agreementId);
+    }
+
+    public void addTradeAgreement(String agreementId) {
+        if (agreementId != null && !agreementId.isBlank() && tradeAgreements.size() < 128) {
+            tradeAgreements.add(agreementId.trim());
+        }
+    }
+
+    /** Idempotency ledger token preventing duplicate one-time reward payouts per quest copy. */
+    public boolean markRewardTokenPaid(String token) {
+        if (token == null || token.isBlank()) {
+            return true;
+        }
+        if (grantedRewardTokens.size() >= 512) {
+            var it = grantedRewardTokens.iterator();
+            if (it.hasNext()) {
+                it.next();
+                it.remove();
+            }
+        }
+        return grantedRewardTokens.add(token);
+    }
 
     /** External contracts' delivery receipts and outcomes (1.9.1). */
     public ExternalContractLedger externalContracts() {
@@ -272,15 +370,137 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
 
     public void add(ActiveQuest quest) {
         active.add(quest);
+        markActiveIndexDirty();
     }
 
     public void remove(ActiveQuest quest) {
         active.remove(quest);
+        markActiveIndexDirty();
         if (selection.matches(quest)) {
             // The followed task is over. Recommendations take over, or guidance goes quiet until the
             // player picks again, by their own preference; the focus is never moved to another quest.
             selection = autoAdvance ? GuidanceSelection.AUTO : GuidanceSelection.OFF;
         }
+    }
+
+    /** Marks the cached active-objective index dirty after direct structural changes. */
+    public void markActiveIndexDirty() {
+        activeIndexVersion++;
+        cachedEscortIndexVersion = -1;
+        cachedPollingIndexVersion = -1;
+    }
+
+    /** True when at least one active quest contains an {@code EscortEntityObjective}. */
+    public boolean hasActiveEscortObjective() {
+        if (active.isEmpty()) {
+            return false;
+        }
+        int regGen = dev.otectus.mcaquests.data.QuestRegistry.generation();
+        if (cachedEscortIndexVersion == activeIndexVersion && cachedEscortRegistryGen == regGen) {
+            return cachedHasEscortObjective;
+        }
+        boolean found = false;
+        for (ActiveQuest quest : active) {
+            var baseOpt = dev.otectus.mcaquests.quest.situation.QuestDefinitions.resolve(quest.questId());
+            if (baseOpt.isEmpty()) {
+                continue;
+            }
+            var resolved = quest.resolve(baseOpt.get());
+            for (var objective : resolved.objectives()) {
+                if (objective instanceof dev.otectus.mcaquests.quest.objective.EscortEntityObjective) {
+                    found = true;
+                    break;
+                }
+            }
+            if (found) {
+                break;
+            }
+        }
+        cachedHasEscortObjective = found;
+        cachedEscortIndexVersion = activeIndexVersion;
+        cachedEscortRegistryGen = regGen;
+        return found;
+    }
+
+    /** True when at least one active quest contains a polling objective or Townstead objective. */
+    public boolean hasPollingObjectives() {
+        if (active.isEmpty()) {
+            return false;
+        }
+        int regGen = dev.otectus.mcaquests.data.QuestRegistry.generation();
+        if (cachedPollingIndexVersion == activeIndexVersion && cachedPollingRegistryGen == regGen) {
+            return cachedHasPollingObjectives;
+        }
+        boolean found = false;
+        for (ActiveQuest quest : active) {
+            var baseOpt = dev.otectus.mcaquests.quest.situation.QuestDefinitions.resolve(quest.questId());
+            if (baseOpt.isEmpty()) {
+                continue;
+            }
+            var resolved = quest.resolve(baseOpt.get());
+            for (var objective : resolved.objectives()) {
+                if (objective instanceof dev.otectus.mcaquests.api.PollingObjective
+                        || objective instanceof dev.otectus.mcaquests.quest.objective.VisitBiomeObjective
+                        || objective instanceof dev.otectus.mcaquests.quest.objective.VisitDimensionObjective
+                        || objective instanceof dev.otectus.mcaquests.quest.objective.EscortEntityObjective
+                        || objective instanceof dev.otectus.mcaquests.quest.objective.ProtectEntityObjective
+                        || objective instanceof dev.otectus.mcaquests.quest.objective.CureVillagerObjective
+                        || objective instanceof dev.otectus.mcaquests.quest.objective.EnterStructureObjective
+                        || objective instanceof dev.otectus.mcaquests.quest.objective.ReachLocationObjective) {
+                    found = true;
+                    break;
+                }
+            }
+            if (found) {
+                break;
+            }
+        }
+        cachedHasPollingObjectives = found;
+        cachedPollingIndexVersion = activeIndexVersion;
+        cachedPollingRegistryGen = regGen;
+        return found;
+    }
+
+    /** Lightweight structural digest used to skip unchanged 1 Hz quest-log syncs. */
+    public long computeLogDigest(int inventoryTimesChanged, int compatReprobeCount, int registryGeneration) {
+        long h = 17L;
+        h = 31L * h + active.size();
+        h = 31L * h + inventoryTimesChanged;
+        h = 31L * h + compatReprobeCount;
+        h = 31L * h + registryGeneration;
+        h = 31L * h + heldRewards.size();
+        h = 31L * h + selection.mode().ordinal();
+        if (selection.questId() != null) {
+            h = 31L * h + selection.questId().hashCode();
+        }
+        if (selection.villagerUuid() != null) {
+            h = 31L * h + selection.villagerUuid().hashCode();
+        }
+        if (selection.instance() != null) {
+            h = 31L * h + selection.instance().hashCode();
+        }
+        if (selection.objectiveKey() != null) {
+            h = 31L * h + selection.objectiveKey().hashCode();
+        }
+        for (ActiveQuest quest : active) {
+            h = 31L * h + quest.questId().hashCode();
+            h = 31L * h + quest.villagerUuid().hashCode();
+            h = 31L * h + (quest.rewardClaimed() ? 1L : 0L);
+            h = 31L * h + (quest.readyNotified() ? 1L : 0L);
+            h = 31L * h + quest.suspendedTicks();
+            h = 31L * h + quest.situationSuspendedTicks();
+            h = 31L * h + quest.transactionFault().map(String::hashCode).orElse(0);
+            h = 31L * h + quest.frozenLocations().size();
+            for (var p : quest.allProgress()) {
+                h = 31L * h + p.count();
+                h = 31L * h + p.elapsedTicks();
+                h = 31L * h + p.visitedCount();
+                if (p.targetUuid() != null) {
+                    h = 31L * h + p.targetUuid().hashCode();
+                }
+            }
+        }
+        return h;
     }
 
     /** Rewards that threw during a turn-in, held for an operator (1.7.0). Oldest first. */
@@ -328,7 +548,12 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
                 && externalContracts.isEmpty()
                 && heldRewards.isEmpty()
                 && GuidanceSelection.AUTO.equals(selection)
-                && knownPlaces.isEmpty();
+                && knownPlaces.isEmpty()
+                && knowledgeFlags.isEmpty()
+                && professionRecognition.isEmpty()
+                && apprenticeships.isEmpty()
+                && tradeAgreements.isEmpty()
+                && grantedRewardTokens.isEmpty();
     }
 
     /** True when this state came from a 1.20.1 Forge player file rather than being written natively. */
@@ -362,6 +587,7 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
 
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
+        tag.putInt("schema_version", SCHEMA_VERSION);
         ListTag list = new ListTag();
         for (ActiveQuest quest : active) {
             list.add(quest.save());
@@ -389,6 +615,31 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         if (!knownPlaces.isEmpty()) {
             tag.put("known_places", knownPlaces.save());
         }
+        if (!knowledgeFlags.isEmpty()) {
+            ListTag flags = new ListTag();
+            knowledgeFlags.forEach(f -> flags.add(net.minecraft.nbt.StringTag.valueOf(f)));
+            tag.put("knowledge_flags", flags);
+        }
+        if (!professionRecognition.isEmpty()) {
+            CompoundTag rec = new CompoundTag();
+            professionRecognition.forEach(rec::putInt);
+            tag.put("profession_recognition", rec);
+        }
+        if (!apprenticeships.isEmpty()) {
+            CompoundTag app = new CompoundTag();
+            apprenticeships.forEach(app::putString);
+            tag.put("apprenticeships", app);
+        }
+        if (!tradeAgreements.isEmpty()) {
+            ListTag ag = new ListTag();
+            tradeAgreements.forEach(a -> ag.add(net.minecraft.nbt.StringTag.valueOf(a)));
+            tag.put("trade_agreements", ag);
+        }
+        if (!grantedRewardTokens.isEmpty()) {
+            ListTag tokens = new ListTag();
+            grantedRewardTokens.forEach(t -> tokens.add(net.minecraft.nbt.StringTag.valueOf(t)));
+            tag.put("reward_tokens", tokens);
+        }
         // The pre-1.9.0 reference is still written for a quest focus, so a world opened once on 1.9.0
         // and then on an older build keeps its followed quest.
         if (selection.focusesQuest()) {
@@ -402,8 +653,10 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void load(CompoundTag tag, boolean fromDisk) {
+        int loadedSchema = tag.contains("schema_version", Tag.TAG_INT) ? tag.getInt("schema_version") : 1;
         active.clear();
         unreadableActive.clear();
+        markActiveIndexDirty();
         ListTag list = tag.getList("active", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
@@ -430,6 +683,41 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         // Absent on pre-1.5.0 saves -> nothing tracked, and the next quest accepted picks itself up.
         autoAdvance = !tag.getBoolean("guidance_no_auto_advance");
         knownPlaces.load(tag.getCompound("known_places")); // absent before 1.9.0 -> nothing recorded yet
+        knowledgeFlags.clear();
+        if (tag.contains("knowledge_flags", Tag.TAG_LIST)) {
+            ListTag flags = tag.getList("knowledge_flags", Tag.TAG_STRING);
+            for (int i = 0; i < flags.size(); i++) {
+                addKnowledgeFlag(flags.getString(i));
+            }
+        }
+        professionRecognition.clear();
+        if (tag.contains("profession_recognition", Tag.TAG_COMPOUND)) {
+            CompoundTag rec = tag.getCompound("profession_recognition");
+            for (String key : rec.getAllKeys()) {
+                professionRecognition.put(key, rec.getInt(key));
+            }
+        }
+        apprenticeships.clear();
+        if (tag.contains("apprenticeships", Tag.TAG_COMPOUND)) {
+            CompoundTag app = tag.getCompound("apprenticeships");
+            for (String key : app.getAllKeys()) {
+                apprenticeships.put(key, app.getString(key));
+            }
+        }
+        tradeAgreements.clear();
+        if (tag.contains("trade_agreements", Tag.TAG_LIST)) {
+            ListTag ag = tag.getList("trade_agreements", Tag.TAG_STRING);
+            for (int i = 0; i < ag.size(); i++) {
+                addTradeAgreement(ag.getString(i));
+            }
+        }
+        grantedRewardTokens.clear();
+        if (tag.contains("reward_tokens", Tag.TAG_LIST)) {
+            ListTag tokens = tag.getList("reward_tokens", Tag.TAG_STRING);
+            for (int i = 0; i < tokens.size(); i++) {
+                grantedRewardTokens.add(tokens.getString(i));
+            }
+        }
         Optional<GuidanceSelection> saved = tag.contains("guidance", Tag.TAG_COMPOUND)
                 ? GuidanceSelection.load(tag.getCompound("guidance")) : Optional.empty();
         if (saved.isPresent()) {

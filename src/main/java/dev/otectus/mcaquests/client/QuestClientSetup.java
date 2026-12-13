@@ -24,6 +24,7 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  * villager menu and from each other's tab strip — so they are registered unbound, and a player who
  * wants a key for them says so in Controls.
  */
+@SuppressWarnings("removal")
 @EventBusSubscriber(modid = McaQuests.MOD_ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class QuestClientSetup {
 

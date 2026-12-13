@@ -1,0 +1,38 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:military_conflict",
+  "enabled": true,
+  "category": "conflict",
+  "default_scope": "settlement",
+  "default_severity": 70,
+  "default_urgency": 80,
+  "default_duration_ticks": 72000,
+  "cooldown_ticks": 60000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "garrison_mobilization"
+      ]
+    }
+  ],
+  "contradiction_checks": [
+    "no_active_raid"
+  ],
+  "potential_consequences": [
+    "garrison_mobilization",
+    "post_raid_recovery"
+  ],
+  "tags": [
+    "conflict",
+    "settlement"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.military_conflict",
+  "description_key": "mcaquests.circumstance.mcaquests.military_conflict.desc"
+}

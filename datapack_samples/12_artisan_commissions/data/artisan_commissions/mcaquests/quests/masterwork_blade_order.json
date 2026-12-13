@@ -1,0 +1,62 @@
+{
+  "format_version": 2,
+  "id": "artisan_commissions:masterwork_blade_order",
+  "enabled": true,
+  "weight": 10,
+  "category": "commission",
+  "difficulty": "medium",
+  "title": { "translate": "quest.artisan_commissions.masterwork_blade_order.title" },
+  "repeat": { "type": "cooldown", "cooldown_ticks": 24000 },
+  "giver": {
+    "professions": ["minecraft:weaponsmith", "minecraft:armorer", "minecraft:toolsmith"],
+    "adult_only": true,
+    "min_hearts": 0
+  },
+  "dialogue": {
+    "offer": { "translate": "quest.artisan_commissions.masterwork_blade_order.offer" },
+    "accept": { "translate": "quest.artisan_commissions.masterwork_blade_order.accept" },
+    "decline": { "translate": "quest.artisan_commissions.masterwork_blade_order.decline" },
+    "in_progress": { "translate": "quest.artisan_commissions.masterwork_blade_order.in_progress" },
+    "ready": { "translate": "quest.artisan_commissions.masterwork_blade_order.ready" },
+    "complete": { "translate": "quest.artisan_commissions.masterwork_blade_order.complete" }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:profession_commission",
+      "item": "minecraft:iron_sword",
+      "count": 1,
+      "profession_category": "blacksmith",
+      "consume": true,
+      "requirements": {
+        "min_quality": 2,
+        "min_condition": 0.9,
+        "require_maker_match": false,
+        "require_enchanted": false
+      }
+    },
+    {
+      "type": "mcaquests:negotiate_agreement",
+      "topic_tag": "guild_supply_terms",
+      "count": 1,
+      "counterparty": { "mode": "self" },
+      "min_hearts": 0
+    }
+  ],
+  "rewards": [
+    { "type": "mcaquests:currency" },
+    { "type": "mcaquests:professional_recognition", "category": "blacksmith", "amount": 25 },
+    { "type": "mcaquests:apprenticeship_grant", "category": "blacksmith", "rank": "journeyman" },
+    { "type": "mcaquests:trade_agreement", "agreement_id": "artisan_commissions:smithing_charter", "partner_category": "blacksmith" },
+    { "type": "mcaquests:xp", "amount": 40 }
+  ],
+  "turn_in": { "mode": "original_giver" },
+  "narrative": {
+    "archetype": "artisan_commissions:guild_masterwork_commission",
+    "circumstance_category": "profession",
+    "lifestyle_tags": ["crafting", "trade"],
+    "allow_random_direct_offer": false,
+    "allow_emergent_opportunity": true,
+    "ownership": "personal",
+    "discovery_channel": "correspondence"
+  }
+}

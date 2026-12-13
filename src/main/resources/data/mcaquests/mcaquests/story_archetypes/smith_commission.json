@@ -1,0 +1,75 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:smith_commission",
+  "enabled": true,
+  "category": "profession",
+  "lifestyle_tags": [
+    "crafting"
+  ],
+  "profession_categories": [
+    "blacksmith"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:professional_ambition"
+  ],
+  "trigger_motivations": [
+    "professional_ambition"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "blacksmith"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 12,
+  "opportunities": [
+    {
+      "approach": "armor_commission",
+      "quest": "mcaquests:armorer_forge_ahead",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "blacksmith"
+      ]
+    },
+    {
+      "approach": "tool_commission",
+      "quest": "mcaquests:toolsmith_tools_of_the_trade",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "blacksmith"
+      ]
+    },
+    {
+      "approach": "blade_commission",
+      "quest": "mcaquests:weaponsmith_proving_the_steel",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "blacksmith"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1
+}

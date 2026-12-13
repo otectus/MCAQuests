@@ -183,6 +183,34 @@ MCA: Quests writes two TOML files into your Minecraft instance's `config/` folde
 | `[...compat.townstead.content]` | `projects` | `true` | `true` / `false` | Enables the `12` bundled Townstead village projects. |
 | `[...compat.townstead.content]` | `situations` | `true` | `true` / `false` | Enables the `14` bundled Townstead emergent situations. |
 
+### `[narrative]` — Emergent Storytelling, Autonomy & Performance Budgets (`2.0.0`)
+
+| Key | Default | Valid Range | Description |
+| :--- | :--- | :--- | :--- |
+| `enableEmergentNarrative` | `true` | `true` / `false` | Master switch for MCA: Quests 2.0.0 emergent world circumstances, event bus, and narrative director. |
+| `narrativeCycleIntervalTicks` | `200` | `20` – `24000` | Ticks between staggered narrative director evaluation cycles (`200` = 10s). |
+| `maxActiveCircumstancesGlobal` | `128` | `1` – `2048` | Hard cap on simultaneously active world circumstances across all dimensions. |
+| `maxActiveCircumstancesPerSettlement` | `6` | `1` – `64` | Maximum active world circumstances per settlement. |
+| `maxActiveOpportunitiesPerSettlement` | `8` | `1` – `64` | Maximum active dynamic quest opportunities bound to a single circumstance/settlement. |
+| `enableNpcAutonomy` | `true` | `true` / `false` | Allow NPCs to pursue bounded endeavors and occasionally resolve eligible issues without player intervention. |
+| `npcAutonomyIntervalTicks` | `600` | `20` – `72000` | Ticks between bounded NPC autonomy passes (`600` = 30s). |
+| `maxAutonomyActionsPerCycle` | `6` | `0` – `64` | Maximum NPC autonomy actions executed per pass to bound server tick duration. |
+| `enableCircumstanceEscalation` | `true` | `true` / `false` | Allow unresolved circumstances to escalate or shift stage over time according to their rules. |
+| `narrativeComplexity` | `3` | `1` – `3` | Maximum emergent narrative complexity tier (`1` = focused, `2` = balanced, `3` = full interconnected arcs). |
+| `nonCombatOpportunityWeight` | `1.15` | `0.1` – `10.0` | Relative narrative weighting multiplier for non-combat lifestyle opportunities. |
+| `combatOpportunityWeight` | `1.0` | `0.1` – `10.0` | Relative narrative weighting multiplier for combat-oriented opportunities. |
+| `maxEventsPerTick` | `32` | `1` – `256` | Maximum narrative events drained from the event bus per server tick. |
+| `maxCircumstancesEvaluatedPerCycle` | `16` | `1` – `256` | Maximum active circumstances evaluated per staggered narrative director cycle. |
+| `opportunityDensityMultiplier` | `1.0` | `0.1` – `5.0` | Scales emergent opportunity caps per settlement. |
+| `enableOffscreenSimulation` | `true` | `true` / `false` | Allow bounded off-screen NPC endeavor progression for unloaded settlements without force-loading chunks. |
+| `offscreenTimeMode` | `"elapsed_capped"` | `pause_unloaded`, `elapsed_capped`, `full_realtime` | How abstract off-screen endeavors treat unloaded chunks (`pause_unloaded`, `elapsed_capped`, or `full_realtime`). |
+| `allowSharedCompetitiveOpportunities` | `true` | `true` / `false` | Allow shared cooperative and mutually exclusive competitive emergent opportunities in multiplayer. |
+| `maxCooperativeParticipants` | `4` | `1` – `16` | Default maximum players allowed to jointly claim a shared cooperative opportunity. |
+| `enableProfessionCommissions` | `true` | `true` / `false` | Enforce quality, workmanship, and maker requirements on profession commission objectives when supported mods are installed. |
+| `maxWorldHistoryRecords` | `512` | `32` – `4096` | Maximum detailed historical records retained before oldest low-significance records compact into settlement era summaries. |
+| `historySignificanceThreshold` | `1` | `1` – `4` | Minimum significance level recorded to persistent world history (`1` = minor, `2` = notable, `3` = major, `4` = epoch). |
+| `enforceRewardRealism` | `true` | `true` / `false` | Apply realistic giver wealth bounds and anti-duplication guards to contextual quest rewards. |
+
 ---
 
 ## Client Config (`config/mcaquests-client.toml`)
@@ -217,6 +245,7 @@ MCA: Quests writes two TOML files into your Minecraft instance's `config/` folde
 | `showProjectTrackerHud` | `true` | `true` / `false` | Displays pinned/active Village Projects in the HUD tracker. |
 | `projectTrackerMaxEntries` | `3` | `1` – `10` | Maximum simultaneous projects displayed on the HUD tracker. |
 | `showSituationToast` | `true` | `true` / `false` | Displays a toast notification when an emergent village situation activates nearby. |
+| `narrativeNotificationsMode` | `IMPORTANT_ONLY` | `ALL`, `IMPORTANT_ONLY`, `OFF` | Controls client toast notifications for 2.0.0 opportunity claims and narrative choice outcomes. |
 | `showBuildAreaSeconds` | `60` | `0` – `600` | Duration (seconds) the translucent build-zone wireframe stays highlighted after accepting/inspecting a `build_near_location` quest (`0` disables auto-show). |
 
 ### `[client]` — Map Mod Waypoint Toggles & Map Atlases

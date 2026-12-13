@@ -32,6 +32,7 @@ import java.util.Optional;
  * <p>Mounted at {@link Pack.Position#BOTTOM} and marked built-in, so a datapack an owner installs still
  * wins: our content is a default to be overridden, not a claim on the path.
  */
+@SuppressWarnings("removal")
 @EventBusSubscriber(modid = McaQuests.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
 public final class CompatPackFinder {
 

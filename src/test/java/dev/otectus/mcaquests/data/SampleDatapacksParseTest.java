@@ -5,6 +5,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
+import dev.otectus.mcaquests.narrative.circumstance.CircumstanceTypeDefinition;
+import dev.otectus.mcaquests.narrative.dialogue.DialogueTemplateDefinition;
+import dev.otectus.mcaquests.narrative.director.StoryArchetypeDefinition;
+import dev.otectus.mcaquests.narrative.profession.ProfessionCategory;
 import dev.otectus.mcaquests.project.ProjectDefinition;
 import dev.otectus.mcaquests.project.data.ProjectValidator;
 import dev.otectus.mcaquests.quest.QuestDefinition;
@@ -109,6 +113,31 @@ class SampleDatapacksParseTest {
             parse(file, VoicePool.CODEC, problems);
         }
 
+        Map<ResourceLocation, CircumstanceTypeDefinition> sampleCircs = new LinkedHashMap<>();
+        for (Path file : jsonUnder("circumstances")) {
+            CircumstanceTypeDefinition def = parse(file, CircumstanceTypeDefinition.CODEC, problems);
+            if (def != null) {
+                sampleCircs.put(def.id(), def);
+            }
+        }
+        for (Path file : jsonUnder("profession_categories")) {
+            parse(file, ProfessionCategory.CODEC, problems);
+        }
+        Map<ResourceLocation, StoryArchetypeDefinition> sampleArchetypes = new LinkedHashMap<>();
+        for (Path file : jsonUnder("story_archetypes")) {
+            StoryArchetypeDefinition def = parse(file, StoryArchetypeDefinition.CODEC, problems);
+            if (def != null) {
+                sampleArchetypes.put(def.id(), def);
+            }
+        }
+        Map<ResourceLocation, DialogueTemplateDefinition> sampleDialogue = new LinkedHashMap<>();
+        for (Path file : jsonUnder("narrative_dialogue")) {
+            DialogueTemplateDefinition def = parse(file, DialogueTemplateDefinition.CODEC, problems);
+            if (def != null) {
+                sampleDialogue.put(def.id(), def);
+            }
+        }
+
         assertTrue(quests.size() > 20,
                 "the sample scan found almost nothing (" + quests.size() + "); the path has drifted");
 
@@ -122,6 +151,10 @@ class SampleDatapacksParseTest {
         TargetGateValidator.validateSituations(situations, errors, warnings);
         AgeEligibilityValidator.validate(quests, warnings);
         ProjectValidator.validate(projects, errors);
+        NarrativeContentValidator.validateQuests(quests, errors, warnings);
+        NarrativeContentValidator.validateCircumstanceTypes(sampleCircs, errors, warnings);
+        NarrativeContentValidator.validateArchetypes(sampleArchetypes, Map.of(), quests, errors, warnings);
+        NarrativeContentValidator.validateDialogues(sampleDialogue, errors, warnings);
 
         // ProjectValidator reports advisory findings into the same list behind its own prefix, and every
         // one of them here is "MCA is not loaded", which is true of a unit test and of nothing else.

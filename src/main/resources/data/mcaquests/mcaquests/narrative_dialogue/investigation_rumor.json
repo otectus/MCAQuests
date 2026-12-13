@@ -1,0 +1,23 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:investigation_rumor",
+  "enabled": true,
+  "circumstance_categories": [
+    "crime",
+    "safety"
+  ],
+  "speaker_roles": [
+    "guard",
+    "resident",
+    "scholar"
+  ],
+  "knowledge_scopes": [
+    "settlement_common",
+    "rumor_hearsay"
+  ],
+  "tone": "guarded",
+  "line_key": "mcaquests.dialogue.narrative.template.investigation_rumor",
+  "rumor_frame_key": "mcaquests.dialogue.narrative.rumor_frame",
+  "topic_tag": "crime",
+  "weight": 12
+}

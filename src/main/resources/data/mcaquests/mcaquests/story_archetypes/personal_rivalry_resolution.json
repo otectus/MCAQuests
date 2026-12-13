@@ -1,0 +1,72 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:personal_rivalry_resolution",
+  "enabled": true,
+  "category": "social",
+  "lifestyle_tags": [
+    "social",
+    "diplomacy"
+  ],
+  "profession_categories": [
+    "diplomat"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:personal_rivalry"
+  ],
+  "trigger_motivations": [
+    "rivalry"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "diplomat"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 11,
+  "opportunities": [
+    {
+      "approach": "reconcile_rivals",
+      "quest": "mcaquests:relations_mend_the_quarrel",
+      "ownership": "personal",
+      "discovery_channel": "conversation",
+      "informal_invitation": true,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "diplomat"
+      ]
+    },
+    {
+      "approach": "shared_chore",
+      "quest": "mcaquests:unemployed_helping_hand",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "diplomat"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_rivals_truced",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

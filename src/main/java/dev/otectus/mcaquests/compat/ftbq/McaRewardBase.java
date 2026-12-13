@@ -72,23 +72,25 @@ public abstract class McaRewardBase extends Reward {
     }
 
     @Override
-    public final void claim(ServerPlayer player, boolean notify) {
+    public final boolean claim(ServerPlayer player, boolean notify) {
         if (!FtbqBridge.Holder.get().isAvailable()) {
             if (UNAVAILABLE_WARNED.compareAndSet(false, true)) {
                 McaQuests.LOGGER.warn(
                         "[MCA: Quests] FTBQ reward {} claimed while the integration is unavailable; no-op.",
                         getType().getTypeId());
             }
-            return;
+            return false;
         }
         try {
             doClaim(player, notify);
+            return true;
         } catch (Throwable t) {
             McaQuests.LOGGER.warn("[MCA: Quests] FTBQ reward {} claim failed for {}",
                     getType().getTypeId(), player.getGameProfile().getName(), t);
             if (notify) {
                 player.sendSystemMessage(Component.translatable("mcaquests.ftbq.reward.claim_failed"));
             }
+            return false;
         }
     }
 }

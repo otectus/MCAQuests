@@ -2578,3 +2578,124 @@ The inputs are map-shaped so a mod can call it by reflection, and every call is 
   consumer's unacknowledged bound receipts over (migrating external ledger and outbox entries across `PlayerQuestData.copyFrom` and reloads).
 
 The placeholder `data/mcaquests/mcaquests/quests/external/contract.json` (`"turn_in": { "mode": "original_giver" }`) must not be removed (`BuiltinPack` preserves it even when `enableDefaultQuestPack = false`). It is never offered.
+
+---
+
+## Emergent Narrative & 2.0.0 Extensions
+
+MCA: Quests `2.0.0` extends the datapack surface with four reloadable content folders, optional `"narrative"` and branching `"graph"` blocks inside quests, lifestyle/world-history objectives, conditions, and rewards, and seven exported draft-2020-12 JSON schemas (`config/mcaquests/schemas/*.schema.json` via `/mcaquests export-schema`).
+
+### Additional 2.0.0 Datapack Folders
+
+```text
+data/<namespace>/mcaquests/
+├── circumstances/*.json          (CircumstanceTypeDefinition — emergent situation catalysts & escalation rules)
+├── profession_categories/*.json  (ProfessionCategory — maps villager professions, item tags & skill groups)
+├── story_archetypes/*.json       (StoryArchetypeDefinition — weights, participant roles, competing approaches & NPC autonomy)
+└── narrative_dialogue/*.json     (DialogueTemplateDefinition — speaker-role & knowledge-scoped dialogue/rumor lines)
+```
+
+- **Override & disable support:** Packs can override any built-in `mcaquests:*` ID cleanly or ship `"enabled": false` on a `circumstance_type`, `story_archetype`, or `narrative_dialogue` file to turn off individual built-in content without touching code.
+- **Validation & migration:** `NarrativeContentValidator` checks escalation progression (`to_stage > from_stage`), severity bounds (`min_severity <= max_severity`), duplicate opportunity approaches, blank dialogue keys, quest graph DAG acyclicity (`cycle detected` rejection), reachability of at least one terminal node, and objective index bounds. Existing active quest copies upgrade safely with optional `graphState` while preserving pre-`2.0.0` save progress.
+
+### Quest `"narrative"` & Branching `"graph"` Fields
+
+Any quest JSON may include an optional `"narrative"` object:
+
+```json
+"narrative": {
+  "archetype": "artisan_commissions:guild_masterwork_commission",
+  "circumstance_category": "profession",
+  "lifestyle_tags": ["crafting", "trade"],
+  "allow_random_direct_offer": false,
+  "allow_emergent_opportunity": true,
+  "ownership": "personal",
+  "discovery_channel": "correspondence",
+  "informal_invitation": false,
+  "exploration_prompt_key": "",
+  "graph": {
+    "entry": "initial_inspection",
+    "allow_dynamic_substitution": true,
+    "nodes": [
+      {
+        "id": "initial_inspection",
+        "title_key": "pack.quest.node.inspect",
+        "execution_mode": "sequential",
+        "objective_mode": "all",
+        "objective_indices": [0],
+        "choices": [
+          {
+            "id": "negotiate",
+            "label_key": "pack.quest.choice.negotiate",
+            "skill_check": { "skill": "diplomacy", "min_level": 5, "mode": "advantage" },
+            "next_node": "settlement_accord",
+            "outcome": "negotiated_resolution"
+          }
+        ],
+        "transitions": [
+          { "target": "settlement_accord", "trigger": "all_required_complete" }
+        ]
+      },
+      {
+        "id": "settlement_accord",
+        "terminal_outcome": "full_success",
+        "consequences": [
+          {
+            "delay_ticks": 2400,
+            "outcome_tag": "supply_stabilized",
+            "circumstance_progress_delta": 50,
+            "circumstance_severity_delta": -30,
+            "history_category": "economy",
+            "reputation_delta": 5,
+            "knowledge_flag": "pack:guild_charter_earned"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Valid `"discovery_channel"` values (`DiscoveryChannel`): `direct_offer`, `conversation`, `noticeboard`, `correspondence`, `exploration`, `autonomous_rumor`.
+Valid `"ownership"` values (`OpportunityOwnership`): `personal`, `shared_cooperative`, `settlement_exclusive`, `faction_exclusive`, `competitive`.
+Valid `"terminal_outcome"` / `"outcome"` values (`OutcomeKind`): `none`, `full_success`, `partial_success`, `negotiated_resolution`, `alternate_success`, `failure`, `cancelled`.
+
+### JSON Schemas & Representative Sample Datapacks
+
+- **Export schemas in-game:** `/mcaquests export-schema` writes `example_quest.json` plus all 7 draft-2020-12 JSON schemas (`quest.schema.json`, `situation.schema.json`, `circumstance_type.schema.json`, `profession_category.schema.json`, `story_archetype.schema.json`, `narrative_dialogue.schema.json`, `quest_graph.schema.json`) into `config/mcaquests/schemas/`.
+- **Included `2.0.0` sample packs (`datapack_samples/`):**
+  - `11_emergent_shortage_arc` — Multi-settlement emergency food-supply circumstance with three competing/cooperative approaches (`escort`, `merchant_delivery`, `artisan_repair`), dynamic objective substitution, interactive player decision card, and delayed settlement consequence.
+  - `12_artisan_commissions` — Custom blacksmith `profession_category`, non-combat craftsmanship commission (`profession_commission` + `negotiate_agreement`), quality/condition checks with graceful standalone fallback, recognition & apprenticeship rewards.
+
+### 2.0.0 Objectives
+
+| Type ID | Purpose | Key fields |
+|---|---|---|
+| `mcaquests:profession_commission` | Crafted commission with condition, quality, and maker validation (degrades gracefully when specialized mods are absent) | `item`/`item_tag`/`tag`, `count`, `profession_category`, `consume`, `requirements` |
+| `mcaquests:investigate_clue` | Question witnesses or inspect markings/sites for non-combat clues | `clue_tag`, `count`, `witness`, `location` |
+| `mcaquests:social_activity` | Participate in community gatherings, celebrations, feasts, or family events | `activity_tag`, `count`, `host`, `location` |
+| `mcaquests:negotiate_agreement` | Broker commercial, craft, or diplomatic terms with a counterparty villager | `topic_tag`, `count`, `counterparty`, `min_hearts`, `skill`, `min_skill_level` |
+
+### 2.0.0 Conditions
+
+| Type ID | Purpose | Key fields |
+|---|---|---|
+| `mcaquests:circumstance_active` | Requires a live world circumstance matching type/category/severity | `circumstance_type`, `category`, `min_severity`, `same_settlement` |
+| `mcaquests:world_history` | Matches persisted historical records or settlement chronicles | `category`, `tag`, `by_player`, `same_settlement` |
+| `mcaquests:knowledge_flag` | Requires a persistent discovery or lore flag unlocked on the player | `flag` |
+| `mcaquests:profession_recognition` | Requires a minimum recognition score within a profession category | `category`, `min_score` |
+| `mcaquests:apprenticeship` | Requires granted apprenticeship standing in a profession category | `category`, `rank` |
+| `mcaquests:npc_motivation` | Matches the quest giver's derived personal/professional motivation category | `category` |
+
+### 2.0.0 Rewards
+
+| Type ID | Purpose | Key fields |
+|---|---|---|
+| `mcaquests:professional_recognition` | Grants persistent recognition in a profession category | `category`, `amount` |
+| `mcaquests:narrative_consequence` | Pushes progress or resolution onto a matching active circumstance | `circumstance_type`, `progress_delta`, `severity_delta`, `outcome_tag` |
+| `mcaquests:knowledge_unlock` | Unlocks a persistent player knowledge flag / insight | `flag`, `description_key` |
+| `mcaquests:apprenticeship_grant` | Grants formal apprenticeship rank in a profession category | `category`, `rank` |
+| `mcaquests:social_invitation` | Publishes an informal social invitation circumstance | `activity_type`, `message_key` |
+| `mcaquests:trade_agreement` | Records a persistent trade agreement and notifies Commerce SPI providers | `agreement_id`, `partner_category` |
+| `mcaquests:skill_training` | Grants skill experience via `ProfessionSkillProvider` (Runic Skills / fallback) | `skill`, `delta` |
+| `mcaquests:divine_favor` | Grants divine standing via `ReligionFavorProvider` (Runic Gods) | `god`, `favor_delta` |

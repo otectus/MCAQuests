@@ -25,7 +25,8 @@ public final class PendingItemRewards {
 
     public void add(ResourceLocation item, long amount) {
         if (amount <= 0) { return; }
-        amounts.merge(item, amount, (before, delta) -> Math.addExact(before, delta));
+        amounts.merge(item, amount, (before, delta) ->
+                Long.MAX_VALUE - before < delta ? Long.MAX_VALUE : before + delta);
     }
 
     public static List<ItemStack> splitStacks(ItemStack stack) {

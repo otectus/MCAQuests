@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:criminal_activity",
+  "enabled": true,
+  "category": "crime",
+  "default_scope": "settlement",
+  "default_severity": 60,
+  "default_urgency": 65,
+  "default_duration_ticks": 60000,
+  "cooldown_ticks": 48000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "investigation_warrant"
+      ]
+    }
+  ],
+  "contradiction_checks": [],
+  "potential_consequences": [
+    "investigation_warrant",
+    "watch_patrol"
+  ],
+  "tags": [
+    "crime",
+    "settlement"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.criminal_activity",
+  "description_key": "mcaquests.circumstance.mcaquests.criminal_activity.desc"
+}

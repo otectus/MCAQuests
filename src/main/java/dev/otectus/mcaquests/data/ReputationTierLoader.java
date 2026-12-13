@@ -59,6 +59,11 @@ public final class ReputationTierLoader extends SimpleJsonResourceReloadListener
 
         for (Map.Entry<ResourceLocation, JsonElement> entry : files.entrySet()) {
             ResourceLocation fileId = entry.getKey();
+            var refusal = FormatVersion.refusal(entry.getValue());
+            if (refusal.isPresent()) {
+                recordError(errors, strict, "Reputation tiers '" + fileId + "': " + refusal.get());
+                continue;
+            }
             dev.otectus.mcaquests.data.StrictCodecs.parse(ReputationTierSet.CODEC, JsonOps.INSTANCE, entry.getValue(), message -> recordError(errors, strict, "Reputation tiers '" + fileId + "': " + message))
                     .ifPresent(set -> {
                         if (ReputationTierValidator.validate(fileId, set, errors)) {

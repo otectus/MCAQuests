@@ -46,6 +46,15 @@ public final class TownsteadChroniclePolicyLoader extends SimpleJsonResourceRelo
         Map<ResourceLocation, TownsteadChroniclePolicy> loaded = new LinkedHashMap<>();
         for (Map.Entry<ResourceLocation, JsonElement> entry : files.entrySet()) {
             ResourceLocation fileId = entry.getKey();
+            var refusal = FormatVersion.refusal(entry.getValue());
+            if (refusal.isPresent()) {
+                String error = "Townstead chronicle policy '" + fileId + "': " + refusal.get();
+                McaQuests.LOGGER.error("[MCA: Quests] {}", error);
+                if (strict) {
+                    throw new QuestValidationException(error);
+                }
+                continue;
+            }
             StrictCodecs.parse(TownsteadChroniclePolicy.CODEC, JsonOps.INSTANCE, entry.getValue(), message -> {
                 String error = "Townstead chronicle policy '" + fileId + "': " + message;
                 McaQuests.LOGGER.error("[MCA: Quests] {}", error);

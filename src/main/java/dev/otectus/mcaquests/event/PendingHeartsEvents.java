@@ -74,6 +74,8 @@ public final class PendingHeartsEvents {
             if (ledger.isEmpty()) {
                 return;
             }
+            ledger.pruneDeadAndExpired(dev.otectus.mcaquests.state.DeadGiversData.get(server),
+                    server.overworld().getGameTime(), 30L * 24000L, 4096);
             for (UUID villagerUuid : ledger.villagersOwed()) {
                 Entity villager = findLoaded(server, villagerUuid);
                 if (villager != null) {

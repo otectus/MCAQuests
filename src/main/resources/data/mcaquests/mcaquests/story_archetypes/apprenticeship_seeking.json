@@ -1,0 +1,81 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:apprenticeship_seeking",
+  "enabled": true,
+  "category": "profession",
+  "lifestyle_tags": [
+    "crafting",
+    "social"
+  ],
+  "profession_categories": [
+    "tanner",
+    "carpenter"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:unemployment",
+    "mcaquests:professional_ambition"
+  ],
+  "trigger_motivations": [
+    "apprenticeship"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "tanner"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 12,
+  "opportunities": [
+    {
+      "approach": "cobbler_bench",
+      "quest": "mcaquests:leatherworker_cobblers_apprentice",
+      "ownership": "personal",
+      "discovery_channel": "conversation",
+      "informal_invitation": true,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "tanner",
+        "carpenter"
+      ]
+    },
+    {
+      "approach": "fletcher_craft",
+      "quest": "mcaquests:fletcher_knapping",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "tanner",
+        "carpenter"
+      ]
+    },
+    {
+      "approach": "smith_toolkit",
+      "quest": "mcaquests:toolsmith_a_proper_kit",
+      "ownership": "personal",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "tanner",
+        "carpenter"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1
+}

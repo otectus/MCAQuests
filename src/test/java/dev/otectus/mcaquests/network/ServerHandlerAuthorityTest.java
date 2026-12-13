@@ -153,7 +153,8 @@ class ServerHandlerAuthorityTest {
         // the nine, and stays true only for as long as somebody checks.
         List<String> c2s = List.of("OpenQuestMenuC2SPacket", "QuestDecisionC2SPacket", "QuestTurnInC2SPacket",
                 "QuestAbandonC2SPacket", "ProjectContributeC2SPacket", "RequestJournalC2SPacket",
-                "QuestAbandonFromLogC2SPacket", "OpenStandingC2SPacket", "QuestTrackC2SPacket");
+                "QuestAbandonFromLogC2SPacket", "OpenStandingC2SPacket", "QuestTrackC2SPacket",
+                "C2SRequestWorldAffairsPacket", "C2SAcceptOpportunityPacket", "C2SSelectQuestChoicePacket");
 
         for (String simpleName : c2s) {
             String source = read(TestPaths.of("src", "main", "java", "dev", "otectus", "mcaquests",

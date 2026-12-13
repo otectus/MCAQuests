@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:injured_villager",
+  "enabled": true,
+  "category": "health",
+  "default_scope": "npc",
+  "default_severity": 55,
+  "default_urgency": 65,
+  "default_duration_ticks": 36000,
+  "cooldown_ticks": 36000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "healer_treatment"
+      ]
+    }
+  ],
+  "contradiction_checks": [],
+  "potential_consequences": [
+    "healer_treatment",
+    "supply_poultice"
+  ],
+  "tags": [
+    "health",
+    "npc"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.injured_villager",
+  "description_key": "mcaquests.circumstance.mcaquests.injured_villager.desc"
+}

@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:damaged_infrastructure",
+  "enabled": true,
+  "category": "infrastructure",
+  "default_scope": "settlement",
+  "default_severity": 50,
+  "default_urgency": 45,
+  "default_duration_ticks": 96000,
+  "cooldown_ticks": 60000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "mason_repair"
+      ]
+    }
+  ],
+  "contradiction_checks": [],
+  "potential_consequences": [
+    "mason_repair",
+    "civic_restoration"
+  ],
+  "tags": [
+    "infrastructure",
+    "settlement"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.damaged_infrastructure",
+  "description_key": "mcaquests.circumstance.mcaquests.damaged_infrastructure.desc"
+}

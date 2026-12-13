@@ -1,25 +1,26 @@
 # Supported Ports & Cross-Version Migration
 
-MCA: Quests maintains active ports across multiple Minecraft versions and mod loaders. **1.20.1 Forge (`1.9.2`)** and **1.21.1 NeoForge (`1.9.2`)** carry the full Wayfinder codebase, while the **Fabric** ports are maintained at earlier feature baselines tailored to each loader's mod ecosystem.
+MCA: Quests maintains active ports across multiple Minecraft versions and mod loaders. **1.20.1 Forge (`2.0.0`)** and **1.21.1 NeoForge (`2.0.0`)** both carry the full `2.0.0` Wayfinder + Emergent Narrative codebase (emergent circumstances, Narrative Director, dynamic opportunities, branching quest DAGs, non-combat lifestyles, World Chronicle history, and Runecraft RPG ecosystem bridges), while the **Fabric** ports are maintained at earlier feature baselines tailored to each loader's mod ecosystem.
 
 ---
 
 ## Version & Loader Comparison Matrix
 
-| Feature / Property | `1.20.1` Forge (`1.9.2`) | `1.21.1` NeoForge (`1.9.2`) | `1.20.1` Fabric (`1.3.0`) | `26.2` Fabric (`1.6.4`) |
+| Feature / Property | `1.20.1` Forge (`2.0.0`) | `1.21.1` NeoForge (`2.0.0`) | `1.20.1` Fabric (`1.3.0`) | `26.2` Fabric (`1.6.4`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Mod Version / Protocol** | `1.9.2` (Protocol `"21"`) | `1.9.2` (Protocol `"21"`) | `1.3.0` (Protocol `9`) | `1.6.4` (Protocol `17`) |
-| **Java / Datapack Format** | Java `17`, `pack_format: 15` | Java `21`, `pack_format: 34` (`[34, 48]`) | Java `17`, `pack_format: 15` | Java `25`, `pack_format: 107` (`[107, 1]`) |
-| **Required Dependencies** | MCA Reborn (`mca`), Forge `47.4.10+` | MCA Reborn (`mca`), NeoForge | MCA Reborn `7.7.1-alpha.2` (`<7.8.0`), Architectury `9.2+`, Fabric API | MCA Reborn `>=8.1.11`, Forge Config API Port `26.2.1+`, Fabric API |
-| **Bundled Content** | `275` quests (`196` core + `79` Townstead), `22` projects, `25` situations, `9` titles | Same as `1.20.1` Forge (minus `MCA: Kingdoms` integration) | Core quest suite, projects, situations, reputation, titles | `189` quests, `10` projects, `11` situations (pre-Wayfinder `1.6.x`) |
+| **Mod Version / Protocol** | **`2.0.0`** (Protocol `"22"`) | **`2.0.0`** (Protocol `"22"`) | `1.3.0` (Protocol `9`) | `1.6.4` (Protocol `17`) |
+| **Java / Datapack Format** | Java `17`, `pack_format: 15` | Java `21`, `pack_format: 48` (datapack) / `34` (resource pack) | Java `17`, `pack_format: 15` | Java `25`, `pack_format: 107` (`[107, 1]`) |
+| **Required Dependencies** | MCA Reborn (`mca` `7.6.x`/`7.7.x`), Forge `47.4.10+` | MCA Reborn (`mca` `[7.7, 8)`, verified `7.8.2`), NeoForge `21.1.268` | MCA Reborn `7.7.1-alpha.2` (`<7.8.0`), Architectury `9.2+`, Fabric API | MCA Reborn `>=8.1.11`, Forge Config API Port `26.2.1+`, Fabric API |
+| **Emergent Narrative (`2.0.0`)** | Full (`24` circumstances, `16` professions, `24` archetypes, `6` dialogues, DAGs, 4-tab UI, SPIs) | Full (`24` circumstances, `16` professions, `24` archetypes, `6` dialogues, DAGs, 4-tab UI, SPIs) | Not included | Not included |
+| **Bundled Quests / Projects / Situations** | `275` playable quests (`276` files incl. `external/contract.json`), `22` projects, `25` situations, `9` titles + emergent sets | Same `2.0.0` content | Core quest suite, projects, situations, reputation, titles | `189` quests, `10` projects, `11` situations (pre-Wayfinder `1.6.x`) |
 | **Wayfinder (`1.9.0`) & Action Lens (Unbound)** | Full | Full | Not included | Not included |
 | **Persistent Item-Delivery Ledger** | Full (MCA Gift hook) | Full (MCA Gift hook) | Earlier turn-in flow | Included (`1.6.x` port) |
-| **Map Integrations** | JourneyMap, Xaero, Map Atlases (`1.20-6.0.20`) | JourneyMap, Xaero, Map Atlases (`1.21-6.7.3`) | Not included | JourneyMap, Xaero *(no Map Atlases)* |
+| **Map Integrations** | JourneyMap, Xaero, Map Atlases (`1.20-6.0.20`) | JourneyMap, Xaero, Map Atlases (`1.21-6.7.3` & `1.21-7.0.1` + Moonlight `3.9.6`) | Not included | JourneyMap, Xaero *(no Map Atlases)* |
 | **Townstead Integration** | `0.7.x` reflective + `0.8.x` typed `api.v1` | `0.7.x` reflective + `0.8.x` typed `api.v1` | Not included | Stripped |
-| **MCA Capitals / Bountiful / Ice & Fire / MCA: Crime** | Full | Full | Not included | Stripped |
-| **FTB Quests Integration** | Full | Full | Full | Stripped |
-| **MCA: Kingdoms Integration** | Full (`mcakingdoms` + contracts) | **Not available** (`Forge`-only; `ExternalContractApi` still present) | Not included | Stripped |
-| **Currency Providers** | Vanilla, Numismatics, **Numismatic Overhaul**, Custom | Vanilla, Numismatics, **Numismatic Overhaul**, Custom | Vanilla, Numismatics, Custom *(bundled NightConfig)* | Vanilla, Numismatics, Custom *(no `NUMISMATIC_OVERHAUL`)* |
+| **MCA Capitals / Bountiful / Ice & Fire / MCA: Crime** | Full | Full (`Crime 0.9.7+`, `Reputation 0.6.6+`) | Not included | Stripped |
+| **FTB Quests Integration** | Full (`2001.4.22`) | Full (`2101.1.37+`) | Full | Stripped |
+| **MCA: Kingdoms & Runecraft Bridges** | Full (built-in `mcakingdoms` bridge + `mcamobcompat`, `runicskills`, `runicclasses`, `runic_races`, `runic_gods`, `rpg_lore`, `immersive_*`, `contract_only` SPIs) | Runecraft RPG bridges + `contract_only` SPIs (built-in `mcakingdoms` bridge is Forge `1.20.1` only; `ExternalContractApi` & `GuildOrganizationProvider` SPI present) | Not included | Stripped |
+| **Currency Providers** | Vanilla, Numismatics, **Numismatic Overhaul**, Custom | Vanilla, Numismatics, **Numismatic Overhaul** (`4.0.0`/`2.0.1`), Custom | Vanilla, Numismatics, Custom *(bundled NightConfig)* | Vanilla, Numismatics, Custom *(no `NUMISMATIC_OVERHAUL`)* |
 | **Client Commands (`/mcaquestsclient`)** | `waypoints [status\|probe]`, `debug marker` | `waypoints [status\|probe]`, `debug marker` | Not included | `waypoints [status\|probe]`, `debug marker` |
 | **Server Commands (`/mcaquests`)** | Full command suite | Full command suite | Core (`list`, `validate`, `reload`, `export-schema`, `debug villager\|quest`, `project list\|info\|validate\|reset\|advance\|debug`, `situation`, `reputation`, `title`, `ftbq`) | Core + `debug mca\|guidance\|waypoints\|anchor\|offers`, `compat status`, `project instances\|instance` *(no `ftbq` or mod-specific `compat`)* |
 
@@ -27,12 +28,12 @@ MCA: Quests maintains active ports across multiple Minecraft versions and mod lo
 
 ## Detailed Port Notes
 
-### `1.21.1` NeoForge (`1.9.2`)
+### `1.21.1` NeoForge (`2.0.0`)
 
-- **Feature parity**: Matches `1.20.1` Forge `1.9.2` across quests, projects, situations, Wayfinder 3D/edge markers, Action Lens, Map Atlases, JourneyMap, Xaero, Bountiful, Ice and Fire, MCA Capitals, FTB Quests, MCA: Reputation, MCA: Crime, RightClickHarvest, TreeChop, Numismatic Overhaul (plus player purse support), `ExternalContractApi` (`mcaquests:external_reward`), and 4 locales (`en_us`, `es_es`, `pt_br`, `zh_cn`).
-- **No MCA: Kingdoms**: MCA: Kingdoms is only available on `1.20.1` Forge, so `mcakingdoms:*` conditions/rewards, `institutional_service_available`, institutional commissions, and `ExternalMapPoint` hooks are absent on NeoForge (generic `ExternalContractApi` / `mcaquests:external_reward` remain available for other `1.21.1` mods).
+- **Feature parity**: Matches `1.20.1` Forge `2.0.0` across emergent circumstances, Narrative Director, branching DAGs, dynamic opportunities, NPC autonomy/motivations, 4-tab UI, Runecraft RPG & Immersive Crafting bridges (`custom_data` & data components), Wayfinder 3D/edge markers, Action Lens, Map Atlases (`1.21-6.7.3` & `1.21-7.0.1` with Moonlight `3.9.6`), JourneyMap, Xaero, Bountiful, Ice and Fire, MCA Capitals, FTB Quests (`2101.1.37+`), MCA: Reputation (`0.6.6+`), MCA: Crime (`0.9.7+`), RightClickHarvest, TreeChop, Numismatic Overhaul (`4.0.0` / `2.0.1`), `ExternalContractApi`, villager profession-change reconciliation, and 4 locales (`en_us`, `es_es`, `pt_br`, `zh_cn`).
+- **Built-in MCA: Kingdoms bridge**: MCA: Kingdoms is only available on `1.20.1` Forge, so the built-in `mcakingdoms:*` conditions/rewards, `institutional_service_available`, institutional commissions, `KingdomNarrativeBridge`, and `ExternalMapPoint` hooks are absent on NeoForge (generic `ExternalContractApi`, `GuildOrganizationProvider` SPI, and `mcaquests:external_reward` remain available for `1.21.1` companion mods).
 - **Townstead adapter**: Supports both Townstead `0.7.x` reflective bindings (`0.7.7+1.21.1`) and Townstead `0.8.x` typed `api.v1` (`0.8.1+1.21.1`) automatically.
-- **Datapack tag paths**: Vanilla `1.21` moved item, block, and entity type tags to singular directories (`tags/item/`, `tags/block/`, `tags/entity_type/`). Custom `1.20.1` datapacks must rename those three folders when updating to `1.21.1`.
+- **Datapack format & tag paths**: `1.21.1` datapacks use `"pack_format": 48` (resource packs use `34`), and vanilla `1.21` moved item, block, and entity type tags to singular directories (`tags/item/`, `tags/block/`, `tags/entity_type/`). Custom `1.20.1` datapacks must update `pack_format` and rename those three folders when updating to `1.21.1`.
 
 ### `1.20.1` Fabric (`1.3.0`)
 
@@ -51,9 +52,9 @@ MCA: Quests maintains active ports across multiple Minecraft versions and mod lo
 
 ## World Upgrades & Loader Migration
 
-### Upgrading Within `1.20.1` Forge or `1.21.1` NeoForge (Older `MCAQuests` -> `1.9.x`)
+### Upgrading Within `1.20.1` Forge or `1.21.1` NeoForge (`1.9.x -> 2.0.0`)
 
-1. **Always back up your world directory first.**
+1. **Always back up your world directory first.** (See [Save Migration (2.0.0)](MIGRATION_2_0.md) for `1.9.3 -> 2.0.0` `PlayerQuestData` v2 NBT, new `SavedData` files, and protocol `"22"` upgrade steps.)
 2. **Dimension-scoped Situations (`1.9.2`)**: Pre-`1.9.2` situation records in `SavedData` migrate automatically to Overworld-prefixed dimension keys (`minecraft:overworld|<villageId>`) on first load without losing active timers or cooldowns.
 2. **Pre-`1.8.1` saved coordinates**: Active quest copies recorded prior to `1.8.1` may lack saved dimension metadata on bound locations. Run:
    ```text

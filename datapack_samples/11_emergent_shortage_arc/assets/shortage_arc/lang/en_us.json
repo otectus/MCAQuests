@@ -1,0 +1,22 @@
+{
+  "circumstance.shortage_arc.granary_blight": "Granary Spoilage",
+  "circumstance.shortage_arc.granary_blight.desc": "Damp grain threatens the settlement's winter reserves.",
+  "quest.shortage_arc.emergency_grain_shipment.title": "Emergency Grain Shipment",
+  "quest.shortage_arc.emergency_grain_shipment.offer": "Our north silo spoiled overnight. Could you haul in dry grain or negotiate rationing terms?",
+  "quest.shortage_arc.emergency_grain_shipment.accept": "Thank you. Let me know which approach you take.",
+  "quest.shortage_arc.emergency_grain_shipment.decline": "I understand — I will ask the traders along the road.",
+  "quest.shortage_arc.emergency_grain_shipment.in_progress": "Every sack counts before the cold settles in.",
+  "quest.shortage_arc.emergency_grain_shipment.ready": "You have saved our winter stores!",
+  "quest.shortage_arc.emergency_grain_shipment.complete": "The village will remember how you stepped in when the granary failed.",
+  "graph.shortage_arc.node.assess": "Assess the Blight",
+  "graph.shortage_arc.node.supply": "Haul Fresh Grain",
+  "graph.shortage_arc.node.negotiated": "Ration Accord Signed",
+  "graph.shortage_arc.node.resolved": "Granary Restored",
+  "graph.shortage_arc.choice.supply": "Supply Emergency Grain",
+  "graph.shortage_arc.choice.supply.tip": "Deliver wheat directly to refill the bins.",
+  "graph.shortage_arc.choice.negotiate": "Negotiate Ration Accord",
+  "graph.shortage_arc.choice.negotiate.tip": "Broker shared distribution terms to stabilize the crisis.",
+  "graph.shortage_arc.sub.urgent_bread": "The blight worsened — villagers now ask for ready baked bread.",
+  "history.shortage_arc.granary_saved": "Stepped in during a granary blight to secure settlement food reserves.",
+  "dialogue.shortage_arc.granary_rumor": "Word near the mill says the east granary lost half its grain to damp."
+}

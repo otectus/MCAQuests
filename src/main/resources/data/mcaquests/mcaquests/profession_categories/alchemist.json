@@ -1,0 +1,17 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:alchemist",
+  "category_key": "alchemy_brewing",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:cleric"
+  ],
+  "item_tags": [
+    "minecraft:potions"
+  ],
+  "skill_ids": [
+    "alchemy",
+    "brewing"
+  ],
+  "base_weight": 11
+}

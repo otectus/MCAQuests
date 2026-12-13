@@ -74,6 +74,9 @@ class PayloadRegistryTest {
         C2S.put("GuideDetailRequestC2SPacket", "guide_detail_request");
         C2S.put("InspectTargetC2SPacket", "inspect_target");
         C2S.put("QuestHintC2SPacket", "quest_hint");
+        C2S.put("C2SRequestWorldAffairsPacket", "request_world_affairs");
+        C2S.put("C2SAcceptOpportunityPacket", "accept_opportunity");
+        C2S.put("C2SSelectQuestChoicePacket", "select_quest_choice");
 
         S2C.put("QuestMenuDataS2CPacket", "quest_menu_data");
         S2C.put("QuestLogSyncS2CPacket", "quest_log_sync");
@@ -92,6 +95,8 @@ class PayloadRegistryTest {
         S2C.put("GuideDetailS2CPacket", "guide_detail");
         S2C.put("ProgressAckS2CPacket", "progress_ack");
         S2C.put("InspectResultS2CPacket", "inspect_result");
+        S2C.put("S2CSyncWorldAffairsPacket", "sync_world_affairs");
+        S2C.put("S2CNarrativeNotificationPacket", "narrative_notification");
     }
 
     private static List<String> allPayloads() {
@@ -144,10 +149,10 @@ class PayloadRegistryTest {
     // ---------------------------------------------------------------- ids
 
     @Test
-    @DisplayName("all 32 payloads carry the ids spec §14.2, 1.7.0, 1.8.1 and 1.9.0 give them")
+    @DisplayName("all 37 payloads carry their specified ids")
     void everyPayloadHasItsSpecifiedId() {
-        assertEquals(32, allPayloads().size(),
-                "spec §14.2 lists 22 payloads, 1.7.0 adds three, 1.8.1 one and 1.9.0 six");
+        assertEquals(37, allPayloads().size(),
+                "spec §14.2 lists 22 payloads, 1.7.0 adds three, 1.8.1 one, 1.9.0 six, and 2.0.0 five");
         for (String simpleName : allPayloads()) {
             String expected = C2S.containsKey(simpleName) ? C2S.get(simpleName) : S2C.get(simpleName);
             assertEquals(ResourceLocation.fromNamespaceAndPath("mcaquests", expected),
@@ -165,7 +170,7 @@ class PayloadRegistryTest {
             String id = type(simpleName).id().toString();
             assertTrue(seen.add(id), "duplicate payload id " + id + " (at " + simpleName + ")");
         }
-        assertEquals(32, seen.size());
+        assertEquals(37, seen.size());
     }
 
     // ---------------------------------------------------------------- direction
@@ -226,35 +231,29 @@ class PayloadRegistryTest {
                     CLIENT_HANDLERS + " has no static handler taking " + simpleName);
         }
         assertEquals(S2C.size(), handled.size(),
-                "the client bridge must handle the 17 S2C payloads and nothing else");
+                "the client bridge must handle the 19 S2C payloads and nothing else");
     }
 
     // ---------------------------------------------------------------- protocol and registration
 
     @Test
-    @DisplayName("the protocol version is 21")
-    void protocolVersionIs21() {
+    @DisplayName("the protocol version is 22")
+    void protocolVersionIs22() {
         // Read reflectively rather than exposed: the constant is deliberately private, and a test is
         // not a reason to widen it. A mismatch here is a client that can silently join a server
         // speaking a different wire format.
         try {
             Field field = QuestNetwork.class.getDeclaredField("PROTOCOL_VERSION");
             field.setAccessible(true);
-            // 21 since 1.9.0: guidance carries a task guide for every task, the mode and the primary task;
-            // the track request says AUTO, FOCUS or OFF; and six Wayfinder payloads are new.
-            // (20 was 1.8.2: log entries carry an instance key, a description, reward lines and a pause reason,
-            // and archive lines their quest id -- fields a protocol-19 client would decode as the next value.
-            // (19 was 1.8.1: the quest-area request, a horizontal flag on guidance targets, rule lines on log
-            // entries and the horizontal outline shape. 18 was 1.7.0: two build-area payloads, a reload refresh,
-            // and grown project cards and lines.))
-            assertEquals("21", field.get(null), "the NeoForge protocol is 21");
+            // 22 since 2.0.0: adds emergent narrative world affairs sync, notifications, opportunity claims, and branch choices.
+            assertEquals("22", field.get(null), "the NeoForge protocol is 22");
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("QuestNetwork must keep a PROTOCOL_VERSION constant", e);
         }
     }
 
     @Test
-    @DisplayName("QuestNetwork registers 15 payloads to the server and 17 to the client")
+    @DisplayName("QuestNetwork registers 18 payloads to the server and 19 to the client")
     void registrationCountsMatchTheDirections() {
         String source = questNetworkSource();
         assertEquals(C2S.size(), countOf(source, "playToServer("),

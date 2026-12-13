@@ -4,6 +4,61 @@ All notable changes to **MCA: Quests** are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-13
+
+### Added
+- **World Circumstance System (`narrative/circumstance/`)**:
+  - Added persistent, reload-safe `CircumstanceSavedData` (`mcaquests_circumstances`, `SavedData.Factory` + `HolderLookup.Provider`), `CircumstanceTypeRegistry`, and `CircumstanceManager` tracking world situations (`EMERGING`, `ACTIVE`, `ESCALATING`, `RESOLVING`, `RESOLVED`, `EXPIRED`, `RETIRED`) with explicit provenance (`OBSERVED_WORLD`, `EXTERNAL_SIMULATION`, `GENERATED_NARRATIVE`) and authoritative world-state contradiction checks.
+  - Added `24` built-in circumstance definitions covering food/resource shortages, damaged infrastructure, missing/injured villagers, unemployment, population growth, refugees, merchant disputes, crime, celebrations, disease outbreaks, political instability, conflict, failed harvests, wildlife, disrupted trade routes, ruins, family difficulty, ambition, construction, rivalries, and academic discoveries.
+- **Event-Driven Storytelling Architecture (`narrative/event/`)**:
+  - Added `NarrativeEventBus` (bounded `512`-event queue with authoritative preemption, `1,024`-entry dedupe ring, `MAX_RECURSION_DEPTH = 4`, `MAX_CORRELATION_HOPS = 12` cycle breaker, and durable reload persistence in `mcaquests_narrative_events`).
+  - Registered `28` versioned built-in `NarrativeEventTypes`.
+- **Emergent Narrative Director (`narrative/director/`)**:
+  - Added staggered, budget-governed `NarrativeDirector` (`DirectorBudget`, `NarrativeWeights`, `OpportunityTrace`, `StoryArchetypeRegistry`) scoring multi-factor weights across need, NPC motivations, settlement state, player interests, skills, hearts, reputation, history callbacks, proximity, and repetition avoidance while preserving `MINIMUM_DISCOVERY_FLOOR = 0.25`.
+  - Shipped `24` built-in emergent `story_archetypes/*.json` and `16` `profession_categories/*.json`.
+- **Dynamic Opportunities & Branching Quest Graphs (`narrative/opportunity/`, `narrative/graph/`)**:
+  - Added `OpportunitySavedData` (`mcaquests_opportunities`) and `OpportunityManager` separating opportunities from circumstances and accepted quests across `OpportunityOwnership` (`personal`, `shared_cooperative`, `settlement_exclusive`, `faction_exclusive`, `competitive`) and `DiscoveryChannel` (`direct_offer`, `conversation`, `noticeboard`, `correspondence`, `exploration`, `autonomous_rumor`), retiring stale or losing sibling offers atomically.
+  - Added DAG branching quests via `QuestGraphDefinition`, `QuestGraphEngine`, `ActiveGraphState`, interactive `NarrativeChoice`, `SkillCheckSpec`, dynamic `ObjectiveSubstitutionRule`, and persistent `DelayedConsequenceSavedData` (`mcaquests_delayed_consequences`).
+- **Bounded NPC Agency, Motivations, Professions, World History & Knowledge Dialogue (`narrative/npc/`, `profession/`, `history/`, `dialogue/`, `reward/`)**:
+  - Added lazy derived `NpcMotivationEngine` & `NpcProfileSavedData` (`mcaquests_npc_profiles`) plus bounded `NpcAutonomyEngine` & `NpcAutonomySavedData` (`mcaquests_npc_autonomy`) supporting physical delegate handoff and chunk-safe off-screen endeavor progression (`pause_unloaded`, `elapsed_capped`, `full_realtime`).
+  - Added `NarrativeDialogueComposer` (`KnowledgeScope` epistemic filtering & `rumor_frame` hearsay framing) and `6` built-in `narrative_dialogue/*.json` pools.
+  - Added `WorldHistoryService` & `WorldHistorySavedData` (`mcaquests_world_history`) with verified fact vs rumor provenance, configurable significance filtering, settlement era compaction, and `WorldChronicleProvider` integration.
+  - Added `ItemQualityRegistry` (supporting 1.21.1 `DataComponents.CUSTOM_DATA`, reflective `immersive_smithing:quality` / `immersive_smithing:makers_mark` data components, `RunicSkills`, and `RPGLore`), `RewardEconomyGuard`, `4` new `MapCodec` objectives (`profession_commission`, `investigate_clue`, `social_activity`, `negotiate_agreement`), `6` new `MapCodec` conditions (`circumstance_active`, `world_history`, `knowledge_flag`, `profession_recognition`, `apprenticeship`, `npc_motivation`), and `8` new `MapCodec` rewards (`professional_recognition`, `narrative_consequence`, `knowledge_unlock`, `apprenticeship_grant`, `social_invitation`, `trade_agreement`, `skill_training`, `divine_favor`).
+- **Ecosystem Integrations, SPI Contracts & Protocol `"22"` UI**:
+  - Added public `NarrativeApi`, `IntegrationContracts` (`13` SPIs), `McaQuestsClientApi` 2.0 views (`ClientOpportunityView`, `ClientChronicleView`, `ClientChoiceView`), and zero-static-link optional adapters (`MobCompatBridge`, `RunicSkillsCompat`, `RunicClassesCompat`, `RunicRacesCompat`, `RunicGodsCompat`, `RpgLoreCompat`, `ImmersiveCraftingCompat`) plus `FutureIntegrationContracts` honest `contract_only` providers (Forge-only `MCA: Kingdoms` omitted).
+  - Upgraded MCA binding to include optional genetics/family-tree gender lookup (`McaHandles#genderName`), verified through **MCA Reborn `7.8.2+1.21.1`**.
+  - Updated **Map Atlases** bridge (`AtlasDisplayV7Mixin`, `AtlasHookManifest`, `AtlasNativeBinding`, `AtlasRuntime`) to support both `1.21-6.7.3` and `1.21-7.0.1` alongside **Moonlight `3.9.6`**.
+  - Extended `NumismaticPurseBridge` to handle all three `1.21.1` Numismatic Overhaul distributions (`4.0.0` `CurrencyHolderAttacher`, `2.0.1` static `CurrencyHolder`, legacy `CurrencyHolderAttacher`).
+  - Bumped `QuestNetwork.PROTOCOL_VERSION` to `"22"` (`37` `CustomPacketPayload` channels: `S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`).
+  - Expanded Quest Book (`McaQuestsScreen`) to `4` tabs adding `OpportunitiesScreen`, `ChronicleScreen` (1.21.1 `renderBackground` panel/content pattern), `NarrativeToast`, interactive choice buttons in `QuestDetailScreen`, and `[client] narrativeNotificationsMode`.
+  - Added `/mcaquests narrative|circumstance|event|opportunity|graph|npc|history|repair narrative` commands, `7` draft-2020-12 JSON schemas exported by `/mcaquests export-schema`, `NarrativeContentValidator`, sample packs `11_emergent_shortage_arc` & `12_artisan_commissions` (`pack_format: 48`), `[narrative]` config section (`23` keys), and `166` new non-Kingdoms translated strings (`4,339` total keys across `en_us`, `es_es`, `pt_br`, and `zh_cn`).
+  - Added full deterministic multi-day & multiplayer simulation (`EmergentWorldSimulationTest`) and performance benchmark suite (`NarrativePerformanceBenchmarkTest`).
+
+### Changed
+- Bumped `mod_version` to `2.0.0`, `neoforge_version` to `21.1.268`, `mca_dev_version` to `7.8.2+1.21.1` (`42y7aH1C`), `ftb_quests_version` to `2101.1.41` (`[2101.1.37,)` with boolean `Reward#claim`), and vendored `MCA: Reputation 0.6.6` & `MCA: Crime 0.9.7` sibling APIs (`libs/api/`).
+- Extended `PlayerQuestData` save schema to `2` with backward-compatible optional fields (`isEmpty()` and `copyFrom()` aware).
+- Fixed `JournalService` to aggregate village reputation across all loaded dimensions plus unloaded composite village entries.
+- Fixed `ProjectManager` (`syncRelevantProjects`) to scope project sync updates to participants, active menu viewers, and players within `256` blocks rather than broadcasting globally.
+- Expanded `build.gradle` `apiReadModel` closure with the new `2.0.0` quest narrative graph and `ActiveGraphState` API types.
+
+### Documentation
+- Authored [Architecture Overview](docs/ARCHITECTURE_2_0.md), [Circumstances & Narrative Director](docs/CIRCUMSTANCES_AND_NARRATIVE.md), [Public & Integration API](docs/INTEGRATION_API.md), [Event & Consequence Contracts](docs/EVENT_AND_CONSEQUENCE_CONTRACTS.md), [Save & Datapack Migration (2.0.0)](docs/MIGRATION_2_0.md), [Manual Testing Procedures](docs/MANUAL_TESTING_2_0.md), [Performance Report](docs/PERFORMANCE_REPORT_2_0.md), and [Final Implementation Report](docs/IMPLEMENTATION_REPORT_2_0.md), and updated `README.md`, `DATAPACK.md`, `CONFIG.md`, `FTBQUESTS.md`, `docs/*` guides, and [docs/PORT_PARITY.md](docs/PORT_PARITY.md).
+
+## [1.9.3] - 2026-12-09
+
+### Fixed
+- **Villager profession-change quest & offer reconciliation (NeoForge parity)**:
+  - Unified giver and condition profession eligibility via `ProfessionEligibility` (`GiverSpec.professions()` plus Kleene three-valued evaluation of `ProfessionCondition` inside `AllOf`/`AnyOf`/`Not`, ignoring unrelated offer-time conditions such as hearts or weather) and wired both `OfferFilters` and `QuestManager.givenBy` to it.
+  - Added persisted overworld `SavedData` ledger (`VillagerProfessionsData`, `"mcaquests_villager_professions"`) recording each villager's latest profession and bounded recent transitions (`MAX_ENTRIES = 8192`, `MAX_TRANSITIONS_PER_VILLAGER = 8`) so offline players, relogs, and world restarts reconcile `A -> B`, profession loss, and `A -> B -> A` cycles even when chunks are unloaded.
+  - Extended `OfferSession` (`pruneForProfession`, optional `"profession_reconciled"` watermark) and `OfferSessionService` (`reconcileProfession`, `reconcileSessionProfession`) to drop ineligible unaccepted slots and set-scoped `UNTIL_REFRESH` declines while preserving shared/generic slots (with frozen templates and voiced dialogue) and timed `declineCooldownTicks` cooldowns.
+  - Added `QuestManager.withdrawForProfessionChange` and server-side guards across `QuestManager` (`sendMenu`, `accept`, `decline`, `turnIn`, `completeQuest`, `selfComplete`, `canTurnInAt`, `notifyExternalObjective`), `DeliveryService` (`viewsFor`, `recipientActives`, `commitOnce`), and `QuestProgressEvents` (login, 1 Hz tick, objective credit): invalidated active quests leave without granting rewards, recording completion/failure/abandonment, setting cooldowns, or consuming `ONCE` allowances, while immediately syncing `ClientQuestData` and rejecting stale accepts, deliveries, and turn-ins.
+  - Added vanilla-only `VillagerProfessionMixin` (`Villager#setVillagerData`) and `VillagerProfessionEvents` to reconcile live transitions immediately, refresh `ProjectMenuSessions`, notify open screens via `QuestMenusStaleS2CPacket`, and reconcile pre-1.9.3 saves by issuer UUID on `EntityJoinLevelEvent` while failing safe for unloaded villagers, missing definitions, backdated situation quests, and external contracts (`active.isExternal()`).
+  - Added localization key `"mcaquests.message.giver_profession_changed"` across `en_us`, `es_es`, `pt_br`, and `zh_cn`.
+
+### Changed
+- Bumped mod version to `1.9.3` (`gradle.properties`).
+- Added focused regression test suites `ProfessionEligibilityTest`, `OfferSessionProfessionChangeTest`, and `ProfessionChangeReconcileTest`.
+
 ## [1.9.2] - 2026-12-05
 
 ### Added

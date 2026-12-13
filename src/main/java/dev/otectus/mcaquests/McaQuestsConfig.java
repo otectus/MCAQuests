@@ -170,6 +170,31 @@ public final class McaQuestsConfig {
         public final ModConfigSpec.BooleanValue townsteadContentProjects;
         public final ModConfigSpec.BooleanValue townsteadContentSituations;
 
+        // Emergent Storytelling & Living World (2.0.0)
+        public final ModConfigSpec.BooleanValue enableEmergentNarrative;
+        public final ModConfigSpec.IntValue narrativeCycleIntervalTicks;
+        public final ModConfigSpec.IntValue maxActiveCircumstancesGlobal;
+        public final ModConfigSpec.IntValue maxActiveCircumstancesPerSettlement;
+        public final ModConfigSpec.IntValue maxActiveOpportunitiesPerSettlement;
+        public final ModConfigSpec.BooleanValue enableNpcAutonomy;
+        public final ModConfigSpec.IntValue npcAutonomyIntervalTicks;
+        public final ModConfigSpec.IntValue maxAutonomyActionsPerCycle;
+        public final ModConfigSpec.BooleanValue enableCircumstanceEscalation;
+        public final ModConfigSpec.IntValue narrativeComplexity;
+        public final ModConfigSpec.DoubleValue nonCombatOpportunityWeight;
+        public final ModConfigSpec.DoubleValue combatOpportunityWeight;
+        public final ModConfigSpec.IntValue maxEventsPerTick;
+        public final ModConfigSpec.IntValue maxCircumstancesEvaluatedPerCycle;
+        public final ModConfigSpec.DoubleValue opportunityDensityMultiplier;
+        public final ModConfigSpec.BooleanValue enableOffscreenSimulation;
+        public final ModConfigSpec.ConfigValue<String> offscreenTimeMode;
+        public final ModConfigSpec.BooleanValue allowSharedCompetitiveOpportunities;
+        public final ModConfigSpec.IntValue maxCooperativeParticipants;
+        public final ModConfigSpec.BooleanValue enableProfessionCommissions;
+        public final ModConfigSpec.IntValue maxWorldHistoryRecords;
+        public final ModConfigSpec.IntValue historySignificanceThreshold;
+        public final ModConfigSpec.BooleanValue enforceRewardRealism;
+
         Common(ModConfigSpec.Builder b) {
             b.push("quests");
             enableDefaultQuestPack = b.comment("Load the content this mod ships with: its quests, projects, situations, "
@@ -735,6 +760,80 @@ public final class McaQuestsConfig {
             b.pop();
 
             b.pop();
+
+            // Flush prior unpopped nested sections so [narrative] sits cleanly at the TOML root.
+            b.pop(5);
+            b.push("narrative");
+            enableEmergentNarrative = b.comment(
+                    "Master switch for MCA: Quests 2.0.0 emergent world circumstances, event bus, and narrative director.")
+                    .define("enableEmergentNarrative", true);
+            narrativeCycleIntervalTicks = b.comment(
+                    "Ticks between staggered narrative director evaluation cycles (default 200 = 10s).")
+                    .defineInRange("narrativeCycleIntervalTicks", 200, 20, 24000);
+            maxActiveCircumstancesGlobal = b.comment(
+                    "Hard cap on simultaneously active world circumstances across all dimensions.")
+                    .defineInRange("maxActiveCircumstancesGlobal", 128, 1, 2048);
+            maxActiveCircumstancesPerSettlement = b.comment(
+                    "Maximum active world circumstances per settlement.")
+                    .defineInRange("maxActiveCircumstancesPerSettlement", 6, 1, 64);
+            maxActiveOpportunitiesPerSettlement = b.comment(
+                    "Maximum active dynamic quest opportunities bound to a single circumstance/settlement.")
+                    .defineInRange("maxActiveOpportunitiesPerSettlement", 8, 1, 64);
+            enableNpcAutonomy = b.comment(
+                    "Allow NPCs to pursue bounded autonomous endeavors and occasionally resolve eligible issues without player intervention.")
+                    .define("enableNpcAutonomy", true);
+            npcAutonomyIntervalTicks = b.comment(
+                    "Ticks between bounded NPC autonomy passes.")
+                    .defineInRange("npcAutonomyIntervalTicks", 600, 20, 72000);
+            maxAutonomyActionsPerCycle = b.comment(
+                    "Maximum NPC autonomy actions executed per pass to bound tick duration.")
+                    .defineInRange("maxAutonomyActionsPerCycle", 6, 0, 64);
+            enableCircumstanceEscalation = b.comment(
+                    "Allow unresolved circumstances to escalate or shift stage over time according to their rules.")
+                    .define("enableCircumstanceEscalation", true);
+            narrativeComplexity = b.comment(
+                    "Maximum emergent narrative complexity tier (1 = focused, 2 = balanced, 3 = full interconnected arcs).")
+                    .defineInRange("narrativeComplexity", 3, 1, 3);
+            nonCombatOpportunityWeight = b.comment(
+                    "Relative narrative weighting multiplier for non-combat lifestyle opportunities.")
+                    .defineInRange("nonCombatOpportunityWeight", 1.15, 0.1, 10.0);
+            combatOpportunityWeight = b.comment(
+                    "Relative narrative weighting multiplier for combat-oriented opportunities.")
+                    .defineInRange("combatOpportunityWeight", 1.0, 0.1, 10.0);
+            maxEventsPerTick = b.comment(
+                    "Maximum narrative events drained from the event bus per server tick.")
+                    .defineInRange("maxEventsPerTick", 32, 1, 256);
+            maxCircumstancesEvaluatedPerCycle = b.comment(
+                    "Maximum active circumstances evaluated per staggered narrative director cycle.")
+                    .defineInRange("maxCircumstancesEvaluatedPerCycle", 16, 1, 256);
+            opportunityDensityMultiplier = b.comment(
+                    "Scales emergent opportunity caps per settlement.")
+                    .defineInRange("opportunityDensityMultiplier", 1.0, 0.1, 5.0);
+            enableOffscreenSimulation = b.comment(
+                    "Allow bounded off-screen NPC endeavor progression for unloaded settlements without force-loading chunks.")
+                    .define("enableOffscreenSimulation", true);
+            offscreenTimeMode = b.comment(
+                    "How abstract off-screen endeavors treat unloaded chunks: 'pause_unloaded', 'elapsed_capped', or 'full_realtime'.")
+                    .define("offscreenTimeMode", "elapsed_capped");
+            allowSharedCompetitiveOpportunities = b.comment(
+                    "Allow shared cooperative and mutually exclusive competitive emergent opportunities in multiplayer.")
+                    .define("allowSharedCompetitiveOpportunities", true);
+            maxCooperativeParticipants = b.comment(
+                    "Default maximum players allowed to jointly claim a shared cooperative opportunity.")
+                    .defineInRange("maxCooperativeParticipants", 4, 1, 16);
+            enableProfessionCommissions = b.comment(
+                    "Enforce quality, workmanship, and maker requirements on profession commission objectives when supported mods are installed.")
+                    .define("enableProfessionCommissions", true);
+            maxWorldHistoryRecords = b.comment(
+                    "Maximum detailed historical records retained before oldest low-significance records compact into settlement era summaries.")
+                    .defineInRange("maxWorldHistoryRecords", 512, 32, 4096);
+            historySignificanceThreshold = b.comment(
+                    "Minimum significance level recorded to persistent world history (1 = minor, 2 = notable, 3 = major, 4 = epoch).")
+                    .defineInRange("historySignificanceThreshold", 1, 1, 4);
+            enforceRewardRealism = b.comment(
+                    "Apply realistic giver wealth bounds and anti-duplication guards to contextual quest rewards.")
+                    .define("enforceRewardRealism", true);
+            b.pop();
         }
     }
 
@@ -802,6 +901,14 @@ public final class McaQuestsConfig {
         public final ModConfigSpec.BooleanValue progressFeedbackSound;
         public final ModConfigSpec.BooleanValue narrateGuidance;
         public final ModConfigSpec.BooleanValue showQuestItemTooltips;
+        public final ModConfigSpec.EnumValue<NarrativeNotificationMode> narrativeNotificationsMode;
+
+        /** How subtle world-affairs & emergent story notifications appear on the client. */
+        public enum NarrativeNotificationMode {
+            ALL,
+            IMPORTANT_ONLY,
+            OFF
+        }
 
         /** How much the tracker says. It changes what is drawn, never what the server allows to be known. */
         public enum TrackerPreset {
@@ -1031,6 +1138,11 @@ public final class McaQuestsConfig {
                     "says something counted. Distance is never narrated, and a repeated line is read once.")
                     .define("narrateGuidance", false);
             b.pop();
+
+            narrativeNotificationsMode = b.comment(
+                    "How emergent narrative & choice outcome toasts appear on the client:",
+                    "ALL, IMPORTANT_ONLY (default), or OFF.")
+                    .defineEnum("narrativeNotificationsMode", NarrativeNotificationMode.IMPORTANT_ONLY);
 
             // NeoForge's builder splits a dotted path into one level per segment, so this pushes two.
             b.push("marker.edge");

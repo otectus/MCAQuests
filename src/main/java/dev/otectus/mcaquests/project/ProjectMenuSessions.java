@@ -53,6 +53,10 @@ public final class ProjectMenuSessions {
         refreshRequested = true;
     }
 
+    public static boolean hasActiveSession(UUID playerId) {
+        return playerId != null && SESSIONS.containsKey(playerId);
+    }
+
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         if (!refreshRequested || event.getServer() == null

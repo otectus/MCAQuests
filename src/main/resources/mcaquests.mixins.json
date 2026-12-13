@@ -4,7 +4,8 @@
   "package": "dev.otectus.mcaquests.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "PlayerListAccessor"
+    "PlayerListAccessor",
+    "VillagerProfessionMixin"
   ],
   "client": [
     "MinecraftGlowMixin",

@@ -13,6 +13,8 @@ An RPG-style, **datapack-driven quest system** for **[Minecraft Comes Alive: Reb
 
 ## Features
 
+- 🌱 **Emergent Storytelling & Living World (`2.0.0`)** — MCA: Quests `2.0.0` introduces persistent **world circumstances** (`24` built-in circumstance types across shortages, damaged infrastructure, crime, health, family, trade, religion, exploration, and politics), **`16` profession categories**, **`24` weighted story archetypes**, and **`6` knowledge-scoped narrative dialogue pools**. Towns evolve independently of player prompts, residents pursue bounded autonomous endeavors without force-loading chunks, branching quest graphs support real player choices and delayed consequences, and non-combat lifestyles (craftsmanship commissions, scholarship, diplomacy, celebrations, and investigations) stand on equal footing with combat.
+- 📓 **4-Tab Quest Book & Branching Decisions (`2.0.0`)** — browse your active quests (**Log**), **World & Opportunities** (filtered by Commissions, Settlement, Personal, and Invitations), **Journal** (village standing & titles), and **World Chronicle** (confirmed history vs unverified rumors). Branching quests surface interactive **Narrative Decisions** directly in **Quest Details**, while client notification verbosity respects `narrativeNotificationsMode` (`ALL`, `IMPORTANT_ONLY`, `OFF`).
 - 🗨️ **Integrated menu** — a **Quests** button is injected directly into MCA's villager interaction screen (no extra steps, no separate UI to learn).
 - 📜 **196 built-in quests** on a plain MCA install (**275** with Townstead, **283** with Townstead and MCA Capitals, **294** across all built-in compatibility packs) spanning **every villager profession** — farmer, fisherman, shepherd, librarian, cleric, armorer, weaponsmith, toolsmith, mason, butcher, fletcher, leatherworker, cartographer — plus **jobless/nitwit** villagers and MCA's **guard** (with bonus content for archers, adventurers, and mercenaries).
 - 🎭 **Multi-offer conversation UI** — villagers present several quests at once, each with flavor dialogue, objectives, and a reward summary; Accept / Decline / Complete / Abandon inline. The villager themselves stands in the header, turning to follow your cursor.
@@ -47,18 +49,18 @@ An RPG-style, **datapack-driven quest system** for **[Minecraft Comes Alive: Reb
 | **Minecraft** | 1.21.1 |
 | **Mod loader** | NeoForge 21.1.x |
 | **Java** | JDK 21 (Gradle provisions it via foojay if JAVA_HOME is 17) |
-| **[MCA Reborn](https://www.curseforge.com/minecraft/mc-mods/minecraft-comes-alive-reborn)** | **Required** — 7.7.x (no longer requires Architectury; MCA 1.21.1 dropped it) |
-| **MCA: Conversations** | *Optional* — voiced quest dialogue, and its own topic objectives and rewards |
-| **MCA: Reputation** | *Optional* — `[0.2,)`; takes over village standing and adds incident, profile and opinion conditions and rewards |
-| **MCA: Crime** | *Optional* — wanted refusals, jail clock pauses, and `crime_status` condition |
-| **[FTB Quests](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge)** | *Optional* — 2101.1.x; enables the FTB task/reward integration ([FTBQUESTS.md](FTBQUESTS.md)) |
+| **[MCA Reborn](https://www.curseforge.com/minecraft/mc-mods/minecraft-comes-alive-reborn)** | **Required** — 7.7.x / 7.8.x (`[7.7, 8)`, verified through `7.8.2+1.21.1`; no Architectury needed) |
+| **MCA: Conversations** | *Optional* — voiced quest dialogue, `NarrativeApi#notifyConversationTopic`, and topic objectives/rewards |
+| **MCA: Reputation** | *Optional* — `[0.2,)` (verified `0.6.6`); takes over village standing and bridges incidents into narrative events |
+| **MCA: Crime** | *Optional* — (verified `0.9.7`); wanted refusals, jail clock pauses, `crime_status`, and crime/bounty narrative events |
+| **[FTB Quests](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge)** | *Optional* — `2101.1.37+` (verified `2101.1.41`); enables the FTB task/reward integration ([FTBQUESTS.md](FTBQUESTS.md)) |
 | **[Townstead](https://www.curseforge.com/minecraft/mc-mods/townstead)** | *Optional* — `[0.7.5,0.9)`; the reflective binding is verified against **0.7.6** and **0.7.7**, and the typed `api.v1` binding against released **0.8.1+1.21.1** on NeoForge 1.21.1; adds villager needs, professions, skills and village character as quest state ([TOWNSTEAD.md](TOWNSTEAD.md)) |
 | **[Ice & Fire: Community Edition](https://www.curseforge.com/minecraft/mc-mods/ice-and-fire-dragons)** | *Optional* — 2.0 and later; quest targets for dragons, hippogryphes and creatures; auto-detects original or Community Edition build ([ICEANDFIRE.md](ICEANDFIRE.md)) |
 | **[Bountiful](https://www.curseforge.com/minecraft/mc-mods/bountiful)** | *Optional* — 8.0.x; bounty boards and completion as quest objectives ([BOUNTIFUL.md](BOUNTIFUL.md)) |
 | **[MCA Capitals](https://www.curseforge.com/minecraft/mc-mods/mca-capitals)** | *Optional* — serve a sovereign, earn a title, and keep peace between capitals ([CAPITALS.md](CAPITALS.md)) |
 | **Create: Numismatics** | *Optional* — set `currencyProvider = NUMISMATICS` to pay quest rewards in coins ([CONFIG.md](CONFIG.md#rewardscurrency)) |
 | **Numismatic Overhaul Reforged / Reforged Again** | *Optional* — set `currencyProvider = NUMISMATIC_OVERHAUL` to pay quest rewards in its coins (silver by default) ([CONFIG.md](CONFIG.md#rewardscurrency)) |
-| **[Map Atlases](https://www.curseforge.com/minecraft/mc-mods/map-atlases)** | *Optional, client-side* — quest destinations on its atlas screen, minimap and held-atlas view; checked against one exact release, `1.21-6.7.3` ([MAPATLASES.md](MAPATLASES.md)) |
+| **[Map Atlases](https://www.curseforge.com/minecraft/mc-mods/map-atlases)** | *Optional, client-side* — quest destinations on its atlas screen, minimap and held-atlas view; supports `1.21-6.7.3` & `1.21-7.0.1` ([MAPATLASES.md](MAPATLASES.md)) |
 | **[JourneyMap](https://www.curseforge.com/minecraft/mc-mods/journeymap)** | *Optional*, client — quest destinations as waypoints through its plugin API 2.0 |
 | **[Xaero's Minimap](https://www.curseforge.com/minecraft/mc-mods/xaeros-minimap)** | *Optional*, client — quest destinations as waypoints |
 
@@ -145,7 +147,8 @@ For server operators, two commands look at and repair one *accepted* quest:
 Full player and pack-maker guides live in **[docs/README.md](docs/README.md)** (start with **[Getting Started](docs/GETTING_STARTED.md)**):
 
 - **Players**: [Getting Started](docs/GETTING_STARTED.md), [Quests & Delivery](docs/QUESTS_AND_DELIVERY.md), [Wayfinder & Maps](docs/WAYFINDER_AND_MAPS.md), [Villages & Progression](docs/LIVING_VILLAGE_AND_PROGRESSION.md), and [FAQ & Troubleshooting](docs/FAQ.md)
-- **Pack Makers & Server Admins**: [Commands](docs/COMMANDS.md), [Configuration](docs/CONFIGURATION.md), [Compatibility](docs/COMPATIBILITY.md), [Pack Authors & Datapacks](docs/PACK_AUTHORS.md), and [Ports & Migration](docs/PORTS_AND_MIGRATION.md)
+- **Pack Makers & Server Admins**: [Commands](docs/COMMANDS.md), [Configuration](docs/CONFIGURATION.md), [Compatibility](docs/COMPATIBILITY.md), [Pack Authors & Datapacks](docs/PACK_AUTHORS.md), [Ports & Migration](docs/PORTS_AND_MIGRATION.md), and [Save Migration (2.0.0)](docs/MIGRATION_2_0.md)
+- **2.0.0 Architecture & Specs**: [Architecture Overview](docs/ARCHITECTURE_2_0.md), [Circumstances & Narrative Director](docs/CIRCUMSTANCES_AND_NARRATIVE.md), [Event & Consequence Contracts](docs/EVENT_AND_CONSEQUENCE_CONTRACTS.md), [Public & Integration API](docs/INTEGRATION_API.md), [Performance Report](docs/PERFORMANCE_REPORT_2_0.md), [Manual Testing](docs/MANUAL_TESTING_2_0.md), and [Implementation Report](docs/IMPLEMENTATION_REPORT_2_0.md)
 
 ## Configuration
 

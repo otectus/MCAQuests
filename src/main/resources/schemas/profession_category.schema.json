@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcaquests.otectus.dev/schemas/profession_category.schema.json",
+  "title": "MCA: Quests Profession Category Definition",
+  "type": "object",
+  "required": ["id", "category_key"],
+  "properties": {
+    "format_version": { "type": "integer", "minimum": 1, "default": 2 },
+    "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+    "category_key": { "type": "string", "minLength": 1 },
+    "combat": { "type": "boolean", "default": false },
+    "villager_professions": { "type": "array", "items": { "type": "string" } },
+    "item_tags": { "type": "array", "items": { "type": "string" } },
+    "skill_ids": { "type": "array", "items": { "type": "string" } },
+    "base_weight": { "type": "integer", "minimum": 1, "default": 10 }
+  }
+}

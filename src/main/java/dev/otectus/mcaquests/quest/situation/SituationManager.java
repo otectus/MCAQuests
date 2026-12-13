@@ -104,8 +104,11 @@ public final class SituationManager {
         long seed = ((long) signal.villageId() * 31L + day) * 7L + signal.type().ordinal();
         List<SituationDefinition> order = WeightedPicker.pickMany(matches, def -> def.offer().weight(), seed, matches.size());
         for (SituationDefinition def : order) {
-            if (tryOpen(data, def, dimension, signal.villageId(), signal.villagerUuid(), signal.familyRootUuid(),
-                    now, maxConcurrent, globalCooldownTicks).isPresent()) {
+            Optional<SituationInstance> opened = tryOpen(data, def, dimension, signal.villageId(),
+                    signal.villagerUuid(), signal.familyRootUuid(), now, maxConcurrent, globalCooldownTicks);
+            if (opened.isPresent()) {
+                dev.otectus.mcaquests.narrative.circumstance.SituationCircumstanceBridge
+                        .onSituationOpened(server, opened.get());
                 notifyOpened(server, dimension, signal.villageId(), def);
                 break;
             }
@@ -233,7 +236,7 @@ public final class SituationManager {
                     instance.defId(), instance.villageId());
             data.removeInstance(instanceId);
             recordSituationSuccess(server, instance);
-            postResolved(instance, SituationResolvedEvent.Resolution.SUCCESS, player);
+            postResolved(server, instance, SituationResolvedEvent.Resolution.SUCCESS, player);
         });
     }
 
@@ -270,7 +273,7 @@ public final class SituationManager {
             McaQuests.LOGGER.info("[MCA: Quests] Situation '{}' in village {} resolved: FAILURE.",
                     instance.defId(), instance.villageId());
             data.removeInstance(instanceId);
-            postResolved(instance, SituationResolvedEvent.Resolution.FAILURE, null);
+            postResolved(server, instance, SituationResolvedEvent.Resolution.FAILURE, null);
         });
     }
 
@@ -287,7 +290,7 @@ public final class SituationManager {
             McaQuests.LOGGER.info("[MCA: Quests] Situation '{}' in village {} resolved: CLEARED.",
                     instance.defId(), instance.villageId());
             data.removeInstance(instanceId);
-            postResolved(instance, SituationResolvedEvent.Resolution.CLEARED, null);
+            postResolved(server, instance, SituationResolvedEvent.Resolution.CLEARED, null);
         });
     }
 
@@ -296,8 +299,12 @@ public final class SituationManager {
      * {@code resolveSuccess}/{@code resolveFailure}/{@code resolveCleared} each call this exactly once,
      * after their outcome has applied and the instance has been removed, so no path double-posts.
      */
-    private static void postResolved(SituationInstance instance, SituationResolvedEvent.Resolution resolution,
+    private static void postResolved(MinecraftServer server, SituationInstance instance,
+                                     SituationResolvedEvent.Resolution resolution,
                                      @Nullable ServerPlayer resolvingPlayer) {
+        dev.otectus.mcaquests.narrative.circumstance.SituationCircumstanceBridge
+                .onSituationResolved(server, instance.instanceId(), resolution,
+                        resolvingPlayer == null ? null : resolvingPlayer.getUUID());
         NeoForge.EVENT_BUS.post(new SituationResolvedEvent(instance.defId(), instance.villageId(), resolution,
                 Set.copyOf(instance.participants()), resolvingPlayer));
     }

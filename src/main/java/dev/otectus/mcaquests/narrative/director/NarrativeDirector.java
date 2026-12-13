@@ -1,0 +1,298 @@
+package dev.otectus.mcaquests.narrative.director;
+
+import dev.otectus.mcaquests.McaQuests;
+import dev.otectus.mcaquests.McaQuestsConfig;
+import dev.otectus.mcaquests.compat.CompatRegistry;
+import dev.otectus.mcaquests.compat.McaCompat;
+import dev.otectus.mcaquests.narrative.circumstance.Circumstance;
+import dev.otectus.mcaquests.narrative.circumstance.CircumstanceCategory;
+import dev.otectus.mcaquests.narrative.circumstance.CircumstanceManager;
+import dev.otectus.mcaquests.narrative.circumstance.CircumstanceProvenance;
+import dev.otectus.mcaquests.narrative.circumstance.CircumstanceSavedData;
+import dev.otectus.mcaquests.narrative.circumstance.CircumstanceScope;
+import dev.otectus.mcaquests.narrative.circumstance.CircumstanceTypeDefinition;
+import dev.otectus.mcaquests.narrative.circumstance.CircumstanceTypeRegistry;
+import dev.otectus.mcaquests.narrative.event.NarrativeEvent;
+import dev.otectus.mcaquests.narrative.event.NarrativeEventBus;
+import dev.otectus.mcaquests.narrative.event.NarrativeEventFilter;
+import dev.otectus.mcaquests.narrative.event.NarrativeEventType;
+import dev.otectus.mcaquests.narrative.event.NarrativeEventTypes;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Random;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Server-authoritative narrative director translating events and persistent world circumstances
+ * into contextual opportunities, story arcs, and bounded NPC autonomy within strict tick budgets.
+ */
+@EventBusSubscriber(modid = McaQuests.MOD_ID)
+public final class NarrativeDirector {
+
+    /** Lifecycle hooks registered by Milestone II/III subsystems (opportunities, autonomy, history, delayed consequences). */
+    public interface CycleDelegate {
+        default int onCircumstanceCycle(MinecraftServer server, Circumstance circumstance,
+                                        List<StoryArchetypeDefinition> eligibleArchetypes, Random rng, long now) {
+            return 0;
+        }
+        default int onRetireStale(MinecraftServer server, long now) { return 0; }
+        default int onAutonomyCycle(MinecraftServer server, long now, int budget) { return 0; }
+        default void onDelayedConsequences(MinecraftServer server, long now, int budget) {}
+    }
+
+    private static final List<CycleDelegate> DELEGATES = new CopyOnWriteArrayList<>();
+    private static final ResourceLocation DIRECTOR_LISTENER_ID = ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "director");
+    private static int evaluationCursor = 0;
+    private static long lastCycleTick = Long.MIN_VALUE;
+    private static long lastAutonomyTick = Long.MIN_VALUE;
+
+    static {
+        NarrativeEventBus.subscribe(DIRECTOR_LISTENER_ID, NarrativeEventFilter.any(), NarrativeDirector::handleEvent);
+    }
+
+    private NarrativeDirector() {
+    }
+
+    public static void registerDelegate(CycleDelegate delegate) {
+        if (delegate != null && !DELEGATES.contains(delegate)) {
+            DELEGATES.add(delegate);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server == null) {
+            return;
+        }
+        tick(server);
+    }
+
+    public static void tick(MinecraftServer server) {
+        if (!McaQuestsConfig.COMMON.enableEmergentNarrative.get()) {
+            return;
+        }
+        long now = server.overworld().getGameTime();
+        int drained = NarrativeEventBus.drainBudget(server, DirectorBudget.maxEventsPerTick());
+        DirectorBudget.recordEventsProcessed(drained);
+
+        for (CycleDelegate d : DELEGATES) {
+            d.onDelayedConsequences(server, now, 16);
+        }
+
+        int interval = Math.max(20, DirectorBudget.cycleIntervalTicks());
+        if (lastCycleTick <= now && (now - lastCycleTick) < interval) {
+            return;
+        }
+        lastCycleTick = now;
+        runCycle(server, now);
+    }
+
+    /** Executes one staggered, budgeted evaluation cycle. Public for deterministic simulation & admin commands. */
+    public static void runCycle(MinecraftServer server, long now) {
+        long startNs = System.nanoTime();
+        CircumstanceSavedData data = CircumstanceSavedData.get(server);
+        List<Circumstance> live = data.allLive();
+
+        int evalCap = Math.max(1, DirectorBudget.maxCircumstancesPerCycle());
+        int evaluated = 0;
+        int oppsCreated = 0;
+        int oppsRetired = 0;
+        int autonomySteps = 0;
+
+        if (!live.isEmpty()) {
+            live.sort(Comparator.comparing(c -> c.id().toString()));
+            int count = live.size();
+            int start = Math.floorMod(evaluationCursor, count);
+            for (int i = 0; i < count && evaluated < evalCap; i++) {
+                Circumstance c = live.get((start + i) % count);
+                CircumstanceManager.evaluateTick(server, c, now);
+                if (c.isLive()) {
+                    oppsCreated += evaluateArchetypesFor(server, c, now);
+                }
+                evaluated++;
+            }
+            evaluationCursor = (start + evaluated) % count;
+        }
+
+        for (CycleDelegate d : DELEGATES) {
+            oppsRetired += d.onRetireStale(server, now);
+        }
+
+        int autoInterval = Math.max(20, DirectorBudget.autonomyIntervalTicks());
+        if (McaQuestsConfig.COMMON.enableNpcAutonomy.get()
+                && (lastAutonomyTick > now || (now - lastAutonomyTick) >= autoInterval)) {
+            lastAutonomyTick = now;
+            int autoBudget = DirectorBudget.maxAutonomyActionsPerCycle();
+            for (CycleDelegate d : DELEGATES) {
+                if (autoBudget <= 0) break;
+                int used = d.onAutonomyCycle(server, now, autoBudget);
+                autonomySteps += used;
+                autoBudget -= used;
+            }
+        }
+
+        if (now % 1200L == 0L) {
+            data.pruneTerminal(now);
+        }
+        DirectorBudget.recordCycle(evaluated, oppsCreated, oppsRetired, autonomySteps, System.nanoTime() - startNs);
+    }
+
+    private static int evaluateArchetypesFor(MinecraftServer server, Circumstance c, long now) {
+        int maxOppsPerSettlement = McaQuestsConfig.COMMON.maxActiveOpportunitiesPerSettlement.get();
+        if (maxOppsPerSettlement > 0 && c.associatedOpportunityIds().size() >= maxOppsPerSettlement) {
+            return 0;
+        }
+        int complexityLimit = McaQuestsConfig.COMMON.narrativeComplexity.get();
+        List<StoryArchetypeDefinition> candidates = new ArrayList<>();
+        for (StoryArchetypeDefinition def : StoryArchetypeRegistry.all()) {
+            if (!def.enabled()) {
+                continue;
+            }
+            if (def.narrativeComplexityMin() > complexityLimit) {
+                OpportunityTrace.record(new OpportunityTrace.Entry(now, def.id(), c.id(), c.settlementId(),
+                        false, "below_narrative_complexity", 0.0, List.of()));
+                continue;
+            }
+            if (c.severity() < def.minSeverity() || c.severity() > def.maxSeverity()) {
+                OpportunityTrace.record(new OpportunityTrace.Entry(now, def.id(), c.id(), c.settlementId(),
+                        false, "severity_out_of_range", 0.0, List.of()));
+                continue;
+            }
+            boolean matchesType = def.triggerCircumstanceTypes().isEmpty()
+                    || def.triggerCircumstanceTypes().contains(c.typeId());
+            if (!matchesType) {
+                continue;
+            }
+            if (!capabilitiesPresent(def)) {
+                OpportunityTrace.record(new OpportunityTrace.Entry(now, def.id(), c.id(), c.settlementId(),
+                        false, "missing_required_capability", 0.0, List.of()));
+                continue;
+            }
+            boolean blockedByPackRules = false;
+            for (var packRules : dev.otectus.mcaquests.api.integration.IntegrationContracts.packRulesProviders()) {
+                if (!packRules.allowArchetype(null, def.id())) {
+                    blockedByPackRules = true;
+                    break;
+                }
+            }
+            if (blockedByPackRules) {
+                OpportunityTrace.record(new OpportunityTrace.Entry(now, def.id(), c.id(), c.settlementId(),
+                        false, "blocked_by_pack_rules", 0.0, List.of()));
+                continue;
+            }
+            candidates.add(def);
+        }
+        if (candidates.isEmpty()) {
+            return 0;
+        }
+        long seed = server.overworld().getSeed()
+                ^ c.id().getMostSignificantBits()
+                ^ (now / Math.max(1, DirectorBudget.cycleIntervalTicks()));
+        Random rng = new Random(seed);
+        int created = 0;
+        for (CycleDelegate d : DELEGATES) {
+            created += d.onCircumstanceCycle(server, c, candidates, rng, now);
+        }
+        return created;
+    }
+
+    private static boolean capabilitiesPresent(StoryArchetypeDefinition def) {
+        for (String cap : def.requiredCapabilities()) {
+            int colon = cap.indexOf(':');
+            if (colon <= 0) {
+                if (CompatRegistry.get().provider(cap)
+                        .map(p -> p.status() != dev.otectus.mcaquests.compat.CompatStatus.FULL
+                                && p.status() != dev.otectus.mcaquests.compat.CompatStatus.PARTIAL)
+                        .orElse(true)) {
+                    return false;
+                }
+            } else {
+                String mod = cap.substring(0, colon);
+                String capability = cap.substring(colon + 1);
+                if (!CompatRegistry.get().has(mod, capability)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static void handleEvent(@Nullable MinecraftServer server, NarrativeEvent event) {
+        if (server == null) {
+            return;
+        }
+        Optional<NarrativeEventType> typeOpt = NarrativeEventTypes.get(event.typeId());
+        if (typeOpt.isEmpty() || !typeOpt.get().opensCircumstanceByDefault()) {
+            return;
+        }
+        ResourceLocation circTypeId = typeOpt.get().defaultCircumstanceType();
+        Optional<CircumstanceTypeDefinition> defOpt = CircumstanceTypeRegistry.get(circTypeId);
+        CircumstanceCategory cat = defOpt.map(CircumstanceTypeDefinition::category).orElse(typeOpt.get().category());
+        CircumstanceScope scope = defOpt.map(CircumstanceTypeDefinition::defaultScope)
+                .orElse(event.settlementId().isPresent() ? CircumstanceScope.SETTLEMENT : CircumstanceScope.REGION);
+        int severity = defOpt.map(CircumstanceTypeDefinition::defaultSeverity).orElse(45);
+        int urgency = defOpt.map(CircumstanceTypeDefinition::defaultUrgency).orElse(40);
+        long duration = defOpt.map(CircumstanceTypeDefinition::defaultDurationTicks).orElse(72000L);
+        long cooldown = defOpt.map(CircumstanceTypeDefinition::cooldownTicks).orElse(48000L);
+
+        UUID firstNpc = event.actorNpcs().isEmpty() ? null : event.actorNpcs().get(0);
+        String extKey = event.payload().getOrDefault("external_key", "");
+        CircumstanceManager.OpenSpec spec = new CircumstanceManager.OpenSpec(
+                circTypeId,
+                cat,
+                event.authoritative() ? CircumstanceProvenance.EXTERNAL_SIMULATION : CircumstanceProvenance.GENERATED_NARRATIVE,
+                scope,
+                event.dimension(),
+                event.settlementId(),
+                null,
+                event.factionId().orElse(null),
+                event.pos(),
+                severity,
+                urgency,
+                duration,
+                cooldown,
+                event.sourceModId(),
+                extKey,
+                firstNpc);
+        CircumstanceManager.openOrUpdate(server, spec).ifPresent(c -> {
+            event.actorNpcs().forEach(c::addAffectedNpc);
+            CircumstanceSavedData.get(server).markUpdated(c);
+        });
+    }
+
+    /** Utility check that an NPC is alive and non-hostile for opportunity/story casting. */
+    public static boolean isEligibleCivilianNpc(@Nullable ServerLevel level, @Nullable Entity entity) {
+        if (entity == null || !entity.isAlive()) {
+            return false;
+        }
+        if (entity.getTags().contains("mcamobcompat_hostile")) {
+            return false;
+        }
+        return McaCompat.isMcaVillager(entity);
+    }
+
+    /** Resets director tick cursors (server stop / test isolation). */
+    public static void resetForTest() {
+        evaluationCursor = 0;
+        lastCycleTick = Long.MIN_VALUE;
+        lastAutonomyTick = Long.MIN_VALUE;
+        OpportunityTrace.clear();
+        DirectorBudget.reset();
+    }
+}

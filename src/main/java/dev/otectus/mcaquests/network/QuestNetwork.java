@@ -71,7 +71,9 @@ public final class QuestNetwork {
     // 3 was v0.7.0: the reputation tier-up toast and journal request/sync packets; 2 was v0.4.0: the
     // community-project menu/log/contribute packets.)
     // The handshake requires matching client+server (save data is unaffected).
-    private static final String PROTOCOL_VERSION = "21";
+    // Bumped to 22 — 2.0.0: emergent circumstances, opportunities, interactive branching quest choices,
+    // chronicle sync and narrative notifications.
+    private static final String PROTOCOL_VERSION = "22";
 
     private QuestNetwork() {
     }
@@ -186,5 +188,17 @@ public final class QuestNetwork {
                 (payload, context) -> ClientPayloadHandlers.handleInspectResult(payload, context));
         registrar.playToServer(QuestHintC2SPacket.TYPE,
                 QuestHintC2SPacket.STREAM_CODEC, QuestHintC2SPacket::handle);
+
+        // 2.0.0 — Emergent Narrative & World Affairs (appended, protocol 22).
+        registrar.playToClient(S2CSyncWorldAffairsPacket.TYPE, S2CSyncWorldAffairsPacket.STREAM_CODEC,
+                (payload, context) -> ClientPayloadHandlers.handleSyncWorldAffairs(payload, context));
+        registrar.playToServer(C2SRequestWorldAffairsPacket.TYPE,
+                C2SRequestWorldAffairsPacket.STREAM_CODEC, C2SRequestWorldAffairsPacket::handle);
+        registrar.playToServer(C2SAcceptOpportunityPacket.TYPE,
+                C2SAcceptOpportunityPacket.STREAM_CODEC, C2SAcceptOpportunityPacket::handle);
+        registrar.playToServer(C2SSelectQuestChoicePacket.TYPE,
+                C2SSelectQuestChoicePacket.STREAM_CODEC, C2SSelectQuestChoicePacket::handle);
+        registrar.playToClient(S2CNarrativeNotificationPacket.TYPE, S2CNarrativeNotificationPacket.STREAM_CODEC,
+                (payload, context) -> ClientPayloadHandlers.handleNarrativeNotification(payload, context));
     }
 }

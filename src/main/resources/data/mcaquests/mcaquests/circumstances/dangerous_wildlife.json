@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:dangerous_wildlife",
+  "enabled": true,
+  "category": "safety",
+  "default_scope": "region",
+  "default_severity": 55,
+  "default_urgency": 60,
+  "default_duration_ticks": 48000,
+  "cooldown_ticks": 48000,
+  "max_stage": 3,
+  "escalation_rules": [
+    {
+      "from_stage": 1,
+      "to_stage": 2,
+      "min_elapsed_ticks": 18000,
+      "min_severity": 40,
+      "severity_delta": 15,
+      "urgency_delta": 15,
+      "consequence_tags": [
+        "predator_cull"
+      ]
+    }
+  ],
+  "contradiction_checks": [],
+  "potential_consequences": [
+    "predator_cull",
+    "border_watch"
+  ],
+  "tags": [
+    "safety",
+    "region"
+  ],
+  "title_key": "mcaquests.circumstance.mcaquests.dangerous_wildlife",
+  "description_key": "mcaquests.circumstance.mcaquests.dangerous_wildlife.desc"
+}

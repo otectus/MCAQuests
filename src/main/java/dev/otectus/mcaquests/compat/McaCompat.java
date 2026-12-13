@@ -405,6 +405,16 @@ public final class McaCompat {
         }
     }
 
+    /** The villager's MCA gender (lowercased enum name). Safe default: {@code empty}. */
+    public static Optional<String> getGenderName(Entity villager) {
+        try {
+            return Optional.ofNullable(McaHandles.genderName(villager));
+        } catch (Throwable t) {
+            McaQuests.LOGGER.debug("MCA getGenderName failed; defaulting empty", t);
+            return Optional.empty();
+        }
+    }
+
     /** The villager's current MCA mood value. Safe default: {@code empty}. */
     public static OptionalInt getMoodValue(Entity villager) {
         try {

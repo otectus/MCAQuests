@@ -9,11 +9,14 @@ import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
 import dev.otectus.mcaquests.client.map.ClientMapWaypointRegistry;
+import dev.otectus.mcaquests.network.C2SRequestWorldAffairsPacket;
+import dev.otectus.mcaquests.network.C2SSelectQuestChoicePacket;
 import dev.otectus.mcaquests.network.GuideDetailRequestC2SPacket;
 import dev.otectus.mcaquests.network.ProjectScopeRequestC2SPacket;
 import dev.otectus.mcaquests.network.QuestAreaRequestC2SPacket;
 import dev.otectus.mcaquests.network.QuestNetwork;
 import dev.otectus.mcaquests.network.QuestTrackC2SPacket;
+import dev.otectus.mcaquests.network.S2CSyncWorldAffairsPacket.ChoiceEntry;
 import dev.otectus.mcaquests.quest.guidance.GuidanceKind;
 import dev.otectus.mcaquests.quest.guidance.GuidanceMode;
 import dev.otectus.mcaquests.quest.guidance.GuideDetail;
@@ -73,6 +76,7 @@ public class QuestDetailScreen extends McaQuestsScreen {
     private boolean shownFocused;
     private GuidanceMode shownMode = GuidanceMode.AUTO;
     private String shownPrimaryKey = "";
+    private List<ChoiceEntry> shownChoices = List.of();
     private int cursor;
     private int ticks;
 
@@ -106,12 +110,14 @@ public class QuestDetailScreen extends McaQuestsScreen {
         super.init();
         if (ticks == 0) {
             net.neoforged.neoforge.network.PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(instanceKey));
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(new C2SRequestWorldAffairsPacket());
         }
         shownDetail = ClientGuidanceData.detail(instanceKey).orElse(null);
         shownTask = task().orElse(null);
         shownMode = ClientGuidanceData.mode();
         shownPrimaryKey = ClientGuidanceData.primaryTask().map(TaskGuide::instanceKey).orElse("");
         shownFocused = shownMode == GuidanceMode.FOCUS && shownPrimaryKey.equals(instanceKey);
+        shownChoices = ClientWorldAffairsData.choicesFor(instanceKey);
         rows.clear();
         cursor = 0;
         if (shownTask != null) {
@@ -165,6 +171,29 @@ public class QuestDetailScreen extends McaQuestsScreen {
                 gap(4);
                 heading("mcaquests.detail.section.recent");
                 detail.recent().forEach(line -> text(line, 4, Palette.OBJECTIVE));
+            }
+        }
+        if (!shownChoices.isEmpty()) {
+            gap(4);
+            heading("mcaquests.detail.section.decisions");
+            for (ChoiceEntry choice : shownChoices) {
+                McaButton choiceBtn = McaButton.create(choice.label(),
+                                b -> net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                                        new C2SSelectQuestChoicePacket(instanceKey, choice.choiceId())))
+                        .style(McaButton.Style.COMPACT)
+                        .bounds(contentLeft() + PAD + 4, view.screenY(cursor), Math.max(80, wrapWidth() - 12), BUTTON_H)
+                        .tooltip(!choice.available() && !choice.unavailableReason().getString().isEmpty()
+                                ? choice.unavailableReason() : choice.tooltip())
+                        .build();
+                choiceBtn.active = choice.available();
+                addScrolledWidget(choiceBtn, cursor, BUTTON_H);
+                cursor += BUTTON_H + 2;
+                if (!choice.tooltip().getString().isEmpty()) {
+                    text(choice.tooltip(), 8, Palette.CONTEXT);
+                }
+                if (!choice.available() && !choice.unavailableReason().getString().isEmpty()) {
+                    text(choice.unavailableReason(), 8, Palette.WARNING);
+                }
             }
         }
         gap(4);
@@ -421,12 +450,14 @@ public class QuestDetailScreen extends McaQuestsScreen {
         GuidanceMode nowMode = ClientGuidanceData.mode();
         String nowPrimaryKey = ClientGuidanceData.primaryTask().map(TaskGuide::instanceKey).orElse("");
         boolean nowFocused = nowMode == GuidanceMode.FOCUS && nowPrimaryKey.equals(instanceKey);
+        List<ChoiceEntry> nowChoices = ClientWorldAffairsData.choicesFor(instanceKey);
         // Rebuilt when what the page says has changed, not every time a packet arrives: a moving
         // target resends the same page with a new position once a second, and rebuilding the widgets
         // on each would take the keyboard focus away from whoever is tabbing through them.
         if (!sameText(detail, shownDetail) || !sameSummary(current, shownTask)
                 || nowFocused != shownFocused || nowMode != shownMode
-                || !nowPrimaryKey.equals(shownPrimaryKey)) {
+                || !nowPrimaryKey.equals(shownPrimaryKey)
+                || !nowChoices.equals(shownChoices)) {
             rebuildWidgets();
         }
     }

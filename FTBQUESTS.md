@@ -4,7 +4,7 @@ An **optional** bridge between MCA: Quests and **[FTB Quests](https://www.cursef
 
 ## Install
 
-Drop **FTB Quests** (and its own dependencies, FTB Library and FTB Teams) into `mods/` alongside MCA: Quests and MCA Reborn. Tested against **FTB Quests 2101.1.x** (`ftb-quests-neoforge`), FTB Library 2101.1.35, FTB Teams 2101.1.10. MCA: Quests declares FTB Quests as an **optional** dependency (`mandatory=false`, version range `[2101.1,)`) — it is never required, and nothing else about MCA: Quests changes if you don't install it.
+Drop **FTB Quests** (and its own dependencies, FTB Library and FTB Teams) into `mods/` alongside MCA: Quests and MCA Reborn. Tested against **FTB Quests `2101.1.41`** (`ftb-quests-neoforge`), FTB Library `2101.1.41`, FTB Teams `2101.1.12`. MCA: Quests declares FTB Quests as an **optional** dependency (`mandatory=false`, version range `[2101.1.37,)`) — it is never required, and nothing else about MCA: Quests changes if you don't install it.
 
 MCA: Quests **compiles against FTB's publicly published maven artifacts and ships none of them** — the jar contains zero FTB bytes; see the licensing note in the [README](README.md#license--credits).
 

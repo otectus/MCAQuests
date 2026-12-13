@@ -13,9 +13,9 @@ MCA: Quests registers one server/admin command tree (`/mcaquests`) for quest man
 | Command | Perm | Effect |
 | :--- | :---: | :--- |
 | `/mcaquests list` | 2 | Lists all loaded quest IDs in `QuestRegistry` (counts depend on enabled packs and optional compat mods). |
-| `/mcaquests validate` | 3 | Validates all loaded quests, progression chains, Townstead content, registry IDs, and translation keys; prints unavailable optional content, errors, and warnings. |
+| `/mcaquests validate` | 3 | Validates all loaded quests, narrative graphs (DAG cycles & reachability), circumstance types, archetypes, dialogue templates, progression chains, Townstead content, registry IDs, and translation keys; prints unavailable optional content, errors, and warnings. |
 | `/mcaquests reload` | 3 | Reloads datapack definitions in-place, runs Townstead achievability checks, and rechecks/syncs FTB Quests editor IDs for online players. Note: does **not** reload `mcaquests-common.toml`. |
-| `/mcaquests export-schema` | 3 | Exports a reference `example_quest.json` into `config/mcaquests/example_quest.json` for datapack authors. |
+| `/mcaquests export-schema` | 3 | Exports `example_quest.json` into `config/mcaquests/example_quest.json` AND all `7` draft-2020-12 JSON schemas (`quest`, `situation`, `circumstance_type`, `profession_category`, `story_archetype`, `narrative_dialogue`, `quest_graph`) into `config/mcaquests/schemas/`. |
 
 ---
 
@@ -132,7 +132,38 @@ If a quest reward throws an exception or fails validation at turn-in, it is safe
 
 ---
 
-## Compatibility & Integration Commands
+## Emergent Narrative & Living World Commands (`2.0.0`)
+
+Commands below clearly separate read-only `[DIAGNOSTIC]` commands (perm `2`), `[SIMULATION]` commands (perm `3`), and state `[MUTATION]` / repair commands (perm `3`).
+
+| Command | Perm | Class | Effect |
+| :--- | :---: | :---: | :--- |
+| `/mcaquests narrative status` | 2 | `[DIAGNOSTIC]` | Prints director switch state, live/total circumstances, live opportunities, history count, registry sizes, validator issue counts, cycle duration telemetry (µs), and event bus queue/dedup/drop counters. |
+| `/mcaquests narrative stats` | 2 | `[DIAGNOSTIC]` | Alias of `/mcaquests narrative status`. |
+| `/mcaquests narrative weights` | 2 | `[DIAGNOSTIC]` | Displays active combat vs non-combat multipliers, max complexity tier, density multiplier, and guaranteed `MINIMUM_DISCOVERY_FLOOR`. |
+| `/mcaquests narrative trace [limit]` | 2 | `[DIAGNOSTIC]` | Lists the last `[limit]` (default `15`, `1..128`) archetype `[ACCEPT]` / `[REJECT]` weight decisions with reasons. |
+| `/mcaquests narrative export` | 2 | `[DIAGNOSTIC]` | Writes a JSON telemetry & world-state snapshot bundle into `config/mcaquests/diagnostics/narrative_report_<epoch>.json`. |
+| `/mcaquests narrative reevaluate` | 3 | `[SIMULATION]` | Immediately drains up to `maxEventsPerTick` queued events and runs one staggered `NarrativeDirector` cycle. |
+| `/mcaquests circumstance list` | 2 | `[DIAGNOSTIC]` | Lists all live persistent world circumstances with UUID, type, severity, stage, settlement ID, and status. |
+| `/mcaquests circumstance info <uuid>` | 2 | `[DIAGNOSTIC]` | Prints category, status, severity, urgency, stage, progress, and linked opportunity count for `<uuid>`. |
+| `/mcaquests circumstance spawn <type> [severity]` | 3 | `[SIMULATION]` | Spawns a circumstance of `<type>` (severity `1..100`, default `50`) at executor's nearest settlement, honoring contradiction/capacity rules. |
+| `/mcaquests circumstance escalate <uuid>` | 3 | `[MUTATION]` | Advances circumstance `<uuid>` by `+1` stage (`+15` severity, `+10` urgency). |
+| `/mcaquests circumstance resolve <uuid> [outcome]` | 3 | `[MUTATION]` | Resolves circumstance `<uuid>` with `[outcome]` (default `admin_resolved`), retiring stale offers. |
+| `/mcaquests circumstance remove <uuid>` | 3 | `[MUTATION]` | Deletes circumstance `<uuid>` from `CircumstanceSavedData`. |
+| `/mcaquests event list [limit]` | 2 | `[DIAGNOSTIC]` | Prints the newest `[limit]` (default `15`, `1..128`) events from `NarrativeEventBus.recentEvents()`. |
+| `/mcaquests event publish <type> [settlementId]` | 3 | `[SIMULATION]` | Publishes a synthetic narrative event of registered `<type>` onto `NarrativeEventBus` and reports its `PublishOutcome`. |
+| `/mcaquests opportunity list` | 2 | `[DIAGNOSTIC]` | Lists all live opportunities with UUID, quest ID, approach, claim count/cap, and status. |
+| `/mcaquests opportunity info <uuid>` | 2 | `[DIAGNOSTIC]` | Displays parent archetype, parent circumstance UUID, ownership mode, discovery channel, claims, and status. |
+| `/mcaquests opportunity retire <uuid> [reason]` | 3 | `[MUTATION]` | Retires opportunity `<uuid>` with `[reason]` (default `admin_retired`). |
+| `/mcaquests graph inspect <player> [questId]` | 2 | `[DIAGNOSTIC]` | Dumps current node ID, pending-choice flag, outcome, visited nodes, and disabled objective indices for active branching quests on `<player>`. |
+| `/mcaquests npc profile <uuid>` | 2 | `[DIAGNOSTIC]` | Prints lazy derived NPC identity, profession, home settlement, active autonomous endeavor, motivations, and memory count. |
+| `/mcaquests history list [limit]` | 2 | `[DIAGNOSTIC]` | Lists the latest `[limit]` (default `15`, `1..100`) `WorldHistorySavedData` records (`significance`, `reliability`, category, key). |
+| `/mcaquests history compact` | 3 | `[MUTATION]` | Forces compaction of older lower-significance chronicle records into settlement era summaries. |
+| `/mcaquests repair narrative` | 3 | `[MUTATION]` | Retires orphaned live opportunities whose parent circumstance or quest definition disappeared and resets invalid active graph node pointers. |
+
+---
+
+## Compatibility & Integration Commands (`/mcaquests ftbq ...`, `/mcaquests compat ...`)
 
 ### FTB Quests (`/mcaquests ftbq ...`)
 

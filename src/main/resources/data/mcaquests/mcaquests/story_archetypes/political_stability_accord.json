@@ -1,0 +1,73 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:political_stability_accord",
+  "enabled": true,
+  "category": "politics",
+  "lifestyle_tags": [
+    "diplomacy",
+    "community"
+  ],
+  "profession_categories": [
+    "diplomat",
+    "scholar"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:political_instability"
+  ],
+  "trigger_motivations": [],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "diplomat"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 12,
+  "opportunities": [
+    {
+      "approach": "envoy_mission",
+      "quest": "mcaquests:honored_envoy",
+      "ownership": "settlement_exclusive",
+      "discovery_channel": "correspondence",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 3,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "diplomat",
+        "scholar"
+      ]
+    },
+    {
+      "approach": "citizen_roll",
+      "quest": "mcaquests:librarian_take_the_census",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "diplomat",
+        "scholar"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1,
+  "autonomous_resolution": {
+    "enabled": true,
+    "min_elapsed_ticks": 24000,
+    "duration_ticks": 6000,
+    "success_chance": 0.6,
+    "outcome": "npc_council_stabilized",
+    "severity_delta": -35,
+    "allow_competition": true
+  }
+}

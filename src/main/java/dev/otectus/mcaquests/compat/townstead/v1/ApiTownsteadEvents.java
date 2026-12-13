@@ -138,6 +138,28 @@ final class ApiTownsteadEvents {
                 () -> subscribe(events, VillagerRootChangedEvent.class, e -> onRootChanged(e)));
         McaQuests.LOGGER.info("[MCA: Quests] Townstead events wired: {} subscriptions report transitions the "
                 + "moment they happen; the scans stay on for what has no event.", SUBSCRIPTIONS.size());
+        dev.otectus.mcaquests.api.integration.IntegrationContracts.registerCulturalProvider(
+                new dev.otectus.mcaquests.api.integration.CulturalIdentityProvider() {
+                    @Override
+                    public String providerId() {
+                        return "townstead:roots";
+                    }
+
+                    @Override
+                    public Optional<String> getPlayerCultureOrRace(net.minecraft.server.level.ServerPlayer player) {
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public Optional<String> getNpcHeritage(Entity npc) {
+                        if (!TownsteadEvaluation.has(TownsteadCapability.READ_ROOT) || npc == null) {
+                            return Optional.empty();
+                        }
+                        return new TownsteadEvaluation().villager(npc)
+                                .map(TownsteadVillagerView::rootId)
+                                .filter(r -> !r.isBlank());
+                    }
+                });
         return Set.copyOf(OPTIONAL_FAILURES);
     }
 
@@ -231,6 +253,13 @@ final class ApiTownsteadEvents {
             return;
         }
         onServerThread(placed.server(), () -> {
+            dev.otectus.mcaquests.compat.ReflectiveEvents.publishNarrative(
+                    placed.server(),
+                    dev.otectus.mcaquests.narrative.event.NarrativeEventTypes.NPC_INJURED.id(),
+                    "townstead", true, placed.level().dimension().location(),
+                    OptionalInt.of(placed.villageId()), List.of(e.uuid()), List.of(),
+                    java.util.Map.of("cause", "townstead_collapsed"),
+                    "ts_collapsed:" + e.uuid() + ":" + (placed.server().overworld().getGameTime() / 200L));
             if (open(SituationSignalType.TOWNSTEAD_COLLAPSE, TownsteadCapability.READ_VILLAGER)) {
                 signals(placed.server()).collapsed(placed.level(), placed.villageId(), e.uuid());
             }
@@ -267,6 +296,14 @@ final class ApiTownsteadEvents {
             return;
         }
         onServerThread(placed.server(), () -> {
+            dev.otectus.mcaquests.compat.ReflectiveEvents.publishNarrative(
+                    placed.server(),
+                    dev.otectus.mcaquests.narrative.event.NarrativeEventTypes.PROFESSION_MILESTONE.id(),
+                    "townstead", true, placed.level().dimension().location(),
+                    OptionalInt.of(placed.villageId()), List.of(e.uuid()), List.of(),
+                    java.util.Map.of("profession", String.valueOf(e.professionId()),
+                            "tier_after", String.valueOf(e.tierAfter())),
+                    "ts_tier:" + e.uuid() + ":" + e.tierAfter());
             if (open(SituationSignalType.TOWNSTEAD_PROFESSION_TIER, TownsteadCapability.READ_VILLAGER)) {
                 signals(placed.server()).tierChanged(placed.level(), placed.villageId(), e.uuid(), e.professionId(),
                         e.tierBefore(), e.tierAfter());
@@ -340,6 +377,13 @@ final class ApiTownsteadEvents {
             return;
         }
         onServerThread(level.getServer(), () -> {
+            dev.otectus.mcaquests.compat.ReflectiveEvents.publishNarrative(
+                    level.getServer(),
+                    dev.otectus.mcaquests.narrative.event.NarrativeEventTypes.SETTLEMENT_EXPANDED.id(),
+                    "townstead", true, level.dimension().location(),
+                    OptionalInt.of(villageId), List.of(), List.of(),
+                    java.util.Map.of("building_family", family == null ? "" : family, "tier", String.valueOf(tier)),
+                    "ts_build:" + villageId + ":" + family + ":" + tier);
             if (!open(SituationSignalType.TOWNSTEAD_BUILDING, TownsteadCapability.READ_BUILDING)) {
                 return;
             }

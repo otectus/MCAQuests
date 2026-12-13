@@ -216,6 +216,8 @@ public final class McaBinding {
     public static final Member GET_AGE_STATE = virtual(C_VILLAGER_LIKE, "getAgeState", Object.class, 0);
     public static final Member INITIALIZE = virtual(C_VILLAGER_LIKE, "initialize", void.class, 1);
     public static final Member SET_NAME = virtual(C_VILLAGER_LIKE, "setName", void.class, 1);
+    public static final Member GET_GENETICS = optionalVirtual(C_VILLAGER_LIKE, "getGenetics", Object.class, 0);
+    public static final Member GENETICS_GENDER = optionalVirtual("entity.ai.Genetics", "getGender", Object.class, 0);
 
     // VillagerBrain ------------------------------------------------------------------------------
     public static final Member GET_MEMORIES_FOR_PLAYER = virtual(C_BRAIN, "getMemoriesForPlayer", Object.class, 1);
@@ -359,6 +361,7 @@ public final class McaBinding {
             VILLAGER_CLASS, VILLAGER_LIKE_CLASS, MOVE_STATE_CLASS,
             GET_VILLAGER_BRAIN, GET_RESIDENCY, GET_INFECTION_PROGRESS, SET_PROFESSION,
             GET_PROFESSION_ID, GET_PROFESSION_TEXT, GET_AGE_STATE, INITIALIZE, SET_NAME,
+            GET_GENETICS, GENETICS_GENDER,
             GET_MEMORIES_FOR_PLAYER, REWARD_HEARTS, SET_MOVE_STATE, GET_MOVE_STATE,
             GET_PERSONALITY, GET_MOOD_VALUE, GET_MOOD, GET_HEARTS, MOOD_GET_NAME,
             GET_HOME_VILLAGE, GET_HOME, GET_WORKPLACE,

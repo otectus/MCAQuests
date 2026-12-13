@@ -22,26 +22,37 @@ class MapAtlasesJarProbeTest {
         Assumptions.assumeTrue(path!=null,"Use mapAtlasesProbeTest with both exact JAR paths");
         assertTrue(Files.isRegularFile(Path.of(path)));
         try(var jar=new JarFile(path)) {
-            verifyReflectiveBindings(jar);
+            boolean isV7 = jar.getJarEntry("pepjebs/mapatlases/utils/AtlasMap.class") != null;
+            String holderClass = isV7 ? "pepjebs.mapatlases.utils.AtlasMap" : "pepjebs.mapatlases.utils.MapDataHolder";
+            verifyReflectiveBindings(jar, isV7, holderClass);
             var display=node(jar,AtlasHookManifest.TARGET);
-            assertEquals(List.of(),AtlasHookManifest.inspect(display));
+            if (isV7) {
+                assertEquals(List.of(),AtlasHookManifest.inspectV7(display));
+                assertFalse(AtlasHookManifest.handlersInstalledV7(display),"a bytecode probe is not a runtime render observation");
+                var changed=node(jar,AtlasHookManifest.TARGET);
+                AtlasHookManifest.method(changed,"drawMap",AtlasHookManifest.TILE_V7).desc="()V";
+                assertFalse(AtlasHookManifest.inspectV7(changed).isEmpty(),"unknown descriptors must be rejected");
+            } else {
+                assertEquals(List.of(),AtlasHookManifest.inspect(display));
+                assertFalse(AtlasHookManifest.handlersInstalled(display),"a bytecode probe is not a runtime render observation");
+                var changed=node(jar,AtlasHookManifest.TARGET);
+                AtlasHookManifest.method(changed,"drawMap",AtlasHookManifest.TILE).desc="()V";
+                assertFalse(AtlasHookManifest.inspect(changed).isEmpty(),"unknown descriptors must be rejected");
+            }
             var held = node(jar,AtlasHookManifest.HAND_TARGET);
             assertEquals(List.of(),AtlasHookManifest.inspectHand(held));
             assertFalse(AtlasHookManifest.handHandlerInstalled(held));
             AtlasHookManifest.method(held,"render",AtlasHookManifest.HAND).desc="()V";
             assertFalse(AtlasHookManifest.inspectHand(held).isEmpty());
-            assertFalse(AtlasHookManifest.handlersInstalled(display),"a bytecode probe is not a runtime render observation");
-            var changed=node(jar,AtlasHookManifest.TARGET);
-            AtlasHookManifest.method(changed,"drawMap",AtlasHookManifest.TILE).desc="()V";
-            assertFalse(AtlasHookManifest.inspect(changed).isEmpty(),"unknown descriptors must be rejected");
             var screen=node(jar,"pepjebs.mapatlases.client.screen.AtlasOverviewScreen");
             for(String field:List.of("atlas","currentMaps","mapWidget")) assertTrue(screen.fields.stream().anyMatch(f->f.name.equals(field)),field);
-            for(String name:List.of("getAtlas","getSelectedSlice","selectDimension","updateSlice","isPlacingPin","isShearing","isEditingText"))
+            String sliceMethod = isV7 ? "selectSlice" : "updateSlice";
+            for(String name:List.of("getAtlas","getSelectedSlice","selectDimension",sliceMethod,"isPlacingPin","isShearing","isEditingText"))
                 assertTrue(screen.methods.stream().anyMatch(m->m.name.equals(name)),name);
-            var holder=node(jar,"pepjebs.mapatlases.utils.MapDataHolder");
+            var holder=node(jar,holderClass);
             for(String name:List.of("id","data","slice","type","height")) assertTrue(holder.fields.stream().anyMatch(f->f.name.equals(name)),name);
             var pins=node(jar,"pepjebs.mapatlases.integration.moonlight.ClientMarkers");
-            assertNotNull(AtlasHookManifest.method(pins,"placePin","(Lpepjebs/mapatlases/utils/MapDataHolder;Lnet/minecraft/server/level/ColumnPos;Ljava/lang/String;I)V"));
+            assertNotNull(AtlasHookManifest.method(pins,"placePin","(L" + holderClass.replace('.', '/') + ";Lnet/minecraft/server/level/ColumnPos;Ljava/lang/String;I)V"));
             assertTrue(pins.fields.stream().anyMatch(f->f.name.equals("MARKERS_PER_MAP")));
             assertTrue(pins.methods.stream().anyMatch(m->m.name.equals("getPinWithIndex")));
             assertNotNull(AtlasHookManifest.method(node(jar,"pepjebs.mapatlases.networking.C2S2COpenAtlasScreenPacket"),"<init>","()V"));
@@ -54,11 +65,12 @@ class MapAtlasesJarProbeTest {
         for(String artifact:List.of(path,moon)) System.out.println(Path.of(artifact).getFileName()+" SHA-256 "+
                 HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(Path.of(artifact)))));
     }
-    private static void verifyReflectiveBindings(JarFile jar) throws Exception {
+    private static void verifyReflectiveBindings(JarFile jar, boolean isV7, String holderClass) throws Exception {
         Path source = Path.of(System.getProperty("mcaquests.projectRoot", "."),
                 "src/main/java/dev/otectus/mcaquests/compat/mapatlases/client/AtlasNativeBinding.java");
         String binding = Files.readString(source);
         Map<String,String> owners = new HashMap<>();
+        owners.put("holderType", holderClass);
         var classes = Pattern.compile("Class<\\?>\\s+(\\w+)\\s*=\\s*type\\(\"([^\"]+)\"\\)").matcher(binding);
         while (classes.find()) owners.put(classes.group(1), "pepjebs.mapatlases." + classes.group(2));
         // These are the Java parameter types used by the binding, independent of native method names.
@@ -84,6 +96,28 @@ class MapAtlasesJarProbeTest {
                     () -> "Missing native binding: " + owner + "." + name + expected);
             checked++;
         }
-        assertTrue(checked >= 16, "probe must inspect the complete native method binding set");
+        var multiLookups = Pattern.compile("firstMethod\\((\\w+),\\s*new String\\[\\]\\{([^}]+)\\}([^)]*)\\)").matcher(binding);
+        while (multiLookups.find()) {
+            String owner = owners.get(multiLookups.group(1));
+            assertNotNull(owner, "unresolved multi-binding owner: " + multiLookups.group());
+            List<String> expected = new ArrayList<>();
+            for (String argument : multiLookups.group(3).split(",")) {
+                if (argument.isBlank()) continue;
+                String type = parameters.getOrDefault(argument.trim(), owners.get(argument.trim()));
+                assertNotNull(type, "unresolved multi-binding parameter: " + argument);
+                expected.add(type);
+            }
+            List<String> candidates = Arrays.stream(multiLookups.group(2).split(","))
+                    .map(s -> s.replace("\"", "").trim()).filter(s -> !s.isEmpty()).toList();
+            ClassNode ownerNode = node(jar, owner);
+            boolean any = candidates.stream().anyMatch(name -> ownerNode.methods.stream().anyMatch(m -> m.name.equals(name)
+                    && Arrays.stream(Type.getArgumentTypes(m.desc)).map(Type::getClassName).toList().equals(expected)));
+            assertTrue(any, () -> "Missing multi-binding: " + owner + "." + candidates + expected);
+            checked++;
+        }
+        assertTrue(checked >= 16, "probe must inspect the complete native method binding set (checked=" + checked + ")");
+        ClassNode clientCfg = node(jar, "pepjebs.mapatlases.config.MapAtlasesClientConfig");
+        String pinField = isV7 ? "pinsEnabled" : "moonlightCompat";
+        assertTrue(clientCfg.fields.stream().anyMatch(f -> f.name.equals(pinField)), pinField);
     }
 }

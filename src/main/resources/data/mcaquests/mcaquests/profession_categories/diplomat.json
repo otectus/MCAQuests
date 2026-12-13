@@ -1,0 +1,19 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:diplomat",
+  "category_key": "diplomacy",
+  "combat": false,
+  "villager_professions": [
+    "minecraft:librarian",
+    "mca:mayor"
+  ],
+  "item_tags": [
+    "minecraft:paper"
+  ],
+  "skill_ids": [
+    "diplomacy",
+    "charisma",
+    "persuasion"
+  ],
+  "base_weight": 11
+}

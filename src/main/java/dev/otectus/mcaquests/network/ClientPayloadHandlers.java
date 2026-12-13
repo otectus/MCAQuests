@@ -4,6 +4,7 @@ import dev.otectus.mcaquests.client.ClientJournalData;
 import dev.otectus.mcaquests.client.ClientKnownIds;
 import dev.otectus.mcaquests.client.ClientProjectData;
 import dev.otectus.mcaquests.client.ClientQuestData;
+import dev.otectus.mcaquests.client.ClientWorldAffairsData;
 import dev.otectus.mcaquests.client.QuestClientHandlers;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
@@ -91,5 +92,13 @@ public final class ClientPayloadHandlers {
 
     public static void handleInspectResult(InspectResultS2CPacket msg, IPayloadContext context) {
         QuestClientHandlers.setLensResult(msg.sequence(), msg.result());
+    }
+
+    public static void handleSyncWorldAffairs(S2CSyncWorldAffairsPacket msg, IPayloadContext context) {
+        ClientWorldAffairsData.update(msg);
+    }
+
+    public static void handleNarrativeNotification(S2CNarrativeNotificationPacket msg, IPayloadContext context) {
+        QuestClientHandlers.showNarrativeToast(msg.title(), msg.body(), msg.kind());
     }
 }

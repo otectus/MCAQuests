@@ -487,7 +487,9 @@ public class QuestLogScreen extends McaQuestsScreen {
         signature.add("notices=" + ClientGuidanceData.notices().stream().map(Component::getString).toList());
         for (QuestLogEntry entry : rendered) {
             signature.add(entry.villagerUuid() + "/" + entry.questId() + "="
-                    + drawableDestination(entry).isPresent() + "/height=" + entryHeight(entry));
+                    + drawableDestination(entry).isPresent()
+                    + "/choices=" + ClientWorldAffairsData.choicesFor(entry.instanceKey()).size()
+                    + "/height=" + entryHeight(entry));
         }
         return signature;
     }
@@ -650,6 +652,10 @@ public class QuestLogScreen extends McaQuestsScreen {
             }
         }
         height += entry.suspended() ? 10 : 0;
+        if (!ClientWorldAffairsData.choicesFor(entry.instanceKey()).isEmpty()) {
+            height += CardText.height(this.font, Component.translatable("mcaquests.ui.choice.available_in_details"),
+                    wrapWidth() - 6);
+        }
         return height;
     }
 
@@ -793,6 +799,11 @@ public class QuestLogScreen extends McaQuestsScreen {
             Panel.icon(graphics, GuiTextures.ICON_OBJ_SUSPENDED, left + 3, lineY - 4);
             graphics.drawString(this.font, Component.translatable("mcaquests.status.suspended"),
                     left + 20, lineY, Palette.WARNING, false);
+            lineY += 10;
+        }
+        if (!ClientWorldAffairsData.choicesFor(entry.instanceKey()).isEmpty()) {
+            CardText.draw(graphics, this.font, Component.translatable("mcaquests.ui.choice.available_in_details"),
+                    left + 6, lineY, wrapWidth() - 6, Palette.HEADING);
         }
         return contentY + height;
     }

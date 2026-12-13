@@ -1,0 +1,65 @@
+{
+  "format_version": 2,
+  "id": "mcaquests:family_concern_and_reunion",
+  "enabled": true,
+  "category": "family",
+  "lifestyle_tags": [
+    "social"
+  ],
+  "profession_categories": [
+    "bard",
+    "farmer"
+  ],
+  "trigger_circumstances": [
+    "mcaquests:family_difficulty"
+  ],
+  "trigger_motivations": [
+    "family"
+  ],
+  "min_severity": 10,
+  "max_severity": 100,
+  "participant_roles": [
+    {
+      "role": "primary",
+      "profession_categories": [
+        "farmer"
+      ],
+      "require_adult": true,
+      "allow_any_resident": true
+    }
+  ],
+  "location_mode": "settlement",
+  "base_weight": 11,
+  "opportunities": [
+    {
+      "approach": "reunion_feast",
+      "quest": "mcaquests:relations_family_reunion_feast",
+      "ownership": "personal",
+      "discovery_channel": "conversation",
+      "informal_invitation": true,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "bard",
+        "farmer"
+      ]
+    },
+    {
+      "approach": "hearth_provisions",
+      "quest": "mcaquests:unemployed_apple_a_day",
+      "ownership": "personal",
+      "discovery_channel": "direct_offer",
+      "informal_invitation": false,
+      "giver_role": "primary",
+      "priority": 2,
+      "duration_ticks": 36000,
+      "role_tags": [
+        "bard",
+        "farmer"
+      ]
+    }
+  ],
+  "cooldown_ticks": 24000,
+  "narrative_complexity_min": 1
+}

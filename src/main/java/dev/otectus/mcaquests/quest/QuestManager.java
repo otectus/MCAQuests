@@ -20,8 +20,10 @@ import dev.otectus.mcaquests.compat.McaVillagerSnapshot;
 import dev.otectus.mcaquests.compat.CompatProvider;
 import dev.otectus.mcaquests.compat.CompatRegistry;
 import dev.otectus.mcaquests.data.QuestRegistry;
+import dev.otectus.mcaquests.profession.ProfessionEligibility;
 import dev.otectus.mcaquests.profession.ProfessionMatcher;
 import dev.otectus.mcaquests.project.ProjectManager;
+import dev.otectus.mcaquests.project.ProjectMenuSessions;
 import dev.otectus.mcaquests.project.state.ProjectSavedData;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.dialogue.VoicePool;
@@ -32,6 +34,7 @@ import dev.otectus.mcaquests.network.CardObjective;
 import dev.otectus.mcaquests.network.QuestCard;
 import dev.otectus.mcaquests.network.QuestLogSyncS2CPacket;
 import dev.otectus.mcaquests.network.QuestMenuDataS2CPacket;
+import dev.otectus.mcaquests.network.QuestMenusStaleS2CPacket;
 import dev.otectus.mcaquests.network.QuestNetwork;
 import dev.otectus.mcaquests.network.QuestReadyToastS2CPacket;
 import dev.otectus.mcaquests.quest.objective.EscortEntityObjective;
@@ -75,6 +78,7 @@ import dev.otectus.mcaquests.state.HeldQuestReward;
 import dev.otectus.mcaquests.state.PlayerQuestData;
 import dev.otectus.mcaquests.state.QuestCapabilities;
 import dev.otectus.mcaquests.state.QuestHistory;
+import dev.otectus.mcaquests.state.VillagerProfessionsData;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -97,6 +101,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -331,6 +336,8 @@ public final class QuestManager {
             return;
         }
 
+        reconcileLiveMenuVillager(player, villager, data);
+
         // 1) Active quests relevant here: given by this villager, turn-in-able here per their mode, or
         //    waiting on a delivery this villager is the recipient of.
         List<ActiveQuest> relevant = relevantActiveQuests(player, villager, data);
@@ -545,8 +552,8 @@ public final class QuestManager {
 
     /** Whether this villager is one of the givers {@code def} names — the cheap half of the gate. */
     private static boolean givenBy(QuestDefinition def, OfferFilters.Pass pass) {
-        return (def.giver().isGeneric()
-                        || ProfessionMatcher.matchesAny(def.giver().professions(), pass.profession(), pass.matching()))
+        return dev.otectus.mcaquests.profession.ProfessionEligibility.matchesGiver(
+                        def.giver(), pass.profession(), pass.matching())
                 && (!def.giver().adultOnly() || pass.adult())
                 && def.giver().acceptsHearts(pass.hearts());
     }
@@ -670,11 +677,17 @@ public final class QuestManager {
             return false; // MCA: Crime (1.7.1): a crafted accept packet from a wanted player is refused too
         }
         UUID villagerUuid = villager.getUUID();
+        boolean wasInSession = OfferSessionService.slotFor(data, villagerUuid, questId).isPresent();
+        reconcileLiveMenuVillager(player, villager, data);
 
         // Re-validate server-side; never trust the client's offered id. Against this villager's actual
         // offer set, not the eligible pool: a crafted packet could otherwise accept a quest that was
         // declined, or that this villager never drew, simply because it would have been offerable.
         if (OfferSessionService.slotFor(data, villagerUuid, questId).isEmpty()) {
+            if (wasInSession && McaQuestsConfig.COMMON.questChatMessages.get()) {
+                player.sendSystemMessage(Component.translatable("mcaquests.message.offer_gone",
+                        def.title(PlaceholderResolver.forPlayer(player))));
+            }
             return false;
         }
         // ...and re-run the offer gate at this exact moment. A session remembers its cards for up to
@@ -775,6 +788,16 @@ public final class QuestManager {
                 startTime, OptionalLong.of(startDayTime), villageId,
                 accepted.objectives().size(), frozen, situationLink);
         active.addSituationSuspendedTicks(situationPausedTicks);
+        if (player.getServer() != null && accepted.narrativeMetaOrNone().allowEmergentOpportunity()) {
+            dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                    .claimForVillagerOffer(player.getServer(), player, villager, accepted.id())
+                    .ifPresent(oppId -> {
+                        active.setOpportunityId(oppId);
+                        dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                                .bindActiveQuestInstance(player.getServer(), oppId, active.instance());
+                    });
+        }
+        dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialize(active, accepted, startTime);
         freezeRandomizedRewards(player, accepted, active);
         bindVillagerTargets(player, villager, accepted, active);
         bindDestinations(player, villager, accepted, active);
@@ -845,6 +868,7 @@ public final class QuestManager {
             return false;
         }
         PlayerQuestData data = dataOpt.get();
+        reconcileLiveMenuVillager(player, villager, data);
         if (!OfferSessionService.decline(player, villager, data, questId)) {
             return false; // not on this villager's menu — idempotent, and never trusts the client
         }
@@ -887,6 +911,13 @@ public final class QuestManager {
         QuestDefinition base = defOpt.get();
         if (dev.otectus.mcaquests.compat.CrimeBridge.refusesService(player, villager)) {
             return false; // MCA: Crime (1.7.1): nothing is failed or lost; the quest waits for the warrant
+        }
+        reconcileLiveMenuVillager(player, villager, data);
+        for (ActiveQuest candidate : new ArrayList<>(data.active())) {
+            if (candidate.questId().equals(questId) && !candidate.rewardClaimed()
+                    && (instance == null || candidate.isInstance(instance))) {
+                reconcileActiveQuestGiverProfession(player, candidate, data, true);
+            }
         }
         // Find a completable copy of this quest that may be turned in at THIS villager (mode-aware). Each
         // copy resolves its own template values, so completion is checked against its concrete objectives.
@@ -1395,6 +1426,9 @@ public final class QuestManager {
         if (active.rewardClaimed() || !data.active().contains(active)) {
             return false;
         }
+        if (reconcileActiveQuestGiverProfession(player, active, data, true)) {
+            return false;
+        }
         if (active.isExternal()) {
             QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
             if (!active.externalShapeMatches(current)) {
@@ -1531,6 +1565,10 @@ public final class QuestManager {
             }
         }
         data.remove(active);
+        if (player.getServer() != null && active.opportunityId() != null) {
+            dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                    .onQuestFailedOrAbandoned(player.getServer(), active.opportunityId(), player.getUUID(), false);
+        }
         releaseEscortMovement(player, def, active, data);
         releaseUnboundHolds(player, data);
         // Capture only after the authoritative history/cooldown transition and active removal. The API
@@ -1546,6 +1584,12 @@ public final class QuestManager {
             CompletionReceiptDurability.flushExternalDeliveries(player, data);
         }
         NeoForge.EVENT_BUS.post(new QuestCompletedEvent(player, grantVillager, def));
+        dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.onQuestCompleted(
+                player.getServer(), player, active, def, now);
+        if (player.getServer() != null && active.opportunityId() != null) {
+            dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                    .onQuestCompleted(player.getServer(), active.opportunityId(), player.getUUID(), def.id());
+        }
         if (McaQuestsConfig.COMMON.questChatMessages.get()) {
             PlaceholderResolver resolver = active.textResolver(player);
             Component systemFallback = Component.translatable("mcaquests.message.quest_completed", def.title(resolver));
@@ -1755,6 +1799,10 @@ public final class QuestManager {
             data.externalContracts().outcome(active.externalConsumer(), active.externalBinding(), "abandoned");
         }
         data.remove(active);
+        if (player.getServer() != null && active.opportunityId() != null) {
+            dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                    .onQuestFailedOrAbandoned(player.getServer(), active.opportunityId(), player.getUUID(), true);
+        }
         TownsteadLifecycle.dispatch(player, active, villager, TownsteadLifecycle.Phase.ABANDONED);
         active.situationInstance().ifPresent(id ->
                 SituationManager.refreshParticipantRequirements(player, id, data.active()));
@@ -1848,6 +1896,10 @@ public final class QuestManager {
             }
         });
         data.remove(active);
+        if (player.getServer() != null && active.opportunityId() != null) {
+            dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                    .onQuestFailedOrAbandoned(player.getServer(), active.opportunityId(), player.getUUID(), false);
+        }
         releaseEscortMovement(player, def, active, data);
         releaseUnboundHolds(player, data);
         active.situationInstance().ifPresent(id ->
@@ -1879,6 +1931,304 @@ public final class QuestManager {
             McaQuests.LOGGER.debug("[MCA: Quests] Failed quest '{}' for {} (reason {}).",
                     def.id(), player.getGameProfile().getName(), reason);
         }
+    }
+
+    // ---------------------------------------------------------------- profession reconciliation
+
+    /** Outcome of reconciling one villager's active quests and offer session for a player. */
+    public record ProfessionReconcileResult(int removedActive, boolean prunedOffers) {
+        public boolean changed() {
+            return removedActive > 0 || prunedOffers;
+        }
+    }
+
+    /**
+     * Withdraws an active quest invalidated by a villager profession change. Grants no rewards, consumes
+     * no completion/failure/abandonment allowance, preserves prior history and cooldowns, and pushes an
+     * immediate quest-log sync (even when this leaves {@code data.active()} empty).
+     */
+    public static boolean withdrawForProfessionChange(ServerPlayer player, ActiveQuest active,
+                                                      @Nullable Entity giver, PlayerQuestData data) {
+        if (!data.active().contains(active) || active.rewardClaimed() || active.isExternal()) {
+            return false;
+        }
+        Optional<QuestDefinition> resolvedBase = QuestDefinitions.resolve(active.questId());
+        warnOfKeptDeposits(player, active);
+        data.remove(active);
+        active.situationInstance().ifPresent(id ->
+                SituationManager.refreshParticipantRequirements(player, id, data.active()));
+        resolvedBase.ifPresent(base -> {
+            QuestDefinition resolvedDef = active.resolve(base);
+            releaseEscortMovement(player, resolvedDef, active, data);
+            TownsteadLifecycle.dispatch(player, active, giver, TownsteadLifecycle.Phase.ABANDONED);
+            NeoForge.EVENT_BUS.post(new dev.otectus.mcaquests.api.event.QuestWithdrawnEvent(
+                    player, giver, resolvedDef,
+                    dev.otectus.mcaquests.api.event.QuestWithdrawnEvent.Reason.GIVER_PROFESSION_CHANGED));
+        });
+        releaseUnboundHolds(player, data);
+        JournalService.markDirty(player.getUUID());
+        syncLog(player);
+        return true;
+    }
+
+    /** Reconciles both active quests and remembered offer slots for one villager on one player. */
+    public static ProfessionReconcileResult reconcileVillagerProfession(
+            ServerPlayer player, UUID villagerUuid,
+            @Nullable ResourceLocation actualProfession,
+            @Nullable Entity loadedVillager,
+            long now, boolean notifyPlayer) {
+        MinecraftServer server = player.getServer();
+        VillagerProfessionsData.Entry ledgerEntry = server == null
+                ? null : VillagerProfessionsData.get(server).entryOf(villagerUuid).orElse(null);
+        return reconcileVillagerProfession(
+                player, villagerUuid, actualProfession, loadedVillager, ledgerEntry, now, notifyPlayer);
+    }
+
+    private static ProfessionReconcileResult reconcileVillagerProfession(
+            ServerPlayer player, UUID villagerUuid,
+            @Nullable ResourceLocation actualProfession,
+            @Nullable Entity loadedVillager,
+            @Nullable VillagerProfessionsData.Entry ledgerEntry,
+            long now, boolean notifyPlayer) {
+        PlayerQuestData data = QuestCapabilities.get(player).orElse(null);
+        if (data == null) {
+            return new ProfessionReconcileResult(0, false);
+        }
+        ProfessionMatchingMode mode = profMode();
+        List<ActiveQuest> invalidated = ProfessionEligibility.findInvalidatedQuests(
+                data, villagerUuid, actualProfession, ledgerEntry, now, mode, QuestDefinitions::resolve);
+        int removed = 0;
+        for (ActiveQuest active : invalidated) {
+            if (withdrawForProfessionChange(player, active, loadedVillager, data)) {
+                removed++;
+            }
+        }
+        boolean prunedOffers = OfferSessionService.reconcileProfession(
+                data, villagerUuid, actualProfession, ledgerEntry, now, mode);
+        if (removed > 0 && notifyPlayer && McaQuestsConfig.COMMON.questChatMessages.get()) {
+            player.sendSystemMessage(Component.translatable("mcaquests.message.giver_profession_changed"));
+        }
+        return new ProfessionReconcileResult(removed, prunedOffers);
+    }
+
+    /**
+     * Reevaluates the single {@code active} quest against its giver's current loaded profession (or
+     * persisted ledger). Returns {@code true} if the quest was invalidated and withdrawn.
+     */
+    public static boolean reconcileActiveQuestGiverProfession(ServerPlayer player, ActiveQuest active,
+                                                             PlayerQuestData data, boolean notifyPlayer) {
+        if (active.isExternal() || active.rewardClaimed() || !data.active().contains(active)) {
+            return false;
+        }
+        MinecraftServer server = player.getServer();
+        if (server == null || !(player.level() instanceof ServerLevel level)) {
+            return false;
+        }
+        QuestDefinition base = QuestDefinitions.resolve(active.questId()).orElse(null);
+        if (base == null) {
+            return false;
+        }
+        Entity loaded = resolveLoadedVillager(server, active.dimension(), active.villagerUuid());
+        ResourceLocation actual = (loaded != null && McaCompat.isMcaVillager(loaded))
+                ? McaCompat.getProfessionId(loaded).orElse(null) : null;
+        VillagerProfessionsData ledger = VillagerProfessionsData.get(server);
+        VillagerProfessionsData.Entry ledgerEntry = ledger.entryOf(active.villagerUuid()).orElse(null);
+        if (actual == null && ledgerEntry == null) {
+            return false;
+        }
+        long now = level.getGameTime();
+        QuestDefinition def = active.resolve(base);
+        if (ProfessionEligibility.isActiveQuestPermitted(active, def, actual, ledgerEntry, now, profMode())) {
+            return false;
+        }
+        if (actual != null) {
+            ledger.record(active.villagerUuid(), actual, now);
+        }
+        boolean withdrawn = withdrawForProfessionChange(player, active, loaded, data);
+        if (withdrawn && notifyPlayer && McaQuestsConfig.COMMON.questChatMessages.get()) {
+            player.sendSystemMessage(Component.translatable("mcaquests.message.giver_profession_changed"));
+        }
+        return withdrawn;
+    }
+
+    /** Read-only check for delivery views/recipients: true when the giver's known profession invalidates {@code active}. */
+    public static boolean isActiveQuestGiverProfessionKnownInvalid(ServerPlayer player, ActiveQuest active,
+                                                                   QuestDefinition def) {
+        if (active.isExternal() || active.rewardClaimed()) {
+            return false;
+        }
+        MinecraftServer server = player.getServer();
+        if (server == null || !(player.level() instanceof ServerLevel level)) {
+            return false;
+        }
+        Entity loaded = resolveLoadedVillager(server, active.dimension(), active.villagerUuid());
+        ResourceLocation actual = (loaded != null && McaCompat.isMcaVillager(loaded))
+                ? McaCompat.getProfessionId(loaded).orElse(null) : null;
+        VillagerProfessionsData.Entry ledgerEntry = VillagerProfessionsData.get(server)
+                .entryOf(active.villagerUuid()).orElse(null);
+        if (actual == null && ledgerEntry == null) {
+            return false;
+        }
+        return !ProfessionEligibility.isActiveQuestPermitted(
+                active, def, actual, ledgerEntry, level.getGameTime(), profMode());
+    }
+
+    /**
+     * Reconciles all quests and offer sessions for a player at login against loaded villagers and
+     * {@link VillagerProfessionsData}, before the initial log sync.
+     */
+    public static void reconcilePlayerProfessionsOnLogin(ServerPlayer player) {
+        MinecraftServer server = player.getServer();
+        if (server == null || !(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+        PlayerQuestData data = QuestCapabilities.get(player).orElse(null);
+        if (data == null || (data.active().isEmpty() && data.offers().view().isEmpty())) {
+            return;
+        }
+        VillagerProfessionsData ledger = VillagerProfessionsData.get(server);
+        long now = level.getGameTime();
+        Map<UUID, ResourceLocation> villagers = new LinkedHashMap<>();
+        for (ActiveQuest active : data.active()) {
+            villagers.putIfAbsent(active.villagerUuid(), active.dimension());
+        }
+        for (UUID offeredVillager : data.offers().view().keySet()) {
+            villagers.putIfAbsent(offeredVillager, null);
+        }
+        int totalRemoved = 0;
+        for (Map.Entry<UUID, ResourceLocation> target : villagers.entrySet()) {
+            UUID villagerUuid = target.getKey();
+            Entity loaded = resolveLoadedVillager(server, target.getValue(), villagerUuid);
+            ResourceLocation actual = (loaded != null && McaCompat.isMcaVillager(loaded))
+                    ? McaCompat.getProfessionId(loaded).orElse(null) : null;
+            VillagerProfessionsData.Entry ledgerEntry = ledger.entryOf(villagerUuid).orElse(null);
+            if (actual == null && ledgerEntry == null) {
+                continue;
+            }
+            ProfessionReconcileResult result = reconcileVillagerProfession(
+                    player, villagerUuid, actual, loaded, ledgerEntry, now, false);
+            totalRemoved += result.removedActive();
+            if (actual != null && (result.changed()
+                    || (ledgerEntry != null && !actual.equals(ledgerEntry.currentProfession())))) {
+                ledger.record(villagerUuid, actual, now);
+            }
+        }
+        if (totalRemoved > 0 && McaQuestsConfig.COMMON.questChatMessages.get()) {
+            player.sendSystemMessage(Component.translatable("mcaquests.message.giver_profession_changed"));
+        }
+    }
+
+    /** Periodic safety pass (1 Hz) catching loaded givers whose profession changed outside the normal hook. */
+    public static void reconcileLoadedGiverProfessions(ServerPlayer player) {
+        MinecraftServer server = player.getServer();
+        if (server == null || !(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+        PlayerQuestData data = QuestCapabilities.get(player).orElse(null);
+        if (data == null || data.active().isEmpty()) {
+            return;
+        }
+        VillagerProfessionsData ledger = VillagerProfessionsData.get(server);
+        long now = level.getGameTime();
+        Map<UUID, ResourceLocation> givers = new LinkedHashMap<>();
+        for (ActiveQuest active : data.active()) {
+            givers.putIfAbsent(active.villagerUuid(), active.dimension());
+        }
+        int totalRemoved = 0;
+        boolean anyChanged = false;
+        for (Map.Entry<UUID, ResourceLocation> target : givers.entrySet()) {
+            UUID villagerUuid = target.getKey();
+            Entity loaded = resolveLoadedVillager(server, target.getValue(), villagerUuid);
+            ResourceLocation actual = (loaded != null && McaCompat.isMcaVillager(loaded))
+                    ? McaCompat.getProfessionId(loaded).orElse(null) : null;
+            VillagerProfessionsData.Entry ledgerEntry = ledger.entryOf(villagerUuid).orElse(null);
+            if (actual == null && ledgerEntry == null) {
+                continue;
+            }
+            ProfessionReconcileResult result = reconcileVillagerProfession(
+                    player, villagerUuid, actual, loaded, ledgerEntry, now, false);
+            totalRemoved += result.removedActive();
+            anyChanged |= result.changed();
+            if (actual != null && (result.changed()
+                    || (ledgerEntry != null && !actual.equals(ledgerEntry.currentProfession())))) {
+                ledger.record(villagerUuid, actual, now);
+            }
+        }
+        if (totalRemoved > 0 && McaQuestsConfig.COMMON.questChatMessages.get()) {
+            player.sendSystemMessage(Component.translatable("mcaquests.message.giver_profession_changed"));
+        }
+        if (anyChanged) {
+            ProjectMenuSessions.refreshAll(server);
+            PacketDistributor.sendToPlayer(player, QuestMenusStaleS2CPacket.INSTANCE);
+        }
+    }
+
+    private static void reconcileLiveMenuVillager(ServerPlayer player, Entity villager, PlayerQuestData data) {
+        MinecraftServer server = player.getServer();
+        if (server == null || !(player.level() instanceof ServerLevel level) || !McaCompat.isMcaVillager(villager)) {
+            return;
+        }
+        ResourceLocation actual = McaCompat.getProfessionId(villager).orElse(null);
+        VillagerProfessionsData ledger = VillagerProfessionsData.get(server);
+        VillagerProfessionsData.Entry ledgerEntry = ledger.entryOf(villager.getUUID()).orElse(null);
+        if (actual == null && ledgerEntry == null) {
+            return;
+        }
+        long now = level.getGameTime();
+        ProfessionReconcileResult result = reconcileVillagerProfession(
+                player, villager.getUUID(), actual, villager, ledgerEntry, now, true);
+        if (actual != null && (result.changed()
+                || (ledgerEntry != null && !actual.equals(ledgerEntry.currentProfession())))) {
+            ledger.record(villager.getUUID(), actual, now);
+        }
+    }
+
+    @Nullable
+    public static Entity resolveLoadedVillager(MinecraftServer server, @Nullable ResourceLocation preferredDimension,
+                                               UUID villagerUuid) {
+        if (preferredDimension != null) {
+            ServerLevel preferred = server.getLevel(ResourceKey.create(Registries.DIMENSION, preferredDimension));
+            if (preferred != null) {
+                Entity found = preferred.getEntity(villagerUuid);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        for (ServerLevel candidate : server.getAllLevels()) {
+            Entity found = candidate.getEntity(villagerUuid);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static boolean giverProfessionPermitsActive(ActiveQuest active, QuestDefinition def, Entity candidateVillager) {
+        if (candidateVillager.getUUID().equals(active.villagerUuid())) {
+            ResourceLocation actual = McaCompat.getProfessionId(candidateVillager).orElse(null);
+            if (actual != null && !ProfessionEligibility.isEligible(def, actual, profMode())) {
+                return false;
+            }
+            if (candidateVillager.level() instanceof ServerLevel level) {
+                VillagerProfessionsData.Entry ledgerEntry = VillagerProfessionsData.get(level.getServer())
+                        .entryOf(active.villagerUuid()).orElse(null);
+                return ProfessionEligibility.isActiveQuestPermitted(
+                        active, def, actual, ledgerEntry, level.getGameTime(), profMode());
+            }
+            return true;
+        }
+        if (candidateVillager.level() instanceof ServerLevel level) {
+            MinecraftServer server = level.getServer();
+            Entity loaded = resolveLoadedVillager(server, active.dimension(), active.villagerUuid());
+            ResourceLocation actual = (loaded != null && McaCompat.isMcaVillager(loaded))
+                    ? McaCompat.getProfessionId(loaded).orElse(null) : null;
+            VillagerProfessionsData.Entry ledgerEntry = VillagerProfessionsData.get(server)
+                    .entryOf(active.villagerUuid()).orElse(null);
+            return ProfessionEligibility.isActiveQuestPermitted(
+                    active, def, actual, ledgerEntry, level.getGameTime(), profMode());
+        }
+        return true;
     }
 
     /**
@@ -2012,10 +2362,19 @@ public final class QuestManager {
         if (CapitalsQuestRequirements.unavailableReason(def).isPresent()) {
             return false;
         }
+        if (active != null && active.graphState() != null
+                && !dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.isReadyForCompletion(player, def, active)) {
+            return false;
+        }
         ServerLevel level = (ServerLevel) player.level();
         List<QuestObjective> objectives = def.objectives();
+        Set<Integer> activeIndices = dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                .activeObjectiveIndices(def, active);
         InventoryTransfer.Plan items = null;
-        for (int i = 0; i < objectives.size(); i++) {
+        for (int i : activeIndices) {
+            if (i < 0 || i >= objectives.size()) {
+                continue;
+            }
             QuestObjective objective = objectives.get(i);
             ObjectiveProgress progress = active.progress(i);
             // An objective that cannot be evaluated is not a satisfied one. Guarding here rather than at
@@ -2190,6 +2549,9 @@ public final class QuestManager {
         if (active.isExternal()) {
             return isGiver;
         }
+        if (!giverProfessionPermitsActive(active, def, villager)) {
+            return false;
+        }
         return switch (def.turnIn().mode()) {
             // The fallback is "if the original giver is gone", and it now asks. Reading the flag
             // alone let a player hand a quest to the villager beside them while the giver stood
@@ -2356,6 +2718,9 @@ public final class QuestManager {
         PlayerQuestData data = dataOpt.get();
         boolean advanced = false;
         for (ActiveQuest active : new ArrayList<>(data.active())) {
+            if (reconcileActiveQuestGiverProfession(player, active, data, true)) {
+                continue;
+            }
             QuestDefinition base = QuestDefinitions.resolve(active.questId()).orElse(null);
             if (base == null) {
                 continue;
@@ -2424,15 +2789,62 @@ public final class QuestManager {
             return List.of();
         }
         List<QuestDefinition> filtered = QuestRegistry.all().stream()
+                .filter(def -> def.narrativeMetaOrNone().allowRandomDirectOffer())
                 .filter(def -> OfferFilters.passes(pass, def))
                 .sorted(Comparator.comparing(def -> def.id().toString()))
                 .toList();
-        // Static quests first, then any open situations this villager can surface (0.8.0). Situation
-        // offers compete in the same selection/shaping pipeline below, and since 1.4.3 they pass through
-        // the same filter chain rather than being appended past it.
+        // Static quests first, then any open situations and emergent opportunities this villager can surface.
         List<QuestDefinition> eligible = new ArrayList<>(collapseChainsToFurthestStage(filtered));
         eligible.addAll(DynamicOfferSource.collect(pass));
+        eligible.addAll(dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.collectVillagerOffers(pass));
         return eligible;
+    }
+
+    /**
+     * Accepts a dynamic {@code QuestOpportunity} directly (for noticeboards, correspondence,
+     * exploration discoveries, and the Opportunities UI) with atomic server-side claim validation.
+     */
+    public static boolean acceptOpportunity(ServerPlayer player, UUID opportunityId) {
+        MinecraftServer server = player.getServer();
+        Optional<PlayerQuestData> dataOpt = QuestCapabilities.get(player);
+        if (server == null || dataOpt.isEmpty() || opportunityId == null) {
+            return false;
+        }
+        PlayerQuestData data = dataOpt.get();
+        if (data.activeCount() >= McaQuestsConfig.COMMON.maxActiveQuestsPerPlayer.get()) {
+            return false;
+        }
+        var oppOpt = dev.otectus.mcaquests.narrative.opportunity.OpportunitySavedData.get(server).get(opportunityId);
+        if (oppOpt.isEmpty()) {
+            return false;
+        }
+        var opp = oppOpt.get();
+        Optional<QuestDefinition> defOpt = QuestDefinitions.resolve(opp.questDefinitionId());
+        if (defOpt.isEmpty()) {
+            return false;
+        }
+        QuestDefinition def = defOpt.get();
+        var claim = dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                .tryClaim(server, opportunityId, player.getUUID(), null, opp.revision());
+        if (!claim.accepted()) {
+            return false;
+        }
+        long now = ((ServerLevel) player.level()).getGameTime();
+        long dayTime = ((ServerLevel) player.level()).getDayTime();
+        UUID giverUuid = opp.giverNpcUuid() != null ? opp.giverNpcUuid() : player.getUUID();
+        Component giverName = Component.translatable("mcaquests.ui.opportunity.issuer_board");
+        ActiveQuest active = ActiveQuest.create(def.id(), giverUuid, giverName, null,
+                opp.dimension(), now, OptionalLong.of(dayTime), opp.settlementId(),
+                def.objectives().size(), null, null);
+        active.setOpportunityId(opportunityId);
+        dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                .bindActiveQuestInstance(server, opportunityId, active.instance());
+        dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialize(active, def, now);
+        QuestDrift.capture(active, def);
+        freezeRandomizedRewards(player, def, active);
+        data.add(active);
+        syncLog(player);
+        return true;
     }
 
     /**
@@ -2478,6 +2890,41 @@ public final class QuestManager {
             chosen.addAll(pickDiverse(bucket, weightFn, seed, slots - chosen.size(), usedGroups));
         }
         return chosen;
+    }
+
+    /**
+     * Ranks replacement candidates for single-slot refill using the exact priority-tier and
+     * offer-group diversity ordering of {@link #selectOffers}, given groups already visible on the menu.
+     */
+    static List<QuestDefinition> selectReplacementCandidates(OfferFilters.Pass pass, List<QuestDefinition> pool,
+                                                             Set<String> alreadyUsedGroups, long seed) {
+        if (pool.isEmpty()) {
+            return List.of();
+        }
+        ToIntFunction<QuestDefinition> weightFn = weightFn(pass);
+        List<Integer> tiers = pool.stream().map(QuestManager::effectivePriority).distinct()
+                .sorted(Comparator.reverseOrder()).toList();
+        List<QuestDefinition> ordered = new ArrayList<>(pool.size());
+        for (int tier : tiers) {
+            List<QuestDefinition> bucket = pool.stream().filter(def -> effectivePriority(def) == tier).toList();
+            List<QuestDefinition> diverseFirst = new ArrayList<>();
+            List<QuestDefinition> repeatGroups = new ArrayList<>();
+            for (QuestDefinition def : bucket) {
+                String group = def.offerGroup().orElse("");
+                if (group.isEmpty() || !alreadyUsedGroups.contains(group)) {
+                    diverseFirst.add(def);
+                } else {
+                    repeatGroups.add(def);
+                }
+            }
+            if (!diverseFirst.isEmpty()) {
+                ordered.addAll(WeightedPicker.pickMany(diverseFirst, weightFn, seed, diverseFirst.size()));
+            }
+            if (!repeatGroups.isEmpty()) {
+                ordered.addAll(WeightedPicker.pickMany(repeatGroups, weightFn, seed + 17L, repeatGroups.size()));
+            }
+        }
+        return ordered;
     }
 
     /** A quest's context-sensitive weight in this pass, sharing the pass's one MCA snapshot. */
@@ -2981,12 +3428,50 @@ public final class QuestManager {
                 .orElseGet(() -> active.questId() + "@" + active.villagerUuid() + "#" + active.startGameTime());
     }
 
+    private static final Map<UUID, Long> LAST_LOG_DIGEST = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Drops the player's last-synced quest-log digest (logout / dimension / respawn). */
+    public static void forgetLogDigest(UUID playerId) {
+        LAST_LOG_DIGEST.remove(playerId);
+    }
+
+    /**
+     * Syncs the player's quest log only when active state, inventory revision, registry generation,
+     * or compat state has changed since the last sync (avoiding idle 1 Hz full rebuild/packet churn).
+     */
+    public static void syncLogIfDirty(ServerPlayer player) {
+        if (!(player.level() instanceof ServerLevel)) {
+            return;
+        }
+        PlayerQuestData data = QuestCapabilities.get(player).orElse(null);
+        if (data == null || data.active().isEmpty()) {
+            return;
+        }
+        long digest = computePlayerLogDigest(player, data);
+        Long previous = LAST_LOG_DIGEST.get(player.getUUID());
+        if (previous != null && previous == digest) {
+            return;
+        }
+        syncLog(player);
+    }
+
+    private static long computePlayerLogDigest(ServerPlayer player, PlayerQuestData data) {
+        long digest = data.computeLogDigest(
+                player.getInventory().getTimesChanged(),
+                CompatRegistry.get().reprobeCount(),
+                QuestRegistry.generation());
+        digest = 31L * digest + (player.getServer() != null
+                && dev.otectus.mcaquests.compat.CrimeBridge.pausesQuests(player) ? 1L : 0L);
+        return digest;
+    }
+
     public static void syncLog(ServerPlayer player) {
         GuidanceService.markDirty(player);
         if (!(player.level() instanceof ServerLevel level)) {
             return;
         }
         QuestCapabilities.get(player).ifPresent(data -> {
+            LAST_LOG_DIGEST.put(player.getUUID(), computePlayerLogDigest(player, data));
             List<QuestLogEntry> entries = new ArrayList<>();
             // Resolve the MCA name once, and only when there is at least one quest to render.
             String mcaName = data.active().isEmpty() ? null : McaCompat.getPlayerName(player);

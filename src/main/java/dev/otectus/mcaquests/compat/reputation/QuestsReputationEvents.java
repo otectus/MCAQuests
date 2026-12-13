@@ -4,8 +4,15 @@ import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.api.event.ReputationTierReachedEvent;
 import dev.otectus.mcaquests.api.event.TitleGrantedEvent;
 import dev.otectus.mcaquests.compat.ReputationBridge;
+import dev.otectus.mcaquests.narrative.event.NarrativeEvent;
+import dev.otectus.mcaquests.narrative.event.NarrativeEventBus;
+import dev.otectus.mcaquests.narrative.event.NarrativeEventTypes;
 import dev.otectus.mcaquests.quest.title.TitleScope;
 import dev.otectus.mcareputation.api.McaReputationApi;
+import dev.otectus.mcareputation.api.ReputationIncidentView;
+import dev.otectus.mcareputation.api.event.ReputationChangedEvent;
+import dev.otectus.mcareputation.api.event.ReputationIncidentCreatedEvent;
+import dev.otectus.mcareputation.api.event.ReputationIncidentResolvedEvent;
 import dev.otectus.mcareputation.api.event.ReputationTierChangedEvent;
 import dev.otectus.mcareputation.api.event.ReputationTitleGrantedEvent;
 import net.minecraft.server.MinecraftServer;
@@ -14,6 +21,9 @@ import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
+
+import java.util.OptionalInt;
 
 /**
  * Registers Quests' side of the MCA: Reputation integration and translates Reputation's events back
@@ -150,5 +160,61 @@ public final class QuestsReputationEvents {
             McaQuests.LOGGER.debug("[MCA: Quests] could not translate a title grant into the legacy "
                     + "Quests event", t);
         }
+    }
+
+    @SubscribeEvent
+    public static void onIncidentCreated(ReputationIncidentCreatedEvent event) {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null || event.incident() == null) return;
+        ReputationIncidentView inc = event.incident();
+        NarrativeEvent.Builder b = NarrativeEvent.builder(NarrativeEventTypes.RELATIONSHIP_CHANGED.id())
+                .sourceModId("mcareputation")
+                .authoritative(true)
+                .gameTime(server.overworld().getGameTime())
+                .dimension(inc.community().dimension())
+                .settlementId(OptionalInt.of(inc.community().villageId()))
+                .addPlayer(event.playerId())
+                .put("incident_id", inc.id().toString())
+                .put("incident_type", inc.type().toString())
+                .put("delta", String.valueOf(inc.baseDelta()))
+                .dedupeKey("rep_inc_new:" + inc.id());
+        inc.witnesses().forEach(b::addNpc);
+        NarrativeEventBus.publish(server, b.build());
+    }
+
+    @SubscribeEvent
+    public static void onIncidentResolved(ReputationIncidentResolvedEvent event) {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null || event.incident() == null) return;
+        ReputationIncidentView inc = event.incident();
+        NarrativeEventBus.publish(server, NarrativeEvent.builder(NarrativeEventTypes.CIRCUMSTANCE_RESOLVED.id())
+                .sourceModId("mcareputation")
+                .authoritative(true)
+                .gameTime(server.overworld().getGameTime())
+                .dimension(inc.community().dimension())
+                .settlementId(OptionalInt.of(inc.community().villageId()))
+                .addPlayer(event.playerId())
+                .put("incident_id", inc.id().toString())
+                .put("new_status", event.newStatus().name())
+                .dedupeKey("rep_inc_res:" + inc.id() + ":" + event.newStatus().name())
+                .build());
+    }
+
+    @SubscribeEvent
+    public static void onReputationChanged(ReputationChangedEvent event) {
+        if (event.quiet() || Math.abs(event.delta()) < 5) return;
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null) return;
+        NarrativeEventBus.publish(server, NarrativeEvent.builder(NarrativeEventTypes.RELATIONSHIP_CHANGED.id())
+                .sourceModId("mcareputation")
+                .authoritative(true)
+                .gameTime(server.overworld().getGameTime())
+                .dimension(event.community().dimension())
+                .settlementId(OptionalInt.of(event.community().villageId()))
+                .addPlayer(event.playerId())
+                .put("old_score", String.valueOf(event.oldScore()))
+                .put("new_score", String.valueOf(event.newScore()))
+                .dedupeKey("rep_chg:" + event.playerId() + ":" + event.community().villageId() + ":" + event.newScore())
+                .build());
     }
 }
