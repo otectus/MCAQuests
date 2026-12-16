@@ -38,6 +38,18 @@ public final class MarkerColours {
     private MarkerColours() {
     }
 
+    public static int hudOf(GuidanceKind kind, boolean cinematic) {
+        if (!cinematic) {
+            return of(kind);
+        }
+        return switch (kind) {
+            case VILLAGER -> 0xEDD082;
+            case VILLAGE -> 0x66DF84;
+            case BIOME -> 0xCE9F52;
+            default -> of(kind);
+        };
+    }
+
     public static int of(GuidanceKind kind) {
         return switch (kind) {
             case VILLAGER -> PERSON;

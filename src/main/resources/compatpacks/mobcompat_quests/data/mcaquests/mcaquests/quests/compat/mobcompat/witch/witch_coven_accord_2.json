@@ -1,0 +1,109 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/witch/witch_coven_accord_2",
+  "weight": 6,
+  "category": "chain",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_witch_coven_accord_2.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_witch_coven_accord_2.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_witch_coven_accord_2.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_witch_coven_accord_2.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_witch_coven_accord_2.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_witch_coven_accord_2.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_witch_coven_accord_2.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:fermented_spider_eye",
+      "count": 4,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:nether_wart",
+      "count": 4,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:phantom_membrane",
+      "count": 2,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:knowledge_unlock",
+      "flag": "mcaquests:witch_accord",
+      "description_key": "mcaquests.reward.mobcompat.witch_accord"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:golden_apple",
+      "count": 2
+    },
+    {
+      "type": "mcaquests:effect",
+      "effect": "minecraft:night_vision",
+      "duration": 6000
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 80
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "witch"
+        ]
+      }
+    ]
+  },
+  "turn_in": {
+    "mode": "same_profession"
+  },
+  "chain": {
+    "chain": "coven_accord",
+    "stage": 2,
+    "stage_total": 2,
+    "relationship_arc": {
+      "translate": "mcaquests.quest.mobcompat_coven_accord.chain.arc"
+    },
+    "chapter": {
+      "translate": "mcaquests.quest.mobcompat_witch_coven_accord_2.chain.chapter"
+    },
+    "prerequisites": [
+      "mcaquests:compat/mobcompat/witch/witch_coven_accord_1"
+    ]
+  }
+}

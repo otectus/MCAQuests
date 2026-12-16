@@ -47,14 +47,15 @@ MCA: Quests `2.0.0` ensures removing optional companion mods never corrupts worl
 ## 3. Datapack Backward Compatibility & Recovery
 
 - Existing `format_version: 1` quests, templates, chains, projects, situations, dialogue pools, titles, and reputation ladders load unmodified without rewriting any JSON.
-- New emergent features (`circumstances/`, `profession_categories/`, `story_archetypes/`, `narrative_dialogue/`, `"narrative"` & `"graph"` quest fields) use `format_version: 2` optionally and degrade safely when omitted.
+- New emergent features (`circumstances/`, `profession_categories/`, `story_archetypes/`, `narrative_dialogue/`, `"narrative"`, `"graph"`, and additive `schema_version: 2` Runecraft fields) use `format_version: 2` optionally and degrade safely when omitted.
 - **Definition Drift & Orphaned References:**
-  - Use `/mcaquests validate` to inspect any cyclic graph, missing quest reference, or broken objective index introduced by pack edits.
-  - Run `/mcaquests repair narrative` (admin permission `3`) to cleanly retire live opportunities whose parent circumstance or quest definition was removed from datapacks and reset broken graph node pointers on online players' active quests without deleting unrelated quest progress.
+  - Use `/mcaquests validate` to inspect cyclic/unreachable graphs, missing quest references, missing `receiver_policy.deputy_fallback`, missing mentor `fallback_learning_path`, ungrounded causal chronicle citations, or positive buyback arbitrage loops.
+  - Run `/mcaquests repair narrative` or `/mcaquests repair claims` (admin permission `3`) to cleanly retire broken opportunities/graph pointers or release expired reservations and claims.
+  - Use `/mcaquests debug economy [settlement]` and `/mcaquests debug simulation` to inspect ledger conservation, business clock state, 3-LOD trips, and `0` chunk tickets.
   - Use `/mcaquests quest rebase <player> <id>` for drifted objective lists on in-progress quests.
 
 ---
 
 ## 4. Network Protocol Change (`"21"` -> `"22"`)
 
-`QuestNetwork.PROTOCOL_VERSION` bumped from `"21"` (`1.9.x`) to `"22"` (`2.0.0`) to carry packets `33..37` (`S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`). World save files remain unaffected, but connecting clients and dedicated servers must both run `2.0.0`.
+`QuestNetwork.PROTOCOL_VERSION` bumped from `"21"` (`1.9.x`) to `"22"` (`2.0.0`) to carry packets `33..39` (`S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`, `S2COpenNoticeBoardPacket`, `S2CReturnSummaryPacket`). World save files remain unaffected, but connecting clients and dedicated servers must both run `2.0.0`.

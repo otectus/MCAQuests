@@ -1,0 +1,78 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/pillager/pillager_camp_rations",
+  "weight": 5,
+  "category": "delivery",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 24000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_pillager_camp_rations.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_pillager_camp_rations.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_pillager_camp_rations.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_pillager_camp_rations.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_pillager_camp_rations.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_pillager_camp_rations.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_pillager_camp_rations.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:cooked_beef",
+      "count": 12,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:bread",
+      "count": 8,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 25
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "pillager"
+        ]
+      }
+    ]
+  },
+  "turn_in": {
+    "mode": "same_profession"
+  }
+}

@@ -11,18 +11,28 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Server to client: a full snapshot of the player's progression journal (spec 0.7.0).
- * {@code reputationPresent} says whether MCA: Reputation is canonical on this server, which is what
- * decides whether the journal offers the View Deeds link (§29.7).
+ * Server to client: a full snapshot of the player's progression journal (spec 0.7.0), including
+ * aggregated historical non-completion outcomes (failed, abandoned, declined) in protocol 23+.
  */
 public record JournalSyncS2CPacket(List<Component> globalTitles, List<JournalVillageEntry> villages,
-                                   List<JournalArchiveEntry> archive, boolean reputationPresent) {
+                                   List<JournalArchiveEntry> archive, boolean reputationPresent,
+                                   List<JournalOutcomeEntry> outcomes) {
+
+    public JournalSyncS2CPacket {
+        outcomes = outcomes == null ? List.of() : List.copyOf(outcomes);
+    }
+
+    public JournalSyncS2CPacket(List<Component> globalTitles, List<JournalVillageEntry> villages,
+                                List<JournalArchiveEntry> archive, boolean reputationPresent) {
+        this(globalTitles, villages, archive, reputationPresent, List.of());
+    }
 
     public static void encode(JournalSyncS2CPacket msg, FriendlyByteBuf buf) {
         buf.writeCollection(msg.globalTitles, FriendlyByteBuf::writeComponent);
         buf.writeCollection(msg.villages, JournalVillageEntry::encode);
         buf.writeCollection(msg.archive, JournalArchiveEntry::encode);
         buf.writeBoolean(msg.reputationPresent);
+        buf.writeCollection(msg.outcomes, JournalOutcomeEntry::encode);
     }
 
     public static JournalSyncS2CPacket decode(FriendlyByteBuf buf) {
@@ -30,7 +40,8 @@ public record JournalSyncS2CPacket(List<Component> globalTitles, List<JournalVil
         List<JournalVillageEntry> villages = PacketCollections.readList(buf, JournalVillageEntry::decode);
         List<JournalArchiveEntry> archive = PacketCollections.readList(buf, JournalArchiveEntry::decode);
         boolean reputationPresent = buf.readBoolean();
-        return new JournalSyncS2CPacket(globalTitles, villages, archive, reputationPresent);
+        List<JournalOutcomeEntry> outcomes = PacketCollections.readList(buf, JournalOutcomeEntry::decode);
+        return new JournalSyncS2CPacket(globalTitles, villages, archive, reputationPresent, outcomes);
     }
 
     public static void handle(JournalSyncS2CPacket msg, Supplier<NetworkEvent.Context> ctx) {

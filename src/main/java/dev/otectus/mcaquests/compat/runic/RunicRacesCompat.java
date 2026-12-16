@@ -61,14 +61,53 @@ public final class RunicRacesCompat implements CompatProvider, CulturalIdentityP
 
     @Override
     public Optional<String> getPlayerCultureOrRace(ServerPlayer player) {
-        if (!apiBound || getRaceIdMethod == null || player == null) {
+        if (player == null) {
             return Optional.empty();
         }
-        Object raw = ReflectiveEvents.invoke(null, getRaceIdMethod, player);
-        if (raw instanceof Optional<?> opt) {
-            return opt.map(Object::toString);
+        if (apiBound && getRaceIdMethod != null) {
+            Object raw = ReflectiveEvents.invoke(null, getRaceIdMethod, player);
+            if (raw instanceof Optional<?> opt && opt.isPresent()) {
+                return Optional.of(normalizeHeritage(opt.get().toString()));
+            }
+            if (raw != null && !raw.toString().isBlank()) {
+                return Optional.of(normalizeHeritage(raw.toString()));
+            }
         }
-        return raw != null ? Optional.of(raw.toString()) : Optional.empty();
+        // Fallback persistent tag / cached player heritage across logout, death, or race-mod removal.
+        var pd = player.getPersistentData();
+        if (pd.contains("runic_races:race")) {
+            String tagRace = pd.getString("runic_races:race");
+            if (!tagRace.isBlank()) {
+                return Optional.of(normalizeHeritage(tagRace));
+            }
+        }
+        return dev.otectus.mcaquests.state.QuestCapabilities.get(player)
+                .map(dev.otectus.mcaquests.state.PlayerQuestData::cachedHeritage)
+                .filter(s -> s != null && !s.isBlank());
+    }
+
+    public static String normalizeHeritage(String raw) {
+        if (raw == null) return "";
+        String lower = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        int colon = lower.indexOf(':');
+        if (colon >= 0 && colon + 1 < lower.length()) {
+            lower = lower.substring(colon + 1);
+        }
+        return lower;
+    }
+
+    /** Synchronizes Runic Races heritage (including goblin) into PlayerQuestData for durable persistence. */
+    public static void syncPlayerHeritage(ServerPlayer player) {
+        if (player == null) return;
+        dev.otectus.mcaquests.state.QuestCapabilities.get(player).ifPresent(data -> {
+            for (CulturalIdentityProvider p : IntegrationContracts.culturalProviders()) {
+                Optional<String> h = p.getPlayerCultureOrRace(player);
+                if (h.isPresent() && !h.get().isBlank()) {
+                    data.setCachedHeritage(normalizeHeritage(h.get()));
+                    return;
+                }
+            }
+        });
     }
 
     @Override

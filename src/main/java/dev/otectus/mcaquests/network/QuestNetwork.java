@@ -72,7 +72,7 @@ public final class QuestNetwork {
     // quest or nothing; and GuideDetailRequestC2SPacket, GuideDetailS2CPacket, ProgressAckS2CPacket,
     // InspectTargetC2SPacket, InspectResultS2CPacket and QuestHintC2SPacket are new. A 1.8 client would
     // read a task guide as the old destination record, so client and server must match.
-    private static final String PROTOCOL_VERSION = "22";
+    private static final String PROTOCOL_VERSION = "23";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(McaQuests.MOD_ID, "main"),
@@ -247,5 +247,11 @@ public final class QuestNetwork {
         CHANNEL.registerMessage(nextId++, S2CNarrativeNotificationPacket.class,
                 S2CNarrativeNotificationPacket::encode, S2CNarrativeNotificationPacket::decode,
                 S2CNarrativeNotificationPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextId++, S2COpenNoticeBoardPacket.class,
+                S2COpenNoticeBoardPacket::encode, S2COpenNoticeBoardPacket::decode,
+                S2COpenNoticeBoardPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextId++, S2CReturnSummaryPacket.class,
+                S2CReturnSummaryPacket::encode, S2CReturnSummaryPacket::decode,
+                S2CReturnSummaryPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 }

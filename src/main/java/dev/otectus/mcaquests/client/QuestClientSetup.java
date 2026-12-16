@@ -87,7 +87,10 @@ public final class QuestClientSetup {
      */
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
-        event.enqueueWork(dev.otectus.mcaquests.client.map.MapWaypointCompat::init);
+        event.enqueueWork(() -> {
+            dev.otectus.mcaquests.client.map.MapWaypointCompat.init();
+            ConversationsUiBridge.register();
+        });
     }
 
     /**

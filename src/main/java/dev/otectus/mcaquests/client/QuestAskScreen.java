@@ -3,6 +3,10 @@ package dev.otectus.mcaquests.client;
 import dev.otectus.mcaquests.api.guide.HintQuestion;
 import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
 import dev.otectus.mcaquests.network.QuestHintC2SPacket;
 import dev.otectus.mcaquests.network.QuestNetwork;
 import net.minecraft.client.gui.GuiGraphics;
@@ -34,32 +38,75 @@ public class QuestAskScreen extends McaQuestsScreen {
     }
 
     @Override
+    protected CinematicTextures.Icon titlePlaqueIcon() {
+        return CinematicTextures.Icon.ASK;
+    }
+
+    @Override
+    protected int preferredModalBodyHeight() {
+        return HintQuestion.values().length * 26 + 8;
+    }
+
+    @Override
     protected int extraHeaderHeight() {
-        return 18;
+        return GuiTheme.isCinematic() ? 24 : 18;
     }
 
     @Override
     protected void init() {
         super.init();
-        int width = Math.min(220, Math.max(40, contentWidth() - 10));
+        int width = Math.min(240, Math.max(40, contentWidth() - 10));
         int x = centerX() - width / 2;
-        int y = 2;
+        int y = 4;
+        boolean cinematic = GuiTheme.isCinematic();
         for (HintQuestion question : HintQuestion.values()) {
-            addScrolledWidget(McaButton.create(Component.translatable(question.key()), b -> {
-                QuestNetwork.CHANNEL.sendToServer(new QuestHintC2SPacket(villagerUuid, instanceKey, question));
-                this.minecraft.setScreen(parent);
-            }).bounds(x, view.screenY(y), width, 20).build(), y, 20);
-            y += 24;
+            Component label = Component.translatable(question.key());
+            if (cinematic) {
+                CinematicButton btn = CinematicButton.create(label, b -> {
+                    QuestNetwork.CHANNEL.sendToServer(new QuestHintC2SPacket(villagerUuid, instanceKey, question));
+                    returnToParent();
+                }).variant(CinematicButton.Variant.SECONDARY_BRONZE)
+                        .icon(CinematicTextures.Icon.ASK)
+                        .bounds(x, view.screenY(y), width, 22)
+                        .build();
+                addScrolledWidget(btn, y, 22);
+                y += 26;
+            } else {
+                addScrolledWidget(McaButton.create(label, b -> {
+                    QuestNetwork.CHANNEL.sendToServer(new QuestHintC2SPacket(villagerUuid, instanceKey, question));
+                    returnToParent();
+                }).bounds(x, view.screenY(y), width, 20).build(), y, 20);
+                y += 24;
+            }
         }
         view.setContentHeight(Math.max(0, y - 4));
-        int backW = Math.min(100, Math.max(40, contentWidth()));
-        addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"),
-                b -> this.minecraft.setScreen(parent)).bounds(centerX() - backW / 2, footerButtonY(), backW, 20).build());
+        int backW = Math.min(104, Math.max(48, contentWidth()));
+        if (cinematic) {
+            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"),
+                            b -> returnToParent())
+                    .variant(CinematicButton.Variant.SECONDARY_BRONZE)
+                    .icon(CinematicTextures.Icon.CROSS)
+                    .bounds(centerX() - backW / 2, footerButtonY(), backW, 22)
+                    .build());
+        } else {
+            addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"),
+                    b -> returnToParent()).bounds(centerX() - backW / 2, footerButtonY(), backW, 20).build());
+        }
+    }
+
+    private void returnToParent() {
+        ConversationsUiBridge.unregisterChildScreen(this);
+        if (parent instanceof QuestMenuScreen menu && menu.returnParent() != null) {
+            ConversationsUiBridge.registerChildScreen(menu, menu.villagerUuid());
+        }
+        if (this.minecraft != null) {
+            this.minecraft.setScreen(parent);
+        }
     }
 
     @Override
     public void onClose() {
-        this.minecraft.setScreen(parent);
+        returnToParent();
     }
 
     @Override
@@ -67,8 +114,16 @@ public class QuestAskScreen extends McaQuestsScreen {
         this.renderBackground(graphics);
         renderPanel(graphics);
         Component clippedTitle = Component.literal(this.font.plainSubstrByWidth(
-                questTitle.getString(), Math.max(1, contentWidth())));
-        centered(graphics, clippedTitle, centerX(), headerBandBottom() + 4, Palette.TITLE);
+                questTitle.getString(), Math.max(1, contentWidth() - 12)));
+        if (GuiTheme.isCinematic()) {
+            float alpha = cinematicAlpha(partialTick);
+            int boxY = headerBandBottom();
+            CinematicPrimitives.drawHeaderBox(graphics, wellLeft(), boxY, wellRight() - wellLeft(), 20, alpha);
+            centered(graphics, clippedTitle, centerX(), boxY + 6,
+                    CinematicPalette.withAlpha(CinematicPalette.SPEAKER_GOLD, alpha));
+        } else {
+            centered(graphics, clippedTitle, centerX(), headerBandBottom() + 4, Palette.TITLE);
+        }
         applyScrolledVisibility();
         beginContentClip(graphics);
         endContentClip(graphics);

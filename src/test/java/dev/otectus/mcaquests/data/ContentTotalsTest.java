@@ -35,10 +35,10 @@ class ContentTotalsTest {
     private static final Path TAGS = Path.of("src/main/resources/data/mcaquests/tags");
 
     /**
-     * 190 before Life of the Town, plus the 72 that release added, plus 1.8.2's five Townstead 0.8 quests, plus
-     * 1.9.0's eight Wayfinder showcase quests (six arcs, one of them three stages long).
+     * 190 before Life of the Town, plus the 72 that release added, plus 1.8.2's five Townstead 0.8 quests,
+     * plus 1.9.0's eight Wayfinder showcase quests, plus 2.0.0's seven Runecraft showcase quests.
      */
-    private static final int QUESTS = 275;
+    private static final int QUESTS = 282;
     /** 13 before, plus 8, plus 1.8.2's Village Larder. */
     private static final int PROJECTS = 22;
     /** 15 before, plus 10. */

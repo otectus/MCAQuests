@@ -2,7 +2,12 @@ package dev.otectus.mcaquests.client.marker;
 
 import com.mojang.math.Axis;
 import dev.otectus.mcaquests.McaQuests;
+import dev.otectus.mcaquests.client.GuiTheme;
 import dev.otectus.mcaquests.client.gui.Panel;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
+import dev.otectus.mcaquests.quest.guidance.GuidanceKind;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -86,15 +91,33 @@ public final class QuestMarkerHud {
             // The six-block cap has made the world glyph smaller than it is legible at, which happens
             // at a very wide field of view or a very small window. Drawn flat at its true projected
             // position instead, so it is still where the target is.
-            com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F,
-                    Math.min(Math.max(0.0F, state.alpha()), 1.0F));
-            try {
-                Panel.iconScaled(graphics, MarkerIcons.of(state.kind()),
-                        x - DIAMOND_HALF, y - DIAMOND_HALF, HUD_GLYPH_SCALE);
-            } finally {
-                com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            if (GuiTheme.useCinematicHud()) {
+                CinematicNineSlice.blitIcon(graphics, cinematicIcon(state.kind()),
+                        x - 7, y - 7, 14, Math.min(Math.max(0.0F, state.alpha()), 1.0F));
+            } else {
+                com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F,
+                        Math.min(Math.max(0.0F, state.alpha()), 1.0F));
+                try {
+                    Panel.iconScaled(graphics, MarkerIcons.of(state.kind()),
+                            x - DIAMOND_HALF, y - DIAMOND_HALF, HUD_GLYPH_SCALE);
+                } finally {
+                    com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+                }
             }
         }
+    }
+
+    private static CinematicTextures.Icon cinematicIcon(GuidanceKind kind) {
+        return switch (kind) {
+            case VILLAGER -> CinematicTextures.Icon.PROFESSION;
+            case HOME -> CinematicTextures.Icon.HEART;
+            case WORKSTATION -> CinematicTextures.Icon.OBJ_CRAFT;
+            case VILLAGE -> CinematicTextures.Icon.SETTLEMENT;
+            case STRUCTURE -> CinematicTextures.Icon.PROJECT;
+            case BIOME -> CinematicTextures.Icon.OBJ_EXPLORE;
+            case PORTAL -> CinematicTextures.Icon.WARNING;
+            case LOCATION, INSTRUCTION -> CinematicTextures.Icon.COMPASS;
+        };
     }
 
     /** The diamond, the chevron pointing at the target, and how far away it is. */
@@ -102,15 +125,19 @@ public final class QuestMarkerHud {
                                   int x, int y) {
         int alpha = (int) (Math.min(state.alpha(), 1.0F) * 0.90F * 255.0F) << 24;
         int fill = (state.rgb() & 0xFFFFFF) | alpha;
+        int outlineCol = GuiTheme.useCinematicHud() ? CinematicPalette.BRONZE_DARK : OUTLINE;
         graphics.pose().pushPose();
         try {
             graphics.pose().translate(x, y, 0.0F);
-            diamond(graphics, DIAMOND_HALF, OUTLINE);
+            diamond(graphics, DIAMOND_HALF, outlineCol);
+            if (GuiTheme.useCinematicHud()) {
+                diamond(graphics, DIAMOND_HALF - 1, CinematicPalette.GOLD_MID);
+            }
             diamond(graphics, DIAMOND_HALF - OUTLINE_WIDTH, fill);
             graphics.pose().pushPose();
             try {
                 graphics.pose().mulPose(Axis.ZP.rotation((float) state.angleRadians()));
-                chevron(graphics, OUTLINE);
+                chevron(graphics, outlineCol);
             } finally {
                 graphics.pose().popPose();
             }
@@ -169,9 +196,15 @@ public final class QuestMarkerHud {
                 textY = (int) Math.round(y + toCentreY / length * DISTANCE_GAP) - height / 2;
             }
         }
-        textX = Math.max(SCREEN_MARGIN, Math.min(textX, guiWidth - width - SCREEN_MARGIN));
-        textY = Math.max(SCREEN_MARGIN, Math.min(textY, guiHeight - height - SCREEN_MARGIN));
-        graphics.drawString(minecraft.font, distance, textX, textY, 0xFFFFFFFF, true);
+        textX = Math.max(SCREEN_MARGIN + 2, Math.min(textX, guiWidth - width - SCREEN_MARGIN - 2));
+        textY = Math.max(SCREEN_MARGIN + 2, Math.min(textY, guiHeight - height - SCREEN_MARGIN - 2));
+        if (GuiTheme.useCinematicHud()) {
+            graphics.fill(textX - 2, textY - 1, textX + width + 2, textY + height + 1, 0xB8171310);
+            graphics.renderOutline(textX - 2, textY - 1, width + 4, height + 2, CinematicPalette.BRONZE_MID);
+            graphics.drawString(minecraft.font, distance, textX, textY, CinematicPalette.SPEAKER_GOLD, true);
+        } else {
+            graphics.drawString(minecraft.font, distance, textX, textY, 0xFFFFFFFF, true);
+        }
     }
 
     /**

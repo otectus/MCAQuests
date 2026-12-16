@@ -1,0 +1,97 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/ribbit/ribbit_marsh_song_1",
+  "weight": 6,
+  "category": "chain",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_1.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_1.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_1.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_1.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_1.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_1.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_1.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:lily_pad",
+      "count": 8,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:clay_ball",
+      "count": 6,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:honey_bottle",
+      "count": 2
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 8
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 30
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "ribbit"
+        ]
+      }
+    ]
+  },
+  "chain": {
+    "chain": "song_of_the_marsh",
+    "stage": 1,
+    "stage_total": 2,
+    "relationship_arc": {
+      "translate": "mcaquests.quest.mobcompat_song_of_the_marsh.chain.arc"
+    },
+    "chapter": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_1.chain.chapter"
+    },
+    "unlocks": [
+      "mcaquests:compat/mobcompat/ribbit/ribbit_marsh_song_2"
+    ]
+  }
+}

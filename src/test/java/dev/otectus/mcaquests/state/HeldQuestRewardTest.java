@@ -87,4 +87,30 @@ class HeldQuestRewardTest {
         assertEquals(3, data.removeHeldReward(0).orElseThrow().rewardIndex());
         assertTrue(data.removeHeldReward(500).isEmpty());
     }
+
+    @Test
+    @DisplayName("frozen currency item snapshot and skipped marker round-trip through NBT")
+    void frozenCurrencyItemRoundTrips() {
+        QuestReward.RewardContext context = new QuestReward.RewardContext(new UUID(3L, 4L),
+                Component.literal("Anna"), new ResourceLocation("minecraft", "overworld"), OptionalInt.of(1),
+                new ResourceLocation("test", "quest"), Optional.of(new UUID(1L, 2L)));
+        HeldQuestReward withItem = new HeldQuestReward(new ResourceLocation("test", "quest"),
+                Optional.of(new UUID(1L, 2L)), 0, "mcaquests:currency", "fp", OptionalInt.of(7), 100L, "boom",
+                Optional.of(context), Optional.of("numismaticoverhaul:gold_coin"));
+        HeldQuestReward skipped = new HeldQuestReward(new ResourceLocation("test", "quest"),
+                Optional.of(new UUID(1L, 2L)), 1, "mcaquests:currency", "fp", OptionalInt.of(0), 100L, "boom",
+                Optional.of(context), Optional.of(""));
+
+        PlayerQuestData data = new PlayerQuestData();
+        data.holdReward(withItem);
+        data.holdReward(skipped);
+        data.holdReward(held(2));
+        assertTrue(!held(2).save().contains("frozen_item"), "legacy entries omit frozen_item");
+
+        PlayerQuestData reloaded = new PlayerQuestData();
+        reloaded.load(data.save());
+        assertEquals(Optional.of("numismaticoverhaul:gold_coin"), reloaded.heldRewards().get(0).frozenItem());
+        assertEquals(Optional.of(""), reloaded.heldRewards().get(1).frozenItem());
+        assertEquals(Optional.empty(), reloaded.heldRewards().get(2).frozenItem());
+    }
 }

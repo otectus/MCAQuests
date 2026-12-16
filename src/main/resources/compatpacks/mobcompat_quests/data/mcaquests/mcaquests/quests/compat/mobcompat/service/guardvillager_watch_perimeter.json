@@ -1,0 +1,82 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/service/guardvillager_watch_perimeter",
+  "weight": 5,
+  "category": "defense",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 36000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_guardvillager_watch_perimeter.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_guardvillager_watch_perimeter.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_guardvillager_watch_perimeter.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_guardvillager_watch_perimeter.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_guardvillager_watch_perimeter.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_guardvillager_watch_perimeter.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_guardvillager_watch_perimeter.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:zombie",
+      "count": 6
+    },
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:skeleton",
+      "count": 4
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:arrow",
+      "count": 16
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 7
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 45
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "guard_villager"
+        ]
+      }
+    ]
+  }
+}

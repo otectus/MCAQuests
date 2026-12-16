@@ -89,9 +89,9 @@
     ],
     "rewards": [
       {
-        "type": "mcaquests:item",
-        "item": "minecraft:emerald",
-        "count": "{bounty}"
+        "type": "mcaquests:currency",
+        "min": "{bounty}",
+        "max": "{bounty}"
       },
       {
         "type": "mcaquests:xp",

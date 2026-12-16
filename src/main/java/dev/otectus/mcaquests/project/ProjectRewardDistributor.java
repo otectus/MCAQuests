@@ -100,10 +100,11 @@ public final class ProjectRewardDistributor {
                 continue;
             }
 
-            // Roll a randomized reward once, here, before any recipient is paid, so everyone who helped —
-            // including anyone offline who collects it later — receives the same amount.
+            // Roll and resolve a randomized reward once, here, before any recipient is paid, so everyone who
+            // helped — including anyone offline who collects it later — receives the same item and amount.
             if (reward instanceof CurrencyReward currency) {
-                state.freezeReward(phaseIndex, ri, currency.roll(level.getRandom()));
+                CurrencyReward.FrozenCurrency frozen = currency.freeze(level.getRandom());
+                state.freezeCurrencyReward(phaseIndex, ri, frozen.amount(), frozen.itemId());
             }
 
             Collection<UUID> recipients = recipientsFor(shared.target(), state, phaseContributors, top);
@@ -114,7 +115,8 @@ public final class ProjectRewardDistributor {
             for (UUID pid : recipients) {
                 ServerPlayer player = server.getPlayerList().getPlayer(pid);
                 if (player != null) {
-                    grantPlayerReward(level, state, player, reward, sponsor, state.frozenReward(phaseIndex, ri));
+                    grantPlayerReward(level, state, player, reward, sponsor,
+                            state.frozenReward(phaseIndex, ri), state.frozenRewardItem(phaseIndex, ri));
                 } else if (canQueueOffline(reward)) {
                     data.addPending(pid, PendingReward.ofPhase(state, phaseIndex, ri));
                 }
@@ -292,10 +294,10 @@ public final class ProjectRewardDistributor {
             return DeliveryOutcome.FAILED_UNKNOWN;
         }
         Entity sponsor = ProjectManager.resolveSponsor(player.getServer(), state);
-        // Reads the amount frozen when the phase was distributed, so a player who was offline then is paid
-        // exactly what everyone else was — never a fresh roll on login.
+        // Reads the amount and item frozen when the phase was distributed, so a player who was offline
+        // then is paid exactly what everyone else was — never a fresh roll or switched currency on login.
         return grantPlayerReward(anchorLevel, state, player, reward, sponsor,
-                state.frozenReward(phase, rewardIndex));
+                state.frozenReward(phase, rewardIndex), state.frozenRewardItem(phase, rewardIndex));
     }
 
     private static final String K_REWARD_FINGERPRINTS = "reward_fp";
@@ -332,9 +334,9 @@ public final class ProjectRewardDistributor {
 
     private static DeliveryOutcome grantPlayerReward(ServerLevel level, ProjectState state, ServerPlayer player,
                                                      QuestReward reward, @Nullable Entity sponsor,
-                                                     OptionalInt frozenAmount) {
+                                                     OptionalInt frozenAmount, Optional<String> frozenItem) {
         try {
-            grantPlayerRewardUnchecked(level, state, player, reward, sponsor, frozenAmount);
+            grantPlayerRewardUnchecked(level, state, player, reward, sponsor, frozenAmount, frozenItem);
             return DeliveryOutcome.DELIVERED;
         } catch (Exception | LinkageError failure) {
             McaQuests.LOGGER.error("[MCA: Quests] project '{}' reward {} failed for {}; continuing distribution",
@@ -348,7 +350,7 @@ public final class ProjectRewardDistributor {
 
     private static void grantPlayerRewardUnchecked(ServerLevel level, ProjectState state, ServerPlayer player,
                                                    QuestReward reward, @Nullable Entity sponsor,
-                                                   OptionalInt frozenAmount) {
+                                                   OptionalInt frozenAmount, Optional<String> frozenItem) {
         if (!rewardEnabled(reward)) {
             return;
         }
@@ -359,7 +361,7 @@ public final class ProjectRewardDistributor {
         } else if (reward instanceof HeartsReward hearts) {
             grantSponsorHearts(level, state, player, new HeartsWithSponsorReward(hearts.amount()), sponsor);
         } else if (reward instanceof CurrencyReward currency && frozenAmount.isPresent()) {
-            currency.grantAmount(player, frozenAmount.getAsInt());
+            currency.grantFrozen(player, frozenAmount.getAsInt(), frozenItem);
         } else {
             reward.grant(player, sponsor, new QuestReward.RewardContext(
                     state.sponsors().stream().findFirst().orElse(new UUID(0, 0)),

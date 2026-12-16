@@ -1,0 +1,86 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/kobold/kobold_engineer_gears",
+  "weight": 5,
+  "category": "crafting",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 36000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_kobold_engineer_gears.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_kobold_engineer_gears.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_kobold_engineer_gears.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_kobold_engineer_gears.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_kobold_engineer_gears.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_kobold_engineer_gears.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_kobold_engineer_gears.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:craft_item",
+      "item": "minecraft:piston",
+      "count": 2
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:redstone",
+      "count": 16,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:copper_ingot",
+      "count": 12
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 8
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 50
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "kobold"
+        ],
+        "sub_roles": [
+          "engineer"
+        ]
+      }
+    ]
+  }
+}

@@ -159,23 +159,35 @@ public record QuestDefinition(
                                                     Codec.mapPair(
                                                             dev.otectus.mcaquests.quest.guidance.GuidanceMeta
                                                                     .lenientField("guidance"),
-                                                            StrictCodecs.strictOptional(
-                                                                    dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.CODEC,
-                                                                    "narrative"))))))
+                                                            Codec.mapPair(
+                                                                    StrictCodecs.strictOptional(
+                                                                            dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.CODEC,
+                                                                            "narrative"),
+                                                                    dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.RunecraftV2Meta.MAP_CODEC))))))
                     .forGetter(def -> com.mojang.datafixers.util.Pair.of(def.offerShaping(),
                             com.mojang.datafixers.util.Pair.of(def.reputation(),
                                     com.mojang.datafixers.util.Pair.of(def.kingdomLifecycle(),
                                             com.mojang.datafixers.util.Pair.of(def.institutionalCommission(),
                                                     com.mojang.datafixers.util.Pair.of(def.guidance(),
-                                                            def.narrativeMeta()))))))
+                                                            com.mojang.datafixers.util.Pair.of(
+                                                                    def.narrativeMeta(),
+                                                                    dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.RunecraftV2Meta.NONE)))))))
     ).apply(instance, (id, enabled, weight, category, title, repeat, giver, dialogue, objectives, rewards,
-                       turnIn, conditions, chain, failure, template, tail) ->
-            new QuestDefinition(id, enabled, weight, category, title, repeat, giver, dialogue, objectives,
-                    rewards, turnIn, conditions, chain, failure, template, tail.getFirst(),
-                    tail.getSecond().getFirst(), tail.getSecond().getSecond().getFirst(),
-                    tail.getSecond().getSecond().getSecond().getFirst(),
-                    tail.getSecond().getSecond().getSecond().getSecond().getFirst(),
-                    tail.getSecond().getSecond().getSecond().getSecond().getSecond())));
+                       turnIn, conditions, chain, failure, template, tail) -> {
+        var topV2 = tail.getSecond().getSecond().getSecond().getSecond().getSecond().getSecond();
+        Optional<dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta> baseMeta =
+                tail.getSecond().getSecond().getSecond().getSecond().getSecond().getFirst();
+        Optional<dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta> mergedMeta =
+                (topV2 != null && !topV2.isEmpty())
+                        ? Optional.of(baseMeta.orElse(dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.NONE).mergeTopLevel(topV2))
+                        : baseMeta;
+        return new QuestDefinition(id, enabled, weight, category, title, repeat, giver, dialogue, objectives,
+                rewards, turnIn, conditions, chain, failure, template, tail.getFirst(),
+                tail.getSecond().getFirst(), tail.getSecond().getSecond().getFirst(),
+                tail.getSecond().getSecond().getSecond().getFirst(),
+                tail.getSecond().getSecond().getSecond().getSecond().getFirst(),
+                mergedMeta);
+    }));
 
     /** Translation key for this quest's display title (spec section 32), e.g. {@code mcaquests.quest.<path>.title}. */
     public String titleKey() {
@@ -232,6 +244,11 @@ public record QuestDefinition(
     /** Returns the authored emergent narrative block, or {@link QuestNarrativeMeta#NONE} when absent. */
     public dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta narrativeMetaOrNone() {
         return narrativeMeta.orElse(dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.NONE);
+    }
+
+    /** Returns the work taxonomy form ({@code guide}, {@code personal_story}, or {@code world_opportunity}). */
+    public WorkForm workForm() {
+        return WorkForm.inferDefault(this);
     }
 
     /** The authored guidance block, or the empty one when the pack wrote none. */

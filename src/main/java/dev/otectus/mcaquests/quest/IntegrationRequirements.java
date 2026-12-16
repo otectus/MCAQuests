@@ -337,6 +337,7 @@ public final class IntegrationRequirements {
                     case "iceandfire" -> "Ice & Fire";
                     case "bountiful" -> "Bountiful";
                     case "mcacrime" -> "MCA: Crime";
+                    case "mcamobcompat" -> "MCA: Mob Compatibility";
                     default -> provider.get().id();
                 };
                 return Optional.of(new Unavailable(null, Set.of(compat.capability()), label));

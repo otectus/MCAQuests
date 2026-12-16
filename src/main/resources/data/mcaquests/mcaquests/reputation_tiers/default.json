@@ -1,5 +1,7 @@
 {
   "tiers": [
+    { "id": "infamous", "threshold": -100, "name": "Infamous" },
+    { "id": "distrusted", "threshold": -25, "name": "Distrusted" },
     { "id": "stranger", "threshold": 0, "name": "Stranger" },
     { "id": "acquaintance", "threshold": 25, "name": "Acquaintance" },
     { "id": "friend", "threshold": 75, "name": "Friend" },

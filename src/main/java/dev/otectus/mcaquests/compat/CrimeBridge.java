@@ -2,6 +2,7 @@ package dev.otectus.mcaquests.compat;
 
 import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.McaQuestsConfig;
+import dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -145,6 +146,9 @@ public final class CrimeBridge {
         try {
             boolean wanted = live.isWanted(player);
             if (!wanted) {
+                return false;
+            }
+            if (MobCompatBridge.isCrimeExempt(villager)) {
                 return false;
             }
             boolean responder = McaCompat.getProfessionId(villager)

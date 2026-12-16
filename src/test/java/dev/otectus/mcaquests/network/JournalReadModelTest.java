@@ -97,4 +97,33 @@ class JournalReadModelTest {
         assertNotSame(first, second);
         assertSame(second, ClientRevision.token(), "stable again until the next change");
     }
+
+    @Test
+    @DisplayName("protocol 23 JournalSyncS2CPacket and buildOutcomes round-trip non-completion history")
+    void outcomeHistoryRoundTrip() {
+        java.util.Map<String, Integer> raw = new java.util.LinkedHashMap<>();
+        raw.put("mcaquests:bakery_run|FAILED", 2);
+        raw.put("mcaquests:patrol|ABANDONED", 1);
+        raw.put("mcaquests:ignored|DECLINED", 3);
+        raw.put("mcaquests:bad|COMPLETED", 9);
+
+        List<JournalOutcomeEntry> outcomes = dev.otectus.mcaquests.quest.JournalService.buildOutcomes(
+                raw, id -> Component.literal(id.getPath()), 10);
+        assertEquals(3, outcomes.size());
+
+        JournalSyncS2CPacket packet = new JournalSyncS2CPacket(
+                List.of(Component.literal("Hero")),
+                List.of(),
+                List.of(new JournalArchiveEntry(Component.literal("Bread"), 1,
+                        new ResourceLocation("mcaquests", "bread"))),
+                true,
+                outcomes);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        JournalSyncS2CPacket.encode(packet, buf);
+        JournalSyncS2CPacket decoded = JournalSyncS2CPacket.decode(buf);
+        assertEquals(0, buf.readableBytes());
+        assertEquals(3, decoded.outcomes().size());
+        assertEquals(dev.otectus.mcaquests.state.QuestHistory.Outcome.DECLINED, decoded.outcomes().get(0).outcome());
+        assertEquals(3, decoded.outcomes().get(0).count());
+    }
 }

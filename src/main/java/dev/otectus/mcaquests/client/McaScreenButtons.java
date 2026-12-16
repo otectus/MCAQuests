@@ -162,7 +162,12 @@ public final class McaScreenButtons {
 
         Button quests = Button.builder(
                         Component.translatable(QUESTS_BUTTON),
-                        b -> QuestNetwork.CHANNEL.sendToServer(new OpenQuestMenuC2SPacket(villagerUuid)))
+                        b -> {
+                            ConversationsUiBridge.captureReturnScreen(
+                                    net.minecraft.client.Minecraft.getInstance().screen, villagerUuid);
+                            ConversationsUiBridge.cancelPendingQuestCapture(villagerUuid);
+                            QuestNetwork.CHANNEL.sendToServer(new OpenQuestMenuC2SPacket(villagerUuid));
+                        })
                 .bounds(x, y, width, height)
                 .build();
         ScreenAccessor lists = (ScreenAccessor) screen;

@@ -1,0 +1,37 @@
+{
+  "format_version": 2,
+  "schema_version": 2,
+  "id": "mcaquests:make_a_home",
+  "enabled": true,
+  "weight": 6,
+  "priority": 2,
+  "difficulty": "easy",
+  "offer_group": "onboarding_guide",
+  "work_form": "guide",
+  "ownership_mode": "personal",
+  "repeat": { "type": "once" },
+  "giver": {
+    "adult_only": true
+  },
+  "title": { "translate": "mcaquests.quest.make_a_home.title" },
+  "dialogue": {
+    "offer": { "translate": "mcaquests.quest.make_a_home.dialogue.offer" },
+    "accept": { "translate": "mcaquests.quest.make_a_home.dialogue.accept" },
+    "decline": { "translate": "mcaquests.quest.make_a_home.dialogue.decline" },
+    "in_progress": { "translate": "mcaquests.quest.make_a_home.dialogue.in_progress" },
+    "ready": { "translate": "mcaquests.quest.make_a_home.dialogue.ready" },
+    "complete": { "translate": "mcaquests.quest.make_a_home.dialogue.complete" }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:place_block",
+      "block": "minecraft:lantern",
+      "count": 2
+    }
+  ],
+  "rewards": [
+    { "type": "mcaquests:currency" },
+    { "type": "mcaquests:xp", "amount": 30 },
+    { "type": "mcaquests:hearts", "amount": 8 }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/ribbit/ribbit_gardener_compost",
+  "weight": 5,
+  "category": "delivery",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 24000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_ribbit_gardener_compost.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_gardener_compost.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_gardener_compost.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_gardener_compost.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_gardener_compost.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_gardener_compost.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_gardener_compost.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:bone_meal",
+      "count": 12,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:sugar_cane",
+      "count": 8,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:melon_slice",
+      "count": 8
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 6
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 25
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "ribbit"
+        ],
+        "sub_roles": [
+          "gardener",
+          "nitwit",
+          "merchant"
+        ]
+      }
+    ]
+  }
+}

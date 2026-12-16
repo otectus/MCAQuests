@@ -51,7 +51,7 @@ public final class CapitalsQuestRequirements {
         return available(def, bridge::has)
                 ? Optional.empty()
                 : Optional.of(Component.translatable("mcaquests.quest.suspended.compat",
-                        Component.literal("MCA Capitals")));
+                        Component.translatable("mcaquests.compat.capitals.name")));
     }
 
     // Pure seam: allows regression tests to model partial installations without a Minecraft server.

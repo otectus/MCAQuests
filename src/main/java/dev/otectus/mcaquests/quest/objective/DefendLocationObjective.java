@@ -4,6 +4,7 @@ import dev.otectus.mcaquests.data.StrictCodecs;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge;
 import dev.otectus.mcaquests.quest.target.EntityTarget;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.target.LocationAnchor;
@@ -17,29 +18,36 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.LivingEntity;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
- * Defeat a number of hostile threats near a fixed {@link LocationAnchor} (a gate, well, village center, …)
- * — the place-anchored sibling of {@code defend_villager}. Credited on {@code LivingDeathEvent} when the
- * player kills a hostile matching {@code threat} within {@code radius} of the resolved anchor. An
- * unresolved anchor (unloaded giver/village) pauses crediting rather than failing.
- *
- * <p>Since 1.8.1 the range is the shared {@link ObjectiveArea}, exactly as for
- * {@code build_near_location}: horizontal around a village anchor, so a raid on a hillside village counts
- * at the height it happens; a sphere around a bed or other point; and always in the bound destination's
- * own world.
+ * Defeat (or optionally pacify/redeem non-lethally) a number of hostile threats near a fixed
+ * {@link LocationAnchor} (a gate, well, village center, …) — the place-anchored sibling of
+ * {@code defend_villager}.
  */
 public record DefendLocationObjective(LocationAnchor location, EntityTarget threat,
-                                      int radius, int count) implements QuestObjective, AreaObjective {
+                                      int radius, int count,
+                                      Optional<Boolean> allowNonLethal) implements QuestObjective, AreaObjective {
+
+    public DefendLocationObjective(LocationAnchor location, EntityTarget threat, int radius, int count) {
+        this(location, threat, radius, count, Optional.empty());
+    }
 
     public static final Codec<DefendLocationObjective> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             LocationAnchor.MAP_CODEC.fieldOf("location").forGetter(DefendLocationObjective::location),
             EntityTarget.MAP_CODEC.fieldOf("threat").forGetter(DefendLocationObjective::threat),
             StrictCodecs.strictOptional(Codec.intRange(1, 64), "radius", 16).forGetter(DefendLocationObjective::radius),
-            StrictCodecs.strictOptional(ExtraCodecs.POSITIVE_INT, "count", 5).forGetter(DefendLocationObjective::count)
+            StrictCodecs.strictOptional(ExtraCodecs.POSITIVE_INT, "count", 5).forGetter(DefendLocationObjective::count),
+            StrictCodecs.strictOptional(Codec.BOOL, "allow_non_lethal").forGetter(DefendLocationObjective::allowNonLethal)
     ).apply(instance, DefendLocationObjective::new));
+
+    /** Whether surrender/redemption inside the defended zone satisfies this objective. */
+    public boolean acceptsNonLethal() {
+        return allowNonLethal.orElseGet(MobCompatBridge::nonLethalCountsForEliminationEnabled);
+    }
 
     /**
      * Never offered when this objective's destination is a place the giver does not have, or when its
@@ -110,7 +118,21 @@ public record DefendLocationObjective(LocationAnchor location, EntityTarget thre
 
     /** Credits one attributed kill, or says why not (1.8.1). The killer's attribution is the caller's. */
     public WorkOutcome credit(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress, LivingEntity dead) {
-        return assess(player, active, progress, dead, true);
+        return assess(player, active, progress, dead, true, null, null, "kill");
+    }
+
+    /** Credits one non-lethal surrender or redemption within the defended perimeter. */
+    public WorkOutcome creditNonLethal(ServerPlayer player,
+                                       ActiveQuest active,
+                                       ObjectiveProgress progress,
+                                       LivingEntity foe,
+                                       @Nullable UUID canonicalUuid,
+                                       @Nullable UUID actorUuid,
+                                       String resolutionKind) {
+        if (!acceptsNonLethal()) {
+            return WorkOutcome.WRONG_MATERIAL;
+        }
+        return assess(player, active, progress, foe, true, canonicalUuid, actorUuid, resolutionKind);
     }
 
     /**
@@ -118,11 +140,12 @@ public record DefendLocationObjective(LocationAnchor location, EntityTarget thre
      * (1.9.0). The same rule, read-only, for the Action Lens.
      */
     public WorkOutcome preview(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress, LivingEntity foe) {
-        return assess(player, active, progress, foe, false);
+        return assess(player, active, progress, foe, false, null, null, "kill");
     }
 
     private WorkOutcome assess(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
-                               LivingEntity dead, boolean commit) {
+                               LivingEntity dead, boolean commit,
+                               @Nullable UUID canonicalUuid, @Nullable UUID actorUuid, String resolutionKind) {
         if (progress.count() >= count) {
             return WorkOutcome.SATISFIED;
         }
@@ -141,7 +164,20 @@ public record DefendLocationObjective(LocationAnchor location, EntityTarget thre
             case OUTSIDE -> WorkOutcome.outside(where.blocksOutside());
             case INSIDE -> {
                 if (commit) {
+                    boolean isMobCompat = canonicalUuid != null || actorUuid != null
+                            || MobCompatBridge.isCharacterActor(dead)
+                            || MobCompatBridge.isSurrenderedOrRetaliating(dead);
+                    if (isMobCompat) {
+                        UUID resolvedCanonical = canonicalUuid != null
+                                ? canonicalUuid
+                                : MobCompatBridge.resolvePersistentVillagerUuid(dead);
+                        UUID resolvedActor = actorUuid != null ? actorUuid : dead.getUUID();
+                        if (!MobCompatObjectiveDedupe.tryClaim(progress, resolvedCanonical, resolvedActor, null)) {
+                            yield WorkOutcome.SATISFIED;
+                        }
+                    }
                     progress.add(1);
+                    MobCompatObjectiveDedupe.recordResolution(progress, resolutionKind);
                 }
                 yield WorkOutcome.CREDITED;
             }

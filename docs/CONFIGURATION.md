@@ -58,7 +58,10 @@ MCA: Quests writes two TOML files into your Minecraft instance's `config/` folde
 | Key | Default | Valid Range | Description |
 | :--- | :--- | :--- | :--- |
 | `currencyProvider` | `VANILLA` | `VANILLA`, `NUMISMATICS`, `NUMISMATIC_OVERHAUL`, `CUSTOM` | Economy item backend used when paying `currency` rewards. (`NUMISMATIC_OVERHAUL` added in `1.9.1` on Forge/NeoForge.) |
-| `customCurrencyItem` | `"minecraft:emerald"` | Registry item ID | Item ID awarded when `currencyProvider = CUSTOM`. |
+| `customCurrencyItem` | `"minecraft:emerald"` | Registry item ID | Default item ID awarded when `currencyProvider = CUSTOM` (inherited by blank per-difficulty overrides). |
+| `easyCurrencyItem` | `""` | Registry item ID or `""` | Optional item ID override for `easy` difficulty under `CUSTOM` (blank inherits `customCurrencyItem`). |
+| `mediumCurrencyItem` | `""` | Registry item ID or `""` | Optional item ID override for `medium` difficulty / unclassified quests under `CUSTOM` (blank inherits `customCurrencyItem`). |
+| `hardCurrencyItem` | `""` | Registry item ID or `""` | Optional item ID override for `hard` difficulty under `CUSTOM` (blank inherits `customCurrencyItem`). |
 | `numismaticsCurrencyItem` | `"numismatics:spur"` | Registry item ID | Base coin item awarded when `currencyProvider = NUMISMATICS` (Create: Numismatics). |
 | `numismaticOverhaulCurrencyItem` | `"numismaticoverhaul:silver_coin"` | Registry item ID | Base coin item awarded when `currencyProvider = NUMISMATIC_OVERHAUL`. |
 | `currencyFallback` | `EMERALDS` | `EMERALDS`, `DISABLE` | Behavior if the selected currency provider mod or item is missing: pay `minecraft:emerald` or skip payout. |

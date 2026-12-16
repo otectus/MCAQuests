@@ -8,6 +8,7 @@ import dev.otectus.mcaquests.compat.CompatStatus;
 import dev.otectus.mcaquests.compat.bountiful.BountifulBridge;
 import dev.otectus.mcaquests.compat.iceandfire.IceAndFireCapabilities;
 import dev.otectus.mcaquests.compat.iceandfire.IceAndFireRegistryManifest;
+import dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge;
 import dev.otectus.mcaquests.support.TestBootstrap;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
@@ -108,6 +109,39 @@ class ConditionalCompatPackTest {
         }
     }
 
+    private record FakeMobCompat(boolean characterApi) implements CompatProvider {
+
+        @Override
+        public String id() {
+            return MobCompatBridge.MOD_ID;
+        }
+
+        @Override
+        public Component displayName() {
+            return Component.literal("MCA Mob Compat");
+        }
+
+        @Override
+        public Set<String> namespaces() {
+            return Set.of(MobCompatBridge.MOD_ID);
+        }
+
+        @Override
+        public CompatStatus status() {
+            return characterApi ? CompatStatus.FULL : CompatStatus.PARTIAL;
+        }
+
+        @Override
+        public List<CompatCapability> capabilities() {
+            return List.of(new CompatCapability("character_api", characterApi,
+                    CapabilityEvidence.ADAPTER_CONFIRMED));
+        }
+
+        @Override
+        public void reprobe(@Nullable RegistryAccess access) {
+        }
+    }
+
     @BeforeEach
     void isolate() {
         CompatRegistry.get().clearForTest();
@@ -119,6 +153,7 @@ class ConditionalCompatPackTest {
         CompatPacks.setIceAndFireBuiltinContentForTest(null);
         CompatPacks.setBountifulBuiltinContentForTest(null);
         CompatPacks.setBountifulIceAndFirePoolsForTest(null);
+        CompatPacks.setMobCompatBuiltinContentForTest(null);
     }
 
     @Test
@@ -206,6 +241,22 @@ class ConditionalCompatPackTest {
         CompatRegistry.get().register(new FakeBountiful(false));
         assertFalse(CompatPacks.BOUNTIFUL_ICEANDFIRE.isEnabled(CompatRegistry.get()),
                 "without a board there is nothing to generate the bounties at");
+    }
+
+    @Test
+    @DisplayName("mobcompat_quests needs mcamobcompat character_api and builtin content enabled")
+    void mobCompatPackRequiresApiAndSwitch() {
+        CompatPacks.setMobCompatBuiltinContentForTest(() -> true);
+        assertFalse(CompatPacks.MOBCOMPAT_QUESTS.isEnabled(CompatRegistry.get()));
+
+        CompatRegistry.get().register(new FakeMobCompat(false));
+        assertFalse(CompatPacks.MOBCOMPAT_QUESTS.isEnabled(CompatRegistry.get()));
+
+        CompatRegistry.get().register(new FakeMobCompat(true));
+        assertTrue(CompatPacks.MOBCOMPAT_QUESTS.isEnabled(CompatRegistry.get()));
+
+        CompatPacks.setMobCompatBuiltinContentForTest(() -> false);
+        assertFalse(CompatPacks.MOBCOMPAT_QUESTS.isEnabled(CompatRegistry.get()));
     }
 
     @Test

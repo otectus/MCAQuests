@@ -5,83 +5,83 @@ import dev.otectus.mcaquests.client.gui.IconButton;
 import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicSearchBox;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
 import dev.otectus.mcaquests.network.JournalArchiveEntry;
+import dev.otectus.mcaquests.network.JournalOutcomeEntry;
 import dev.otectus.mcaquests.network.JournalVillageEntry;
 import dev.otectus.mcaquests.network.OpenStandingC2SPacket;
 import dev.otectus.mcaquests.network.QuestNetwork;
 import dev.otectus.mcaquests.network.RequestJournalC2SPacket;
+import dev.otectus.mcaquests.state.QuestHistory;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * Keybind/button-accessible progression journal (spec 0.7.0): village reputations and tiers, earned
- * titles, and a completed-quest archive. Read-only; data is requested from the server on open.
- *
- * <p>With MCA: Reputation canonical, each village row carries a View Deeds link (§29.7) that asks the
- * server to open Reputation's standing screen for that village — the journal links to the same screen
- * everyone else uses rather than drawing its own version, so the two can never disagree.
- *
- * <p>This screen was the odd one out and carried a real bug. It had <b>no {@code ScrollView} and no
- * scissor at all</b>: it measured its own height <em>while drawing</em>, so scrolled content painted
- * straight over the title and around the Back button. And its View Deeds link was a hand-rolled
- * rectangle rebuilt every frame and hit-tested by hand, which meant it could be clicked and nothing
- * else — no keyboard, no focus, no narrator.
- *
- * <p>Both are fixed by laying the page out <em>before</em> drawing it. {@link #rows} is built once
- * from the cached data; the height it totals is what the view scrolls, the draw pass only walks it,
- * and the deeds links are real {@link IconButton}s placed from it.
+ * Progression Journal & Historical Archive (spec 0.7.0 + protocol 23 outcomes): village standings,
+ * global titles, completed quests, and non-completion outcomes (failed, abandoned, declined).
  */
 public class JournalScreen extends McaQuestsScreen {
 
-    /** Height of a reputation bar row, including the gap under it. */
     private static final int BAR_ROW = 8;
     private static final int DEEDS_W = 14;
+    private static final int ICON_COL_W = 16;
 
-    /**
-     * One laid-out line. Building these up front is what lets the page be measured without being
-     * drawn — the thing this screen could not previously do.
-     *
-     * @param bar     a {@code current}/{@code max} pair to draw a progress bar under the row, or null
-     * @param deeds   the village this row links to, or null
-     * @param heading whether a rule is drawn under the row; stated rather than inferred from the
-     *                colour, so restyling a heading cannot silently remove its rule
-     */
+    public enum HistoryFilter {
+        ALL("mcaquests.gui.journal.outcome_filter.all"),
+        COMPLETED("mcaquests.gui.journal.outcome_filter.completed"),
+        FAILED("mcaquests.gui.journal.outcome_filter.failed"),
+        ABANDONED("mcaquests.gui.journal.outcome_filter.abandoned"),
+        DECLINED("mcaquests.gui.journal.outcome_filter.declined");
+
+        final String key;
+
+        HistoryFilter(String key) {
+            this.key = key;
+        }
+    }
+
     private record Row(Component text, int indent, int colour, int height,
-                       @Nullable GuiTextures.Sprite icon, @Nullable int[] bar,
-                       @Nullable JournalVillageEntry deeds, boolean heading) {
+                       @Nullable GuiTextures.Sprite icon, @Nullable CinematicTextures.Icon cinematicIcon,
+                       @Nullable int[] bar, @Nullable JournalVillageEntry deeds, boolean heading) {
 
         static Row of(Component text, int indent, int colour, int height) {
-            return new Row(text, indent, colour, height, null, null, null, false);
+            return new Row(text, indent, colour, height, null, null, null, null, false);
         }
 
-        static Row icon(Component text, int indent, int colour, int height, GuiTextures.Sprite icon) {
-            return new Row(text, indent, colour, height, icon, null, null, false);
+        static Row icon(Component text, int indent, int colour, int height,
+                        GuiTextures.Sprite icon, CinematicTextures.Icon cinematicIcon) {
+            return new Row(text, indent, colour, height, icon, cinematicIcon, null, null, false);
         }
 
-        static Row heading(Component text, GuiTextures.Sprite icon) {
-            return new Row(text, 0, Palette.HEADING, 12, icon, null, null, true);
+        static Row heading(Component text, GuiTextures.Sprite icon, CinematicTextures.Icon cinematicIcon, int color) {
+            return new Row(text, 0, color, 14, icon, cinematicIcon, null, null, true);
         }
     }
 
     private final List<Row> rows = new ArrayList<>();
-
-    /** The data the current layout was built from, so {@link #tick} can notice the server's reply. */
-    /**
-     * Whether this open of the journal has already asked the server for its snapshot. {@code init()}
-     * runs again on every {@code rebuildWidgets()}, and the reply to a request is exactly what makes
-     * {@code tick()} rebuild, so requesting from every {@code init()} looped: request, reply, rebuild,
-     * request... Each pass recreated the tab buttons and reset their tooltip timers, which is what the
-     * flickering "Journal" tooltip was.
-     */
     private boolean snapshotRequested;
     private List<JournalVillageEntry> renderedVillages = List.of();
     private List<Component> renderedTitles = List.of();
     private List<JournalArchiveEntry> renderedArchive = List.of();
+    private List<JournalOutcomeEntry> renderedOutcomes = List.of();
+
+    @Nullable
+    private CinematicSearchBox searchBox;
+    private String searchQuery = "";
+    private HistoryFilter historyFilter = HistoryFilter.ALL;
+    private boolean focusSearchAfterRebuild;
 
     public JournalScreen() {
         super(Component.translatable("mcaquests.screen.journal.title"));
@@ -92,6 +92,46 @@ public class JournalScreen extends McaQuestsScreen {
         return TAB_H;
     }
 
+    @Override
+    protected CinematicTextures.Icon titlePlaqueIcon() {
+        return CinematicTextures.Icon.TAB_JOURNAL;
+    }
+
+    @Override
+    protected int extraHeaderHeight() {
+        if (!GuiTheme.isCinematic()) {
+            return 0;
+        }
+        return computeToolbarRows() * 20 + 4;
+    }
+
+    private int computeToolbarRows() {
+        int barW = Math.max(120, Math.min(410, (int) (this.width * 0.68F) - 24));
+        int searchW = Math.max(70, Math.min(126, barW / 3));
+        int x = searchW + 6;
+        int rowsNeeded = 1;
+        for (HistoryFilter f : HistoryFilter.values()) {
+            int w = this.font != null ? Math.min(80, Math.max(36, this.font.width(Component.translatable(f.key)) + 10)) : 52;
+            if (x + w > barW) {
+                rowsNeeded = 2;
+                x = 0;
+            }
+            x += w + 3;
+        }
+        return rowsNeeded;
+    }
+
+    @Override
+    protected List<CinematicPrimitives.KeyHint> keyHints() {
+        List<CinematicPrimitives.KeyHint> hints = new ArrayList<>(super.keyHints());
+        if (GuiTheme.isCinematic()) {
+            hints.add(new CinematicPrimitives.KeyHint(
+                    Component.translatable("mcaquests.gui.cinematic.hint.key.search").getString(),
+                    Component.translatable("mcaquests.gui.cinematic.hint.search")));
+        }
+        return hints;
+    }
+
     private int wrapWidth() {
         return Math.max(1, contentWidth() - 4);
     }
@@ -99,111 +139,280 @@ public class JournalScreen extends McaQuestsScreen {
     @Override
     protected void init() {
         super.init();
-        // Request a fresh server-authoritative snapshot once per open, not once per rebuild.
         if (!snapshotRequested) {
             snapshotRequested = true;
             QuestNetwork.CHANNEL.sendToServer(new RequestJournalC2SPacket());
         }
+        addBookTabs(BookTab.JOURNAL);
+
+        if (GuiTheme.isCinematic()) {
+            buildCinematicToolbar();
+        } else {
+            searchBox = null;
+        }
+
         buildRows();
 
-        addBookTabs(BookTab.JOURNAL);
-        addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
-                .bounds(centerX() - 50, footerButtonY(), 100, 20)
-                .build());
+        if (GuiTheme.isCinematic()) {
+            int backW = 104;
+            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+                    .variant(CinematicButton.Variant.SECONDARY_BRONZE)
+                    .icon(CinematicTextures.Icon.CROSS)
+                    .bounds(centerX() - backW / 2, footerButtonY(), backW, 20)
+                    .build());
+            if (focusSearchAfterRebuild && searchBox != null) {
+                focusSearchAfterRebuild = false;
+                setFocused(searchBox.widget());
+            }
+        } else {
+            addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+                    .bounds(centerX() - 50, footerButtonY(), 100, 20)
+                    .build());
+        }
+    }
+
+    private void buildCinematicToolbar() {
+        int barX = wellLeft();
+        int barRight = wellRight();
+        int barW = Math.max(100, barRight - barX);
+        int fy = headerBandBottom() + 2;
+        int searchW = Math.max(70, Math.min(126, barW / 3));
+        boolean wasFocused = searchBox != null && searchBox.widget().isFocused();
+        searchBox = new CinematicSearchBox(this.font, barX, fy, searchW, 18,
+                Component.translatable("mcaquests.gui.journal.search_placeholder"),
+                searchQuery,
+                text -> {
+                    if (!searchQuery.equals(text)) {
+                        searchQuery = text;
+                        focusSearchAfterRebuild = true;
+                        rebuildWidgets();
+                    }
+                });
+        addRenderableWidget(searchBox.widget());
+        if (wasFocused) {
+            focusSearchAfterRebuild = true;
+        }
+
+        int fx = barX + searchW + 6;
+        for (HistoryFilter f : HistoryFilter.values()) {
+            Component label = Component.translatable(f.key);
+            int w = Math.min(82, Math.max(36, this.font.width(label) + 10));
+            if (fx + w > barRight) {
+                fy += 20;
+                fx = barX;
+            }
+            boolean selected = f == historyFilter;
+            addRenderableWidget(CinematicButton.create(label, b -> {
+                        historyFilter = f;
+                        rebuildWidgets();
+                    }).variant(selected ? CinematicButton.Variant.PRIMARY_CYAN
+                            : CinematicButton.Variant.COMPACT_CHIP)
+                    .bounds(fx, fy, w, 18)
+                    .build());
+            fx += w + 3;
+        }
     }
 
     @Override
     public void tick() {
-        // The journal is requested on open and arrives a tick or two later; the caches swap their list
-        // reference on update, so an identity check is a cheap, sufficient "the reply landed" signal.
+        super.tick();
+        if (searchBox != null) {
+            searchBox.widget().tick();
+        }
         if (renderedVillages != ClientJournalData.villages()
                 || renderedTitles != ClientJournalData.globalTitles()
-                || renderedArchive != ClientJournalData.archive()) {
+                || renderedArchive != ClientJournalData.archive()
+                || renderedOutcomes != ClientJournalData.outcomes()) {
+            boolean searchFocused = searchBox != null && searchBox.widget().isFocused();
             rebuildWidgets();
+            if (searchFocused && searchBox != null) {
+                setFocused(searchBox.widget());
+            }
         }
     }
 
-    /** Lays the whole page out in content space, and places the deeds links while doing it. */
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (searchBox != null && keyCode == GLFW.GLFW_KEY_SLASH && !hasFocusedTextInput()) {
+            setFocused(searchBox.widget());
+            return true;
+        }
+        if (searchBox != null && hasFocusedTextInput() && keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            setFocused(null);
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
     private void buildRows() {
         rows.clear();
         renderedVillages = ClientJournalData.villages();
         renderedTitles = ClientJournalData.globalTitles();
         renderedArchive = ClientJournalData.archive();
+        renderedOutcomes = ClientJournalData.outcomes();
 
         if (isEmpty()) {
             view.setContentHeight(0);
             return;
         }
 
-        rows.add(Row.heading(section("mcaquests.screen.journal.villages"), GuiTextures.ICON_VILLAGE));
-        if (renderedVillages.isEmpty()) {
-            rows.add(Row.of(dim("mcaquests.screen.journal.no_villages"), 4, Palette.SUBTITLE, 11));
-        }
-        for (JournalVillageEntry village : renderedVillages) {
-            Component nameLine = village.villageName().copy()
-                    .append(Component.literal("  ").append(village.currentTier())
-                            .withStyle(ChatFormatting.GOLD));
-            rows.add(new Row(nameLine, 0, Palette.TITLE, 11, null, null,
-                    ClientJournalData.reputationPresent() ? village : null, false));
-            Component repLine = village.nextThreshold() >= 0
-                    ? Component.translatable("mcaquests.screen.journal.rep_next",
-                            village.reputation(), village.nextTier(), village.nextThreshold())
-                    : Component.translatable("mcaquests.screen.journal.rep_max", village.reputation());
-            // The bar is derived entirely from numbers the packet already carried; a reputation of
-            // 63 toward 75 is a fact the player had to do arithmetic on before.
-            int[] bar = village.nextThreshold() > 0
-                    ? new int[]{village.reputation(), village.nextThreshold()}
-                    : null;
-            rows.add(new Row(repLine, 4, Palette.OBJECTIVE, bar != null ? 10 + BAR_ROW : 10,
-                    null, bar, null, false));
-            for (Component title : village.titles()) {
-                rows.add(Row.icon(title, 8, Palette.PLAYER_TITLE, 10, GuiTextures.ICON_TITLE));
+        boolean cinematic = GuiTheme.isCinematic();
+        String needle = cinematic && searchQuery != null ? searchQuery.trim().toLowerCase(Locale.ROOT) : "";
+        int headCol = uiHeadingColor();
+        int titleCol = uiTitleColor();
+        int textCol = uiTextColor();
+        int subCol = uiSubtitleColor();
+        int titleBadgeCol = cinematic ? CinematicPalette.PARCHMENT_INFO : Palette.PLAYER_TITLE;
+
+        if (!cinematic || historyFilter == HistoryFilter.ALL) {
+            List<JournalVillageEntry> villagesFiltered = renderedVillages.stream()
+                    .filter(v -> needle.isEmpty() || v.villageName().getString().toLowerCase(Locale.ROOT).contains(needle)
+                            || v.currentTier().getString().toLowerCase(Locale.ROOT).contains(needle))
+                    .toList();
+            if (!villagesFiltered.isEmpty() || needle.isEmpty()) {
+                rows.add(Row.heading(section("mcaquests.screen.journal.villages"),
+                        GuiTextures.ICON_VILLAGE, CinematicTextures.Icon.SETTLEMENT, headCol));
+                if (villagesFiltered.isEmpty()) {
+                    rows.add(Row.of(dim("mcaquests.screen.journal.no_villages"), 4, subCol, 11));
+                }
+                for (JournalVillageEntry village : villagesFiltered) {
+                    var tierText = Component.literal("  ").append(village.currentTier());
+                    Component styledTier = cinematic
+                            ? tierText.withStyle(s -> s.withColor(CinematicPalette.PARCHMENT_READY))
+                            : tierText.withStyle(ChatFormatting.GOLD);
+                    Component nameLine = village.villageName().copy().append(styledTier);
+                    rows.add(new Row(nameLine, 0, titleCol, 12, null, null, null,
+                            ClientJournalData.reputationPresent() ? village : null, false));
+                    Component repLine = village.nextThreshold() >= 0
+                            ? Component.translatable("mcaquests.screen.journal.rep_next",
+                                    village.reputation(), village.nextTier(), village.nextThreshold())
+                            : Component.translatable("mcaquests.screen.journal.rep_max", village.reputation());
+                    int[] bar = village.nextThreshold() > 0
+                            ? new int[]{village.reputation(), village.nextThreshold()}
+                            : null;
+                    rows.add(new Row(repLine, 4, textCol, bar != null ? 10 + BAR_ROW : 10,
+                            null, null, bar, null, false));
+                    for (Component title : village.titles()) {
+                        rows.add(Row.icon(title, 6, titleBadgeCol, 11,
+                                GuiTextures.ICON_TITLE, CinematicTextures.Icon.TITLE_STAR));
+                    }
+                    rows.add(Row.of(Component.empty(), 0, textCol, 4));
+                }
             }
-            rows.add(Row.of(Component.empty(), 0, Palette.TEXT, 4));
+
+            List<Component> titlesFiltered = renderedTitles.stream()
+                    .filter(t -> needle.isEmpty() || t.getString().toLowerCase(Locale.ROOT).contains(needle))
+                    .toList();
+            if (!titlesFiltered.isEmpty() || needle.isEmpty()) {
+                rows.add(Row.of(Component.empty(), 0, textCol, 4));
+                rows.add(Row.heading(section("mcaquests.screen.journal.titles"),
+                        GuiTextures.ICON_STAR, CinematicTextures.Icon.TITLE_STAR, headCol));
+                if (titlesFiltered.isEmpty()) {
+                    rows.add(Row.of(dim("mcaquests.screen.journal.no_titles"), 4, subCol, 11));
+                }
+                for (Component title : titlesFiltered) {
+                    rows.add(Row.icon(title, 6, titleBadgeCol, 11,
+                            GuiTextures.ICON_TITLE, CinematicTextures.Icon.TITLE_STAR));
+                }
+            }
         }
 
-        rows.add(Row.of(Component.empty(), 0, Palette.TEXT, 6));
-        rows.add(Row.heading(section("mcaquests.screen.journal.titles"), GuiTextures.ICON_STAR));
-        if (renderedTitles.isEmpty()) {
-            rows.add(Row.of(dim("mcaquests.screen.journal.no_titles"), 4, Palette.SUBTITLE, 11));
-        }
-        for (Component title : renderedTitles) {
-            rows.add(Row.icon(title, 8, Palette.PLAYER_TITLE, 10, GuiTextures.ICON_TITLE));
+        if (!cinematic || historyFilter == HistoryFilter.ALL || historyFilter == HistoryFilter.COMPLETED) {
+            List<JournalArchiveEntry> archiveFiltered = renderedArchive.stream()
+                    .filter(e -> needle.isEmpty() || e.questTitle().getString().toLowerCase(Locale.ROOT).contains(needle))
+                    .toList();
+            rows.add(Row.of(Component.empty(), 0, textCol, 4));
+            rows.add(Row.heading(section("mcaquests.screen.journal.archive"),
+                    GuiTextures.ICON_BOOK, CinematicTextures.Icon.READY_STAR, headCol));
+            if (archiveFiltered.isEmpty()) {
+                rows.add(Row.of(dim("mcaquests.screen.journal.no_archive"), 4, subCol, 11));
+            }
+            for (JournalArchiveEntry entry : archiveFiltered) {
+                var multText = Component.literal("  x" + entry.count());
+                Component styledMult = cinematic
+                        ? multText.withStyle(s -> s.withColor(CinematicPalette.PARCHMENT_INK_MUTED))
+                        : multText.withStyle(ChatFormatting.DARK_GRAY);
+                Component line = entry.count() > 1
+                        ? entry.questTitle().copy().append(styledMult)
+                        : entry.questTitle();
+                rows.add(Row.icon(line, 6, cinematic ? CinematicPalette.PARCHMENT_READY : Palette.OBJECTIVE,
+                        11, GuiTextures.ICON_CHECK, CinematicTextures.Icon.BOX_CHECKED));
+            }
         }
 
-        rows.add(Row.of(Component.empty(), 0, Palette.TEXT, 6));
-        rows.add(Row.heading(section("mcaquests.screen.journal.archive"), GuiTextures.ICON_BOOK));
-        if (renderedArchive.isEmpty()) {
-            rows.add(Row.of(dim("mcaquests.screen.journal.no_archive"), 4, Palette.SUBTITLE, 11));
-        }
-        for (JournalArchiveEntry entry : renderedArchive) {
-            Component line = entry.count() > 1
-                    ? entry.questTitle().copy().append(Component.literal("  x" + entry.count())
-                            .withStyle(ChatFormatting.DARK_GRAY))
-                    : entry.questTitle();
-            rows.add(Row.icon(line, 8, Palette.OBJECTIVE, 10, GuiTextures.ICON_CHECK));
+        if (cinematic && historyFilter != HistoryFilter.COMPLETED) {
+            List<JournalOutcomeEntry> outcomesFiltered = renderedOutcomes.stream()
+                    .filter(o -> matchesOutcomeFilter(o) && (needle.isEmpty()
+                            || o.questTitle().getString().toLowerCase(Locale.ROOT).contains(needle)))
+                    .toList();
+            rows.add(Row.of(Component.empty(), 0, textCol, 4));
+            rows.add(Row.heading(section("mcaquests.gui.cinematic.section.history"),
+                    GuiTextures.ICON_SCROLL, CinematicTextures.Icon.PAUSED, headCol));
+            if (outcomesFiltered.isEmpty()) {
+                rows.add(Row.of(dim("mcaquests.gui.journal.outcomes_empty"), 4, subCol, 11));
+            }
+            for (JournalOutcomeEntry entry : outcomesFiltered) {
+                String tagKey = switch (entry.outcome()) {
+                    case FAILED -> "mcaquests.gui.journal.outcome.failed";
+                    case ABANDONED -> "mcaquests.gui.journal.outcome.abandoned";
+                    case DECLINED -> "mcaquests.gui.journal.outcome.declined";
+                    case COMPLETED -> "mcaquests.gui.journal.outcome_filter.completed";
+                };
+                int col = switch (entry.outcome()) {
+                    case FAILED -> CinematicPalette.PARCHMENT_URGENT;
+                    case ABANDONED -> CinematicPalette.PARCHMENT_WARNING;
+                    case DECLINED, COMPLETED -> CinematicPalette.PARCHMENT_INK_MUTED;
+                };
+                CinematicTextures.Icon icon = switch (entry.outcome()) {
+                    case FAILED -> CinematicTextures.Icon.BOX_FAILED;
+                    case ABANDONED -> CinematicTextures.Icon.CROSS;
+                    case DECLINED, COMPLETED -> CinematicTextures.Icon.PAUSED;
+                };
+                Component line = entry.questTitle().copy()
+                        .append(Component.literal(" - "))
+                        .append(Component.translatable(tagKey, entry.count()));
+                rows.add(Row.icon(line, 6, col, 11, GuiTextures.ICON_SCROLL, icon));
+            }
         }
 
         int y = 0;
         for (Row row : rows) {
             if (row.deeds() != null) {
-                IconButton link = IconButton.of(contentRight() - DEEDS_W - 2, view.screenY(y),
-                        GuiTextures.ICON_REPUTATION,
-                        Component.translatable("mcaquests.screen.journal.view_deeds"),
-                        Component.translatable("mcaquests.screen.journal.view_deeds"),
-                        b -> openDeeds(row.deeds()));
-                link.setWidth(DEEDS_W);
-                link.setHeight(12);
-                addScrolledWidget(link, y, 12);
+                if (cinematic) {
+                    CinematicButton link = CinematicButton.create(Component.empty(), b -> openDeeds(row.deeds()))
+                            .variant(CinematicButton.Variant.COMPACT_CHIP)
+                            .icon(CinematicTextures.Icon.REPUTATION)
+                            .bounds(contentRight() - 18, view.screenY(y), 16, 14)
+                            .tooltip(Component.translatable("mcaquests.screen.journal.view_deeds"))
+                            .build();
+                    addScrolledWidget(link, y, 14);
+                } else {
+                    IconButton link = IconButton.of(contentRight() - DEEDS_W - 2, view.screenY(y),
+                            GuiTextures.ICON_REPUTATION,
+                            Component.translatable("mcaquests.screen.journal.view_deeds"),
+                            Component.translatable("mcaquests.screen.journal.view_deeds"),
+                            b -> openDeeds(row.deeds()));
+                    link.setWidth(DEEDS_W);
+                    link.setHeight(12);
+                    addScrolledWidget(link, y, 12);
+                }
             }
             y += rowHeight(row);
         }
         view.setContentHeight(y);
     }
 
+    private boolean matchesOutcomeFilter(JournalOutcomeEntry entry) {
+        return switch (historyFilter) {
+            case ALL -> true;
+            case FAILED -> entry.outcome() == QuestHistory.Outcome.FAILED;
+            case ABANDONED -> entry.outcome() == QuestHistory.Outcome.ABANDONED;
+            case DECLINED -> entry.outcome() == QuestHistory.Outcome.DECLINED;
+            case COMPLETED -> false;
+        };
+    }
+
     private void openDeeds(JournalVillageEntry village) {
-        // The server validates the address before opening anything (§29.7); Reputation's screen
-        // arrives with this journal as its parent, so Back returns here.
         QuestNetwork.CHANNEL.sendToServer(
                 new OpenStandingC2SPacket(village.dimension(), village.villageId()));
     }
@@ -211,13 +420,17 @@ public class JournalScreen extends McaQuestsScreen {
     private boolean isEmpty() {
         return ClientJournalData.villages().isEmpty()
                 && ClientJournalData.globalTitles().isEmpty()
-                && ClientJournalData.archive().isEmpty();
+                && ClientJournalData.archive().isEmpty()
+                && ClientJournalData.outcomes().isEmpty();
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(graphics);
         renderPanel(graphics);
+        if (searchBox != null) {
+            searchBox.renderChrome(graphics, cinematicAlpha(partialTick));
+        }
 
         if (rows.isEmpty()) {
             renderEmptyState(graphics, Component.translatable("mcaquests.screen.journal.empty"));
@@ -226,7 +439,6 @@ public class JournalScreen extends McaQuestsScreen {
         }
 
         applyScrolledVisibility();
-
         beginContentClip(graphics);
         int y = 0;
         for (Row row : rows) {
@@ -239,36 +451,69 @@ public class JournalScreen extends McaQuestsScreen {
     }
 
     private void renderRow(GuiGraphics graphics, Row row, int contentY) {
+        boolean cinematic = GuiTheme.isCinematic();
         int screenY = view.screenY(contentY);
-        int x = contentLeft() + row.indent();
-        if (row.icon() != null) {
-            Panel.icon(graphics, row.icon(), x - 14, screenY - 4);
+        int baseX = contentLeft() + row.indent();
+        if (row.heading()) {
+            if (cinematic) {
+                CinematicPrimitives.drawSectionRibbon(graphics, this.font, contentLeft(), screenY, contentWidth(),
+                        row.cinematicIcon(), row.text(), cinematicAlpha());
+                return;
+            }
+            // Fix icon clipping inside well scissor: draw icon inside contentLeft() + 2, text at + 18.
+            int textX = baseX;
+            if (row.icon() != null) {
+                Panel.icon(graphics, row.icon(), baseX + 1, screenY - 3);
+                textX += ICON_COL_W + 2;
+            }
+            if (!row.text().getString().isEmpty()) {
+                CardText.draw(graphics, this.font, row.text(), textX, screenY,
+                        Math.max(20, rowWidth(row) - (textX - baseX)), row.colour());
+            }
+            Panel.divider(graphics, contentLeft(), screenY + textHeight(row), contentWidth());
+            return;
         }
+
+        int textX = baseX;
+        if (cinematic && row.cinematicIcon() != null) {
+            CinematicNineSlice.blitIcon(graphics, row.cinematicIcon(), baseX + 1, screenY, 10, cinematicAlpha());
+            textX += 13;
+        } else if (row.icon() != null) {
+            Panel.icon(graphics, row.icon(), baseX + 1, screenY - 4);
+            textX += ICON_COL_W + 2;
+        }
+        int drawW = Math.max(20, rowWidth(row) - (textX - baseX));
         if (!row.text().getString().isEmpty()) {
-            CardText.draw(graphics, this.font, row.text(), x, screenY,
-                    rowWidth(row),
-                    row.colour());
+            CardText.draw(graphics, this.font, row.text(), textX, screenY, drawW, row.colour());
         }
         if (row.bar() != null) {
-            Panel.bar(graphics, x, screenY + textHeight(row) + 2, wrapWidth() - row.indent() - 8,
-                    row.bar()[0], row.bar()[1], GuiTextures.BAR_GREEN);
-        }
-        if (row.heading()) {
-            Panel.divider(graphics, contentLeft(), screenY + textHeight(row), contentWidth());
+            if (cinematic) {
+                CinematicPrimitives.drawProgressBar(graphics, textX, screenY + textHeight(row) + 2,
+                        Math.max(20, wrapWidth() - (textX - contentLeft()) - 8),
+                        row.bar()[0], row.bar()[1], CinematicTextures.BAR_EMERALD, cinematicAlpha());
+            } else {
+                Panel.bar(graphics, textX, screenY + textHeight(row) + 2,
+                        Math.max(20, wrapWidth() - (textX - contentLeft()) - 8),
+                        row.bar()[0], row.bar()[1], GuiTextures.BAR_GREEN);
+            }
         }
     }
 
     private int rowWidth(Row row) {
-        return Math.max(1, wrapWidth() - row.indent() - (row.deeds() != null ? DEEDS_W + 4 : 0));
+        return Math.max(1, wrapWidth() - row.indent() - (row.deeds() != null ? DEEDS_W + 6 : 0));
     }
 
     private int textHeight(Row row) {
-        return row.text().getString().isEmpty() ? 0 : CardText.height(this.font, row.text(), rowWidth(row));
+        if (row.text().getString().isEmpty()) {
+            return 0;
+        }
+        int iconOffset = (!GuiTheme.isCinematic() && row.icon() != null) ? (ICON_COL_W + 2)
+                : (GuiTheme.isCinematic() && !row.heading() && row.cinematicIcon() != null) ? 13 : 0;
+        return CardText.height(this.font, row.text(), Math.max(20, rowWidth(row) - iconOffset));
     }
 
-    /** Keep wrapped translations, datapack titles, bars and following controls in distinct rows. */
     private int rowHeight(Row row) {
-        int decoration = row.bar() != null ? BAR_ROW + 2 : row.heading() ? 3 : 1;
+        int decoration = row.bar() != null ? BAR_ROW + 2 : row.heading() ? 4 : 1;
         return Math.max(row.height(), textHeight(row) + decoration);
     }
 
@@ -277,6 +522,9 @@ public class JournalScreen extends McaQuestsScreen {
     }
 
     private Component dim(String key) {
-        return Component.translatable(key).withStyle(ChatFormatting.GRAY);
+        var text = Component.translatable(key);
+        return GuiTheme.isCinematic()
+                ? text.withStyle(s -> s.withColor(CinematicPalette.PARCHMENT_INK_MUTED))
+                : text.withStyle(ChatFormatting.GRAY);
     }
 }

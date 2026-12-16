@@ -2,6 +2,7 @@ package dev.otectus.mcaquests.state;
 
 import dev.otectus.mcaquests.quest.reward.QuestReward;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -27,20 +28,31 @@ import java.util.UUID;
  */
 public record HeldQuestReward(ResourceLocation questId, Optional<UUID> instance, int rewardIndex,
                               String rewardType, String fingerprint, OptionalInt frozen, long gameTime,
-                              String error, Optional<QuestReward.RewardContext> context) {
+                              String error, Optional<QuestReward.RewardContext> context,
+                              Optional<String> frozenItem) {
 
     /** Most held rewards kept per player; the oldest is dropped past this. */
     public static final int MAX_PER_PLAYER = 64;
 
     public HeldQuestReward {
         context = context == null ? Optional.empty() : context;
+        frozenItem = frozenItem == null ? Optional.empty() : frozenItem;
     }
 
-    /** The 1.7.0 shape, with no giver context. */
+    /** The 1.7.0 shape, with no giver context or frozen currency item. */
     public HeldQuestReward(ResourceLocation questId, Optional<UUID> instance, int rewardIndex,
                            String rewardType, String fingerprint, OptionalInt frozen, long gameTime,
                            String error) {
-        this(questId, instance, rewardIndex, rewardType, fingerprint, frozen, gameTime, error, Optional.empty());
+        this(questId, instance, rewardIndex, rewardType, fingerprint, frozen, gameTime, error,
+                Optional.empty(), Optional.empty());
+    }
+
+    /** The 1.7.1 shape, with giver context and no frozen currency item snapshot. */
+    public HeldQuestReward(ResourceLocation questId, Optional<UUID> instance, int rewardIndex,
+                           String rewardType, String fingerprint, OptionalInt frozen, long gameTime,
+                           String error, Optional<QuestReward.RewardContext> context) {
+        this(questId, instance, rewardIndex, rewardType, fingerprint, frozen, gameTime, error,
+                context, Optional.empty());
     }
 
     public CompoundTag save() {
@@ -61,6 +73,7 @@ public record HeldQuestReward(ResourceLocation questId, Optional<UUID> instance,
             giver.villageId().ifPresent(village -> saved.putInt("village", village));
             tag.put("context", saved);
         });
+        frozenItem.ifPresent(item -> tag.putString("frozen_item", item));
         return tag;
     }
 
@@ -70,10 +83,13 @@ public record HeldQuestReward(ResourceLocation questId, Optional<UUID> instance,
             return Optional.empty();
         }
         Optional<UUID> instance = tag.hasUUID("instance") ? Optional.of(tag.getUUID("instance")) : Optional.empty();
+        Optional<String> frozenItem = tag.contains("frozen_item", Tag.TAG_STRING)
+                ? Optional.of(tag.getString("frozen_item")) : Optional.empty();
         return Optional.of(new HeldQuestReward(quest, instance,
                 tag.getInt("index"), tag.getString("type"), tag.getString("fingerprint"),
                 tag.contains("frozen") ? OptionalInt.of(tag.getInt("frozen")) : OptionalInt.empty(),
-                tag.getLong("time"), tag.getString("error"), loadContext(tag.getCompound("context"), quest, instance)));
+                tag.getLong("time"), tag.getString("error"),
+                loadContext(tag.getCompound("context"), quest, instance), frozenItem));
     }
 
     /** A saved context, or empty when there is none or it cannot be read; the reward stays retryable either way. */

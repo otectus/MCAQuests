@@ -11,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 
@@ -119,6 +120,35 @@ class FrozenRewardTest {
             legacy.remove("frozen_rewards");
             ActiveQuest loaded = ActiveQuest.load(legacy);
             assertEquals(OptionalInt.empty(), loaded.frozenReward(0));
+            assertEquals(Optional.empty(), loaded.frozenRewardItem(0));
+        }
+
+        @Test
+        @DisplayName("currency amount and item freeze atomically and survive save/reload")
+        void currencyItemAndAmountFreezeAtomically() {
+            ActiveQuest active = quest();
+            active.freezeCurrencyReward(0, 6, Optional.of("numismaticoverhaul:gold_coin"));
+            active.freezeCurrencyReward(0, 99, Optional.of("minecraft:emerald"));
+            active.freezeReward(0, 88);
+
+            assertEquals(OptionalInt.of(6), active.frozenReward(0));
+            assertEquals(Optional.of("numismaticoverhaul:gold_coin"), active.frozenRewardItem(0));
+
+            ActiveQuest reloaded = ActiveQuest.load(active.save());
+            assertEquals(OptionalInt.of(6), reloaded.frozenReward(0));
+            assertEquals(Optional.of("numismaticoverhaul:gold_coin"), reloaded.frozenRewardItem(0));
+            assertFalse(quest().save().contains("frozen_reward_items"),
+                    "quests without frozen currency items write no frozen_reward_items key");
+        }
+
+        @Test
+        @DisplayName("a skipped currency freeze persists empty string distinctly from legacy absent")
+        void skippedOutcomeDistinguishedFromLegacy() {
+            ActiveQuest skipped = quest();
+            skipped.freezeCurrencyReward(0, 0, Optional.empty());
+            ActiveQuest reloaded = ActiveQuest.load(skipped.save());
+            assertEquals(OptionalInt.of(0), reloaded.frozenReward(0));
+            assertEquals(Optional.of(""), reloaded.frozenRewardItem(0));
         }
     }
 
@@ -166,6 +196,23 @@ class FrozenRewardTest {
         @DisplayName("a project with no randomized reward writes no extra NBT")
         void nothingFrozenWritesNothing() {
             assertFalse(project().save().contains("frozen_rewards"));
+            assertFalse(project().save().contains("frozen_reward_items"));
+        }
+
+        @Test
+        @DisplayName("project currency item snapshot freezes once and survives reload")
+        void currencyItemFreezesOnceForPhase() {
+            ProjectState state = project();
+            state.freezeCurrencyReward(0, 1, 5, Optional.of("numismaticoverhaul:silver_coin"));
+            state.freezeCurrencyReward(0, 1, 12, Optional.of("minecraft:emerald"));
+            state.freezeCurrencyReward(1, 0, 0, Optional.empty());
+
+            ProjectState reloaded = ProjectState.load(state.save());
+            assertEquals(OptionalInt.of(5), reloaded.frozenReward(0, 1));
+            assertEquals(Optional.of("numismaticoverhaul:silver_coin"), reloaded.frozenRewardItem(0, 1));
+            assertEquals(OptionalInt.of(0), reloaded.frozenReward(1, 0));
+            assertEquals(Optional.of(""), reloaded.frozenRewardItem(1, 0));
+            assertEquals(Optional.empty(), reloaded.frozenRewardItem(2, 0));
         }
     }
 }

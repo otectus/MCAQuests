@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -59,6 +60,8 @@ public final class ProjectState {
      * online at the time. Absent on pre-1.1.0 saves and on projects with no randomized reward.
      */
     private final Map<String, Integer> frozenRewards = new HashMap<>();
+    /** Resolved currency item ids frozen alongside {@link #frozenRewards}, keyed by {@code "<phase>:<rewardIndex>"}. */
+    private final Map<String, String> frozenRewardItems = new HashMap<>();
     /**
      * The anchor radius this instance was created with, frozen so a later change to
      * {@code defaultScopeFallbackRadius} cannot silently resize a village's build area (1.7.0). Empty on
@@ -347,6 +350,26 @@ public final class ProjectState {
         return value == null ? OptionalInt.empty() : OptionalInt.of(value);
     }
 
+    /**
+     * Atomically freezes both the rolled currency amount and its resolved item id (or empty for a
+     * skipped reward under {@code currencyFallback = DISABLE}). First writer wins.
+     */
+    public void freezeCurrencyReward(int phase, int rewardIndex, int amount, Optional<String> resolvedItemId) {
+        String key = phase + ":" + rewardIndex;
+        if (!frozenRewards.containsKey(key)) {
+            frozenRewards.put(key, amount);
+            frozenRewardItems.put(key, resolvedItemId == null ? "" : resolvedItemId.orElse(""));
+        }
+    }
+
+    /**
+     * The frozen item snapshot for one phase reward: {@code Optional.empty()} when absent (legacy save),
+     * {@code Optional.of("")} when frozen as skipped, or the canonical item id.
+     */
+    public Optional<String> frozenRewardItem(int phase, int rewardIndex) {
+        return Optional.ofNullable(frozenRewardItems.get(phase + ":" + rewardIndex));
+    }
+
     /** Every player who has contributed to any objective of the current phase. */
     public Set<UUID> currentPhaseContributors() {
         Set<UUID> out = new LinkedHashSet<>();
@@ -393,6 +416,11 @@ public final class ProjectState {
             CompoundTag frozen = new CompoundTag();
             frozenRewards.forEach(frozen::putInt);
             tag.put("frozen_rewards", frozen);
+        }
+        if (!frozenRewardItems.isEmpty()) {
+            CompoundTag frozenItems = new CompoundTag();
+            frozenRewardItems.forEach(frozenItems::putString);
+            tag.put("frozen_reward_items", frozenItems);
         }
         anchorRadius.ifPresent(radius -> tag.putInt("anchor_radius", radius));
         if (revision != 0L) { tag.putLong("revision", revision); }
@@ -460,6 +488,10 @@ public final class ProjectState {
         if (tag.contains("frozen_rewards", Tag.TAG_COMPOUND)) {
             CompoundTag frozen = tag.getCompound("frozen_rewards");
             frozen.getAllKeys().forEach(key -> state.frozenRewards.put(key, frozen.getInt(key)));
+        }
+        if (tag.contains("frozen_reward_items", Tag.TAG_COMPOUND)) {
+            CompoundTag frozenItems = tag.getCompound("frozen_reward_items");
+            frozenItems.getAllKeys().forEach(key -> state.frozenRewardItems.put(key, frozenItems.getString(key)));
         }
         if (tag.contains("anchor_radius", Tag.TAG_INT)) { state.anchorRadius = OptionalInt.of(tag.getInt("anchor_radius")); }
         state.revision = tag.getLong("revision");

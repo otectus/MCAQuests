@@ -57,12 +57,43 @@ public final class DeliveryRecipientResolver {
         if (objective instanceof DeliverToVillagerObjective deliver) {
             Optional<Boolean> byIdentity = identityVerdict(deliver.recipient(), progress.targetUuid(),
                     active.villagerUuid(), candidate.getUUID());
-            return byIdentity.orElseGet(() -> ObjectiveSupport.matchesLocked(deliver.recipient(), candidate,
-                    player, active, progress, level));
+            if (byIdentity.orElseGet(() -> ObjectiveSupport.matchesLocked(deliver.recipient(), candidate,
+                    player, active, progress, level))) {
+                return true;
+            }
+            return isAuthorizedDeputy(level, active, candidate.getUUID());
         }
         if (objective instanceof ItemDeliveryObjective) {
             return candidate.getUUID().equals(active.villagerUuid())
-                    || QuestManager.canTurnInAt(active, def, candidate);
+                    || QuestManager.canTurnInAt(active, def, candidate)
+                    || isAuthorizedDeputy(level, active, candidate.getUUID());
+        }
+        return false;
+    }
+
+    private static boolean isAuthorizedDeputy(ServerLevel level, ActiveQuest active, UUID candidateUuid) {
+        if (level == null || active == null || candidateUuid == null) {
+            return false;
+        }
+        UUID oppId = active.opportunityId();
+        if (oppId == null) {
+            return false;
+        }
+        var oppOpt = dev.otectus.mcaquests.narrative.opportunity.OpportunitySavedData.get(level.getServer())
+                .get(oppId);
+        if (oppOpt.isEmpty()) {
+            return false;
+        }
+        var opp = oppOpt.get();
+        if (candidateUuid.equals(opp.deputyReceiverId())) {
+            return true;
+        }
+        String orderId = opp.orderId();
+        if (orderId != null && !orderId.isBlank()) {
+            return dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.get(level.getServer())
+                    .order(orderId)
+                    .map(o -> candidateUuid.equals(o.deputyReceiverId()))
+                    .orElse(false);
         }
         return false;
     }

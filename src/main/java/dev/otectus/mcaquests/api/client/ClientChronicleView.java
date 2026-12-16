@@ -21,7 +21,7 @@ public record ClientChronicleView(
         String sourceModId) {
 
     public boolean isFact() {
-        return "confirmed_fact".equals(reliability);
+        return "confirmed_fact".equals(reliability) || "witnessed_account".equals(reliability);
     }
 
     public boolean isRumor() {

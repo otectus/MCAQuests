@@ -1,0 +1,86 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/trader/trader_caravan_escort_sweep",
+  "weight": 4,
+  "category": "combat",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 36000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_trader_caravan_escort_sweep.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_trader_caravan_escort_sweep.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_trader_caravan_escort_sweep.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_trader_caravan_escort_sweep.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_trader_caravan_escort_sweep.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_trader_caravan_escort_sweep.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_trader_caravan_escort_sweep.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:zombie",
+      "count": 6
+    },
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:spider",
+      "count": 4
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:lead",
+      "count": 2
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:golden_carrot",
+      "count": 4
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 45
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "wandering_trader"
+        ]
+      }
+    ]
+  },
+  "turn_in": {
+    "mode": "self_complete"
+  }
+}

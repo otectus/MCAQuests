@@ -1,0 +1,90 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/branching/followup_reformed_informant",
+  "weight": 5,
+  "category": "defense",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true,
+    "professions": [
+      "mca:guard"
+    ]
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_followup_reformed_informant.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_followup_reformed_informant.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_followup_reformed_informant.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_followup_reformed_informant.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_followup_reformed_informant.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_followup_reformed_informant.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_followup_reformed_informant.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:surrender_mob",
+      "tag": "minecraft:raiders",
+      "archetypes": [
+        "pillager",
+        "illager_warrior",
+        "illager_caster",
+        "illager_artificer"
+      ],
+      "count": 2
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 65
+    },
+    {
+      "type": "mcaquests:village_reputation",
+      "amount": 10
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 12
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "surrender_api"
+      },
+      {
+        "any_of": [
+          {
+            "type": "mcaquests:knowledge_flag",
+            "flag": "mcaquests:captain_redeemed"
+          },
+          {
+            "type": "mcaquests:knowledge_flag",
+            "flag": "mcaquests:captain_spared"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/redemption/reintegrate_welcome",
+  "weight": 5,
+  "category": "chain",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true,
+    "professions": [
+      "minecraft:cleric",
+      "minecraft:librarian"
+    ]
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_reintegrate_welcome.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_reintegrate_welcome.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_reintegrate_welcome.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_reintegrate_welcome.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_reintegrate_welcome.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_reintegrate_welcome.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_reintegrate_welcome.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:talk_to_profession",
+      "profession": "minecraft:cleric",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:cake",
+      "count": 1,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 65
+    },
+    {
+      "type": "mcaquests:village_reputation",
+      "amount": 15
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 12
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "surrender_api"
+      },
+      {
+        "type": "mcaquests:knowledge_flag",
+        "flag": "mcaquests:has_redeemed_outlaw"
+      }
+    ]
+  },
+  "chain": {
+    "chain": "second_chances",
+    "stage": 3,
+    "stage_total": 3,
+    "relationship_arc": {
+      "translate": "mcaquests.quest.mobcompat_second_chances.chain.arc"
+    },
+    "chapter": {
+      "translate": "mcaquests.quest.mobcompat_reintegrate_welcome.chain.chapter"
+    },
+    "prerequisites": [
+      "mcaquests:compat/mobcompat/redemption/rehabilitate_shelter"
+    ]
+  }
+}

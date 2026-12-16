@@ -11,6 +11,7 @@ import dev.otectus.mcaquests.quest.condition.composite.NotCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.AdvancementCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.AgeGroupCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.ApprenticeshipCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.AudienceStandingCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.BiomeCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalAllegianceCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalInterregnumCondition;
@@ -29,12 +30,14 @@ import dev.otectus.mcaquests.quest.condition.leaf.HasHomeCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.HealthBelowCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.HeartsCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.KnowledgeFlagCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.MobCompatCharacterCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadAvailableCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadBuildingCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadProfessionTrackCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadSkillCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadSpiritCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadValueCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.VerbUnlockedCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.InfectedCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.InstitutionalServiceAvailableCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.IsFamilyMemberCondition;
@@ -182,6 +185,10 @@ public final class ConditionTypes {
     // v0.7.0 — named reputation tier gate over the same per-village reputation.
     public static final QuestConditionType<ReputationTierCondition> REPUTATION_TIER = register("reputation_tier", ReputationTierCondition.CODEC);
 
+    // 2.0.0 — Six-audience standing gate (Runecraft §08).
+    public static final QuestConditionType<AudienceStandingCondition> AUDIENCE_STANDING =
+            register("audience_standing", AudienceStandingCondition.CODEC);
+
     // Distance gate for lead-style escorts and "out after dark" content (pair with time:NIGHT via any_of).
     public static final QuestConditionType<GiverDistanceFromVillageCondition> GIVER_DISTANCE_FROM_VILLAGE =
             register("giver_distance_from_village", GiverDistanceFromVillageCondition.CODEC);
@@ -252,6 +259,10 @@ public final class ConditionTypes {
             register("apprenticeship", ApprenticeshipCondition.CODEC);
     public static final QuestConditionType<NpcMotivationCondition> NPC_MOTIVATION =
             register("npc_motivation", NpcMotivationCondition.CODEC);
+    public static final QuestConditionType<VerbUnlockedCondition> VERB_UNLOCKED =
+            register("verb_unlocked", VerbUnlockedCondition.CODEC);
+    public static final QuestConditionType<MobCompatCharacterCondition> MOBCOMPAT_CHARACTER =
+            register("mobcompat_character", MobCompatCharacterCondition.CODEC);
 
     public static final Codec<QuestConditionType<?>> TYPE_CODEC = ResourceLocation.CODEC.flatXmap(
             id -> {

@@ -1,5 +1,6 @@
 package dev.otectus.mcaquests;
 
+import com.electronwill.nightconfig.core.CommentedConfig;
 import com.mojang.logging.LogUtils;
 import dev.otectus.mcaquests.network.QuestNetwork;
 import dev.otectus.mcaquests.project.objective.ProjectObjectiveTypes;
@@ -8,11 +9,13 @@ import dev.otectus.mcaquests.quest.objective.ObjectiveTypes;
 import dev.otectus.mcaquests.quest.reward.RewardTypes;
 import dev.otectus.mcaquests.quest.situation.SituationTriggerTypes;
 import dev.otectus.mcaquests.state.QuestCapabilities;
+import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.slf4j.Logger;
@@ -59,7 +62,11 @@ public final class McaQuests {
         }
 
         final IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        dev.otectus.mcaquests.block.ModBlocks.register(modBus);
+        dev.otectus.mcaquests.sound.ModSounds.register(modBus);
         modBus.addListener(this::onCommonSetup);
+        modBus.addListener(this::onConfigLoading);
+        modBus.addListener(this::onConfigReloading);
         modBus.addListener(QuestCapabilities::onRegisterCapabilities);
 
         LOGGER.info("MCA: Quests initialising (mod id '{}')", MOD_ID);
@@ -103,5 +110,45 @@ public final class McaQuests {
         event.enqueueWork(dev.otectus.mcaquests.compat.runic.RunicGodsCompat::init);
         event.enqueueWork(dev.otectus.mcaquests.compat.runic.RpgLoreCompat::init);
         event.enqueueWork(dev.otectus.mcaquests.compat.immersive.ImmersiveCraftingCompat::init);
+    }
+
+    private void onConfigLoading(ModConfigEvent.Loading event) {
+        canonicalizeEnums(event.getConfig());
+        resetCurrencyCacheOnCommon(event.getConfig());
+    }
+
+    private void onConfigReloading(ModConfigEvent.Reloading event) {
+        canonicalizeEnums(event.getConfig());
+        resetCurrencyCacheOnCommon(event.getConfig());
+    }
+
+    private static void resetCurrencyCacheOnCommon(ModConfig config) {
+        if (config != null && MOD_ID.equals(config.getModId()) && config.getType() == ModConfig.Type.COMMON) {
+            dev.otectus.mcaquests.quest.reward.CurrencyProvider.resetCache();
+        }
+    }
+
+    private static void canonicalizeEnums(ModConfig config) {
+        if (config == null || !MOD_ID.equals(config.getModId())) {
+            return;
+        }
+        if (!(config.getSpec() instanceof ForgeConfigSpec spec)) {
+            return;
+        }
+        try {
+            CommentedConfig data = config.getConfigData();
+            if (data == null) {
+                return;
+            }
+            int rewritten = McaQuestsConfig.canonicalizeEnumValues(spec.getSpec(), data);
+            if (rewritten > 0) {
+                LOGGER.debug("[MCA: Quests] Normalised {} enum value(s) in {} to their constant names",
+                        rewritten, config.getFileName());
+            }
+        } catch (Throwable t) {
+            LOGGER.warn("[MCA: Quests] Could not normalise enum values in {}; "
+                    + "settings still apply, though a config editor may warn until restart",
+                    config.getFileName(), t);
+        }
     }
 }

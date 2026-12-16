@@ -1,0 +1,134 @@
+{
+  "format_version": 1,
+  "state": "greeting",
+  "priority": 20,
+  "lines": [
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "pillager",
+          "illager_warrior",
+          "illager_caster",
+          "illager_artificer",
+          "witch"
+        ],
+        "redeemed": true
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.redeemed_outlaw"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "pillager",
+          "illager_warrior",
+          "illager_caster",
+          "illager_artificer"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.illager"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "witch"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.witch"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "ribbit"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.ribbit"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "guard_ribbit"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.guard_ribbit"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "kobold"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.kobold"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "dwarf"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.dwarf"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "goblin"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.goblin"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "sea_dweller"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.sea_dweller"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "wandering_trader"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.wandering_trader"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "wandering_winemaker"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.wandering_winemaker"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "irons_wizard"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.irons_wizard"
+    },
+    {
+      "when": {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "guard_villager",
+          "recruit",
+          "worker"
+        ]
+      },
+      "translate": "mcaquests.voice.mobcompat.greeting.service"
+    }
+  ]
+}

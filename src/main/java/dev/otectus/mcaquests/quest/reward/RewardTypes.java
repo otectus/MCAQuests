@@ -134,6 +134,9 @@ public final class RewardTypes {
     public static final QuestRewardType<DivineFavorReward> DIVINE_FAVOR =
             register(new ResourceLocation(McaQuests.MOD_ID, "divine_favor"),
                     DivineFavorReward.CODEC);
+    public static final QuestRewardType<AudienceStandingReward> AUDIENCE_STANDING =
+            register(new ResourceLocation(McaQuests.MOD_ID, "audience_standing"),
+                    AudienceStandingReward.CODEC);
 
     public static final Codec<QuestRewardType<?>> TYPE_CODEC = ResourceLocation.CODEC.flatXmap(
             id -> {

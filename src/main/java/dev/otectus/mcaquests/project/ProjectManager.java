@@ -5,6 +5,7 @@ import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.compat.TownsteadContentGate;
 import dev.otectus.mcaquests.compat.TownsteadCounters;
+import dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge;
 import dev.otectus.mcaquests.network.ProjectCard;
 import dev.otectus.mcaquests.network.ProjectLogSyncS2CPacket;
 import dev.otectus.mcaquests.network.ProjectMenuDataS2CPacket;
@@ -344,7 +345,7 @@ public final class ProjectManager {
         Component dialogue = phase.dialogueOr(status == ProjectMenuStatus.OFFER ? "offer" : "in_progress", def.displayTitle());
         return new ProjectCard(def.id(), def.displayTitle(), scopeLabel(def),
                 sponsorLabel(def, villager, scope, state), phaseLabel(def, phaseIdx), dialogue,
-                objectiveLines(player, def, state, phaseIdx), rewardLines(phase), status,
+                objectiveLines(player, def, state, phaseIdx), rewardLines(phase, state, phaseIdx), status,
                 state == null ? "" : state.key().asString(), state == null ? 0L : state.revision(),
                 state != null && !state.status().isTerminal() && hasPositionalWork(def, phaseIdx)
                         && dev.otectus.mcaquests.quest.guidance.ObjectiveGuides.mostExplicitReveal()
@@ -429,10 +430,25 @@ public final class ProjectManager {
         return lines;
     }
 
-    private static List<Component> rewardLines(ProjectPhase phase) {
+    static List<Component> rewardLines(ProjectPhase phase, @Nullable ProjectState state, int phaseIdx) {
         List<Component> lines = new ArrayList<>();
-        for (SharedReward reward : phase.rewards()) {
-            lines.add(Component.empty().append(reward.reward().describe())
+        List<SharedReward> rewards = phase.rewards();
+        for (int ri = 0; ri < rewards.size(); ri++) {
+            SharedReward reward = rewards.get(ri);
+            Component line;
+            if (reward.reward() instanceof dev.otectus.mcaquests.quest.reward.CurrencyReward currency) {
+                OptionalInt frozen = state == null ? OptionalInt.empty() : state.frozenReward(phaseIdx, ri);
+                Optional<Component> desc = frozen.isPresent()
+                        ? currency.describeFrozen(frozen.getAsInt(), state.frozenRewardItem(phaseIdx, ri))
+                        : currency.describeOffer();
+                if (desc.isEmpty()) {
+                    continue;
+                }
+                line = desc.get();
+            } else {
+                line = reward.reward().describe();
+            }
+            lines.add(Component.empty().append(line)
                     .append(Component.literal(" "))
                     .append(Component.translatable(reward.target().translationKey())));
         }
@@ -477,7 +493,7 @@ public final class ProjectManager {
     // ---------------------------------------------------------------- eligibility
 
     private static boolean isEligibleSponsor(ProjectDefinition def, Entity villager) {
-        if (!McaCompat.isMcaVillager(villager)) {
+        if (!McaCompat.isMcaVillager(villager) || MobCompatBridge.isOutlaw(villager)) {
             return false;
         }
         if (IntegrationRequirements.unavailable(def).isPresent()

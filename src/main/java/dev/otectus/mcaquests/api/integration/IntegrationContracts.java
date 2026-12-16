@@ -26,6 +26,9 @@ public final class IntegrationContracts {
     private static final List<WorldChronicleProvider> CHRONICLE_PROVIDERS = new CopyOnWriteArrayList<>();
     private static final List<PackRulesProvider> PACK_RULES_PROVIDERS = new CopyOnWriteArrayList<>();
     private static final List<ItemQualityAdapter> ITEM_QUALITY_ADAPTERS = new CopyOnWriteArrayList<>();
+    private static final List<EconomyMarketContract> MARKET_CONTRACTS = new CopyOnWriteArrayList<>();
+    private static final List<ItemProvenanceContract> PROVENANCE_CONTRACTS = new CopyOnWriteArrayList<>();
+    private static final List<BlockPermissionContract> BLOCK_PERMISSION_CONTRACTS = new CopyOnWriteArrayList<>();
 
     private IntegrationContracts() {
     }
@@ -69,6 +72,15 @@ public final class IntegrationContracts {
     public static void registerItemQualityAdapter(ItemQualityAdapter p) {
         if (p != null) { ITEM_QUALITY_ADAPTERS.removeIf(x -> x.adapterId().equals(p.adapterId())); ITEM_QUALITY_ADAPTERS.add(p); }
     }
+    public static void registerMarketContract(EconomyMarketContract p) {
+        if (p != null) { MARKET_CONTRACTS.removeIf(x -> x.providerId().equals(p.providerId())); MARKET_CONTRACTS.add(p); }
+    }
+    public static void registerProvenanceContract(ItemProvenanceContract p) {
+        if (p != null) { PROVENANCE_CONTRACTS.removeIf(x -> x.contractId().equals(p.contractId())); PROVENANCE_CONTRACTS.add(p); }
+    }
+    public static void registerBlockPermissionContract(BlockPermissionContract p) {
+        if (p != null) { BLOCK_PERMISSION_CONTRACTS.removeIf(x -> x.providerId().equals(p.providerId())); BLOCK_PERMISSION_CONTRACTS.add(p); }
+    }
 
     public static Collection<WorldCircumstanceContributor> circumstanceContributors() { return List.copyOf(CIRCUMSTANCE_CONTRIBUTORS); }
     public static Collection<NarrativeEventPublisher> eventPublishers() { return List.copyOf(EVENT_PUBLISHERS); }
@@ -83,6 +95,9 @@ public final class IntegrationContracts {
     public static Collection<WorldChronicleProvider> chronicleProviders() { return List.copyOf(CHRONICLE_PROVIDERS); }
     public static Collection<PackRulesProvider> packRulesProviders() { return List.copyOf(PACK_RULES_PROVIDERS); }
     public static Collection<ItemQualityAdapter> itemQualityAdapters() { return List.copyOf(ITEM_QUALITY_ADAPTERS); }
+    public static Collection<EconomyMarketContract> marketContracts() { return List.copyOf(MARKET_CONTRACTS); }
+    public static Collection<ItemProvenanceContract> provenanceContracts() { return List.copyOf(PROVENANCE_CONTRACTS); }
+    public static Collection<BlockPermissionContract> blockPermissionContracts() { return List.copyOf(BLOCK_PERMISSION_CONTRACTS); }
 
     public static Map<String, Integer> registeredCounts() {
         Map<String, Integer> map = new LinkedHashMap<>();
@@ -99,6 +114,9 @@ public final class IntegrationContracts {
         map.put("chronicle_providers", CHRONICLE_PROVIDERS.size());
         map.put("pack_rules_providers", PACK_RULES_PROVIDERS.size());
         map.put("item_quality_adapters", ITEM_QUALITY_ADAPTERS.size());
+        map.put("market_contracts", MARKET_CONTRACTS.size());
+        map.put("provenance_contracts", PROVENANCE_CONTRACTS.size());
+        map.put("block_permission_contracts", BLOCK_PERMISSION_CONTRACTS.size());
         return Collections.unmodifiableMap(map);
     }
 }

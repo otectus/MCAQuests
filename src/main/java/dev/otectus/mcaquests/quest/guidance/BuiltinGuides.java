@@ -44,7 +44,9 @@ import dev.otectus.mcaquests.quest.objective.ProtectEntityObjective;
 import dev.otectus.mcaquests.quest.objective.QuestObjective;
 import dev.otectus.mcaquests.quest.objective.QuestObjectiveType;
 import dev.otectus.mcaquests.quest.objective.ReachLocationObjective;
+import dev.otectus.mcaquests.quest.objective.RedeemCharacterObjective;
 import dev.otectus.mcaquests.quest.objective.SleepOrRestObjective;
+import dev.otectus.mcaquests.quest.objective.SurrenderMobObjective;
 import dev.otectus.mcaquests.quest.objective.TalkToProfessionObjective;
 import dev.otectus.mcaquests.quest.objective.TameAnimalObjective;
 import dev.otectus.mcaquests.quest.objective.TradeWithVillagerObjective;
@@ -254,6 +256,26 @@ public final class BuiltinGuides {
                 t("mcaquests.guide.negotiate_agreement.how", o.topicTag(), o.counterparty().describe()),
                 t("mcaquests.guide.negotiate_agreement.counts")));
 
+        reg(ObjectiveTypes.CRAFT_COMMISSION, o -> GuideProfile.anywhere(
+                o.consume() ? GuideVerb.DELIVER : GuideVerb.CRAFT,
+                ProgressUnit.ITEMS,
+                ProgressKind.POSSESSION,
+                t("mcaquests.guide.craft_commission.how", o.count(), o.target().describe()),
+                t("mcaquests.guide.craft_commission.counts")),
+                (context, o, guide) -> suggestedSource(guide, o.source()));
+
+        reg(ObjectiveTypes.INSTALL_AT_SITE, o -> GuideProfile.at(GuideVerb.BUILD, ProgressUnit.PLACEMENTS,
+                ProgressKind.ACCUMULATED,
+                t("mcaquests.guide.install_at_site.how", o.count(), o.block().describe(), o.location().describe()),
+                t("mcaquests.guide.install_at_site.counts"),
+                t("mcaquests.guide.build_near_location.counts.block", o.block().describe())),
+                BuiltinGuides::workArea);
+
+        reg(ObjectiveTypes.FIELDWORK_STUDY, o -> GuideProfile.at(
+                GuideVerb.SEARCH, ProgressUnit.STEPS, ProgressKind.ONCE,
+                t("mcaquests.guide.fieldwork_study.how", o.discoveryId()),
+                t("mcaquests.guide.fieldwork_study.counts")));
+
         // ---------------------------------------------------------------- travel, places, building
         reg(ObjectiveTypes.VISIT_BIOME, o -> GuideProfile.at(GuideVerb.ENTER, ProgressUnit.VISITS,
                 ProgressKind.ONCE,
@@ -330,6 +352,18 @@ public final class BuiltinGuides {
                 t("mcaquests.guide.kill_entity.how", o.count(), o.target().describe()),
                 t("mcaquests.guide.kill_entity.counts"),
                 t("mcaquests.guide.counts.kill_credit")),
+                (context, o, guide) -> suggestedSource(guide, o.source()));
+
+        reg(ObjectiveTypes.SURRENDER_MOB, o -> GuideProfile.anywhere(GuideVerb.DEFEAT, ProgressUnit.PEOPLE,
+                ProgressKind.ACCUMULATED,
+                t("mcaquests.guide.surrender_mob.how", o.count(), o.describeTarget()),
+                t("mcaquests.guide.surrender_mob.counts")),
+                (context, o, guide) -> suggestedSource(guide, o.source()));
+
+        reg(ObjectiveTypes.REDEEM_CHARACTER, o -> GuideProfile.anywhere(GuideVerb.HELP, ProgressUnit.PEOPLE,
+                ProgressKind.ACCUMULATED,
+                t("mcaquests.guide.redeem_character.how", o.count(), o.describeTarget()),
+                t("mcaquests.guide.redeem_character.counts")),
                 (context, o, guide) -> suggestedSource(guide, o.source()));
 
         reg(ObjectiveTypes.TALK_TO_PROFESSION, o -> {

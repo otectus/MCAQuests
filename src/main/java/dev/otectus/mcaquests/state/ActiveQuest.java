@@ -81,6 +81,11 @@ public final class ActiveQuest {
      * Absent on pre-1.1.0 saves and on quests with no randomized reward, in which case nothing is written.
      */
     private final Map<Integer, Integer> frozenRewards = new HashMap<>();
+    /**
+     * Resolved currency item ids frozen alongside {@link #frozenRewards}, keyed by reward index:
+     * absent on legacy saves, empty string when skipped via {@code DISABLE}, or canonical item id.
+     */
+    private final Map<Integer, String> frozenRewardItems = new HashMap<>();
 
     /**
      * Destinations this quest has committed to, keyed by {@link LocationAnchor#fingerprint()}.
@@ -659,6 +664,25 @@ public final class ActiveQuest {
         return value == null ? OptionalInt.empty() : OptionalInt.of(value);
     }
 
+    /**
+     * Atomically freezes both the rolled currency amount and its resolved item id (or empty for a
+     * skipped reward under {@code currencyFallback = DISABLE}). First writer wins.
+     */
+    public void freezeCurrencyReward(int index, int amount, Optional<String> resolvedItemId) {
+        if (!frozenRewards.containsKey(index)) {
+            frozenRewards.put(index, amount);
+            frozenRewardItems.put(index, resolvedItemId == null ? "" : resolvedItemId.orElse(""));
+        }
+    }
+
+    /**
+     * The frozen item snapshot for reward {@code index}: {@code Optional.empty()} when absent (legacy
+     * save or non-currency reward), {@code Optional.of("")} when frozen as skipped, or the canonical id.
+     */
+    public Optional<String> frozenRewardItem(int index) {
+        return Optional.ofNullable(frozenRewardItems.get(index));
+    }
+
     public boolean rewardClaimed() {
         return rewardClaimed;
     }
@@ -928,6 +952,11 @@ public final class ActiveQuest {
             frozenRewards.forEach((index, amount) -> frozen.putInt(String.valueOf(index), amount));
             tag.put("frozen_rewards", frozen);
         }
+        if (!frozenRewardItems.isEmpty()) {
+            CompoundTag frozenItems = new CompoundTag();
+            frozenRewardItems.forEach((index, itemId) -> frozenItems.putString(String.valueOf(index), itemId));
+            tag.put("frozen_reward_items", frozenItems);
+        }
         if (!frozenLocations.isEmpty()) {
             CompoundTag locations = new CompoundTag();
             frozenLocations.forEach((fingerprint, location) -> locations.put(fingerprint, location.save()));
@@ -1076,6 +1105,16 @@ public final class ActiveQuest {
             for (String key : frozen.getAllKeys()) {
                 try {
                     quest.frozenRewards.put(Integer.parseInt(key), frozen.getInt(key));
+                } catch (NumberFormatException ignored) {
+                    // Drop an unparseable index rather than failing the whole quest load.
+                }
+            }
+        }
+        if (tag.contains("frozen_reward_items", Tag.TAG_COMPOUND)) {
+            CompoundTag frozenItems = tag.getCompound("frozen_reward_items");
+            for (String key : frozenItems.getAllKeys()) {
+                try {
+                    quest.frozenRewardItems.put(Integer.parseInt(key), frozenItems.getString(key));
                 } catch (NumberFormatException ignored) {
                     // Drop an unparseable index rather than failing the whole quest load.
                 }

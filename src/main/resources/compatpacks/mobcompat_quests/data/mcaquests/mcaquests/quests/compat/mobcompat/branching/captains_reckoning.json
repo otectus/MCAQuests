@@ -1,0 +1,228 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/branching/captains_reckoning",
+  "weight": 5,
+  "category": "combat",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true,
+    "professions": [
+      "mca:guard"
+    ]
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_captains_reckoning.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_captains_reckoning.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_captains_reckoning.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_captains_reckoning.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_captains_reckoning.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_captains_reckoning.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_captains_reckoning.dialogue.complete"
+    },
+    "complete_slain": {
+      "translate": "mcaquests.quest.mobcompat_captains_reckoning.dialogue.complete_slain"
+    },
+    "complete_spared": {
+      "translate": "mcaquests.quest.mobcompat_captains_reckoning.dialogue.complete_spared"
+    },
+    "complete_redeemed": {
+      "translate": "mcaquests.quest.mobcompat_captains_reckoning.dialogue.complete_redeemed"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:pillager",
+      "count": 1,
+      "allow_non_lethal": false
+    },
+    {
+      "type": "mcaquests:surrender_mob",
+      "entity": "minecraft:pillager",
+      "archetypes": [
+        "pillager"
+      ],
+      "count": 1
+    },
+    {
+      "type": "mcaquests:redeem_character",
+      "target": {
+        "entity": "minecraft:pillager"
+      },
+      "archetypes": [
+        "pillager"
+      ],
+      "count": 1
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    }
+  ],
+  "conditions": {
+    "type": "mcaquests:compat_capability",
+    "provider": "mcamobcompat",
+    "capability": "surrender_api"
+  },
+  "narrative": {
+    "graph": {
+      "entry": "hunt",
+      "allow_dynamic_substitution": false,
+      "nodes": [
+        {
+          "id": "hunt",
+          "title_key": "mcaquests.quest.mobcompat_captains_reckoning.node.hunt.title",
+          "summary_key": "mcaquests.quest.mobcompat_captains_reckoning.node.hunt.summary",
+          "execution_mode": "parallel",
+          "objective_mode": "any",
+          "objective_indices": [
+            0,
+            1
+          ],
+          "transitions": [
+            {
+              "target": "slain",
+              "trigger": "objective_complete",
+              "objective_index": 0,
+              "priority": 10,
+              "consequences": [
+                {
+                  "outcome_tag": "captain_slain",
+                  "knowledge_flag": "mcaquests:captain_slain",
+                  "reputation_delta": 4,
+                  "message_key": "mcaquests.quest.mobcompat_captains_reckoning.msg.slain"
+                }
+              ]
+            },
+            {
+              "target": "mercy_choice",
+              "trigger": "objective_complete",
+              "objective_index": 1,
+              "priority": 5
+            }
+          ]
+        },
+        {
+          "id": "mercy_choice",
+          "title_key": "mcaquests.quest.mobcompat_captains_reckoning.node.mercy.title",
+          "summary_key": "mcaquests.quest.mobcompat_captains_reckoning.node.mercy.summary",
+          "objective_indices": [
+            2
+          ],
+          "choices": [
+            {
+              "id": "spare_and_release",
+              "label_key": "mcaquests.quest.mobcompat_captains_reckoning.choice.spare",
+              "tooltip_key": "mcaquests.quest.mobcompat_captains_reckoning.choice.spare.tip",
+              "next_node": "spared",
+              "outcome": "partial_success",
+              "consequences": [
+                {
+                  "outcome_tag": "captain_spared",
+                  "knowledge_flag": "mcaquests:captain_spared",
+                  "reputation_delta": 6,
+                  "message_key": "mcaquests.quest.mobcompat_captains_reckoning.msg.spared"
+                }
+              ]
+            }
+          ],
+          "transitions": [
+            {
+              "target": "redeemed",
+              "trigger": "objective_complete",
+              "objective_index": 2,
+              "priority": 10,
+              "consequences": [
+                {
+                  "outcome_tag": "captain_redeemed",
+                  "knowledge_flag": "mcaquests:captain_redeemed",
+                  "reputation_delta": 12,
+                  "message_key": "mcaquests.quest.mobcompat_captains_reckoning.msg.redeemed"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "slain",
+          "title_key": "mcaquests.quest.mobcompat_captains_reckoning.node.slain.title",
+          "summary_key": "mcaquests.quest.mobcompat_captains_reckoning.node.slain.summary",
+          "objective_indices": [],
+          "terminal_outcome": "success",
+          "complete_dialogue_key": "complete_slain",
+          "outcome_rewards": [
+            {
+              "type": "mcaquests:xp",
+              "amount": 55
+            },
+            {
+              "type": "mcaquests:item",
+              "item": "minecraft:crossbow",
+              "count": 1,
+              "enchantments": {
+                "minecraft:quick_charge": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "spared",
+          "title_key": "mcaquests.quest.mobcompat_captains_reckoning.node.spared.title",
+          "summary_key": "mcaquests.quest.mobcompat_captains_reckoning.node.spared.summary",
+          "objective_indices": [],
+          "terminal_outcome": "partial_success",
+          "complete_dialogue_key": "complete_spared",
+          "outcome_rewards": [
+            {
+              "type": "mcaquests:xp",
+              "amount": 50
+            },
+            {
+              "type": "mcaquests:hearts",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "redeemed",
+          "title_key": "mcaquests.quest.mobcompat_captains_reckoning.node.redeemed.title",
+          "summary_key": "mcaquests.quest.mobcompat_captains_reckoning.node.redeemed.summary",
+          "objective_indices": [],
+          "terminal_outcome": "negotiated",
+          "complete_dialogue_key": "complete_redeemed",
+          "outcome_rewards": [
+            {
+              "type": "mcaquests:xp",
+              "amount": 85
+            },
+            {
+              "type": "mcaquests:village_reputation",
+              "amount": 14
+            },
+            {
+              "type": "mcaquests:hearts",
+              "amount": 18
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

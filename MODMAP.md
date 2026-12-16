@@ -25,15 +25,18 @@ Machine-generated map of this mod. Read this first when picking the project up.
 dev.otectus.mcaquests                                2 files
 dev.otectus.mcaquests.api                            9 files
 dev.otectus.mcaquests.api.client                     9 files
+dev.otectus.mcaquests.api.economy                    2 files
 dev.otectus.mcaquests.api.event                      18 files
 dev.otectus.mcaquests.api.guide                      13 files
-dev.otectus.mcaquests.api.integration                14 files
+dev.otectus.mcaquests.api.integration                18 files
 dev.otectus.mcaquests.api.narrative                  6 files
-dev.otectus.mcaquests.client                         41 files
+dev.otectus.mcaquests.block                          3 files
+dev.otectus.mcaquests.client                         47 files
 dev.otectus.mcaquests.client.gui                     7 files
+dev.otectus.mcaquests.client.gui.cinematic           11 files
 dev.otectus.mcaquests.client.map                     11 files
 dev.otectus.mcaquests.client.marker                  18 files
-dev.otectus.mcaquests.command                        7 files
+dev.otectus.mcaquests.command                        8 files
 dev.otectus.mcaquests.compat                         88 files
 dev.otectus.mcaquests.compat.bountiful               15 files
 dev.otectus.mcaquests.compat.capitals                10 files
@@ -47,7 +50,7 @@ dev.otectus.mcaquests.compat.map                     2 files
 dev.otectus.mcaquests.compat.mapatlases              6 files
 dev.otectus.mcaquests.compat.mapatlases.client       7 files
 dev.otectus.mcaquests.compat.mca                     7 files
-dev.otectus.mcaquests.compat.mobcompat               1 file
+dev.otectus.mcaquests.compat.mobcompat               5 files
 dev.otectus.mcaquests.compat.pack                    3 files
 dev.otectus.mcaquests.compat.reputation              5 files
 dev.otectus.mcaquests.compat.runic                   5 files
@@ -55,41 +58,54 @@ dev.otectus.mcaquests.compat.townstead               3 files
 dev.otectus.mcaquests.compat.townstead.v1            4 files
 dev.otectus.mcaquests.data                           36 files
 dev.otectus.mcaquests.event                          13 files
-dev.otectus.mcaquests.mixin                          4 files
+dev.otectus.mcaquests.mixin                          5 files
 dev.otectus.mcaquests.mixin.compat                   1 file
 dev.otectus.mcaquests.mixin.mapatlases               2 files
 dev.otectus.mcaquests.mixin.mca                      8 files
 dev.otectus.mcaquests.narrative                      1 file
 dev.otectus.mcaquests.narrative.circumstance         11 files
+dev.otectus.mcaquests.narrative.civic                4 files
+dev.otectus.mcaquests.narrative.commerce             1 file
 dev.otectus.mcaquests.narrative.dialogue             5 files
 dev.otectus.mcaquests.narrative.director             6 files
+dev.otectus.mcaquests.narrative.economy              6 files
+dev.otectus.mcaquests.narrative.epistemic            3 files
 dev.otectus.mcaquests.narrative.event                7 files
+dev.otectus.mcaquests.narrative.fieldwork            3 files
 dev.otectus.mcaquests.narrative.graph                15 files
-dev.otectus.mcaquests.narrative.history              6 files
+dev.otectus.mcaquests.narrative.guild                1 file
+dev.otectus.mcaquests.narrative.history              11 files
+dev.otectus.mcaquests.narrative.justice              3 files
 dev.otectus.mcaquests.narrative.npc                  10 files
-dev.otectus.mcaquests.narrative.opportunity          6 files
-dev.otectus.mcaquests.narrative.profession           5 files
+dev.otectus.mcaquests.narrative.opportunity          8 files
+dev.otectus.mcaquests.narrative.profession           6 files
+dev.otectus.mcaquests.narrative.progression          1 file
 dev.otectus.mcaquests.narrative.reward               1 file
-dev.otectus.mcaquests.network                        49 files
+dev.otectus.mcaquests.narrative.simulation           3 files
+dev.otectus.mcaquests.narrative.social               6 files
+dev.otectus.mcaquests.narrative.succession           4 files
+dev.otectus.mcaquests.narrative.traditions           1 file
+dev.otectus.mcaquests.network                        53 files
 dev.otectus.mcaquests.profession                     2 files
 dev.otectus.mcaquests.project                        21 files
 dev.otectus.mcaquests.project.data                   3 files
 dev.otectus.mcaquests.project.objective              18 files
 dev.otectus.mcaquests.project.scope                  3 files
 dev.otectus.mcaquests.project.state                  7 files
-dev.otectus.mcaquests.quest                          32 files
+dev.otectus.mcaquests.quest                          33 files
 dev.otectus.mcaquests.quest.condition                6 files
 dev.otectus.mcaquests.quest.condition.composite      3 files
-dev.otectus.mcaquests.quest.condition.leaf           60 files
+dev.otectus.mcaquests.quest.condition.leaf           63 files
 dev.otectus.mcaquests.quest.delivery                 6 files
 dev.otectus.mcaquests.quest.dialogue                 3 files
 dev.otectus.mcaquests.quest.escort                   2 files
 dev.otectus.mcaquests.quest.external                 1 file
 dev.otectus.mcaquests.quest.guidance                 25 files
+dev.otectus.mcaquests.quest.guide                    3 files
 dev.otectus.mcaquests.quest.kingdom                  5 files
-dev.otectus.mcaquests.quest.objective                64 files
-dev.otectus.mcaquests.quest.reputation               8 files
-dev.otectus.mcaquests.quest.reward                   43 files
+dev.otectus.mcaquests.quest.objective                69 files
+dev.otectus.mcaquests.quest.reputation               10 files
+dev.otectus.mcaquests.quest.reward                   44 files
 dev.otectus.mcaquests.quest.situation                22 files
 dev.otectus.mcaquests.quest.situation.state          6 files
 dev.otectus.mcaquests.quest.situation.trigger        18 files
@@ -99,12 +115,37 @@ dev.otectus.mcaquests.quest.title                    4 files
 dev.otectus.mcaquests.quest.townstead                3 files
 dev.otectus.mcaquests.quest.turnin                   1 file
 dev.otectus.mcaquests.quest.village                  1 file
+dev.otectus.mcaquests.sound                          1 file
 dev.otectus.mcaquests.state                          25 files
 ```
 
-## Registered content (0 entries)
+## Registered content (6 entries)
 
-_No DeferredRegister entries found._
+### Blocks (1)
+
+| id | field | type | declared in |
+|---|---|---|---|
+| `notice_board` | `NOTICE_BOARD` | `NoticeBoardBlock` | src/main/java/dev/otectus/mcaquests/block/ModBlocks.java |
+
+### Items (1)
+
+| id | field | type | declared in |
+|---|---|---|---|
+| `notice_board` | `NOTICE_BOARD_ITEM` | `Item` | src/main/java/dev/otectus/mcaquests/block/ModBlocks.java |
+
+### Block entities (1)
+
+| id | field | type | declared in |
+|---|---|---|---|
+| `notice_board` | `NOTICE_BOARD_BE` | `BlockEntityType<NoticeBoardBlockEntity>` | src/main/java/dev/otectus/mcaquests/block/ModBlocks.java |
+
+### Sounds (3)
+
+| id | field | type | declared in |
+|---|---|---|---|
+| `hand_in_settled` | `HAND_IN_SETTLED` | `SoundEvent` | src/main/java/dev/otectus/mcaquests/sound/ModSounds.java |
+| `notice_amended` | `NOTICE_AMENDED` | `SoundEvent` | src/main/java/dev/otectus/mcaquests/sound/ModSounds.java |
+| `significant_gathering` | `SIGNIFICANT_GATHERING` | `SoundEvent` | src/main/java/dev/otectus/mcaquests/sound/ModSounds.java |
 
 ## Data generation
 
@@ -114,17 +155,19 @@ _No datagen providers detected — assets and data JSON are hand-written._
 
 | kind | count |
 |---|---|
-| blockstates | 0 |
-| block models | 0 |
-| item models | 0 |
-| block textures | 0 |
+| blockstates | 1 |
+| block models | 1 |
+| item models | 1 |
+| block textures | 1 |
 | item textures | 0 |
-| recipes | 0 |
-| block loot tables | 0 |
+| recipes | 1 |
+| block loot tables | 1 |
 | block tags | 2 |
-| item tags | 2 |
+| item tags | 3 |
 | biome modifiers | 0 |
 | lang files | en_us.json, es_es.json, pt_br.json, zh_cn.json |
+
+Also: `sounds.json` present.
 
 Run `check_mod.py` for a full consistency check (missing models, lang keys, textures).
 
@@ -141,14 +184,24 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
+
+
+
+
+
+
+
+
 ## Current focus
 
-2.0.0: Emergent Storytelling & Living World overhaul — persistent `Circumstance` lifecycle (`CircumstanceManager`, contradiction evaluators), loop-safe `NarrativeEventBus` (28 event types), staggered `NarrativeDirector` (`DirectorBudget`, `NarrativeWeights` floor 0.25), dynamic `QuestOpportunity` (`DiscoveryChannel`, cooperative/competitive ownership), validated DAG `QuestGraphEngine` + `DelayedConsequenceSavedData`, epistemic `NarrativeDialogueComposer`, lazy `NpcMotivationEngine`, chunk-safe `NpcAutonomyEngine`, `ProfessionCategoryRegistry` + `ItemQualityRegistry` + `RewardEconomyGuard`, `WorldHistoryService`, `IntegrationContracts` SPIs + zero-static-link optional Runecraft/Immersive bridges + `contract_only` SPIs, 4-tab Quest Book UI (`OpportunitiesScreen`, `ChronicleScreen`, choice buttons, `NarrativeToast`), protocol `"22"`, 7 draft-2020-12 schemas, `/mcaquests narrative|circumstance|event|opportunity|graph|npc|history|repair narrative`, 24/16/24/6 emergent content pack, 4-locale parity (4,347 keys), and deterministic simulation/benchmark tests (`EmergentWorldSimulationTest`, `NarrativePerformanceBenchmarkTest`).
+2.0.2 (Forge `1.20.1`, Protocol `"22"`): Emergent Storytelling & Living World baseline (`CircumstanceManager`, `NarrativeEventBus`, staggered `NarrativeDirector`, dynamic `QuestOpportunity`, DAG `QuestGraphEngine`, `WorldHistoryService`, `NpcMotivationEngine`, `NpcAutonomyEngine`) expanded with MCA: Mob Compatibility `0.4.0+` deep integration (`MobCompatBridge`, `mobcompat_quests`), illustrated Cinematic Quest UI theme & sized MCA: Conversations `2.0.2` header integration, Runecraft Living Economy & Civic modules (`BusinessClockSavedData`, `RegionalSimulationEngine`, `OrderSettlementLedger`, `EpistemicLedgerSavedData`, `NoticeBoardBlock` + `S2COpenNoticeBoardPacket` / `S2CReturnSummaryPacket`), `EconomyMarketContract`/`ItemProvenanceContract`/`BlockPermissionContract` SPIs, `/mcaquests repair claims` & `/mcaquests debug economy|simulation`, and complete `5,469`-key 4-locale parity (`LocaleParityTest`, `CinematicPaletteContrastTest`).
 
 ## Roadmap
 
 - [x] Milestones I–VI implemented and verified on `1.20.1` Forge (`2.0.0`)
-- [ ] Port `2.0.0` feature parity to paired `/home/otectus/Projects/1.21.1 Ports/MCAQuests_1.21.1` repository (follow-up task)
+- [x] Port `2.0.0`–`2.0.2` feature parity to paired `/home/otectus/Projects/1.21.1 Ports/MCAQuests_1.21.1` repository (Forge-only Kingdoms & Living Economy modules recorded in `docs/PORT_PARITY.md`)
 
 ## Decisions
 

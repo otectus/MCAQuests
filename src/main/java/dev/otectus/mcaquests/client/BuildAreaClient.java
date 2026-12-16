@@ -247,10 +247,20 @@ public final class BuildAreaClient {
             } else {
                 line = Component.translatable("mcaquests.project.buildarea.look", current.title());
             }
-            int x = (width - minecraft.font.width(line)) / 2;
+            int textW = minecraft.font.width(line);
+            int x = Math.max(6, (width - textW) / 2);
             int y = height - 72;
-            graphics.fill(x - 3, y - 2, x + minecraft.font.width(line) + 3, y + 10, 0x90000000);
-            graphics.drawString(minecraft.font, line, x, y, 0xFFFFFF, false);
+            if (GuiTheme.useCinematicHud()) {
+                int pad = 5;
+                dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice.blitNineSlice(
+                        graphics, dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures.HUD_PLATE,
+                        x - pad, y - 4, textW + pad * 2, 16, 1.0F);
+                graphics.drawString(minecraft.font, line, x, y,
+                        dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette.TEXT_PRIMARY, true);
+            } else {
+                graphics.fill(x - 3, y - 2, x + textW + 3, y + 10, 0x90000000);
+                graphics.drawString(minecraft.font, line, x, y, 0xFFFFFF, false);
+            }
         }
     }
 

@@ -1,0 +1,42 @@
+{
+  "hand_in_settled": {
+    "subtitle": "subtitles.mcaquests.hand_in_settled",
+    "sounds": [
+      {
+        "name": "minecraft:ui/toast/challenge_complete",
+        "volume": 0.45,
+        "pitch": 1.15
+      }
+    ]
+  },
+  "notice_amended": {
+    "subtitle": "subtitles.mcaquests.notice_amended",
+    "sounds": [
+      {
+        "name": "minecraft:item/book/open_flip1",
+        "volume": 0.7,
+        "pitch": 1.0
+      },
+      {
+        "name": "minecraft:item/book/open_flip2",
+        "volume": 0.7,
+        "pitch": 1.0
+      },
+      {
+        "name": "minecraft:item/book/open_flip3",
+        "volume": 0.7,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "significant_gathering": {
+    "subtitle": "subtitles.mcaquests.significant_gathering",
+    "sounds": [
+      {
+        "name": "minecraft:block/bell/bell_use01",
+        "volume": 0.55,
+        "pitch": 1.05
+      }
+    ]
+  }
+}

@@ -36,6 +36,14 @@ public final class PlayerQuestData {
     private final java.util.Map<String, String> apprenticeships = new java.util.LinkedHashMap<>();
     private final java.util.Set<String> tradeAgreements = new java.util.LinkedHashSet<>();
     private final java.util.Set<String> grantedRewardTokens = new java.util.LinkedHashSet<>();
+    private final java.util.Map<String, dev.otectus.mcaquests.narrative.opportunity.QuestOutcome> questOutcomes = new java.util.LinkedHashMap<>();
+    private final java.util.Map<String, Integer> audienceStanding = new java.util.LinkedHashMap<>();
+    private final java.util.Set<String> unlockedVerbs = new java.util.LinkedHashSet<>();
+    private final java.util.Set<String> mutedInvitationCategories = new java.util.LinkedHashSet<>();
+    private long invitationQuietUntilDay = -1L;
+    private boolean invitationCloseContactsOnly = false;
+    private String cachedHeritage = "";
+    private long lastSeenBusinessDay = -1L;
 
     /** Emergent narrative knowledge flags unlocked through choices, investigations, and dialogue. */
     public java.util.Set<String> knowledgeFlags() {
@@ -48,7 +56,12 @@ public final class PlayerQuestData {
 
     public boolean addKnowledgeFlag(String flag) {
         if (flag != null && !flag.isBlank() && knowledgeFlags.size() < 512) {
-            return knowledgeFlags.add(flag.trim());
+            String key = flag.trim();
+            if (key.startsWith("verb:")) {
+                dev.otectus.mcaquests.narrative.progression.DisciplineVerbRegistry.InteractionVerb
+                        .byId(key.substring(5)).ifPresent(verb -> unlockVerb(verb.id()));
+            }
+            return knowledgeFlags.add(key);
         }
         return false;
     }
@@ -117,6 +130,114 @@ public final class PlayerQuestData {
             }
         }
         return grantedRewardTokens.add(token);
+    }
+
+    /** Records one of the six explicit 2.0.0 terminal outcomes per quest/instance key. */
+    public void recordQuestOutcome(String key, dev.otectus.mcaquests.narrative.opportunity.QuestOutcome outcome) {
+        if (key != null && !key.isBlank() && outcome != null) {
+            if (questOutcomes.size() >= 512 && !questOutcomes.containsKey(key)) {
+                var it = questOutcomes.keySet().iterator();
+                if (it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
+            }
+            questOutcomes.put(key, outcome);
+        }
+    }
+
+    public java.util.Optional<dev.otectus.mcaquests.narrative.opportunity.QuestOutcome> questOutcome(String key) {
+        return key == null ? java.util.Optional.empty() : java.util.Optional.ofNullable(questOutcomes.get(key));
+    }
+
+    public java.util.Map<String, dev.otectus.mcaquests.narrative.opportunity.QuestOutcome> questOutcomes() {
+        return java.util.Collections.unmodifiableMap(questOutcomes);
+    }
+
+    /** Six-audience standing scores keyed by audience serialized id (or audience + ":" + scope). */
+    public int audienceStanding(String audienceKey) {
+        return audienceKey == null ? 0 : audienceStanding.getOrDefault(audienceKey, 0);
+    }
+
+    public int addAudienceStanding(String audienceKey, int delta) {
+        if (audienceKey == null || audienceKey.isBlank() || delta == 0) {
+            return audienceStanding(audienceKey);
+        }
+        if (audienceStanding.size() >= 256 && !audienceStanding.containsKey(audienceKey)) {
+            return 0;
+        }
+        int next = Math.max(-1000, Math.min(10000, audienceStanding(audienceKey) + delta));
+        audienceStanding.put(audienceKey, next);
+        return next;
+    }
+
+    public void setAudienceStanding(String audienceKey, int value) {
+        if (audienceKey != null && !audienceKey.isBlank() && (audienceStanding.size() < 256 || audienceStanding.containsKey(audienceKey))) {
+            audienceStanding.put(audienceKey, Math.max(-1000, Math.min(10000, value)));
+        }
+    }
+
+    public java.util.Map<String, Integer> allAudienceStanding() {
+        return java.util.Collections.unmodifiableMap(audienceStanding);
+    }
+
+    /** Actionable interaction verbs unlocked across the 7 Runecraft disciplines. */
+    public java.util.Set<String> unlockedVerbs() {
+        return java.util.Collections.unmodifiableSet(unlockedVerbs);
+    }
+
+    public boolean hasUnlockedVerb(String verbId) {
+        return verbId != null && unlockedVerbs.contains(verbId);
+    }
+
+    public boolean unlockVerb(String verbId) {
+        if (verbId != null && !verbId.isBlank() && unlockedVerbs.size() < 128) {
+            return unlockedVerbs.add(verbId.trim());
+        }
+        return false;
+    }
+
+    public java.util.Set<String> mutedInvitationCategories() {
+        return java.util.Collections.unmodifiableSet(mutedInvitationCategories);
+    }
+
+    public boolean muteInvitationCategory(String category, boolean muted) {
+        if (category == null || category.isBlank()) {
+            return false;
+        }
+        return muted ? mutedInvitationCategories.add(category.trim()) : mutedInvitationCategories.remove(category.trim());
+    }
+
+    public long invitationQuietUntilDay() {
+        return invitationQuietUntilDay;
+    }
+
+    public void setInvitationQuietUntilDay(long day) {
+        this.invitationQuietUntilDay = Math.max(-1L, day);
+    }
+
+    public boolean invitationCloseContactsOnly() {
+        return invitationCloseContactsOnly;
+    }
+
+    public void setInvitationCloseContactsOnly(boolean closeOnly) {
+        this.invitationCloseContactsOnly = closeOnly;
+    }
+
+    public String cachedHeritage() {
+        return cachedHeritage;
+    }
+
+    public void setCachedHeritage(String heritage) {
+        this.cachedHeritage = heritage == null ? "" : heritage.trim();
+    }
+
+    public long lastSeenBusinessDay() {
+        return lastSeenBusinessDay;
+    }
+
+    public void setLastSeenBusinessDay(long day) {
+        this.lastSeenBusinessDay = Math.max(-1L, day);
     }
 
     // Cached per-player objective-type presence flags, invalidated on active list edits or datapack reloads.
@@ -598,6 +719,38 @@ public final class PlayerQuestData {
             grantedRewardTokens.forEach(t -> tokens.add(net.minecraft.nbt.StringTag.valueOf(t)));
             tag.put("reward_tokens", tokens);
         }
+        if (!questOutcomes.isEmpty()) {
+            CompoundTag outcomesTag = new CompoundTag();
+            questOutcomes.forEach((k, v) -> outcomesTag.putString(k, v.serializedName()));
+            tag.put("quest_outcomes", outcomesTag);
+        }
+        if (!audienceStanding.isEmpty()) {
+            CompoundTag aud = new CompoundTag();
+            audienceStanding.forEach(aud::putInt);
+            tag.put("audience_standing", aud);
+        }
+        if (!unlockedVerbs.isEmpty()) {
+            ListTag verbs = new ListTag();
+            unlockedVerbs.forEach(v -> verbs.add(net.minecraft.nbt.StringTag.valueOf(v)));
+            tag.put("unlocked_verbs", verbs);
+        }
+        if (!mutedInvitationCategories.isEmpty()) {
+            ListTag muted = new ListTag();
+            mutedInvitationCategories.forEach(c -> muted.add(net.minecraft.nbt.StringTag.valueOf(c)));
+            tag.put("muted_invitations", muted);
+        }
+        if (invitationQuietUntilDay >= 0L) {
+            tag.putLong("invitation_quiet_until", invitationQuietUntilDay);
+        }
+        if (invitationCloseContactsOnly) {
+            tag.putBoolean("invitation_close_only", true);
+        }
+        if (!cachedHeritage.isEmpty()) {
+            tag.putString("cached_heritage", cachedHeritage);
+        }
+        if (lastSeenBusinessDay >= 0L) {
+            tag.putLong("last_seen_business_day", lastSeenBusinessDay);
+        }
         // The pre-1.9.0 reference is still written for a quest focus, so a world opened once on 1.9.0
         // and then on an older build keeps its followed quest.
         if (selection.focusesQuest()) {
@@ -641,6 +794,7 @@ public final class PlayerQuestData {
         // Absent on pre-1.5.0 saves -> nothing tracked, and the next quest accepted picks itself up.
         autoAdvance = !tag.getBoolean("guidance_no_auto_advance");
         knownPlaces.load(tag.getCompound("known_places")); // absent before 1.9.0 -> nothing recorded yet
+        unlockedVerbs.clear();
         knowledgeFlags.clear();
         if (tag.contains("knowledge_flags", Tag.TAG_LIST)) {
             ListTag flags = tag.getList("knowledge_flags", Tag.TAG_STRING);
@@ -676,6 +830,39 @@ public final class PlayerQuestData {
                 grantedRewardTokens.add(tokens.getString(i));
             }
         }
+        questOutcomes.clear();
+        if (tag.contains("quest_outcomes", Tag.TAG_COMPOUND)) {
+            CompoundTag outcomesTag = tag.getCompound("quest_outcomes");
+            for (String key : outcomesTag.getAllKeys()) {
+                questOutcomes.put(key, dev.otectus.mcaquests.narrative.opportunity.QuestOutcome.byName(outcomesTag.getString(key)));
+            }
+        }
+        audienceStanding.clear();
+        if (tag.contains("audience_standing", Tag.TAG_COMPOUND)) {
+            CompoundTag aud = tag.getCompound("audience_standing");
+            for (String key : aud.getAllKeys()) {
+                audienceStanding.put(key, aud.getInt(key));
+            }
+        }
+        if (tag.contains("unlocked_verbs", Tag.TAG_LIST)) {
+            ListTag verbs = tag.getList("unlocked_verbs", Tag.TAG_STRING);
+            for (int i = 0; i < verbs.size(); i++) {
+                unlockVerb(verbs.getString(i));
+            }
+        }
+        mutedInvitationCategories.clear();
+        if (tag.contains("muted_invitations", Tag.TAG_LIST)) {
+            ListTag muted = tag.getList("muted_invitations", Tag.TAG_STRING);
+            for (int i = 0; i < muted.size(); i++) {
+                muteInvitationCategory(muted.getString(i), true);
+            }
+        }
+        invitationQuietUntilDay = tag.contains("invitation_quiet_until", Tag.TAG_LONG)
+                ? tag.getLong("invitation_quiet_until") : -1L;
+        invitationCloseContactsOnly = tag.getBoolean("invitation_close_only");
+        cachedHeritage = tag.contains("cached_heritage", Tag.TAG_STRING) ? tag.getString("cached_heritage") : "";
+        lastSeenBusinessDay = tag.contains("last_seen_business_day", Tag.TAG_LONG)
+                ? tag.getLong("last_seen_business_day") : -1L;
         Optional<GuidanceSelection> saved = tag.contains("guidance", Tag.TAG_COMPOUND)
                 ? GuidanceSelection.load(tag.getCompound("guidance")) : Optional.empty();
         if (saved.isPresent()) {

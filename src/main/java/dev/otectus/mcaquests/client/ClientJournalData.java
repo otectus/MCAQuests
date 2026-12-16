@@ -1,6 +1,7 @@
 package dev.otectus.mcaquests.client;
 
 import dev.otectus.mcaquests.network.JournalArchiveEntry;
+import dev.otectus.mcaquests.network.JournalOutcomeEntry;
 import dev.otectus.mcaquests.network.JournalSyncS2CPacket;
 import dev.otectus.mcaquests.network.JournalVillageEntry;
 import net.minecraft.network.chat.Component;
@@ -13,6 +14,7 @@ public final class ClientJournalData {
     private static volatile List<Component> globalTitles = List.of();
     private static volatile List<JournalVillageEntry> villages = List.of();
     private static volatile List<JournalArchiveEntry> archive = List.of();
+    private static volatile List<JournalOutcomeEntry> outcomes = List.of();
     private static volatile boolean reputationPresent;
 
     private ClientJournalData() {
@@ -20,13 +22,16 @@ public final class ClientJournalData {
 
     public static void update(JournalSyncS2CPacket packet) {
         List<JournalArchiveEntry> nextArchive = List.copyOf(packet.archive());
+        List<JournalOutcomeEntry> nextOutcomes = List.copyOf(packet.outcomes());
         boolean archiveChanged = !nextArchive.equals(archive);
+        boolean outcomesChanged = !nextOutcomes.equals(outcomes);
         globalTitles = List.copyOf(packet.globalTitles());
         villages = List.copyOf(packet.villages());
         archive = nextArchive;
+        outcomes = nextOutcomes;
         reputationPresent = packet.reputationPresent();
-        if (archiveChanged) {
-            // An archive-only change is still a change to a journal that lists completed quests (1.8.2).
+        if (archiveChanged || outcomesChanged) {
+            // An archive/outcome change is still a change to a journal that lists quest history (1.8.2).
             ClientQuestData.reissue();
             ClientRevision.bump();
         }
@@ -49,6 +54,10 @@ public final class ClientJournalData {
         return archive;
     }
 
+    public static List<JournalOutcomeEntry> outcomes() {
+        return outcomes;
+    }
+
     /**
      * Drops the cached journal on logout, so the next world's journal is empty until its own reply
      * arrives rather than briefly showing another world's reputations and titles.
@@ -57,6 +66,7 @@ public final class ClientJournalData {
         globalTitles = List.of();
         villages = List.of();
         archive = List.of();
+        outcomes = List.of();
         reputationPresent = false;
         ClientRevision.bump();
     }

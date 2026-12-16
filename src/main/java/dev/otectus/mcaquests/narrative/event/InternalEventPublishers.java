@@ -104,6 +104,21 @@ public final class InternalEventPublishers {
         MinecraftServer server = entity.getServer();
         if (server == null) return;
         ServerLevel level = (ServerLevel) entity.level();
+        var property = dev.otectus.mcaquests.narrative.profession.HeirloomLedgerSavedData.get(server);
+        var assets = property.propertyOf(entity.getUUID());
+        if (!assets.isEmpty()) {
+            // No inferred priority between siblings. Keep contested estates on record.
+            var children = McaCompat.relativeCandidates(level, entity, "child").stream()
+                    .filter(child -> !child.deceased()).toList();
+            if (children.size() == 1 && children.get(0).isAlive()) {
+                var heir = children.get(0);
+                for (var artifact : assets) {
+                    dev.otectus.mcaquests.narrative.succession.HeirPropertyTransfer.transferHeirloomProperty(
+                            property, artifact, entity.getUUID(), heir.uuid(), heir.name() == null ? "" : heir.name(),
+                            McaCompat.getHomeVillageId(entity), level.getGameTime());
+                }
+            }
+        }
         NarrativeEvent.Builder b = NarrativeEvent.builder(NarrativeEventTypes.NPC_DIED.id())
                 .sourceModId(McaQuests.MOD_ID)
                 .gameTime(level.getGameTime())

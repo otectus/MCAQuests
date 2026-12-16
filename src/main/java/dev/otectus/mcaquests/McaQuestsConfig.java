@@ -1,5 +1,7 @@
 package dev.otectus.mcaquests;
 
+import com.electronwill.nightconfig.core.Config;
+import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import dev.otectus.mcaquests.project.SponsorDeathBehavior;
 import net.minecraftforge.common.ForgeConfigSpec;
 import org.apache.commons.lang3.tuple.Pair;
@@ -30,6 +32,47 @@ public final class McaQuestsConfig {
     private McaQuestsConfig() {
     }
 
+    /**
+     * Rewrites every enum-typed value held in {@code data} to its constant's exact name, in place, and
+     * returns how many it rewrote. Leaves invalid non-enum names for the loader's validation and leaves
+     * all non-enum keys untouched.
+     */
+    public static int canonicalizeEnumValues(UnmodifiableConfig spec, Config data) {
+        int rewritten = 0;
+        for (UnmodifiableConfig.Entry entry : spec.entrySet()) {
+            List<String> key = List.of(entry.getKey());
+            Object specValue = entry.getValue();
+            Object stored = data.get(key);
+            if (specValue instanceof UnmodifiableConfig section) {
+                if (stored instanceof Config child) {
+                    rewritten += canonicalizeEnumValues(section, child);
+                }
+            } else if (specValue instanceof ForgeConfigSpec.ValueSpec value
+                    && value.getDefault() instanceof Enum<?> fallback) {
+                String canonical = canonicalEnumName(fallback.getDeclaringClass(), stored);
+                if (canonical != null && !canonical.equals(stored)) {
+                    data.set(key, canonical);
+                    rewritten++;
+                }
+            }
+        }
+        return rewritten;
+    }
+
+    private static String canonicalEnumName(Class<?> type, Object stored) {
+        if (stored instanceof Enum<?> constant) {
+            return type.isInstance(constant) ? constant.name() : null;
+        }
+        if (stored instanceof String name) {
+            for (Object constant : type.getEnumConstants()) {
+                if (((Enum<?>) constant).name().equalsIgnoreCase(name)) {
+                    return ((Enum<?>) constant).name();
+                }
+            }
+        }
+        return null;
+    }
+
     public static final class Common {
         public final ForgeConfigSpec.BooleanValue enableDefaultQuestPack;
         public final ForgeConfigSpec.IntValue maxActiveQuestsPerPlayer;
@@ -57,6 +100,9 @@ public final class McaQuestsConfig {
         public final ForgeConfigSpec.IntValue maxRewardEnchantmentLevel;
         public final ForgeConfigSpec.EnumValue<CurrencyProviderMode> currencyProvider;
         public final ForgeConfigSpec.ConfigValue<String> customCurrencyItem;
+        public final ForgeConfigSpec.ConfigValue<String> easyCurrencyItem;
+        public final ForgeConfigSpec.ConfigValue<String> mediumCurrencyItem;
+        public final ForgeConfigSpec.ConfigValue<String> hardCurrencyItem;
         public final ForgeConfigSpec.ConfigValue<String> numismaticsCurrencyItem;
         public final ForgeConfigSpec.ConfigValue<String> numismaticOverhaulCurrencyItem;
         public final ForgeConfigSpec.EnumValue<CurrencyFallback> currencyFallback;
@@ -135,6 +181,17 @@ public final class McaQuestsConfig {
         public final ForgeConfigSpec.BooleanValue capitalsEnabled;
         public final ForgeConfigSpec.BooleanValue capitalsEnableBuiltinContent;
         public final ForgeConfigSpec.IntValue capitalsPollIntervalTicks;
+
+        // MCA: Mob Compatibility deep integration (2.0.1).
+        public final ForgeConfigSpec.BooleanValue mobCompatEnabled;
+        public final ForgeConfigSpec.BooleanValue mobCompatEnableBuiltinContent;
+        public final ForgeConfigSpec.BooleanValue mobCompatSpeciesExclusiveOffers;
+        public final ForgeConfigSpec.BooleanValue mobCompatEnableIllagerParley;
+        public final ForgeConfigSpec.BooleanValue mobCompatEnableWitchBargain;
+        public final ForgeConfigSpec.IntValue mobCompatParleyDurationTicks;
+        public final ForgeConfigSpec.BooleanValue mobCompatEnableSurrenderIntegration;
+        public final ForgeConfigSpec.BooleanValue mobCompatNonLethalCountsForElimination;
+        public final ForgeConfigSpec.IntValue mobCompatRedeemedVillagerReputationBonus;
         public final ForgeConfigSpec.BooleanValue crimeResponderRefusesWanted;
         public final ForgeConfigSpec.BooleanValue crimeAllGiversRefuseWanted;
         public final ForgeConfigSpec.BooleanValue crimePauseWhileJailed;
@@ -194,6 +251,10 @@ public final class McaQuestsConfig {
         public final ForgeConfigSpec.IntValue maxWorldHistoryRecords;
         public final ForgeConfigSpec.IntValue historySignificanceThreshold;
         public final ForgeConfigSpec.BooleanValue enforceRewardRealism;
+        public final ForgeConfigSpec.IntValue returnSummaryMinAbsenceDays;
+        public final ForgeConfigSpec.BooleanValue pauseCivicSimulationWhenEmpty;
+        public final ForgeConfigSpec.BooleanValue enableZeroMenuSpotDelivery;
+        public final ForgeConfigSpec.BooleanValue enableBuybackArbitrageGuard;
 
         Common(ForgeConfigSpec.Builder b) {
             b.push("quests");
@@ -293,12 +354,14 @@ public final class McaQuestsConfig {
                     "  VANILLA      - emeralds (default; always available)",
                     "  NUMISMATICS  - Create: Numismatics coins, resolved by registry id at runtime",
                     "  NUMISMATIC_OVERHAUL - Numismatic Overhaul (Reforged / Reforged Again) coins, by registry id",
-                    "  CUSTOM       - the item named by customCurrencyItem below",
+                    "  CUSTOM       - the item named by customCurrencyItem below (optionally overridden per",
+                    "                 difficulty by easyCurrencyItem / mediumCurrencyItem / hardCurrencyItem)",
                     "MCA: Quests never links against either mod's classes; the item is looked up by id, so an",
                     "absent mod is simply an unresolvable id, handled by currencyFallback.")
                     .defineEnum("currencyProvider", CurrencyProviderMode.VANILLA);
             customCurrencyItem = b.comment(
-                    "Item id used when currencyProvider = CUSTOM.")
+                    "Default item id used when currencyProvider = CUSTOM, and inherited by any difficulty tier",
+                    "whose own *CurrencyItem override is blank.")
                     .define("customCurrencyItem", "minecraft:emerald");
             numismaticsCurrencyItem = b.comment(
                     "Item id used when currencyProvider = NUMISMATICS. Defaults to the spur, Numismatics'",
@@ -310,19 +373,32 @@ public final class McaQuestsConfig {
                     "emerald and the default currency bands keep their meaning. bronze_coin and gold_coin also work.")
                     .define("numismaticOverhaulCurrencyItem", "numismaticoverhaul:silver_coin");
             currencyFallback = b.comment(
-                    "What to do when the configured provider's item cannot be resolved (mod absent, id typo):",
+                    "What to do when the selected provider or difficulty item cannot be resolved (blank",
+                    "customCurrencyItem, malformed id, missing mod, or minecraft:air):",
                     "  EMERALDS - pay out vanilla emeralds instead (default; the reward still happens)",
-                    "  DISABLE  - grant nothing for that reward",
-                    "Either way the problem is logged once per provider, never once per quest turn-in.")
+                    "  DISABLE  - skip only that currency reward",
+                    "Either way each distinct offending key/id is logged once per session (cleared on reload).")
                     .defineEnum("currencyFallback", CurrencyFallback.EMERALDS);
             // Defaults chosen to reproduce the built-in pack's pre-1.1.0 emerald economy (which ranged 1-8,
             // clustered on 2-3), so switching those payouts to semantic currency changed nothing in practice.
+            easyCurrencyItem = b.comment(
+                    "Optional item id override for \"difficulty\": \"easy\" when currencyProvider = CUSTOM.",
+                    "Leave blank (default) to inherit customCurrencyItem.")
+                    .define("easyCurrencyItem", "");
             easyCurrencyMin = b.comment("Currency range for a quest with \"difficulty\": \"easy\".")
                     .defineInRange("easyCurrencyMin", 1, 0, 10000);
             easyCurrencyMax = b.defineInRange("easyCurrencyMax", 2, 0, 10000);
+            mediumCurrencyItem = b.comment(
+                    "Optional item id override for \"difficulty\": \"medium\" (and unclassified quests) when",
+                    "currencyProvider = CUSTOM. Leave blank (default) to inherit customCurrencyItem.")
+                    .define("mediumCurrencyItem", "");
             mediumCurrencyMin = b.comment("Currency range for a quest with \"difficulty\": \"medium\".")
                     .defineInRange("mediumCurrencyMin", 2, 0, 10000);
             mediumCurrencyMax = b.defineInRange("mediumCurrencyMax", 4, 0, 10000);
+            hardCurrencyItem = b.comment(
+                    "Optional item id override for \"difficulty\": \"hard\" when currencyProvider = CUSTOM.",
+                    "Leave blank (default) to inherit customCurrencyItem.")
+                    .define("hardCurrencyItem", "");
             hardCurrencyMin = b.comment("Currency range for a quest with \"difficulty\": \"hard\".")
                     .defineInRange("hardCurrencyMin", 4, 0, 10000);
             hardCurrencyMax = b.defineInRange("hardCurrencyMax", 8, 0, 10000);
@@ -624,6 +700,50 @@ public final class McaQuestsConfig {
             // the sections that follow.
             b.pop(2);
 
+            b.push("compat.mobcompat");
+            mobCompatEnabled = b.comment(
+                    "Master switch for deep MCA: Mob Compatibility integration (2.0.1). When false",
+                    "the provider reports DISABLED, faction parley/bargain hooks no-op, and",
+                    "mobcompat_character conditions stay unmet.")
+                    .define("enabled", true);
+            mobCompatEnableBuiltinContent = b.comment(
+                    "Whether MCA: Quests mounts its bundled mobcompat_quests pack covering all",
+                    "MCA: Mob Compatibility factions and species.")
+                    .define("enableBuiltinContent", true);
+            mobCompatSpeciesExclusiveOffers = b.comment(
+                    "When true, distinct MobCompat species and visitors (Ribbits, Kobolds, Dwarves,",
+                    "Goblins, Sea Dwellers, Wandering Traders, Winemakers, Iron's Wizards) draw",
+                    "exclusively from MobCompat-targeted quests instead of generic villager quests.",
+                    "Hostile outlaws (Illagers and Witches) are always exclusive.")
+                    .define("speciesExclusiveOffers", true);
+            mobCompatEnableIllagerParley = b.comment(
+                    "Enable survival Illager Parley truces and direct quest contract opening on",
+                    "non-raiding bridged Pillagers and Illagers.")
+                    .define("enableIllagerParley", true);
+            mobCompatEnableWitchBargain = b.comment(
+                    "Enable survival Witch's Bargain truces and direct quest contract opening on",
+                    "non-raiding bridged Witches.")
+                    .define("enableWitchBargain", true);
+            mobCompatParleyDurationTicks = b.comment(
+                    "Duration (ticks) for emerald/reagent bribe truces and attack-shatter cooldowns",
+                    "under Illager Parley and Witch's Bargain (default 6000 = 5 minutes).")
+                    .defineInRange("parleyDurationTicks", 6000, 600, 72000);
+            mobCompatEnableSurrenderIntegration = b.comment(
+                    "Enable MCA: Mob Compatibility 0.4.0+ Surrender & Redemption quest objectives,",
+                    "redeemed-character identity tracking, and branching mercy outcomes.")
+                    .define("enableSurrenderIntegration", true);
+            mobCompatNonLethalCountsForElimination = b.comment(
+                    "When true, forcing an enemy to surrender or redeeming them satisfies",
+                    "kill_entity, defend_location, and defend_villager objectives unless the quest",
+                    "explicitly sets allow_non_lethal.")
+                    .define("nonLethalCountsForElimination", true);
+            mobCompatRedeemedVillagerReputationBonus = b.comment(
+                    "Bonus village reputation awarded when completing a quest given by a redeemed",
+                    "former outlaw or a quest containing a redeem_character objective (0 disables).")
+                    .defineInRange("redeemedVillagerReputationBonus", 5, 0, 50);
+            // Two levels pushed, two popped -- keep outer nesting intact before compat.ftbquests.
+            b.pop(2);
+
             b.push("compat.ftbquests");
             enableFtbQuestsIntegration = b.comment(
                     "Master behavior switch for the optional FTB Quests integration. When false (or FTB",
@@ -833,6 +953,18 @@ public final class McaQuestsConfig {
             enforceRewardRealism = b.comment(
                     "Apply realistic giver wealth bounds and anti-duplication guards to contextual quest rewards.")
                     .define("enforceRewardRealism", true);
+            returnSummaryMinAbsenceDays = b.comment(
+                    "Minimum business days of absence before presenting a concise 3-item Return Summary on join.")
+                    .defineInRange("returnSummaryMinAbsenceDays", 3, 1, 30);
+            pauseCivicSimulationWhenEmpty = b.comment(
+                    "Pause civic and economic world-clock progression while no players are online on a dedicated server.")
+                    .define("pauseCivicSimulationWhenEmpty", true);
+            enableZeroMenuSpotDelivery = b.comment(
+                    "Allow players to settle open settlement notice orders directly via MCA Gift without accepting a quest beforehand.")
+                    .define("enableZeroMenuSpotDelivery", true);
+            enableBuybackArbitrageGuard = b.comment(
+                    "Block profitable same-settlement buyback and subsidized resale arbitrage loops on open orders.")
+                    .define("enableBuybackArbitrageGuard", true);
             b.pop();
         }
     }
@@ -902,6 +1034,19 @@ public final class McaQuestsConfig {
         public final ForgeConfigSpec.BooleanValue narrateGuidance;
         public final ForgeConfigSpec.BooleanValue showQuestItemTooltips;
         public final ForgeConfigSpec.EnumValue<NarrativeNotificationMode> narrativeNotificationsMode;
+        public final ForgeConfigSpec.BooleanValue quietMode;
+        public final ForgeConfigSpec.DoubleValue handInSoundVolume;
+        public final ForgeConfigSpec.DoubleValue noticeSoundVolume;
+        public final ForgeConfigSpec.DoubleValue gatheringSoundVolume;
+        public final ForgeConfigSpec.BooleanValue highContrastCommitmentBadges;
+        public final ForgeConfigSpec.EnumValue<GuiStyle> guiStyle;
+        public final ForgeConfigSpec.IntValue guiBackdropOpacity;
+        public final ForgeConfigSpec.EnumValue<UiMotionMode> guiMotionMode;
+        public final ForgeConfigSpec.BooleanValue guiShowKeyHints;
+        public final ForgeConfigSpec.DoubleValue guiScaleFactor;
+        public final ForgeConfigSpec.BooleanValue guiCinematicToasts;
+        public final ForgeConfigSpec.BooleanValue guiCinematicHud;
+        public final ForgeConfigSpec.BooleanValue guiReturnToConversation;
 
         /** How subtle world-affairs & emergent story notifications appear on the client. */
         public enum NarrativeNotificationMode {
@@ -1143,6 +1288,48 @@ public final class McaQuestsConfig {
                     "How emergent narrative & choice outcome toasts appear on the client:",
                     "ALL, IMPORTANT_ONLY (default), or OFF.")
                     .defineEnum("narrativeNotificationsMode", NarrativeNotificationMode.IMPORTANT_ONLY);
+            quietMode = b.comment(
+                    "Mute non-essential UI sound cues while preserving visual subtitles and high-visibility cues.")
+                    .define("quietMode", false);
+            handInSoundVolume = b.comment("Volume scale for the hand_in_settled audio cue.")
+                    .defineInRange("handInSoundVolume", 1.0, 0.0, 1.0);
+            noticeSoundVolume = b.comment("Volume scale for the notice_amended audio cue.")
+                    .defineInRange("noticeSoundVolume", 1.0, 0.0, 1.0);
+            gatheringSoundVolume = b.comment("Volume scale for the significant_gathering audio cue.")
+                    .defineInRange("gatheringSoundVolume", 1.0, 0.0, 1.0);
+            highContrastCommitmentBadges = b.comment(
+                    "Use text-and-border high-contrast commitment badges without relying on color or texture overrides.")
+                    .define("highContrastCommitmentBadges", false);
+
+            b.push("gui");
+            guiStyle = b.comment(
+                    "Visual style for MCA: Quests screens: CINEMATIC (medieval-fantasy dark umber, gold, and parchment",
+                    "matching MCA: Conversations, default) or CLASSIC (legacy vanilla container-grey chrome).")
+                    .defineEnum("guiStyle", GuiStyle.CINEMATIC);
+            guiBackdropOpacity = b.comment(
+                    "World backdrop dimming percentage behind CINEMATIC quest screens (0 = transparent, 100 = nearly opaque).")
+                    .defineInRange("guiBackdropOpacity", 35, 0, 100);
+            guiMotionMode = b.comment(
+                    "UI transition style for CINEMATIC screens: FULL (smooth fade + gentle settle), REDUCED (short fade only),",
+                    "or OFF (instant). Automatically degrades to REDUCED when questMarkerReducedMotion is true.")
+                    .defineEnum("guiMotionMode", UiMotionMode.FULL);
+            guiShowKeyHints = b.comment(
+                    "Show the bottom keycap navigation hints strip on CINEMATIC quest screens.")
+                    .define("guiShowKeyHints", true);
+            guiScaleFactor = b.comment(
+                    "Size multiplier for CINEMATIC quest screens relative to the adaptive layout baseline (0.8 to 1.35).")
+                    .defineInRange("guiScaleFactor", 1.0D, 0.8D, 1.35D);
+            guiCinematicToasts = b.comment(
+                    "Style quest, project, tier, situation, and narrative toasts with the CINEMATIC dark-gold plate.")
+                    .define("guiCinematicToasts", true);
+            guiCinematicHud = b.comment(
+                    "Style the active quest tracker HUD, Action Lens, and Build Area banner with CINEMATIC plates and colors.")
+                    .define("guiCinematicHud", true);
+            guiReturnToConversation = b.comment(
+                    "When opening a villager's quest menu from MCA's interaction / MCA: Conversations dialogue screen,",
+                    "closing the quest screen returns directly to that conversation instead of dropping to the world.")
+                    .define("guiReturnToConversation", true);
+            b.pop();
 
             // Forge's builder splits a dotted path into one level per segment, so this pushes two.
             b.push("marker.edge");
@@ -1276,7 +1463,10 @@ public final class McaQuestsConfig {
          * registry id like {@link #NUMISMATICS} (1.9.1).
          */
         NUMISMATIC_OVERHAUL,
-        /** Whatever item {@code customCurrencyItem} names. */
+        /**
+         * Whatever item {@code customCurrencyItem} names, with optional per-difficulty overrides
+         * ({@code easyCurrencyItem}, {@code mediumCurrencyItem}, {@code hardCurrencyItem}).
+         */
         CUSTOM
     }
 
@@ -1308,5 +1498,18 @@ public final class McaQuestsConfig {
         TOP_RIGHT,
         BOTTOM_LEFT,
         BOTTOM_RIGHT
+    }
+
+    /** Visual presentation style for MCA: Quests screens, HUDs, and notifications. */
+    public enum GuiStyle {
+        CINEMATIC,
+        CLASSIC
+    }
+
+    /** Transition animation intensity for CINEMATIC interfaces. */
+    public enum UiMotionMode {
+        FULL,
+        REDUCED,
+        OFF
     }
 }

@@ -1,0 +1,83 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/dwarf/honor_disarm",
+  "weight": 5,
+  "category": "combat",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 48000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_honor_disarm.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_honor_disarm.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_honor_disarm.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_honor_disarm.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_honor_disarm.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_honor_disarm.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_honor_disarm.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:surrender_mob",
+      "tag": "minecraft:raiders",
+      "archetypes": [
+        "pillager",
+        "illager_warrior",
+        "illager_caster",
+        "illager_artificer"
+      ],
+      "count": 2
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 50
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 10
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "surrender_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "dwarf"
+        ]
+      }
+    ]
+  }
+}

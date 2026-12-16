@@ -5,8 +5,10 @@ import dev.otectus.mcaquests.McaQuestsConfig.ProfessionMatchingMode;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.compat.McaVillagerSnapshot;
 import dev.otectus.mcaquests.compat.TownsteadContentGate;
+import dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge;
 import dev.otectus.mcaquests.profession.ProfessionEligibility;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
+import dev.otectus.mcaquests.quest.condition.leaf.MobCompatCharacterCondition;
 import dev.otectus.mcaquests.quest.kingdom.KingdomQuestLifecycle;
 import dev.otectus.mcaquests.quest.objective.EscortEntityObjective;
 import dev.otectus.mcaquests.quest.objective.QuestObjective;
@@ -132,6 +134,19 @@ public final class OfferFilters {
         }
         if (!ProfessionEligibility.matchesGiver(def.giver(), pass.profession(), pass.matching())) {
             return Result.fail("PROFESSION (giver is not one of " + def.giver().professions() + ")");
+        }
+        Optional<MobCompatBridge.ProxyCharacterInfo> mcInfo =
+                MobCompatBridge.characterInfo(pass.snapshot(), pass.villager());
+        if (mcInfo.isPresent() && !MobCompatCharacterCondition.isMobCompatTargeted(def)) {
+            MobCompatBridge.ProxyCharacterInfo ci = mcInfo.get();
+            if (ci.isActiveOutlaw()) {
+                return Result.fail("MOBCOMPAT_OUTLAW_EXCLUSIVE (outlaws only offer MobCompat quests)");
+            }
+            if (!ci.isResidentReleased()
+                    && ci.archetype().isSpeciesExclusive()
+                    && MobCompatBridge.speciesExclusiveOffersEnabled()) {
+                return Result.fail("MOBCOMPAT_SPECIES_EXCLUSIVE (this species only offers MobCompat quests)");
+            }
         }
         if (def.giver().adultOnly() && !pass.adult()) {
             return Result.fail("ADULT_ONLY (this villager is not an adult)");

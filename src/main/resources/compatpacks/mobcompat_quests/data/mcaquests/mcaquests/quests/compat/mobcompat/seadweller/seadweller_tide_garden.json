@@ -1,0 +1,96 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/seadweller/seadweller_tide_garden",
+  "weight": 5,
+  "category": "delivery",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 24000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_seadweller_tide_garden.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_tide_garden.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_tide_garden.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_tide_garden.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_tide_garden.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_tide_garden.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_tide_garden.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:kelp",
+      "count": 16,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:sea_pickle",
+      "count": 8,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:prismarine_shard",
+      "count": 6
+    },
+    {
+      "type": "mcaquests:effect",
+      "effect": "minecraft:water_breathing",
+      "duration": 3600
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 7
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 30
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "sea_dweller"
+        ],
+        "sub_roles": [
+          "farmer",
+          "resident",
+          "coral_orange",
+          "coral_yellow",
+          "river"
+        ]
+      }
+    ]
+  }
+}

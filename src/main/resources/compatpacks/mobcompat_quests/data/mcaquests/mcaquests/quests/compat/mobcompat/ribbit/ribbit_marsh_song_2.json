@@ -1,0 +1,100 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/ribbit/ribbit_marsh_song_2",
+  "weight": 6,
+  "category": "chain",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_2.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_2.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_2.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_2.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_2.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_2.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_2.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:craft_item",
+      "item": "minecraft:note_block",
+      "count": 2
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:amethyst_shard",
+      "count": 4,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:visit_biome",
+      "biome": "minecraft:mangrove_swamp"
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:music_disc_cat",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 14
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 55
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "ribbit"
+        ]
+      }
+    ]
+  },
+  "chain": {
+    "chain": "song_of_the_marsh",
+    "stage": 2,
+    "stage_total": 2,
+    "relationship_arc": {
+      "translate": "mcaquests.quest.mobcompat_song_of_the_marsh.chain.arc"
+    },
+    "chapter": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_marsh_song_2.chain.chapter"
+    },
+    "prerequisites": [
+      "mcaquests:compat/mobcompat/ribbit/ribbit_marsh_song_1"
+    ]
+  }
+}

@@ -9,6 +9,7 @@
     "VillagerProfessionMixin"
   ],
   "client": [
+    "ClientPacketListenerContainerCloseMixin",
     "MinecraftGlowMixin",
     "ScreenAccessor"
   ],

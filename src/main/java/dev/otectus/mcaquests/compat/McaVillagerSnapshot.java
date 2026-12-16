@@ -52,6 +52,9 @@ public final class McaVillagerSnapshot {
     @Nullable
     private TownsteadEvaluation townstead;
 
+    @Nullable
+    private Object mobCompatCache;
+
     private final Map<String, Boolean> familyMemo = new HashMap<>();
     /**
      * One candidate list per relation for the whole pass.
@@ -135,6 +138,14 @@ public final class McaVillagerSnapshot {
             townstead = new TownsteadEvaluation();
         }
         return townstead;
+    }
+
+    /** Internal pass cache slot for optional compat bridges without leaking internal bridge types to apiJar. */
+    public Object getOrComputeCompatCache(java.util.function.Supplier<Object> supplier) {
+        if (mobCompatCache == null) {
+            mobCompatCache = supplier.get();
+        }
+        return mobCompatCache;
     }
 
     /**

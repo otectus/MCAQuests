@@ -48,30 +48,118 @@ public final class NarrativeContentValidator {
     public static void validateQuests(Map<ResourceLocation, QuestDefinition> quests,
                                       List<String> errors, List<String> warnings) {
         for (QuestDefinition def : quests.values()) {
-            Optional<QuestGraphDefinition> graphOpt = def.narrativeMeta().flatMap(QuestNarrativeMeta::graph);
-            if (graphOpt.isEmpty()) {
-                continue;
+            validateSingleQuest(def, errors, warnings);
+        }
+    }
+
+    /**
+     * Validates one quest definition for emergent graphs, Runecraft v2 economic bindings, deputy
+     * policies, mentor fallback paths, causal chronicle grounding, empty commodity tags, and
+     * buyback arbitrage safety.
+     */
+    public static void validateSingleQuest(QuestDefinition def, List<String> errors, List<String> warnings) {
+        if (def == null) {
+            return;
+        }
+        var meta = def.narrativeMetaOrNone();
+        var v2 = meta.v2();
+
+        // 1. Runecraft v2 economic order checks
+        if (v2.economicBinding().isPresent()) {
+            var eb = v2.economicBinding().get();
+            if (eb.commodityTag() == null || eb.commodityTag().isBlank()) {
+                errors.add("Quest '" + def.id() + "' has economic_binding without a commodity_tag");
+            } else if (eb.commodityTag().startsWith("#")) {
+                ResourceLocation tagId = ResourceLocation.tryParse(eb.commodityTag().substring(1));
+                if (tagId == null) {
+                    errors.add("Quest '" + def.id() + "' has invalid commodity_tag '" + eb.commodityTag() + "'");
+                } else {
+                    var itemTag = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, tagId);
+                    dev.otectus.mcaquests.quest.target.TagAvailability.unofferable(
+                            dev.otectus.mcaquests.quest.template.RegistryKind.ITEM, Optional.of(itemTag))
+                            .ifPresent(msg -> warnings.add("Quest '" + def.id() + "': " + msg.getString()));
+                }
             }
-            QuestGraphDefinition graph = graphOpt.get();
-            List<String> graphErrors = graph.validate(def.objectives().size());
-            for (String err : graphErrors) {
-                errors.add("Quest '" + def.id() + "' narrative graph: " + err);
+            if (def.workForm() == dev.otectus.mcaquests.quest.WorkForm.WORLD_OPPORTUNITY) {
+                if (v2.receiverPolicy().isEmpty() || v2.receiverPolicy().get().deputyFallback().isBlank()) {
+                    errors.add("Quest '" + def.id() + "' world_opportunity economic order is missing receiver_policy.deputy_fallback");
+                }
             }
-            for (QuestGraphNode node : graph.nodes()) {
-                Set<String> choiceIds = new HashSet<>();
-                for (NarrativeChoice ch : node.choices()) {
-                    if (ch.choiceId().isBlank()) {
-                        errors.add("Quest '" + def.id() + "' node '" + node.nodeId() + "' has blank choice id");
-                    } else if (!choiceIds.add(ch.choiceId())) {
-                        errors.add("Quest '" + def.id() + "' node '" + node.nodeId()
-                                + "' has duplicate choice id '" + ch.choiceId() + "'");
-                    }
-                    if (ch.labelKey().isBlank()) {
-                        warnings.add("Quest '" + def.id() + "' choice '" + ch.choiceId() + "' has blank label_key");
+            if (dev.otectus.mcaquests.narrative.economy.ArbitrageGuard.isEnabled()) {
+                for (var obj : def.objectives()) {
+                    if (obj instanceof dev.otectus.mcaquests.quest.objective.CraftCommissionObjective craft) {
+                        long cost = craft.upfrontQuote().totalQuotedPrice();
+                        long payout = (long) eb.unitPayoutDirect() * Math.max(1, obj.required());
+                        if (cost > 0 && payout > cost * 3L) {
+                            warnings.add("Quest '" + def.id() + "' payout (" + payout
+                                    + ") far exceeds quoted commission cost (" + cost + ")");
+                        }
                     }
                 }
             }
         }
+
+        // 2. Mentor-taught skills require a solo/book fallback learning path (Runecraft §11)
+        if (v2.mentorTaught() && (v2.fallbackLearningPath() == null || v2.fallbackLearningPath().isBlank())) {
+            errors.add("Quest '" + def.id() + "' is mentor_taught=true without a fallback_learning_path");
+        }
+
+        // 3. Chronicle causal citation must cite an origin cause ID or explicitly resolve from context (Runecraft §14)
+        if (v2.chronicle().isPresent()) {
+            var ch = v2.chronicle().get();
+            if (!ch.citedCauseId().isBlank() && ch.citedCauseId().equals("ungrounded")) {
+                errors.add("Quest '" + def.id() + "' chronicle references ungrounded cause");
+            }
+            if (ch.citedCauseFromContext() && (v2.cause().isEmpty() || v2.cause().get().category().isBlank())
+                    && meta.circumstanceCategory().isBlank()) {
+                errors.add("Quest '" + def.id() + "' requests cited_cause_from_context without defining cause.category or circumstance_category");
+            }
+        }
+
+        // 4. Narrative graph cycles, reachability, choices
+        Optional<QuestGraphDefinition> graphOpt = def.narrativeMeta().flatMap(QuestNarrativeMeta::graph);
+        if (graphOpt.isEmpty()) {
+            return;
+        }
+        QuestGraphDefinition graph = graphOpt.get();
+        List<String> graphErrors = graph.validate(def.objectives().size());
+        for (String err : graphErrors) {
+            errors.add("Quest '" + def.id() + "' narrative graph: " + err);
+        }
+        for (QuestGraphNode node : graph.nodes()) {
+            Set<String> choiceIds = new HashSet<>();
+            for (NarrativeChoice ch : node.choices()) {
+                if (ch.choiceId().isBlank()) {
+                    errors.add("Quest '" + def.id() + "' node '" + node.nodeId() + "' has blank choice id");
+                } else if (!choiceIds.add(ch.choiceId())) {
+                    errors.add("Quest '" + def.id() + "' node '" + node.nodeId()
+                            + "' has duplicate choice id '" + ch.choiceId() + "'");
+                }
+                if (ch.labelKey().isBlank()) {
+                    warnings.add("Quest '" + def.id() + "' choice '" + ch.choiceId() + "' has blank label_key");
+                }
+            }
+        }
+    }
+
+    /** Explicit buyback arbitrage validator helper for datapacks & trade loops. */
+    public static boolean validateBuybackArbitrage(
+            ResourceLocation questId,
+            long basePurchasePrice,
+            long proposedBuybackPrice,
+            int craftYieldMultiplier,
+            boolean fromOriginSettlement,
+            boolean subsidizedOrFreeQuestItem,
+            boolean explicitSmugglingRoute,
+            List<String> errors) {
+        var result = dev.otectus.mcaquests.narrative.economy.ArbitrageGuard.auditResale(
+                basePurchasePrice, proposedBuybackPrice, craftYieldMultiplier,
+                fromOriginSettlement, subsidizedOrFreeQuestItem, explicitSmugglingRoute);
+        if (!result.allowed()) {
+            errors.add("Quest '" + questId + "' creates buyback arbitrage loop: " + result.reason());
+            return false;
+        }
+        return true;
     }
 
     public static void validateCircumstanceTypes(Map<ResourceLocation, CircumstanceTypeDefinition> types,

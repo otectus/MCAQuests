@@ -1,0 +1,93 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/kobold/kobold_pirate_plunder",
+  "weight": 4,
+  "category": "exploration",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 48000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_kobold_pirate_plunder.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_kobold_pirate_plunder.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_kobold_pirate_plunder.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_kobold_pirate_plunder.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_kobold_pirate_plunder.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_kobold_pirate_plunder.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_kobold_pirate_plunder.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:enter_structure",
+      "structure": "minecraft:shipwreck"
+    },
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:drowned",
+      "count": 6
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:gold_ingot",
+      "count": 8
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:iron_sword",
+      "count": 1,
+      "enchantments": {
+        "minecraft:looting": 1
+      }
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 10
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 70
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "kobold"
+        ],
+        "sub_roles": [
+          "pirate",
+          "captain"
+        ]
+      }
+    ]
+  }
+}

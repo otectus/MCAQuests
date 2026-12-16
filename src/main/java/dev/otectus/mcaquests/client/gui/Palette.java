@@ -113,22 +113,22 @@ public final class Palette {
         }
 
         /** Quest and project titles in the tracker. */
-        public static final int TEXT = 0xFFFFFF;
+        public static final int TEXT = 0xF1EBDC;
         /** Section headings ("Quests", "Projects"). */
-        public static final int TITLE = 0xFFFFFF;
+        public static final int TITLE = 0xD0BFA0;
         /** A quest whose objectives are all satisfied. */
-        public static final int READY = 0x7BD97B;
+        public static final int READY = 0xB2C3A9;
         /** Objective lines and counters. */
-        public static final int OBJECTIVE = 0xBFBFBF;
+        public static final int OBJECTIVE = 0xE3DFD4;
         /** Sub-labels under a tracked entry. */
-        public static final int SUBTITLE = 0xBFBFBF;
+        public static final int SUBTITLE = 0xBDBAB1;
         /** A deadline approaching. */
-        public static final int WARNING = 0xFFD24D;
+        public static final int WARNING = 0xD0B58A;
         /** A deadline close enough to matter. */
-        public static final int URGENT = 0xFF5C5C;
+        public static final int URGENT = 0xDFA9A2;
         /** The guidance line: where you are being sent, how far, and which way. */
-        public static final int DIRECTION = 0x8AD8FF;
+        public static final int DIRECTION = 0xBCC0BF;
         /** The project section heading. */
-        public static final int HEADING = 0x5CC8FF;
+        public static final int HEADING = 0xC7B58E;
     }
 }

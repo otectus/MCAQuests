@@ -1,0 +1,88 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/seadweller/seadweller_smith_architect",
+  "weight": 5,
+  "category": "crafting",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 36000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_seadweller_smith_architect.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_smith_architect.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_smith_architect.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_smith_architect.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_smith_architect.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_smith_architect.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_smith_architect.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:craft_item",
+      "item": "minecraft:sea_lantern",
+      "count": 4
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:copper_ingot",
+      "count": 12,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:prismarine_bricks",
+      "count": 16
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 9
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 50
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "sea_dweller"
+        ],
+        "sub_roles": [
+          "blacksmith",
+          "architect",
+          "cavern"
+        ]
+      }
+    ]
+  }
+}

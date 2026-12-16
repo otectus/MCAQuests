@@ -1,0 +1,92 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/service/recruit_commander_siege",
+  "weight": 4,
+  "category": "exploration",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 48000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_recruit_commander_siege.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_recruit_commander_siege.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_recruit_commander_siege.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_recruit_commander_siege.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_recruit_commander_siege.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_recruit_commander_siege.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_recruit_commander_siege.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:enter_structure",
+      "structure": "minecraft:pillager_outpost"
+    },
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:pillager",
+      "count": 6
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:shield",
+      "count": 1,
+      "enchantments": {
+        "minecraft:unbreaking": 1
+      }
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 12
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 75
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "recruit"
+        ],
+        "sub_roles": [
+          "captain",
+          "commander",
+          "patrol_leader",
+          "villager_noble",
+          "governor",
+          "siege_engineer"
+        ]
+      }
+    ]
+  }
+}

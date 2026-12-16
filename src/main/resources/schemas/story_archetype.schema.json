@@ -6,6 +6,8 @@
   "required": ["id", "opportunities"],
   "properties": {
     "format_version": { "type": "integer", "minimum": 1, "default": 2 },
+    "schema_version": { "type": "integer", "minimum": 1, "maximum": 2, "default": 2 },
+    "work_form": { "type": "string", "enum": ["guide", "personal_story", "world_opportunity"] },
     "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
     "enabled": { "type": "boolean", "default": true },
     "category": { "type": "string", "default": "custom" },

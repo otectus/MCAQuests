@@ -1,0 +1,98 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/pillager/pillager_blood_oath_2",
+  "weight": 6,
+  "category": "chain",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_pillager_blood_oath_2.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_pillager_blood_oath_2.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_pillager_blood_oath_2.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_pillager_blood_oath_2.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_pillager_blood_oath_2.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_pillager_blood_oath_2.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_pillager_blood_oath_2.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:enter_structure",
+      "structure": "minecraft:pillager_outpost"
+    },
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:iron_golem",
+      "count": 2
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:knowledge_unlock",
+      "flag": "mcaquests:illager_pact",
+      "description_key": "mcaquests.reward.mobcompat.illager_pact"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:crossbow",
+      "count": 1,
+      "enchantments": {
+        "minecraft:quick_charge": 1
+      }
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 80
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "pillager"
+        ]
+      }
+    ]
+  },
+  "turn_in": {
+    "mode": "same_profession"
+  },
+  "chain": {
+    "chain": "illager_blood_oath",
+    "stage": 2,
+    "stage_total": 2,
+    "relationship_arc": {
+      "translate": "mcaquests.quest.mobcompat_illager_blood_oath.chain.arc"
+    },
+    "chapter": {
+      "translate": "mcaquests.quest.mobcompat_pillager_blood_oath_2.chain.chapter"
+    },
+    "prerequisites": [
+      "mcaquests:compat/mobcompat/pillager/pillager_blood_oath_1"
+    ]
+  }
+}

@@ -883,7 +883,7 @@ public final class DeliveryService {
                 .filter(view -> wantsHeld(player, view, held))
                 .toList();
         if (matching.isEmpty()) {
-            return Optional.empty();
+            return dev.otectus.mcaquests.narrative.economy.SpotDeliveryBridge.trySpotGiftDelivery(player, villager, held);
         }
         DeliveryView chosen = choose(player, matching).orElse(null);
         if (chosen == null) {

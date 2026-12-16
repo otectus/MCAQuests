@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "schema_version": 2,
+  "id": "mcaquests:take_the_road",
+  "enabled": true,
+  "weight": 6,
+  "priority": 3,
+  "difficulty": "easy",
+  "offer_group": "onboarding_guide",
+  "work_form": "guide",
+  "ownership_mode": "personal",
+  "repeat": { "type": "once" },
+  "giver": {
+    "adult_only": true
+  },
+  "title": { "translate": "mcaquests.quest.take_the_road.title" },
+  "dialogue": {
+    "offer": { "translate": "mcaquests.quest.take_the_road.dialogue.offer" },
+    "accept": { "translate": "mcaquests.quest.take_the_road.dialogue.accept" },
+    "decline": { "translate": "mcaquests.quest.take_the_road.dialogue.decline" },
+    "in_progress": { "translate": "mcaquests.quest.take_the_road.dialogue.in_progress" },
+    "ready": { "translate": "mcaquests.quest.take_the_road.dialogue.ready" },
+    "complete": { "translate": "mcaquests.quest.take_the_road.dialogue.complete" }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:interact_block",
+      "block": "mcaquests:notice_board",
+      "count": 1
+    }
+  ],
+  "rewards": [
+    { "type": "mcaquests:currency" },
+    { "type": "mcaquests:xp", "amount": 25 }
+  ]
+}

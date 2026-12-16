@@ -153,8 +153,24 @@ public final class McaQuestsCommand {
         return 1;
     }
 
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> publication() {
+        var command = Commands.literal("publication");
+        for (var choice : dev.otectus.mcaquests.narrative.fieldwork.PublicationChoice.values()) {
+            command.then(Commands.literal(choice.serializedName()).executes(ctx -> {
+                var player = ctx.getSource().getPlayerOrException();
+                player.getPersistentData().putString(
+                        dev.otectus.mcaquests.narrative.fieldwork.FieldworkStudyObjective.NEXT_PUBLICATION, choice.serializedName());
+                player.sendSystemMessage(Component.translatable("mcaquests.study.choice", choice.serializedName()));
+                return 1;
+            }));
+        }
+        return command;
+    }
+
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("mcaquests")
+                .then(BoardCommands.board())
+                .then(publication())
                 .then(Commands.literal("list")
                         .requires(src -> src.hasPermission(2))
                         .executes(McaQuestsCommand::listQuests))
@@ -194,6 +210,12 @@ public final class McaQuestsCommand {
                                 .executes(McaQuestsCommand::debugOffers)
                                 .then(Commands.literal("reroll")
                                         .executes(McaQuestsCommand::debugOffersReroll)))
+                        .then(Commands.literal("economy")
+                                .executes(ctx -> debugEconomy(ctx, ""))
+                                .then(Commands.argument("settlement", StringArgumentType.word())
+                                        .executes(ctx -> debugEconomy(ctx, StringArgumentType.getString(ctx, "settlement")))))
+                        .then(Commands.literal("simulation")
+                                .executes(McaQuestsCommand::debugSimulation))
                         // 1.8.1: one ACCEPTED copy, not an offer: progress, history, bindings, refusals.
                         .then(Commands.literal("active")
                                 .then(Commands.argument("player", EntityArgument.player())
@@ -1679,6 +1701,52 @@ public final class McaQuestsCommand {
         ctx.getSource().sendSuccess(() -> Component.literal(message), false);
         QuestManager.explainChainAvailability(player, target)
                 .forEach(chainLine -> ctx.getSource().sendSuccess(() -> chainLine, false));
+        return 1;
+    }
+
+    private static int debugEconomy(CommandContext<CommandSourceStack> ctx, String settlementFilter) {
+        MinecraftServer server = ctx.getSource().getServer();
+        var clock = dev.otectus.mcaquests.narrative.simulation.BusinessClockSavedData.get(server);
+        var ledger = dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.get(server);
+        var settlements = dev.otectus.mcaquests.narrative.economy.SettlementRegistrySavedData.get(server);
+        long open = ledger.allOrders().stream()
+                .filter(o -> settlementFilter.isBlank() || o.settlementId().equalsIgnoreCase(settlementFilter))
+                .filter(dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.OrderRecord::isOpen)
+                .count();
+        long closed = ledger.allOrders().stream()
+                .filter(o -> settlementFilter.isBlank() || o.settlementId().equalsIgnoreCase(settlementFilter))
+                .filter(o -> !o.isOpen())
+                .count();
+        int receipts = ledger.allOrders().stream()
+                .filter(o -> settlementFilter.isBlank() || o.settlementId().equalsIgnoreCase(settlementFilter))
+                .mapToInt(o -> ledger.receiptsForOrder(o.orderId()).size())
+                .sum();
+        ctx.getSource().sendSuccess(() -> Component.literal(String.format(
+                "[ECONOMY] day=%d periods=%d | settlements=%d | orders open=%d closed=%d (filter='%s') | receipts=%d | dupBlocked=%d",
+                clock.currentBusinessDay(),
+                clock.processedBusinessPeriods(),
+                settlements.allSettlements().size(),
+                open,
+                closed,
+                settlementFilter.isBlank() ? "*" : settlementFilter,
+                receipts,
+                ledger.blockedDuplicateSettlements())), false);
+        return 1;
+    }
+
+    private static int debugSimulation(CommandContext<CommandSourceStack> ctx) {
+        MinecraftServer server = ctx.getSource().getServer();
+        var sim = dev.otectus.mcaquests.narrative.simulation.RegionalSimulationEngine.get(server);
+        int dupBlocked = dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.get(server)
+                .blockedDuplicateSettlements();
+        var tel = sim.telemetry(dupBlocked);
+        ctx.getSource().sendSuccess(() -> Component.literal(String.format(
+                "[SIMULATION] activeTrips=%d | lod0=%d lod1=%d lod2Settlements=%d | queueDepth=%d | oldestAge=%d | ticketCount=%d | payloadBytes=%d | gossipThrottled=%s",
+                sim.allTrips().stream().filter(trip -> trip.isLive()).count(),
+                tel.lod0Count(), tel.lod1Count(), tel.lod2SettlementCount(),
+                tel.queueDepth(), tel.oldestDueActionAgeTicks(),
+                tel.forcedChunkTickets(), tel.savedPayloadBytes(),
+                tel.ambientGossipThrottled())), false);
         return 1;
     }
 

@@ -4,6 +4,40 @@ All notable changes to **MCA: Quests** are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] - 2026-12-15
+
+### Added
+- In `mcaquests:missing_half_of_the_sky`, use a book, charcoal or a magic catalyst on a cartography table. Choose access beforehand with `/mcaquests publication`. The first publication sets access and other players can still verify the discovery.
+- Loaded `mcaquests:notice_board` blocks check village food once a minute and on use. Below 18 food, the pantry can request six bread. Reserve a share with `/mcaquests board reserve` and deliver by MCA Gift or `/mcaquests board deliver` at the board.
+- Use `/mcaquests board survey` at one village and `publish` at another to link them. Use `deposit` for plain bread, `withdraw` for unsold stock, and `collect` for proceeds. Use `propose` and `vote` for road improvements. Operators can `approve`, `investigate` or `retire` a receiver.
+
+- **MCA: Mob Compatibility `0.4.0+` deep integration (`MobCompatBridge`, `mobcompat_quests`):**
+  - Integrated all 14 MobCompat character families (`pillager`, `illager_*`, `witch`, `wandering_trader`, `wandering_winemaker`, `irons_wizard`, `ribbit`, `guard_ribbit`, `kobold`, `dwarf`, `goblin`, `sea_dweller`, `guard_villager`, `recruit`, `worker`) with `76` thematic quests (`mobcompat_quests`), `mcaquests:surrender_mob` & `mcaquests:redeem_character` objectives, `mcaquests:mobcompat_character` condition, non-lethal surrender resolution, and Illager Parley / Witch's Bargain.
+- **Illustrated Cinematic Quest UI Theme & Conversations Handoff (`client/gui/cinematic/*`, `ConversationsUiBridge`):**
+  - Added the Cinematic parchment theme across the 4-tab Quest Book, HUD tracker, Action Lens, Build Area banner, and toasts (with Classic toggle), plus conversation presence & return-to-talk handoff with MCA: Conversations `2.0.2`.
+- **Runecraft Living Economy, Civic Modules & Notice Board (`NoticeBoardBlock`, `NoticeBoardScreen`, `ReturnSummaryScreen`, `narrative/economy/*`, `narrative/civic/*`, `narrative/epistemic/*`, `narrative/justice/*`, `narrative/fieldwork/*`, `narrative/simulation/*`):**
+  - Added craftable village **Notice Board** (`mcaquests:notice_board`), `S2COpenNoticeBoardPacket` / `S2CReturnSummaryPacket` (`QuestNetwork.PROTOCOL_VERSION` `"23"` packets `38..39`), `BusinessClockSavedData`, `RegionalSimulationEngine`, `OrderSettlementLedger`, `EpistemicLedgerSavedData`, `EconomyMarketContract` / `ItemProvenanceContract` / `BlockPermissionContract` SPIs, and `/mcaquests repair claims` + `/mcaquests debug economy|simulation`.
+
+### Fixed
+- **Untranslated Decline button & localization audit (`QuestMenuScreen`, `bog_reckoning.json`, `CapitalsQuestRequirements`, `FtbqCompleteQuestObjective`, `NarrativeDialogueComposer`, `EpistemicFact`, `en_us`/`es_es`/`pt_br`/`zh_cn`):**
+  - Added `mcaquests.gui.cinematic.decline` (`Decline` / `Rechazar` / `Recusar` / `拒绝`) and localized remaining literal fallbacks across all 4 shipped locales (`5,469` keys each), with regression coverage in `LocaleParityTest` and `CinematicPaletteContrastTest`.
+- **Cinematic quest icon sizing (`icons.png`, `ConversationsUiBridge`):**
+  - Aligned `icons.png` (`256x256` / `ICON_SIZE = 32`) and bound MCA: Conversations `2.0.2`'s 11-argument `CinematicHeaderActionSpec` constructor (`iconWidth`/`iconHeight`) so Quests icons render undistorted in Conversations' Cinematic header.
+
+## [2.0.1] - 2026-12-14
+
+### Added
+- **Custom currency by quest difficulty (`McaQuestsConfig`, `CurrencyProvider`, `CurrencyReward`):**
+  - Added optional `[rewards.currency]` keys `easyCurrencyItem`, `mediumCurrencyItem`, and `hardCurrencyItem` (defaulting to `""`) applied exclusively when `currencyProvider = "CUSTOM"`.
+  - Blank or whitespace-only overrides inherit `customCurrencyItem` for partial-override configs without migration; nonblank values are trimmed and validated against the item registry, applying `currencyFallback` (`EMERALDS` or `DISABLE`) directly on malformed, missing, or `minecraft:air` IDs and logging each distinct offending key and ID once per session (cleared on config and datapack reloads).
+  - Preserved per-reward difficulty precedence (`reward.difficulty` → `quest.difficulty` → `medium`), all six band min/max bounds, and single `currencyRewardMultiplier` scaling, with explicit datapack `min`/`max` controlling quantity only.
+  - Added `CurrencyReward` preview icons on quest offers and accepted quest cards, and persisted resolved currency item snapshots (including skipped `DISABLE` outcomes) alongside rolled amounts on `ActiveQuest`, `ProjectState`, `PendingReward`, and `HeldQuestReward` so accepted quests and offline/delayed project claims never reroll or switch currencies on config changes or reloads, while pre-2.0.1 saves retain stored amounts under global `CUSTOM` rules.
+
+### Fixed
+- **Missing sound file for `mcaquests:notice_amended` (`assets/mcaquests/sounds.json`):** Replaced the nonexistent `minecraft:item/book/page_turn1` entry with valid vanilla page-flip sounds (`minecraft:item/book/open_flip1`..`open_flip3`), eliminating resource reload warnings.
+- **Duplicate Mob Compatibility bind log (`compat/mobcompat/MobCompatBridge`):** Deduplicated `[MCA: Quests] Bound MCA: Mob Compatibility API` INFO logging so repeated reprobes with unchanged binding state log only once per state transition.
+- **Config enum canonicalization (`McaQuestsConfig`, `McaQuests`):** Normalizes enum config values in live `COMMON` and `CLIENT` `CommentedConfig` data to their exact constant names on load and reload for Jupiter config-editor compatibility.
+
 ## [2.0.0] - 2026-12-13
 
 ### Added
