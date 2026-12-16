@@ -22,4 +22,18 @@ class CompletionReceiptDurabilitySourceTest {
         String mixins = Files.readString(TestPaths.of("src/main/resources/mcaquests.mixins.json"));
         assertTrue(mixins.contains("PlayerListAccessor"));
     }
+
+    @Test
+    void institutionalLeaseRenewalCannotTriggerAPlayerSave() throws Exception {
+        String source = Files.readString(TestPaths.of(
+                "src/main/java/dev/otectus/mcaquests/api/McaQuestsApi.java"));
+        int start = source.indexOf("public static boolean renewInstitutionalCompletionConsumer");
+        int end = source.indexOf("public static boolean openCommissionMenu", start);
+        assertTrue(start >= 0 && end > start);
+        String method = source.substring(start, end);
+        assertTrue(method.contains("data.readCompletionReceipts"));
+        assertTrue(method.contains("\"ready\".equals(data.completionReceiptStatus())"));
+        assertFalse(method.contains("flushPending"),
+                "commit-time policy validation must not save half-finished native completion state");
+    }
 }

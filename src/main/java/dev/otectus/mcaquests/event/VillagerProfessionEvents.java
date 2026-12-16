@@ -52,6 +52,9 @@ public final class VillagerProfessionEvents {
         long now = level.getGameTime();
         VillagerProfessionsData ledger = VillagerProfessionsData.get(server);
         ledger.record(villagerUuid, actual, now);
+        ResourceLocation prevId = previous == null ? null : BuiltInRegistries.VILLAGER_PROFESSION.getKey(previous);
+        dev.otectus.mcaquests.narrative.event.InternalEventPublishers.publishProfessionChanged(
+                level, villager, prevId, actual);
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             QuestManager.reconcileVillagerProfession(

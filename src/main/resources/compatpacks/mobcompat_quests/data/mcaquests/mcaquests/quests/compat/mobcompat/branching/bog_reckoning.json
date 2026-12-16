@@ -1,0 +1,164 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/branching/bog_reckoning",
+  "weight": 4,
+  "category": "exploration",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true,
+    "professions": [
+      "minecraft:cleric",
+      "mca:guard"
+    ]
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_bog_reckoning.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_bog_reckoning.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_bog_reckoning.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_bog_reckoning.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_bog_reckoning.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_bog_reckoning.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_bog_reckoning.dialogue.complete"
+    },
+    "complete_banished": {
+      "translate": "mcaquests.quest.mobcompat_bog_reckoning.dialogue.complete_banished"
+    },
+    "complete_redeemed": {
+      "translate": "mcaquests.quest.mobcompat_bog_reckoning.dialogue.complete_redeemed"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:witch",
+      "count": 1,
+      "allow_non_lethal": false
+    },
+    {
+      "type": "mcaquests:redeem_character",
+      "target": {
+        "entity": "minecraft:witch"
+      },
+      "archetypes": [
+        "witch"
+      ],
+      "count": 1
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    }
+  ],
+  "conditions": {
+    "type": "mcaquests:compat_capability",
+    "provider": "mcamobcompat",
+    "capability": "surrender_api"
+  },
+  "narrative": {
+    "graph": {
+      "entry": "confront",
+      "allow_dynamic_substitution": false,
+      "nodes": [
+        {
+          "id": "confront",
+          "title_key": "mcaquests.quest.mobcompat_bog_reckoning.node.confront.title",
+          "summary_key": "mcaquests.quest.mobcompat_bog_reckoning.node.confront.summary",
+          "execution_mode": "parallel",
+          "objective_mode": "any",
+          "objective_indices": [
+            0,
+            1
+          ],
+          "transitions": [
+            {
+              "target": "banished",
+              "trigger": "objective_complete",
+              "objective_index": 0,
+              "priority": 10,
+              "consequences": [
+                {
+                  "outcome_tag": "bog_witch_slain",
+                  "knowledge_flag": "mcaquests:bog_witch_slain",
+                  "reputation_delta": 5,
+                  "message_key": "mcaquests.quest.mobcompat_bog_reckoning.msg.banished"
+                }
+              ]
+            },
+            {
+              "target": "redeemed",
+              "trigger": "objective_complete",
+              "objective_index": 1,
+              "priority": 10,
+              "consequences": [
+                {
+                  "outcome_tag": "bog_witch_redeemed",
+                  "knowledge_flag": "mcaquests:bog_witch_redeemed",
+                  "reputation_delta": 10,
+                  "message_key": "mcaquests.quest.mobcompat_bog_reckoning.msg.redeemed"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "banished",
+          "title_key": "mcaquests.quest.mobcompat_bog_reckoning.node.banished.title",
+          "summary_key": "mcaquests.quest.mobcompat_bog_reckoning.node.banished.summary",
+          "objective_indices": [],
+          "terminal_outcome": "success",
+          "complete_dialogue_key": "complete_banished",
+          "outcome_rewards": [
+            {
+              "type": "mcaquests:xp",
+              "amount": 60
+            },
+            {
+              "type": "mcaquests:item",
+              "item": "minecraft:glistering_melon_slice",
+              "count": 4
+            }
+          ]
+        },
+        {
+          "id": "redeemed",
+          "title_key": "mcaquests.quest.mobcompat_bog_reckoning.node.redeemed.title",
+          "summary_key": "mcaquests.quest.mobcompat_bog_reckoning.node.redeemed.summary",
+          "objective_indices": [],
+          "terminal_outcome": "negotiated",
+          "complete_dialogue_key": "complete_redeemed",
+          "outcome_rewards": [
+            {
+              "type": "mcaquests:xp",
+              "amount": 85
+            },
+            {
+              "type": "mcaquests:village_reputation",
+              "amount": 10
+            },
+            {
+              "type": "mcaquests:hearts",
+              "amount": 16
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

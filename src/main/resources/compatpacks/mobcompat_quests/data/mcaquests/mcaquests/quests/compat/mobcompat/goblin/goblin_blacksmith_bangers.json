@@ -1,0 +1,87 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/goblin/goblin_blacksmith_bangers",
+  "weight": 5,
+  "category": "delivery",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 36000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_goblin_blacksmith_bangers.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_goblin_blacksmith_bangers.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_goblin_blacksmith_bangers.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_goblin_blacksmith_bangers.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_goblin_blacksmith_bangers.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_goblin_blacksmith_bangers.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_goblin_blacksmith_bangers.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:gunpowder",
+      "count": 10,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:iron_ingot",
+      "count": 12,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:tnt",
+      "count": 2
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 8
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 45
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "goblin"
+        ],
+        "sub_roles": [
+          "blacksmith"
+        ]
+      }
+    ]
+  }
+}

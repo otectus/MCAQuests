@@ -88,6 +88,9 @@ public final class UnavailableContent {
 
     /** The pack the merged winner for {@code fileId} came from, or {@code "?"}. */
     public static String sourceOf(ResourceManager manager, String directory, ResourceLocation fileId) {
+        if (manager == null || fileId == null) {
+            return "?";
+        }
         ResourceLocation path = ResourceLocation.fromNamespaceAndPath(fileId.getNamespace(), directory + "/" + fileId.getPath() + ".json");
         return manager.getResource(path).map(Resource::sourcePackId).orElse("?");
     }

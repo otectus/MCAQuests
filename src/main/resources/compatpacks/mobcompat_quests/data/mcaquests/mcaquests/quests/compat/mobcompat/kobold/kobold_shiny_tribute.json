@@ -1,0 +1,89 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/kobold/kobold_shiny_tribute",
+  "weight": 5,
+  "category": "delivery",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 24000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_kobold_shiny_tribute.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_kobold_shiny_tribute.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_kobold_shiny_tribute.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_kobold_shiny_tribute.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_kobold_shiny_tribute.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_kobold_shiny_tribute.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_kobold_shiny_tribute.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:raw_gold",
+      "count": 8,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:amethyst_shard",
+      "count": 8,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:torch",
+      "count": 16
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 6
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 30
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "kobold"
+        ],
+        "sub_roles": [
+          "kobold",
+          "warrior",
+          "captain"
+        ]
+      }
+    ]
+  }
+}

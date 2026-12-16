@@ -55,9 +55,10 @@
               "required": ["target"],
               "properties": {
                 "target": { "type": "string" },
-                "trigger": { "type": "string", "enum": ["all_required_complete", "any_objective_complete", "time_elapsed", "circumstance_changed", "condition_met", "player_choice"], "default": "all_required_complete" },
+                "trigger": { "type": "string", "enum": ["all_required_complete", "any_objective_complete", "objective_complete", "time_elapsed", "circumstance_changed", "condition_met", "player_choice"], "default": "all_required_complete" },
                 "priority": { "type": "integer", "default": 0 },
                 "elapsed_ticks": { "type": "integer", "minimum": 0, "default": 0 },
+                "objective_index": { "type": "integer", "default": -1 },
                 "condition": { "type": "object" },
                 "circumstance_status": { "type": "string" },
                 "consequences": { "type": "array", "items": { "$ref": "#/$defs/consequence" } }
@@ -80,7 +81,9 @@
             }
           },
           "terminal_outcome": { "type": "string", "enum": ["none", "success", "partial_success", "negotiated", "failed", "abandoned", "circumstance_obsolete"], "default": "none" },
-          "consequences": { "type": "array", "items": { "$ref": "#/$defs/consequence" } }
+          "consequences": { "type": "array", "items": { "$ref": "#/$defs/consequence" } },
+          "outcome_rewards": { "type": "array", "items": { "type": "object" } },
+          "complete_dialogue_key": { "type": "string" }
         }
       }
     }

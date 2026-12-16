@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -62,6 +63,12 @@ public final class OfferSession {
     private int packGeneration;
     private long seed;
     private final List<Slot> slots = new ArrayList<>();
+    /** Null for the ordinary villager repertoire; otherwise the trusted commission API's bounded scope. */
+    @Nullable
+    private Set<ResourceLocation> restrictedQuestIds;
+    /** Opaque contract UUID for the institutional menu surface; null for every native/R1 menu. */
+    @Nullable
+    private String institutionalBinding;
     /** Quest id (as a string, because that is what NBT keys are) to the game time the refusal lapses. */
     private final Map<String, Long> declinedUntil = new HashMap<>();
 
@@ -120,6 +127,17 @@ public final class OfferSession {
      * time rather than about this particular menu.
      */
     public void redraw(List<Slot> drawn, long gameTime, int generation, long drawSeed) {
+        redraw(drawn, gameTime, generation, drawSeed, null);
+    }
+
+    /** Replaces the set and records which public menu surface drew it. */
+    public void redraw(List<Slot> drawn, long gameTime, int generation, long drawSeed,
+                       @Nullable Set<ResourceLocation> restriction) {
+        redraw(drawn, gameTime, generation, drawSeed, restriction, null);
+    }
+
+    public void redraw(List<Slot> drawn, long gameTime, int generation, long drawSeed,
+                       @Nullable Set<ResourceLocation> restriction, @Nullable String binding) {
         declinedUntil.values().removeIf(until -> until == UNTIL_REFRESH);
         slots.clear();
         slots.addAll(drawn);
@@ -127,6 +145,29 @@ public final class OfferSession {
         professionReconciledAt = 0L;
         packGeneration = generation;
         seed = drawSeed;
+        restrictedQuestIds = restriction == null ? null : Set.copyOf(restriction);
+        institutionalBinding = binding;
+    }
+
+    public boolean scopeMatches(@Nullable Set<ResourceLocation> restriction) {
+        return scopeMatches(restriction, null);
+    }
+
+    public boolean scopeMatches(@Nullable Set<ResourceLocation> restriction, @Nullable String binding) {
+        return java.util.Objects.equals(restrictedQuestIds, restriction)
+                && java.util.Objects.equals(institutionalBinding, binding);
+    }
+
+    public boolean allowsInCurrentScope(ResourceLocation questId) {
+        return restrictedQuestIds == null || restrictedQuestIds.contains(questId);
+    }
+
+    public Optional<Set<ResourceLocation>> restrictedQuestIds() {
+        return Optional.ofNullable(restrictedQuestIds);
+    }
+
+    public Optional<String> institutionalBinding() {
+        return Optional.ofNullable(institutionalBinding);
     }
 
     /**
@@ -251,6 +292,13 @@ public final class OfferSession {
         }
         tag.putInt("generation", packGeneration);
         tag.putLong("seed", seed);
+        if (restrictedQuestIds != null) {
+            ListTag restricted = new ListTag();
+            restrictedQuestIds.stream().map(ResourceLocation::toString).sorted()
+                    .forEach(value -> restricted.add(net.minecraft.nbt.StringTag.valueOf(value)));
+            tag.put("restricted_quests", restricted);
+        }
+        if (institutionalBinding != null) tag.putString("institutional_binding", institutionalBinding);
         ListTag list = new ListTag();
         for (Slot slot : slots) {
             CompoundTag entry = new CompoundTag();
@@ -287,6 +335,19 @@ public final class OfferSession {
         }
         session.packGeneration = tag.getInt("generation");
         session.seed = tag.getLong("seed");
+        if (tag.contains("restricted_quests", Tag.TAG_LIST)) {
+            Set<ResourceLocation> restricted = new java.util.LinkedHashSet<>();
+            ListTag values = tag.getList("restricted_quests", Tag.TAG_STRING);
+            for (int i = 0; i < values.size() && i < 32; i++) {
+                ResourceLocation id = ResourceLocation.tryParse(values.getString(i));
+                if (id != null) restricted.add(id);
+            }
+            session.restrictedQuestIds = Set.copyOf(restricted);
+        }
+        if (tag.contains("institutional_binding", Tag.TAG_STRING)) {
+            String binding = tag.getString("institutional_binding");
+            if (binding.length() <= 128) session.institutionalBinding = binding;
+        }
         ListTag list = tag.getList("slots", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
@@ -316,6 +377,8 @@ public final class OfferSession {
         professionReconciledAt = other.professionReconciledAt;
         packGeneration = other.packGeneration;
         seed = other.seed;
+        restrictedQuestIds = other.restrictedQuestIds == null ? null : Set.copyOf(other.restrictedQuestIds);
+        institutionalBinding = other.institutionalBinding;
         slots.clear();
         slots.addAll(other.slots);
         declinedUntil.clear();

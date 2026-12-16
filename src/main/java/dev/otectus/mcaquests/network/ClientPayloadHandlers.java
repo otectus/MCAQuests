@@ -8,6 +8,8 @@ import dev.otectus.mcaquests.client.ClientWorldAffairsData;
 import dev.otectus.mcaquests.client.QuestClientHandlers;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
+import java.util.List;
+
 /**
  * Client-side payload handlers, referenced <em>only</em> from the S2C registration lambdas in
  * {@link QuestNetwork}. This replaces the old per-packet
@@ -100,5 +102,28 @@ public final class ClientPayloadHandlers {
 
     public static void handleNarrativeNotification(S2CNarrativeNotificationPacket msg, IPayloadContext context) {
         QuestClientHandlers.showNarrativeToast(msg.title(), msg.body(), msg.kind());
+    }
+
+    public static void handleExternalMapPoints(ExternalMapPointsS2CPacket msg, IPayloadContext context) {
+        acceptExternalOnClient(msg.owner(), msg.points());
+    }
+
+    public static void handleOpenNoticeBoard(S2COpenNoticeBoardPacket msg, IPayloadContext context) {
+        QuestClientHandlers.openNoticeBoard(msg);
+    }
+
+    public static void handleReturnSummary(S2CReturnSummaryPacket msg, IPayloadContext context) {
+        QuestClientHandlers.openReturnSummary(msg);
+    }
+
+    private static void acceptExternalOnClient(String owner,
+                                               List<dev.otectus.mcaquests.api.ExternalMapPoint> points) {
+        try {
+            Class.forName("dev.otectus.mcaquests.compat.mapatlases.client.AtlasRuntime")
+                    .getMethod("acceptExternal", String.class, List.class)
+                    .invoke(null, owner, points);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // Optional backend is absent or unavailable.
+        }
     }
 }

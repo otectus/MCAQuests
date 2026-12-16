@@ -3,9 +3,11 @@ package dev.otectus.mcaquests.quest.objective;
 import dev.otectus.mcaquests.data.StrictCodecs;
 
 
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.otectus.mcaquests.compat.CompatRegistry;
+import dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.target.EntityTarget;
 import net.minecraft.network.chat.Component;
@@ -14,28 +16,74 @@ import dev.otectus.mcaquests.state.ActiveQuest;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.Entity;
 
+import javax.annotation.Nullable;
+
 /** Kill a number of matching entities (spec section 14). Credited by {@code QuestProgressEvents}. */
 public record KillEntityObjective(EntityTarget target, int count,
-                                  Optional<SourceHint> source) implements QuestObjective {
+                                  Optional<SourceHint> source,
+                                  Optional<Boolean> allowNonLethal) implements QuestObjective {
 
     /**
      * The shape this objective had before {@code source} existed, kept so an add-on that builds
-     * one in code still compiles. Adding a record component is a source break for every caller of
-     * the canonical constructor, and no source hint means what it has always meant: no marker.
+     * one in code still compiles.
      */
     public KillEntityObjective(EntityTarget target, int count) {
-        this(target, count, Optional.empty());
+        this(target, count, Optional.empty(), Optional.empty());
+    }
+
+    public KillEntityObjective(EntityTarget target, int count, Optional<SourceHint> source) {
+        this(target, count, source, Optional.empty());
     }
 
     public static final MapCodec<KillEntityObjective> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             EntityTarget.MAP_CODEC.forGetter(KillEntityObjective::target),
             StrictCodecs.strictOptional(ExtraCodecs.POSITIVE_INT, "count", 1).forGetter(KillEntityObjective::count),
-            SourceHint.FIELD.forGetter(KillEntityObjective::source)
+            SourceHint.FIELD.forGetter(KillEntityObjective::source),
+            StrictCodecs.strictOptional(Codec.BOOL, "allow_non_lethal").forGetter(KillEntityObjective::allowNonLethal)
     ).apply(instance, KillEntityObjective::new));
+
+    /** Whether surrender/redemption satisfies this objective in place of a lethal kill. */
+    public boolean acceptsNonLethal() {
+        return allowNonLethal.orElseGet(MobCompatBridge::nonLethalCountsForEliminationEnabled);
+    }
+
+    /** Credits one lethal kill, preventing double-counting of previously pacified MobCompat characters. */
+    public boolean creditKill(ObjectiveProgress progress, Entity killed) {
+        if (progress.count() >= count || !matches(killed)) {
+            return false;
+        }
+        if (MobCompatBridge.isCharacterActor(killed) || MobCompatBridge.isSurrenderedOrRetaliating(killed)) {
+            UUID canonicalUuid = MobCompatBridge.resolvePersistentVillagerUuid(killed);
+            if (!MobCompatObjectiveDedupe.tryClaim(progress, canonicalUuid, killed.getUUID(), null)) {
+                return false;
+            }
+        }
+        progress.add(1);
+        MobCompatObjectiveDedupe.recordResolution(progress, "kill");
+        return true;
+    }
+
+    /** Credits one non-lethal surrender or redemption if enabled and not already claimed. */
+    public boolean creditNonLethal(ObjectiveProgress progress,
+                                   Entity foe,
+                                   @Nullable UUID canonicalUuid,
+                                   @Nullable UUID actorUuid,
+                                   String resolutionKind) {
+        if (progress.count() >= count || !acceptsNonLethal() || !matches(foe)) {
+            return false;
+        }
+        if (!MobCompatObjectiveDedupe.tryClaim(progress, canonicalUuid, actorUuid, null)) {
+            return false;
+        }
+        progress.add(1);
+        MobCompatObjectiveDedupe.recordResolution(progress, resolutionKind);
+        return true;
+    }
 
     @Override
     public QuestObjectiveType<?> type() {

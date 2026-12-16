@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "mcaquests:block/notice_board" },
+    "facing=south": { "model": "mcaquests:block/notice_board", "y": 180 },
+    "facing=west":  { "model": "mcaquests:block/notice_board", "y": 270 },
+    "facing=east":  { "model": "mcaquests:block/notice_board", "y": 90 }
+  }
+}

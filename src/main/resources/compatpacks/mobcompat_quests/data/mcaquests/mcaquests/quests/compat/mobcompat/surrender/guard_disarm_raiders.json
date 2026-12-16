@@ -1,0 +1,71 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/surrender/guard_disarm_raiders",
+  "weight": 6,
+  "category": "defense",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 48000
+  },
+  "giver": {
+    "adult_only": true,
+    "professions": [
+      "mca:guard"
+    ]
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_guard_disarm_raiders.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_guard_disarm_raiders.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_guard_disarm_raiders.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_guard_disarm_raiders.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_guard_disarm_raiders.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_guard_disarm_raiders.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_guard_disarm_raiders.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:surrender_mob",
+      "tag": "minecraft:raiders",
+      "archetypes": [
+        "pillager",
+        "illager_warrior",
+        "illager_caster",
+        "illager_artificer"
+      ],
+      "count": 2
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 45
+    },
+    {
+      "type": "mcaquests:village_reputation",
+      "amount": 5
+    }
+  ],
+  "conditions": {
+    "type": "mcaquests:compat_capability",
+    "provider": "mcamobcompat",
+    "capability": "surrender_api"
+  }
+}

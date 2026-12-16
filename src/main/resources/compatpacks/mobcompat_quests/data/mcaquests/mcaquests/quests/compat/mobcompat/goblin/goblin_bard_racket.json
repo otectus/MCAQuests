@@ -1,0 +1,92 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/goblin/goblin_bard_racket",
+  "weight": 5,
+  "category": "crafting",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 24000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_goblin_bard_racket.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_goblin_bard_racket.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_goblin_bard_racket.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_goblin_bard_racket.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_goblin_bard_racket.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_goblin_bard_racket.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_goblin_bard_racket.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:string",
+      "count": 12,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:feather",
+      "count": 6,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:craft_item",
+      "item": "minecraft:jukebox",
+      "count": 1
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:music_disc_blocks",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 8
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 35
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "goblin"
+        ],
+        "sub_roles": [
+          "bard"
+        ]
+      }
+    ]
+  }
+}

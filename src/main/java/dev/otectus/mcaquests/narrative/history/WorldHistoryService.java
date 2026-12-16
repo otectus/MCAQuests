@@ -86,6 +86,11 @@ public final class WorldHistoryService {
                 null,
                 tags,
                 sourceModId);
+        if (!ChronicleCausalGuard.isGroundedCausalRecord(server, rec)) {
+            McaQuests.LOGGER.debug("[MCA: Quests] Rejected ungrounded chronicle record '{}' citing cause '{}'.",
+                    summaryKey, rec.citedCauseId());
+            return;
+        }
         WorldHistorySavedData.get(server).append(rec, maxRecords);
 
         HistoricalRecordView view = rec.toView();
@@ -130,6 +135,7 @@ public final class WorldHistoryService {
         }
         var def = event.getDefinition();
         boolean isMajor = def.chain().isPresent()
+                || def.institutionalCommission()
                 || def.narrativeMeta().flatMap(m -> m.archetypeId()).isPresent();
         HistorySignificance sig = isMajor ? HistorySignificance.NOTABLE : HistorySignificance.MINOR;
         OptionalInt village = event.getVillager() != null

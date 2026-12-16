@@ -44,7 +44,9 @@ public final class ProgressFeedback {
             next.remove(0);
         }
         lines = List.copyOf(next);
-        if (McaQuestsConfig.CLIENT.playQuestSounds.get() && McaQuestsConfig.CLIENT.progressFeedbackSound.get()) {
+        if (McaQuestsConfig.CLIENT.playQuestSounds.get()
+                && !McaQuestsConfig.CLIENT.quietMode.get()
+                && McaQuestsConfig.CLIENT.progressFeedbackSound.get()) {
             Minecraft.getInstance().getSoundManager().play(
                     SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.4F, 0.35F));
         }

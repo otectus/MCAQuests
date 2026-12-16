@@ -1,0 +1,88 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/redeemed/vindicator_plowshare",
+  "weight": 6,
+  "category": "crafting",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 48000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_vindicator_plowshare.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_vindicator_plowshare.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_vindicator_plowshare.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_vindicator_plowshare.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_vindicator_plowshare.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_vindicator_plowshare.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_vindicator_plowshare.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:wheat_seeds",
+      "count": 16,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:build_near_location",
+      "block": "minecraft:hay_block",
+      "location": {
+        "anchor": "home_village"
+      },
+      "radius": 28,
+      "count": 4
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 40
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 12
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "surrender_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "illager_warrior"
+        ],
+        "redeemed": true
+      }
+    ]
+  }
+}

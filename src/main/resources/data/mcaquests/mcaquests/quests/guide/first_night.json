@@ -1,0 +1,41 @@
+{
+  "format_version": 2,
+  "schema_version": 2,
+  "id": "mcaquests:first_night",
+  "enabled": true,
+  "weight": 8,
+  "priority": 4,
+  "difficulty": "easy",
+  "offer_group": "onboarding_guide",
+  "work_form": "guide",
+  "ownership_mode": "personal",
+  "repeat": { "type": "once" },
+  "giver": {
+    "adult_only": true
+  },
+  "title": { "translate": "mcaquests.quest.first_night.title" },
+  "dialogue": {
+    "offer": { "translate": "mcaquests.quest.first_night.dialogue.offer" },
+    "accept": { "translate": "mcaquests.quest.first_night.dialogue.accept" },
+    "decline": { "translate": "mcaquests.quest.first_night.dialogue.decline" },
+    "in_progress": { "translate": "mcaquests.quest.first_night.dialogue.in_progress" },
+    "ready": { "translate": "mcaquests.quest.first_night.dialogue.ready" },
+    "complete": { "translate": "mcaquests.quest.first_night.dialogue.complete" }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:craft_item",
+      "item": "minecraft:campfire",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:craft_item",
+      "item": "minecraft:lantern",
+      "count": 1
+    }
+  ],
+  "rewards": [
+    { "type": "mcaquests:xp", "amount": 20 },
+    { "type": "mcaquests:hearts", "amount": 4 }
+  ]
+}

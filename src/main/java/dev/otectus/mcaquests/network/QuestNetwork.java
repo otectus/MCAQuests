@@ -73,7 +73,7 @@ public final class QuestNetwork {
     // The handshake requires matching client+server (save data is unaffected).
     // Bumped to 22 — 2.0.0: emergent circumstances, opportunities, interactive branching quest choices,
     // chronicle sync and narrative notifications.
-    private static final String PROTOCOL_VERSION = "22";
+    private static final String PROTOCOL_VERSION = "23";
 
     private QuestNetwork() {
     }
@@ -166,6 +166,8 @@ public final class QuestNetwork {
                 ProjectScopeRequestC2SPacket.STREAM_CODEC, ProjectScopeRequestC2SPacket::handle);
         registrar.playToClient(ProjectScopeS2CPacket.TYPE, ProjectScopeS2CPacket.STREAM_CODEC,
                 (payload, context) -> ClientPayloadHandlers.handleProjectScope(payload, context));
+        registrar.playToClient(ExternalMapPointsS2CPacket.TYPE, ExternalMapPointsS2CPacket.STREAM_CODEC,
+                (payload, context) -> ClientPayloadHandlers.handleExternalMapPoints(payload, context));
 
         // v1.7.0 — a /reload refreshes an open Quests menu.
         registrar.playToClient(QuestMenusStaleS2CPacket.TYPE, QuestMenusStaleS2CPacket.STREAM_CODEC,
@@ -200,5 +202,9 @@ public final class QuestNetwork {
                 C2SSelectQuestChoicePacket.STREAM_CODEC, C2SSelectQuestChoicePacket::handle);
         registrar.playToClient(S2CNarrativeNotificationPacket.TYPE, S2CNarrativeNotificationPacket.STREAM_CODEC,
                 (payload, context) -> ClientPayloadHandlers.handleNarrativeNotification(payload, context));
+        registrar.playToClient(S2COpenNoticeBoardPacket.TYPE, S2COpenNoticeBoardPacket.STREAM_CODEC,
+                (payload, context) -> ClientPayloadHandlers.handleOpenNoticeBoard(payload, context));
+        registrar.playToClient(S2CReturnSummaryPacket.TYPE, S2CReturnSummaryPacket.STREAM_CODEC,
+                (payload, context) -> ClientPayloadHandlers.handleReturnSummary(payload, context));
     }
 }

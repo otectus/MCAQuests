@@ -19,7 +19,20 @@ public record BranchTransition(
         long elapsedTicksRequired,
         Optional<QuestCondition> requiredCondition,
         String circumstanceStatusRequired,
-        List<NarrativeConsequenceSpec> consequences) {
+        List<NarrativeConsequenceSpec> consequences,
+        int objectiveIndex) {
+
+    public BranchTransition(
+            String targetNodeId,
+            String triggerName,
+            int priority,
+            long elapsedTicksRequired,
+            Optional<QuestCondition> requiredCondition,
+            String circumstanceStatusRequired,
+            List<NarrativeConsequenceSpec> consequences) {
+        this(targetNodeId, triggerName, priority, elapsedTicksRequired, requiredCondition,
+                circumstanceStatusRequired, consequences, -1);
+    }
 
     public static final Codec<BranchTransition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("target").forGetter(BranchTransition::targetNodeId),
@@ -32,7 +45,9 @@ public record BranchTransition(
             StrictCodecs.strictOptional(Codec.STRING, "circumstance_status", "")
                     .forGetter(BranchTransition::circumstanceStatusRequired),
             StrictCodecs.strictOptional(NarrativeConsequenceSpec.CODEC.listOf(), "consequences", List.of())
-                    .forGetter(BranchTransition::consequences)
+                    .forGetter(BranchTransition::consequences),
+            StrictCodecs.strictOptional(Codec.INT, "objective_index", -1)
+                    .forGetter(BranchTransition::objectiveIndex)
     ).apply(instance, BranchTransition::new));
 
     public TransitionTrigger trigger() {

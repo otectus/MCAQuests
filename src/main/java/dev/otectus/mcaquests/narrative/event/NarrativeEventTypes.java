@@ -46,6 +46,9 @@ public final class NarrativeEventTypes {
     public static final NarrativeEventType CIRCUMSTANCE_RESOLVED = builtin("circumstance_resolved", CircumstanceCategory.CUSTOM, 12000L, 100L, false);
     public static final NarrativeEventType HARVEST_FAILED = builtin("harvest_failed", CircumstanceCategory.FOOD_SUPPLY, 48000L, 2400L, true, true, rl("failed_harvest"));
     public static final NarrativeEventType RUIN_DISCOVERED = builtin("ruin_discovered", CircumstanceCategory.EXPLORATION, 48000L, 2400L, true, true, rl("discovered_ruins"));
+    public static final NarrativeEventType MOBCOMPAT_CHARACTER_SURRENDERED = builtin("mobcompat_character_surrendered", CircumstanceCategory.CONFLICT, 24000L, 200L, true);
+    public static final NarrativeEventType MOBCOMPAT_CHARACTER_REDEEMED = builtin("mobcompat_character_redeemed", CircumstanceCategory.SOCIAL, 48000L, 200L, true);
+    public static final NarrativeEventType MOBCOMPAT_SURRENDER_BROKEN = builtin("mobcompat_surrender_broken", CircumstanceCategory.CONFLICT, 24000L, 200L, false);
 
     private NarrativeEventTypes() {
     }

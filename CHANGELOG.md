@@ -4,6 +4,47 @@ All notable changes to **MCA: Quests** are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] - 2026-12-16
+
+### Added
+- In `mcaquests:missing_half_of_the_sky`, use a book, charcoal or a magic catalyst on a cartography table. Choose access beforehand with `/mcaquests publication`. The first publication sets access and other players can still verify the discovery.
+- Loaded `mcaquests:notice_board` blocks check village food once a minute and on use. Below 18 food, the pantry can request six bread. Reserve a share with `/mcaquests board reserve` and deliver by MCA Gift or `/mcaquests board deliver` at the board.
+- Use `/mcaquests board survey` at one village and `publish` at another to link them. Use `deposit` for plain bread, `withdraw` for unsold stock, and `collect` for proceeds. Use `propose` and `vote` for road improvements. Operators can `approve`, `investigate` or `retire` a receiver.
+
+- **Full Forge `1.20.1` parity across NeoForge `1.21.1` (protocol `"23"`, `40` `CustomPacketPayload` channels):**
+  - **Runecraft Living Economy, Civic Modules & Notice Board (`NoticeBoardBlock`, `NoticeBoardBlockEntity`, `NoticeBoardScreen`, `ReturnSummaryScreen`, `narrative/economy/*`, `narrative/civic/*`, `narrative/epistemic/*`, `narrative/justice/*`, `narrative/fieldwork/*`, `narrative/simulation/*`, `narrative/succession/*`, `narrative/traditions/*`, `narrative/guild/*`, `narrative/commerce/*`):**
+    - Registered `mcaquests:notice_board` block/item/block entity, `S2COpenNoticeBoardPacket` / `S2CReturnSummaryPacket` (`CustomPacketPayload` + `StreamCodec<RegistryFriendlyByteBuf, ...>`), 1.21.1 singular recipe & loot table (`data/mcaquests/recipe/notice_board.json`, `loot_table/blocks/notice_board.json`), `BusinessClockSavedData`, `RegionalSimulationEngine`, `OrderSettlementLedger`, `EpistemicLedgerSavedData`, `EconomyMarketContract` / `ItemProvenanceContract` / `BlockPermissionContract` SPIs, `ItemQualityRegistry` 4D `CustomData`/component provenance inspection, and `/mcaquests repair claims` + `/mcaquests debug economy|simulation`.
+  - **MCA: Kingdoms integration & external atlas points (`compat/KingdomIntegration`, `compat/KingdomCompatProvider`, `compat/KingdomNarrativeBridge`, `quest/kingdom/*`, `quest/InstitutionalCommissionBridge`, `quest/condition/KingdomStandingCondition`, `quest/condition/InstitutionalServiceAvailableCondition`, `quest/reward/FactionStandingReward`, `state/KingdomBindingSnapshot`, `state/CivicBuildingBinding`, `api/ExternalMapPoint`, `network/ExternalMapPointsS2CPacket`):**
+    - Ported full reflection-isolated MCA: Kingdoms gating, civic building bindings, faction standing rewards, institutional commissions, completion receipt durability, external map point publishing, `assets/mcaquests/schemas/kingdom_lifecycle.schema.json`, and `build.gradle` `apiReadModel` closure.
+  - **Audio cues, 7 new showcase quests & 4-locale parity (`assets/mcaquests/sounds.json`, `client/QuestAudio`, `data/mcaquests/mcaquests/quests/`):**
+    - Shipped `assets/mcaquests/sounds.json` (`hand_in_settled`, `notice_amended`, `significant_gathering`), all `282` bundled quests (`guide/*`, `adventurer/missing_half_of_the_sky.json`, `chains/last_shift_at_the_lantern.json`), updated `mobcompat_quests` definitions, cinematic PNG assets, and all `5,469` identical translation keys across `en_us`, `es_es`, `pt_br`, and `zh_cn`.
+    - Ported all 18 Forge audit/integration tests (including `ChronicleTraditionsUiAndMigrationTest`, `EpistemicSocialAndJusticeTest`, `LivelihoodsVerbsAndFieldworkTest`, `RunecraftEconomyAndLifecycleTest`, `SixLoafConservationTest`) and expanded `PayloadRegistryTest`/`PayloadRoundTripTest`.
+
+### Fixed
+- **Quest windows opened from a villager stay open.** MCA closes a villager's container when an interaction ends, and on
+  1.21.1 that also closed the quest menu, question and project windows opened from it. A close that is not meant for them is
+  now ignored (`ClientPacketListenerContainerCloseMixin`, `QuestClientHandlers`).
+- **Closing a quest window returns to the conversation it came from,** and the conversation no longer lapses while a quest
+  window is open (`ConversationsUiBridge`, `QuestMenuScreen`, `QuestAskScreen`, `ProjectMenuScreen`). Needs
+  MCA: Conversations `2.0.2`; without it, quest windows behave as before.
+- **Untranslated Decline button & localization audit (`QuestMenuScreen`, `bog_reckoning.json`, `CapitalsQuestRequirements`, `FtbqCompleteQuestObjective`, `NarrativeDialogueComposer`, `EpistemicFact`, `en_us`/`es_es`/`pt_br`/`zh_cn`):**
+  - Added the `mcaquests.gui.cinematic.decline` translation key (`Decline` / `Rechazar` / `Recusar` / `拒绝`) across all 4 shipped locales (`5,469` keys each), replaced remaining literal fallbacks in `CapitalsQuestRequirements`, `FtbqCompleteQuestObjective`, `NarrativeDialogueComposer`, and `EpistemicFact` with translatable keys, fixed missing localization keys in `bog_reckoning.json`, and added regression tests in `LocaleParityTest` and `CinematicPaletteContrastTest`.
+- **Cinematic quest icon sizing (`icons.png`, `ConversationsUiBridge`):**
+  - Aligned `icons.png` (`256x256` / `ICON_SIZE = 32`) and bound MCA: Conversations `2.0.2`'s 11-argument `CinematicHeaderActionSpec` constructor (`iconWidth`/`iconHeight`) so Quests icons render undistorted in Conversations' Cinematic header.
+
+## [2.0.1] - 2026-12-14
+
+### Added
+- **Custom currency by quest difficulty (`McaQuestsConfig`, `CurrencyProvider`, `CurrencyReward`):**
+  - Added optional `[rewards.currency]` keys `easyCurrencyItem`, `mediumCurrencyItem`, and `hardCurrencyItem` (defaulting to `""`) applied exclusively when `currencyProvider = "CUSTOM"`.
+  - Blank or whitespace-only overrides inherit `customCurrencyItem` for partial-override configs without migration; nonblank values are trimmed and validated against the item registry, applying `currencyFallback` (`EMERALDS` or `DISABLE`) directly on malformed, missing, or `minecraft:air` IDs and logging each distinct offending key and ID once per session (cleared on config and datapack reloads).
+  - Preserved per-reward difficulty precedence (`reward.difficulty` → `quest.difficulty` → `medium`), all six band min/max bounds, and single `currencyRewardMultiplier` scaling, with explicit datapack `min`/`max` controlling quantity only.
+  - Added `CurrencyReward` preview icons on quest offers and accepted quest cards, and persisted resolved currency item snapshots (including skipped `DISABLE` outcomes) alongside rolled amounts on `ActiveQuest`, `ProjectState`, `PendingReward`, and `HeldQuestReward` so accepted quests and offline/delayed project claims never reroll or switch currencies on config changes or reloads, while pre-2.0.1 saves retain stored amounts under global `CUSTOM` rules.
+
+### Fixed
+- **Duplicate Mob Compatibility bind log (`compat/mobcompat/MobCompatBridge`):** Deduplicated `[MCA: Quests] Bound MCA: Mob Compatibility API` INFO logging so repeated reprobes with unchanged binding state log only once per state transition.
+- **Config enum canonicalization (`McaQuestsConfig`, `McaQuests`):** Normalizes enum config values in live `COMMON` and `CLIENT` `CommentedConfig` data to their exact constant names on load and reload for Jupiter config-editor compatibility.
+
 ## [2.0.0] - 2026-12-13
 
 ### Added

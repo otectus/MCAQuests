@@ -298,4 +298,332 @@ class CurrencyRewardTest {
             assertTrue(OptionalInt.of(0).isPresent());
         }
     }
+
+    @Nested
+    @DisplayName("custom currency by quest difficulty")
+    class CustomByDifficulty {
+
+        private static final Set<String> NO_COINS_EXISTS = Set.of(
+                "minecraft:emerald",
+                "minecraft:diamond",
+                "minecraft:gold_ingot",
+                "minecraft:iron_ingot",
+                "numismaticoverhaul:bronze_coin",
+                "numismaticoverhaul:silver_coin",
+                "numismaticoverhaul:gold_coin"
+        );
+
+        @AfterEach
+        void resetConfigAndCache() {
+            TestConfig.resetCommonDefaults();
+            CurrencyProvider.resetCache();
+        }
+
+        private void configureNumismaticExample() {
+            McaQuestsConfig.COMMON.currencyProvider.set(CurrencyProviderMode.CUSTOM);
+            McaQuestsConfig.COMMON.customCurrencyItem.set("minecraft:emerald");
+            McaQuestsConfig.COMMON.currencyFallback.set(CurrencyFallback.EMERALDS);
+            McaQuestsConfig.COMMON.currencyRewardMultiplier.set(1.0);
+            McaQuestsConfig.COMMON.easyCurrencyItem.set("numismaticoverhaul:bronze_coin");
+            McaQuestsConfig.COMMON.easyCurrencyMin.set(1);
+            McaQuestsConfig.COMMON.easyCurrencyMax.set(2);
+            McaQuestsConfig.COMMON.mediumCurrencyItem.set("numismaticoverhaul:silver_coin");
+            McaQuestsConfig.COMMON.mediumCurrencyMin.set(2);
+            McaQuestsConfig.COMMON.mediumCurrencyMax.set(4);
+            McaQuestsConfig.COMMON.hardCurrencyItem.set("numismaticoverhaul:gold_coin");
+            McaQuestsConfig.COMMON.hardCurrencyMin.set(4);
+            McaQuestsConfig.COMMON.hardCurrencyMax.set(8);
+            CurrencyProvider.resetCache();
+        }
+
+        @Test
+        @DisplayName("example tiered settings resolve bronze/silver/gold with unclassified defaulting to silver")
+        void exampleSettingsResolveEachDifficultyTier() {
+            configureNumismaticExample();
+            java.util.function.Predicate<String> exists = NO_COINS_EXISTS::contains;
+
+            CurrencyReward easy = new CurrencyReward(Optional.empty(), Optional.empty(), Optional.empty())
+                    .withFallbackDifficulty(Optional.of(QuestDifficulty.EASY));
+            CurrencyReward medium = new CurrencyReward(Optional.empty(), Optional.empty(), Optional.empty())
+                    .withFallbackDifficulty(Optional.of(QuestDifficulty.MEDIUM));
+            CurrencyReward hard = new CurrencyReward(Optional.empty(), Optional.empty(), Optional.empty())
+                    .withFallbackDifficulty(Optional.of(QuestDifficulty.HARD));
+            CurrencyReward unclassified = new CurrencyReward(Optional.empty(), Optional.empty(), Optional.empty())
+                    .withFallbackDifficulty(Optional.empty());
+
+            assertEquals(Optional.of("numismaticoverhaul:bronze_coin"),
+                    CurrencyProvider.resolveCurrencyId(easy.effectiveDifficulty(), exists));
+            assertEquals(1, easy.effectiveMin());
+            assertEquals(2, easy.effectiveMax());
+
+            assertEquals(Optional.of("numismaticoverhaul:silver_coin"),
+                    CurrencyProvider.resolveCurrencyId(medium.effectiveDifficulty(), exists));
+            assertEquals(2, medium.effectiveMin());
+            assertEquals(4, medium.effectiveMax());
+
+            assertEquals(Optional.of("numismaticoverhaul:gold_coin"),
+                    CurrencyProvider.resolveCurrencyId(hard.effectiveDifficulty(), exists));
+            assertEquals(4, hard.effectiveMin());
+            assertEquals(8, hard.effectiveMax());
+
+            assertEquals(Optional.of("numismaticoverhaul:silver_coin"),
+                    CurrencyProvider.resolveCurrencyId(unclassified.effectiveDifficulty(), exists));
+            assertEquals(2, unclassified.effectiveMin());
+            assertEquals(4, unclassified.effectiveMax());
+
+            RandomSource rng = RandomSource.create(123L);
+            CurrencyReward.FrozenCurrency frozenEasy = easy.freeze(rng, exists);
+            CurrencyReward.FrozenCurrency frozenMedium = medium.freeze(rng, exists);
+            CurrencyReward.FrozenCurrency frozenHard = hard.freeze(rng, exists);
+            CurrencyReward.FrozenCurrency frozenUnclassified = unclassified.freeze(rng, exists);
+
+            assertEquals(Optional.of("numismaticoverhaul:bronze_coin"), frozenEasy.itemId());
+            assertTrue(frozenEasy.amount() >= 1 && frozenEasy.amount() <= 2);
+            assertEquals(Optional.of("numismaticoverhaul:silver_coin"), frozenMedium.itemId());
+            assertTrue(frozenMedium.amount() >= 2 && frozenMedium.amount() <= 4);
+            assertEquals(Optional.of("numismaticoverhaul:gold_coin"), frozenHard.itemId());
+            assertTrue(frozenHard.amount() >= 4 && frozenHard.amount() <= 8);
+            assertEquals(Optional.of("numismaticoverhaul:silver_coin"), frozenUnclassified.itemId());
+            assertTrue(frozenUnclassified.amount() >= 2 && frozenUnclassified.amount() <= 4);
+        }
+
+        @Test
+        @DisplayName("reward difficulty overrides quest difficulty while min/max control quantity only with single scaling")
+        void rewardOverridesAndMultipliersScaleOnceWithoutConvertingDenominations() {
+            configureNumismaticExample();
+            java.util.function.Predicate<String> exists = NO_COINS_EXISTS::contains;
+
+            CurrencyReward hardRewardOnEasyQuest = new CurrencyReward(
+                    Optional.empty(), Optional.empty(), Optional.of(QuestDifficulty.HARD))
+                    .withFallbackDifficulty(Optional.of(QuestDifficulty.EASY));
+            CurrencyReward fixedSevenOnEasyQuest = new CurrencyReward(
+                    Optional.of(7), Optional.of(7), Optional.empty())
+                    .withFallbackDifficulty(Optional.of(QuestDifficulty.EASY));
+
+            assertEquals(Optional.of("numismaticoverhaul:gold_coin"),
+                    CurrencyProvider.resolveCurrencyId(hardRewardOnEasyQuest.effectiveDifficulty(), exists));
+            assertEquals(4, hardRewardOnEasyQuest.effectiveMin());
+            assertEquals(8, hardRewardOnEasyQuest.effectiveMax());
+
+            CurrencyReward.FrozenCurrency frozenSeven = fixedSevenOnEasyQuest.freeze(RandomSource.create(9L), exists);
+            assertEquals(7, frozenSeven.amount());
+            assertEquals(Optional.of("numismaticoverhaul:bronze_coin"), frozenSeven.itemId());
+
+            McaQuestsConfig.COMMON.currencyRewardMultiplier.set(1.5);
+            CurrencyReward.FrozenCurrency scaledFixed = fixedSevenOnEasyQuest.freeze(RandomSource.create(9L), exists);
+            assertEquals(11, scaledFixed.amount());
+            assertEquals(Optional.of("numismaticoverhaul:bronze_coin"), scaledFixed.itemId());
+
+            assertEquals(6, hardRewardOnEasyQuest.effectiveMin());
+            assertEquals(12, hardRewardOnEasyQuest.effectiveMax());
+            for (int seed = 0; seed < 20; seed++) {
+                CurrencyReward.FrozenCurrency rolled = hardRewardOnEasyQuest.freeze(RandomSource.create(seed), exists);
+                assertEquals(Optional.of("numismaticoverhaul:gold_coin"), rolled.itemId());
+                assertTrue(rolled.amount() >= 6 && rolled.amount() <= 12);
+                CurrencyReward.ResolvedPayoutId payout = CurrencyReward.resolvePayoutId(
+                        rolled.amount(), rolled.itemId(), exists).orElseThrow();
+                assertEquals("numismaticoverhaul:gold_coin", payout.itemId());
+                assertEquals(rolled.amount(), payout.amount());
+            }
+
+            McaQuestsConfig.COMMON.currencyRewardMultiplier.set(0.0);
+            CurrencyReward.FrozenCurrency zeroScaled = fixedSevenOnEasyQuest.freeze(RandomSource.create(1L), exists);
+            assertEquals(0, zeroScaled.amount());
+            assertEquals(Optional.of("numismaticoverhaul:bronze_coin"), zeroScaled.itemId());
+        }
+
+        @Test
+        @DisplayName("2.0.0 TOML config defaults new keys to empty and supports partial hard-only override")
+        void legacyTomlConfigAndPartialOverride() {
+            CommentedConfig parsed = com.electronwill.nightconfig.toml.TomlFormat.instance().createParser().parse("""
+                    [rewards]
+                      [rewards.currency]
+                        currencyProvider = "CUSTOM"
+                        customCurrencyItem = "minecraft:diamond"
+                        currencyFallback = "EMERALDS"
+                        easyCurrencyMin = 1
+                        easyCurrencyMax = 2
+                        mediumCurrencyMin = 2
+                        mediumCurrencyMax = 4
+                        hardCurrencyMin = 4
+                        hardCurrencyMax = 8
+                    """);
+            TestConfig.applyCommonConfig(parsed);
+            CurrencyProvider.resetCache();
+
+            assertEquals("", McaQuestsConfig.COMMON.easyCurrencyItem.get());
+            assertEquals("", McaQuestsConfig.COMMON.mediumCurrencyItem.get());
+            assertEquals("", McaQuestsConfig.COMMON.hardCurrencyItem.get());
+
+            java.util.function.Predicate<String> exists = NO_COINS_EXISTS::contains;
+            assertEquals(Optional.of("minecraft:diamond"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.EASY, exists));
+            assertEquals(Optional.of("minecraft:diamond"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.MEDIUM, exists));
+            assertEquals(Optional.of("minecraft:diamond"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.HARD, exists));
+            assertEquals(Optional.of("minecraft:diamond"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.DEFAULT, exists));
+
+            McaQuestsConfig.COMMON.hardCurrencyItem.set("  numismaticoverhaul:gold_coin  ");
+            CurrencyProvider.resetCache();
+
+            assertEquals(Optional.of("minecraft:diamond"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.EASY, exists));
+            assertEquals(Optional.of("minecraft:diamond"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.MEDIUM, exists));
+            assertEquals(Optional.of("numismaticoverhaul:gold_coin"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.HARD, exists));
+        }
+
+        @Test
+        @DisplayName("whitespace overrides inherit global item cleanly after trimming")
+        void whitespaceTrimmingAndBlankInheritance() {
+            McaQuestsConfig.COMMON.currencyProvider.set(CurrencyProviderMode.CUSTOM);
+            McaQuestsConfig.COMMON.customCurrencyItem.set("  minecraft:gold_ingot \t ");
+            McaQuestsConfig.COMMON.easyCurrencyItem.set("   \t ");
+            McaQuestsConfig.COMMON.mediumCurrencyItem.set("");
+            McaQuestsConfig.COMMON.hardCurrencyItem.set("  minecraft:diamond  ");
+            CurrencyProvider.resetCache();
+
+            java.util.function.Predicate<String> exists = NO_COINS_EXISTS::contains;
+            assertEquals(Optional.of("minecraft:gold_ingot"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.EASY, exists));
+            assertEquals(Optional.of("minecraft:gold_ingot"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.MEDIUM, exists));
+            assertEquals(Optional.of("minecraft:diamond"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.HARD, exists));
+        }
+
+        @Test
+        @DisplayName("malformed, missing, and air IDs apply currencyFallback directly while valid tiers remain active")
+        void invalidAndMissingIdsApplyFallbackDirectly() {
+            McaQuestsConfig.COMMON.currencyProvider.set(CurrencyProviderMode.CUSTOM);
+            McaQuestsConfig.COMMON.customCurrencyItem.set("minecraft:diamond");
+            McaQuestsConfig.COMMON.easyCurrencyItem.set("minecraft:iron_ingot");
+            CurrencyProvider.resetCache();
+
+            java.util.function.Predicate<String> exists = NO_COINS_EXISTS::contains;
+            List<String> invalidIds = List.of(
+                    "nosuchmod:coin",
+                    "Bad:Upper",
+                    "a:b:c",
+                    "mod:",
+                    ":emerald",
+                    "minecraft:air",
+                    "air",
+                    "  minecraft:air  "
+            );
+
+            for (String badId : invalidIds) {
+                McaQuestsConfig.COMMON.currencyFallback.set(CurrencyFallback.EMERALDS);
+                McaQuestsConfig.COMMON.mediumCurrencyItem.set(badId);
+                McaQuestsConfig.COMMON.hardCurrencyItem.set(badId);
+                CurrencyProvider.resetCache();
+
+                assertEquals(Optional.of("minecraft:iron_ingot"),
+                        CurrencyProvider.resolveCurrencyId(QuestDifficulty.EASY, exists));
+                assertEquals(Optional.of("minecraft:emerald"),
+                        CurrencyProvider.resolveCurrencyId(QuestDifficulty.MEDIUM, exists));
+                assertEquals(Optional.of("minecraft:emerald"),
+                        CurrencyProvider.resolveCurrencyId(QuestDifficulty.HARD, exists));
+
+                McaQuestsConfig.COMMON.currencyFallback.set(CurrencyFallback.DISABLE);
+                CurrencyProvider.resetCache();
+
+                assertEquals(Optional.of("minecraft:iron_ingot"),
+                        CurrencyProvider.resolveCurrencyId(QuestDifficulty.EASY, exists));
+                assertEquals(Optional.empty(),
+                        CurrencyProvider.resolveCurrencyId(QuestDifficulty.MEDIUM, exists));
+                CurrencyReward skipped = new CurrencyReward(
+                        Optional.empty(), Optional.empty(), Optional.of(QuestDifficulty.HARD));
+                CurrencyReward.FrozenCurrency frozenSkipped = skipped.freeze(RandomSource.create(1L), exists);
+                assertTrue(frozenSkipped.isSkipped());
+                assertEquals(0, frozenSkipped.amount());
+                assertEquals(Optional.empty(), frozenSkipped.itemId());
+                assertEquals(Optional.empty(),
+                        CurrencyReward.resolvePayoutId(frozenSkipped.amount(), Optional.of(""), exists));
+            }
+
+            // Inherited missing global item respects fallback without breaking valid tier overrides
+            McaQuestsConfig.COMMON.customCurrencyItem.set("nosuchmod:global_coin");
+            McaQuestsConfig.COMMON.mediumCurrencyItem.set("");
+            McaQuestsConfig.COMMON.hardCurrencyItem.set("minecraft:diamond");
+            McaQuestsConfig.COMMON.currencyFallback.set(CurrencyFallback.DISABLE);
+            CurrencyProvider.resetCache();
+
+            assertEquals(Optional.empty(),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.MEDIUM, exists));
+            assertEquals(Optional.of("minecraft:diamond"),
+                    CurrencyProvider.resolveCurrencyId(QuestDifficulty.HARD, exists));
+        }
+
+        @Test
+        @DisplayName("issues warn once per distinct (mode, key, id, fallback) and clear on reload")
+        void warningsLoggedOncePerDistinctIssueAndClearedOnReload() {
+            McaQuestsConfig.COMMON.currencyProvider.set(CurrencyProviderMode.CUSTOM);
+            McaQuestsConfig.COMMON.currencyFallback.set(CurrencyFallback.EMERALDS);
+            McaQuestsConfig.COMMON.hardCurrencyItem.set("nosuchmod:missing_coin");
+            McaQuestsConfig.COMMON.mediumCurrencyItem.set("minecraft:iron_ingot");
+            CurrencyProvider.resetCache();
+
+            java.util.function.Predicate<String> exists = NO_COINS_EXISTS::contains;
+            CurrencyReward hard = new CurrencyReward(
+                    Optional.empty(), Optional.empty(), Optional.of(QuestDifficulty.HARD));
+            for (int i = 0; i < 5; i++) {
+                assertEquals(Optional.of("minecraft:emerald"),
+                        CurrencyProvider.resolveCurrencyId(QuestDifficulty.HARD, exists));
+                hard.freeze(RandomSource.create(i), exists);
+            }
+            assertEquals(1, CurrencyProvider.warnedIssues().size());
+            assertTrue(CurrencyProvider.warnedIssues().stream()
+                    .anyMatch(s -> s.contains("hardCurrencyItem") && s.contains("nosuchmod:missing_coin")));
+
+            McaQuestsConfig.COMMON.easyCurrencyItem.set("Bad:Id");
+            CurrencyProvider.resolveCurrencyId(QuestDifficulty.EASY, exists);
+            CurrencyProvider.resolveCurrencyId(QuestDifficulty.EASY, exists);
+            assertEquals(2, CurrencyProvider.warnedIssues().size());
+            assertTrue(CurrencyProvider.warnedIssues().stream()
+                    .anyMatch(s -> s.contains("easyCurrencyItem") && s.contains("Bad:Id")));
+
+            CurrencyProvider.resetCache();
+            assertTrue(CurrencyProvider.warnedIssues().isEmpty());
+
+            CurrencyProvider.resolveCurrencyId(QuestDifficulty.HARD, exists);
+            assertEquals(1, CurrencyProvider.warnedIssues().size());
+        }
+
+        @Test
+        @DisplayName("VANILLA, NUMISMATICS, and NUMISMATIC_OVERHAUL ignore custom difficulty overrides")
+        void nonCustomProvidersIgnoreDifficultyOverrides() {
+            McaQuestsConfig.COMMON.easyCurrencyItem.set("Bad:Invalid");
+            McaQuestsConfig.COMMON.mediumCurrencyItem.set("nosuchmod:coin");
+            McaQuestsConfig.COMMON.hardCurrencyItem.set("minecraft:diamond");
+            McaQuestsConfig.COMMON.numismaticsCurrencyItem.set("numismatics:spur");
+            McaQuestsConfig.COMMON.numismaticOverhaulCurrencyItem.set("numismaticoverhaul:silver_coin");
+
+            java.util.function.Predicate<String> allExist = id ->
+                    NO_COINS_EXISTS.contains(id) || "numismatics:spur".equals(id);
+
+            java.util.Map<CurrencyProviderMode, String> expectedIds = java.util.Map.of(
+                    CurrencyProviderMode.VANILLA, "minecraft:emerald",
+                    CurrencyProviderMode.NUMISMATICS, "numismatics:spur",
+                    CurrencyProviderMode.NUMISMATIC_OVERHAUL, "numismaticoverhaul:silver_coin"
+            );
+
+            for (var entry : expectedIds.entrySet()) {
+                McaQuestsConfig.COMMON.currencyProvider.set(entry.getKey());
+                CurrencyProvider.resetCache();
+
+                for (QuestDifficulty difficulty : QuestDifficulty.values()) {
+                    assertEquals(Optional.of(entry.getValue()),
+                            CurrencyProvider.resolveCurrencyId(difficulty, allExist));
+                }
+                assertTrue(CurrencyProvider.warnedIssues().stream()
+                        .noneMatch(s -> s.contains("easyCurrencyItem")
+                                || s.contains("mediumCurrencyItem")
+                                || s.contains("hardCurrencyItem")));
+            }
+        }
+    }
 }

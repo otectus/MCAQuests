@@ -1,0 +1,84 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/service/worker_guild_supplies",
+  "weight": 5,
+  "category": "delivery",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 24000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_worker_guild_supplies.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_worker_guild_supplies.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_worker_guild_supplies.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_worker_guild_supplies.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_worker_guild_supplies.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_worker_guild_supplies.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_worker_guild_supplies.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:oak_log",
+      "count": 16,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:coal",
+      "count": 12,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:cooked_beef",
+      "count": 4
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 7
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 30
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "worker"
+        ]
+      }
+    ]
+  }
+}

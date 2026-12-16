@@ -838,7 +838,7 @@ def verifyNeoQuestArchive = { File archive ->
          'pack.mcmeta', 'compatpacks/iafce_quests/pack.mcmeta', 'compatpacks/bountiful_core/pack.mcmeta',
          'compatpacks/bountiful_iafce/pack.mcmeta', 'assets/mcaquests/lang/en_us.json',
          'assets/mcaquests/lang/es_es.json', 'assets/mcaquests/lang/pt_br.json',
-         'assets/mcaquests/lang/zh_cn.json'].each { required ->
+         'assets/mcaquests/lang/zh_cn.json', 'assets/mcaquests/sounds.json'].each { required ->
             def entry = zip.getEntry(required)
             if (entry == null) throw new GradleException("${archive.name}: missing ${required}")
             zip.getInputStream(entry).withCloseable { input ->
@@ -1059,10 +1059,17 @@ def apiReadModel = [
         'dev/otectus/mcaquests/quest/template/TemplateSpec',
         'dev/otectus/mcaquests/quest/template/TemplateVariable',
         'dev/otectus/mcaquests/quest/title/TitleScope',
+        'dev/otectus/mcaquests/quest/WorkForm',
+        'dev/otectus/mcaquests/quest/kingdom/CivicBuildingSpec',
+        'dev/otectus/mcaquests/quest/kingdom/KingdomGateSpec',
+        'dev/otectus/mcaquests/quest/kingdom/KingdomLifecycleMode',
+        'dev/otectus/mcaquests/quest/kingdom/KingdomLifecycleSpec',
+        'dev/otectus/mcaquests/state/CivicBuildingBinding',
         'dev/otectus/mcaquests/state/ContentOutageData',
         'dev/otectus/mcaquests/state/ExternalContractLedger',
         'dev/otectus/mcaquests/state/ExternalContractLedger$Delivery',
         'dev/otectus/mcaquests/state/HeldQuestReward',
+        'dev/otectus/mcaquests/state/KingdomBindingSnapshot',
         'dev/otectus/mcaquests/state/OfferSession',
         'dev/otectus/mcaquests/state/OfferSessions',
         'dev/otectus/mcaquests/state/PendingItemRewards',
@@ -1083,6 +1090,7 @@ def apiReadModel = [
         'dev/otectus/mcaquests/narrative/graph/OutcomeKind',
         'dev/otectus/mcaquests/narrative/graph/TransitionTrigger',
         'dev/otectus/mcaquests/narrative/graph/ActiveGraphState',
+        'dev/otectus/mcaquests/narrative/opportunity/QuestOutcome',
 ]
 def apiExports = apiReadModel
 

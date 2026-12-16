@@ -1,0 +1,87 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/goblin/goblin_drunk_dare",
+  "weight": 4,
+  "category": "combat",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 36000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_goblin_drunk_dare.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_goblin_drunk_dare.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_goblin_drunk_dare.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_goblin_drunk_dare.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_goblin_drunk_dare.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_goblin_drunk_dare.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_goblin_drunk_dare.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:creeper",
+      "count": 5
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:cooked_chicken",
+      "count": 6,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:golden_apple",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 7
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 45
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "goblin"
+        ],
+        "sub_roles": [
+          "drunk",
+          "bartender"
+        ]
+      }
+    ]
+  }
+}

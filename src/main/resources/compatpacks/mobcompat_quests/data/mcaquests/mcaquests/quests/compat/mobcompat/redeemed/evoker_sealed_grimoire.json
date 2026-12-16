@@ -1,0 +1,89 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/redeemed/evoker_sealed_grimoire",
+  "weight": 5,
+  "category": "delivery",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_evoker_sealed_grimoire.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_evoker_sealed_grimoire.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_evoker_sealed_grimoire.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_evoker_sealed_grimoire.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_evoker_sealed_grimoire.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_evoker_sealed_grimoire.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_evoker_sealed_grimoire.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:obsidian",
+      "count": 4,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:amethyst_shard",
+      "count": 6,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 75
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 16
+    },
+    {
+      "type": "mcaquests:knowledge_unlock",
+      "flag": "mcaquests:sealed_evoker_grimoire",
+      "description_key": "mcaquests.quest.mobcompat_evoker_sealed_grimoire.unlock"
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "surrender_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "illager_caster"
+        ],
+        "redeemed": true
+      }
+    ]
+  }
+}

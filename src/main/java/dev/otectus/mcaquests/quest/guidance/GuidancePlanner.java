@@ -299,11 +299,6 @@ public final class GuidancePlanner {
                 if (villager.isPresent() && CrimeBridge.refusesService(player, villager.get())) {
                     detailLine = Optional.of(t("mcaquests.guide.blocker.crime_refused"));
                 }
-                if (handIn.originalGiver()) {
-                    notes.add(t("mcaquests.guide.hand_in.original"));
-                } else {
-                    notes.add(t("mcaquests.guide.hand_in.alternate", handIn.who()));
-                }
                 detailLine.ifPresent(notes::add);
                 task = TaskGuide.state(TaskGuide.Kind.QUEST, instanceKey, active.questId(), active.villagerUuid(),
                         title, GuideVerb.RETURN, ExecutionStatus.ACTIONABLE, locationState,

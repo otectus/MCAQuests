@@ -13,12 +13,17 @@ import dev.otectus.mcaquests.api.event.QuestCompletedEvent;
 import dev.otectus.mcaquests.api.event.QuestCompletionReceiptReadyEvent;
 import dev.otectus.mcaquests.api.event.QuestFailedEvent;
 import dev.otectus.mcaquests.api.event.QuestReadyEvent;
+import dev.otectus.mcaquests.compat.CrimeBridge;
 import dev.otectus.mcaquests.compat.McaCompat;
+import dev.otectus.mcaquests.compat.TownsteadBridge;
 import dev.otectus.mcaquests.compat.TownsteadContentGate;
 import dev.otectus.mcaquests.compat.TownsteadEvaluation;
+import dev.otectus.mcaquests.compat.TownsteadVillagerView;
 import dev.otectus.mcaquests.compat.McaVillagerSnapshot;
 import dev.otectus.mcaquests.compat.CompatProvider;
 import dev.otectus.mcaquests.compat.CompatRegistry;
+import dev.otectus.mcaquests.compat.KingdomIntegration;
+import dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge;
 import dev.otectus.mcaquests.data.QuestRegistry;
 import dev.otectus.mcaquests.profession.ProfessionEligibility;
 import dev.otectus.mcaquests.profession.ProfessionMatcher;
@@ -26,10 +31,12 @@ import dev.otectus.mcaquests.project.ProjectManager;
 import dev.otectus.mcaquests.project.ProjectMenuSessions;
 import dev.otectus.mcaquests.project.state.ProjectSavedData;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
+import dev.otectus.mcaquests.quest.condition.leaf.MobCompatCharacterCondition;
 import dev.otectus.mcaquests.quest.dialogue.VoicePool;
 import dev.otectus.mcaquests.quest.dialogue.VoicePools;
 import dev.otectus.mcaquests.quest.guidance.GuidanceMode;
 import dev.otectus.mcaquests.quest.guidance.GuidanceService;
+import dev.otectus.mcaquests.quest.kingdom.KingdomQuestLifecycle;
 import dev.otectus.mcaquests.network.CardObjective;
 import dev.otectus.mcaquests.network.QuestCard;
 import dev.otectus.mcaquests.network.QuestLogSyncS2CPacket;
@@ -37,6 +44,7 @@ import dev.otectus.mcaquests.network.QuestMenuDataS2CPacket;
 import dev.otectus.mcaquests.network.QuestMenusStaleS2CPacket;
 import dev.otectus.mcaquests.network.QuestNetwork;
 import dev.otectus.mcaquests.network.QuestReadyToastS2CPacket;
+import dev.otectus.mcaquests.network.VillagerMenuContext;
 import dev.otectus.mcaquests.quest.objective.EscortEntityObjective;
 import dev.otectus.mcaquests.quest.objective.ItemDeliveryObjective;
 import dev.otectus.mcaquests.quest.delivery.DeliveryLedger;
@@ -59,9 +67,13 @@ import dev.otectus.mcaquests.quest.situation.SituationManager;
 import dev.otectus.mcaquests.quest.situation.SituationOffer;
 import dev.otectus.mcaquests.quest.situation.state.SituationInstance;
 import dev.otectus.mcaquests.quest.situation.state.SituationSavedData;
+import dev.otectus.mcaquests.quest.reward.CurrencyProvider;
 import dev.otectus.mcaquests.quest.reward.CurrencyReward;
 import dev.otectus.mcaquests.quest.reward.ItemPoolReward;
+import dev.otectus.mcaquests.quest.reward.ItemReward;
+import dev.otectus.mcaquests.quest.reward.ItemRewardDelivery;
 import dev.otectus.mcaquests.quest.reward.HeartsReward;
+import dev.otectus.mcaquests.quest.reward.FactionStandingReward;
 import dev.otectus.mcaquests.quest.reward.QuestReward;
 import dev.otectus.mcaquests.quest.reward.TownsteadReward;
 import dev.otectus.mcaquests.quest.template.PlaceholderResolver;
@@ -88,6 +100,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -110,6 +123,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
+import java.util.function.IntPredicate;
 
 /**
  * Server-authoritative quest controller: builds the menu view, and handles accept / decline /
@@ -157,7 +171,7 @@ public final class QuestManager {
         } else {
             decline(player, villager, questId);
         }
-        sendMenu(player, villager);
+        resendCurrentMenu(player, villager);
         syncLog(player);
     }
 
@@ -167,7 +181,7 @@ public final class QuestManager {
             return;
         }
         turnIn(player, villager, questId);
-        sendMenu(player, villager);
+        resendCurrentMenu(player, villager);
         syncLog(player);
     }
 
@@ -177,7 +191,7 @@ public final class QuestManager {
             return;
         }
         abandon(player, villager, questId);
-        sendMenu(player, villager);
+        resendCurrentMenu(player, villager);
         syncLog(player);
     }
 
@@ -274,7 +288,7 @@ public final class QuestManager {
                         || (active.questId() + "@" + active.villagerUuid()).equals(instanceKey)) {
                     Component answer = dev.otectus.mcaquests.quest.guidance.QuestHints.answer(player, level, data,
                             active, villager, question);
-                    sendMenu(player, villager, Component.translatable("mcaquests.hint.says",
+                    resendCurrentMenu(player, villager, Component.translatable("mcaquests.hint.says",
                             McaCompat.getVillagerDisplayName(villager), answer));
                     return;
                 }
@@ -300,6 +314,58 @@ public final class QuestManager {
 
     // ---------------------------------------------------------------- menu construction
 
+    /**
+     * Opens the native quest menu with its offer draw restricted to an authorized commission catalogue.
+     * All ordinary giver, condition, cooldown, active-cap and target checks still run here and again on
+     * acceptance. The caller supplies eligibility scope, not permission to accept any quest.
+     */
+    public static boolean openCommissionMenu(ServerPlayer player, Entity villager,
+                                             Set<ResourceLocation> allowedQuestIds) {
+        if (player.getServer() == null || !player.getServer().isSameThread()
+                || player.level() != villager.level() || !McaCompat.canPlayerInteract(player, villager)) {
+            return false;
+        }
+        sendMenu(player, villager, Component.empty(), Set.copyOf(allowedQuestIds), null);
+        return true;
+    }
+
+    /** Institutional counterpart with a persisted, privately validated Kingdoms owner binding. */
+    public static boolean openInstitutionalCommissionMenu(ServerPlayer player, Entity villager,
+                                                          Set<ResourceLocation> allowedQuestIds,
+                                                          String binding) {
+        if (player.getServer() == null || !player.getServer().isSameThread()
+                || player.level() != villager.level() || !McaCompat.canPlayerInteract(player, villager)) {
+            return false;
+        }
+        for (ResourceLocation questId : allowedQuestIds) {
+            QuestDefinition definition = QuestDefinitions.resolve(questId).orElse(null);
+            if (!InstitutionalCommissionBridge.supportedDefinition(definition)) return false;
+            String refusal = InstitutionalCommissionBridge.validate(player, villager, questId, binding, false);
+            if (!refusal.isEmpty()) {
+                player.sendSystemMessage(InstitutionalCommissionBridge.message(refusal));
+                return false;
+            }
+        }
+        sendMenu(player, villager, Component.empty(), Set.copyOf(allowedQuestIds), binding);
+        return true;
+    }
+
+    /** Keeps a curated session curated while its own buttons refresh the open screen. */
+    private static void resendCurrentMenu(ServerPlayer player, Entity villager) {
+        resendCurrentMenu(player, villager, Component.empty());
+    }
+
+    /** As above, with a line reporting what the button just did. */
+    private static void resendCurrentMenu(ServerPlayer player, Entity villager, Component notice) {
+        Optional<Set<ResourceLocation>> restriction = QuestCapabilities.get(player)
+                .flatMap(data -> data.offers().find(villager.getUUID()))
+                .flatMap(OfferSession::restrictedQuestIds);
+        String binding = QuestCapabilities.get(player)
+                .flatMap(data -> data.offers().find(villager.getUUID()))
+                .flatMap(OfferSession::institutionalBinding).orElse(null);
+        sendMenu(player, villager, notice, restriction.orElse(null), binding);
+    }
+
     public static void sendMenu(ServerPlayer player, Entity villager) {
         sendMenu(player, villager, Component.empty());
     }
@@ -312,18 +378,26 @@ public final class QuestManager {
      * message the player cannot see is barely better than none.
      */
     public static void sendMenu(ServerPlayer player, Entity villager, Component notice) {
+        sendMenu(player, villager, notice, null, null);
+    }
+
+    private static void sendMenu(ServerPlayer player, Entity villager, Component notice,
+                                 @Nullable Set<ResourceLocation> allowedQuestIds,
+                                 @Nullable String institutionalBinding) {
         // Co-send community-project cards first so the client cache is populated before the quest menu
         // opens (drives the "View Project" button). Individual quests stay visually unchanged.
         ProjectManager.sendProjectMenu(player, villager);
 
         UUID villagerUuid = villager.getUUID();
         Component name = McaCompat.getVillagerDisplayName(villager);
-        Component profession = McaCompat.getProfessionName(villager);
+        Component profession = MobCompatBridge.displayRole(villager)
+                .orElseGet(() -> McaCompat.getProfessionName(villager));
         int hearts = McaCompat.getHearts(player, villager);
+        VillagerMenuContext menuContext = buildVillagerContext(player, villager);
 
         Optional<PlayerQuestData> dataOpt = QuestCapabilities.get(player);
         if (dataOpt.isEmpty()) {
-            send(player, notice, QuestMenuDataS2CPacket.noQuest(villagerUuid, name, profession, hearts, QuestMenuStatus.NO_QUESTS));
+            send(player, notice, QuestMenuDataS2CPacket.noQuest(villagerUuid, name, profession, hearts, QuestMenuStatus.NO_QUESTS, menuContext));
             return;
         }
         PlayerQuestData data = dataOpt.get();
@@ -332,7 +406,7 @@ public final class QuestManager {
         //    and says so on the card rather than showing an empty board.
         if (dev.otectus.mcaquests.compat.CrimeBridge.refusesService(player, villager)) {
             send(player, notice, QuestMenuDataS2CPacket.cards(villagerUuid, name, profession, hearts,
-                    QuestMenuStatus.NO_QUESTS, statusCard(dev.otectus.mcaquests.compat.CrimeBridge.REFUSED_KEY)));
+                    QuestMenuStatus.NO_QUESTS, statusCard(dev.otectus.mcaquests.compat.CrimeBridge.REFUSED_KEY), menuContext));
             return;
         }
 
@@ -370,13 +444,13 @@ public final class QuestManager {
             }
             if (activeCards.isEmpty()) {
                 // The definition disappeared on a datapack reload — fail gracefully (spec section 36).
-                send(player, notice, QuestMenuDataS2CPacket.noQuest(villagerUuid, name, profession, hearts, QuestMenuStatus.BLOCKED));
+                send(player, notice, QuestMenuDataS2CPacket.noQuest(villagerUuid, name, profession, hearts, QuestMenuStatus.BLOCKED, menuContext));
                 return;
             }
             // The menu status is a property of the whole screen, so it follows the first card, which
             // relevantActiveQuests has already sorted to be the one that can be turned in here.
             QuestMenuStatus status = anyReady ? QuestMenuStatus.READY : QuestMenuStatus.IN_PROGRESS;
-            send(player, notice, QuestMenuDataS2CPacket.cards(villagerUuid, name, profession, hearts, status, activeCards));
+            send(player, notice, QuestMenuDataS2CPacket.cards(villagerUuid, name, profession, hearts, status, activeCards, menuContext));
             return;
         }
 
@@ -386,23 +460,29 @@ public final class QuestManager {
             // line read as "I do not need anything right now" and sent players round the village looking
             // for a quest none of them could have given.
             send(player, notice, QuestMenuDataS2CPacket.cards(villagerUuid, name, profession, hearts,
-                    QuestMenuStatus.NO_QUESTS, statusCard("mcaquests.status.at_cap")));
+                    QuestMenuStatus.NO_QUESTS, statusCard("mcaquests.status.at_cap"), menuContext));
             return;
         }
         // The offers this villager is currently showing this player. Drawn once and remembered, so
         // reopening the menu shows the same quests, the same numbers and the same words — and so a
         // decline has somewhere to be recorded (0.8.0 recomputed all of it on every open, which is why
         // declining an offer brought the very same three straight back).
-        List<OfferSessionService.Offer> offers = OfferSessionService.currentOffers(player, villager, data);
+        List<OfferSessionService.Offer> offers = allowedQuestIds == null
+                ? OfferSessionService.currentOffers(player, villager, data)
+                : institutionalBinding == null
+                ? OfferSessionService.currentOffers(player, villager, data, allowedQuestIds)
+                : OfferSessionService.currentOffers(player, villager, data, allowedQuestIds,
+                        institutionalBinding);
         if (offers.isEmpty()) {
             // "I do not need anything right now" is true but unhelpful when the reason is "you did that
             // yesterday" or "not until you have done something else first". Every quest already authors a
             // `cooldown` and a `locked` line for exactly this, and both were parsed and never shown.
-            List<QuestCard> explanation = whyNothingIsOffered(player, villager, data);
+            List<QuestCard> explanation = allowedQuestIds == null
+                    ? whyNothingIsOffered(player, villager, data) : List.of();
             send(player, notice, explanation.isEmpty()
-                    ? QuestMenuDataS2CPacket.noQuest(villagerUuid, name, profession, hearts, QuestMenuStatus.NO_QUESTS)
+                    ? QuestMenuDataS2CPacket.noQuest(villagerUuid, name, profession, hearts, QuestMenuStatus.NO_QUESTS, menuContext)
                     : QuestMenuDataS2CPacket.cards(villagerUuid, name, profession, hearts,
-                            QuestMenuStatus.NO_QUESTS, explanation));
+                            QuestMenuStatus.NO_QUESTS, explanation, menuContext));
             return;
         }
         List<QuestCard> cards = new ArrayList<>();
@@ -415,7 +495,108 @@ public final class QuestManager {
         Component greeting = VoicePools.pick(VoicePool.GREETING,
                 new QuestContext(player, villager, data, NO_QUESTS_CARD)).orElse(Component.empty());
         send(player, notice, QuestMenuDataS2CPacket.cards(villagerUuid, name, profession, hearts, greeting,
-                QuestMenuStatus.OFFER, cards));
+                QuestMenuStatus.OFFER, cards, menuContext));
+    }
+
+    /**
+     * Collects contextual relationship, settlement, reputation, and optional ecosystem facts
+     * (Townstead, MCA: Crime, MobCompat) without emitting empty placeholders.
+     */
+    private static VillagerMenuContext buildVillagerContext(ServerPlayer player, Entity villager) {
+        Component relationship = Component.empty();
+        if (McaCompat.isPlayerSpouse(player, villager)) {
+            relationship = Component.translatable("mcaquests.gui.cinematic.rel.spouse");
+        } else if (McaCompat.isFamilyOfPlayer(player, villager, "child")) {
+            relationship = Component.translatable("mcaquests.gui.cinematic.rel.child");
+        } else if (McaCompat.isFamilyOfPlayer(player, villager, "parent")) {
+            relationship = Component.translatable("mcaquests.gui.cinematic.rel.parent");
+        } else if (McaCompat.isFamilyOfPlayer(player, villager, "sibling")) {
+            relationship = Component.translatable("mcaquests.gui.cinematic.rel.sibling");
+        } else if (McaCompat.isFamilyOfPlayer(player, villager, "grandparent")) {
+            relationship = Component.translatable("mcaquests.gui.cinematic.rel.grandparent");
+        } else if (McaCompat.isFamilyOfPlayer(player, villager, "any")) {
+            relationship = Component.translatable("mcaquests.gui.cinematic.rel.family");
+        }
+
+        Component settlement = McaCompat.getHomeVillageName(villager)
+                .filter(s -> !s.isBlank())
+                .map(s -> (Component) Component.literal(s))
+                .orElse(Component.empty());
+
+        Component standing = Component.empty();
+        boolean crisisActive = false;
+        OptionalInt homeVillageId = McaCompat.getHomeVillageId(villager);
+        if (homeVillageId.isPresent() && player.level() instanceof ServerLevel serverLevel) {
+            int vid = homeVillageId.getAsInt();
+            int rep = dev.otectus.mcaquests.quest.reputation.QuestReputation.score(
+                    player, dev.otectus.mcaquests.quest.reputation.QuestReputation.inLevel(serverLevel, vid));
+            String tierName = dev.otectus.mcaquests.quest.reputation.ReputationTiers.getDefault()
+                    .tierFor(rep).name();
+            if (!tierName.isBlank()) {
+                standing = Component.translatable("mcaquests.gui.cinematic.standing", tierName, rep);
+            }
+            if (!SituationSavedData.get(serverLevel.getServer())
+                    .openInstancesInVillage(serverLevel.dimension().location(), vid).isEmpty()) {
+                crisisActive = true;
+            }
+        }
+
+        List<Component> badges = new ArrayList<>();
+        String crestKind = "default";
+
+        if (crisisActive) {
+            badges.add(Component.translatable("mcaquests.gui.cinematic.badge.situation"));
+            crestKind = "crisis";
+        }
+        CrimeBridge.queries().ifPresent(crime -> {
+            try {
+                if (crime.isWanted(player)) {
+                    badges.add(Component.translatable("mcaquests.gui.cinematic.badge.wanted"));
+                } else if (crime.band(player).filter("outlaw"::equalsIgnoreCase).isPresent()) {
+                    badges.add(Component.translatable("mcaquests.gui.cinematic.badge.outlaw"));
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+        if (McaQuestsConfig.COMMON.townsteadEnabled.get() && TownsteadBridge.Holder.get().isAvailable()) {
+            TownsteadEvaluation eval = new TownsteadEvaluation();
+            Optional<TownsteadVillagerView> viewOpt = eval.villager(villager);
+            if (viewOpt.isPresent() && viewOpt.get().hasProfession()) {
+                TownsteadVillagerView view = viewOpt.get();
+                badges.add(Component.translatable("mcaquests.gui.cinematic.badge.townstead",
+                        TownsteadNames.profession(view.professionId()), view.professionLevel()));
+                if ("default".equals(crestKind)) {
+                    crestKind = "townstead";
+                }
+            }
+        }
+        MobCompatBridge.badge(villager).ifPresent(badges::add);
+        if (KingdomIntegration.available()) {
+            Optional<dev.otectus.mcaquests.state.KingdomBindingSnapshot> kingdom =
+                    KingdomIntegration.capture("menu", Optional.empty(), player, villager);
+            if (kingdom.isPresent()) {
+                badges.add(Component.translatable("mcaquests.gui.cinematic.badge.kingdom",
+                        DisplayNames.name(kingdom.get().kingdomId())));
+                if ("default".equals(crestKind)) {
+                    crestKind = "kingdom";
+                }
+            }
+        }
+        if ("default".equals(crestKind)) {
+            Optional<String> mobCrest = MobCompatBridge.crestKind(villager);
+            if (mobCrest.isPresent()) {
+                crestKind = mobCrest.get();
+            } else {
+                boolean guard = McaCompat.getProfessionId(villager)
+                        .map(id -> "guard".equals(id.getPath()) || "archer".equals(id.getPath()))
+                        .orElse(false);
+                if (guard) {
+                    crestKind = "guard";
+                }
+            }
+        }
+
+        return new VillagerMenuContext(relationship, settlement, standing, badges, crestKind);
     }
 
     /** The card shown when a villager has nothing and no quest of theirs explains why. */
@@ -552,10 +733,29 @@ public final class QuestManager {
 
     /** Whether this villager is one of the givers {@code def} names — the cheap half of the gate. */
     private static boolean givenBy(QuestDefinition def, OfferFilters.Pass pass) {
-        return dev.otectus.mcaquests.profession.ProfessionEligibility.matchesGiver(
+        if (!dev.otectus.mcaquests.profession.ProfessionEligibility.matchesGiver(
                         def.giver(), pass.profession(), pass.matching())
-                && (!def.giver().adultOnly() || pass.adult())
-                && def.giver().acceptsHearts(pass.hearts());
+                || (def.giver().adultOnly() && !pass.adult())
+                || !def.giver().acceptsHearts(pass.hearts())) {
+            return false;
+        }
+        Optional<MobCompatBridge.ProxyCharacterInfo> mcInfo =
+                MobCompatBridge.characterInfo(pass.snapshot(), pass.villager());
+        boolean targeted = MobCompatCharacterCondition.isMobCompatTargeted(def);
+        if (targeted) {
+            return mcInfo.isPresent() && MobCompatCharacterCondition.matchesCharacterConditions(
+                    def.effectiveConditions().orElse(null), mcInfo.get());
+        }
+        if (mcInfo.isPresent()) {
+            MobCompatBridge.ProxyCharacterInfo ci = mcInfo.get();
+            if (ci.isActiveOutlaw()
+                    || (!ci.isResidentReleased()
+                    && ci.archetype().isSpeciesExclusive()
+                    && MobCompatBridge.speciesExclusiveOffersEnabled())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static QuestCard buildCard(ServerPlayer player, @Nullable Entity villager, QuestDefinition def,
@@ -679,38 +879,47 @@ public final class QuestManager {
         UUID villagerUuid = villager.getUUID();
         boolean wasInSession = OfferSessionService.slotFor(data, villagerUuid, questId).isPresent();
         reconcileLiveMenuVillager(player, villager, data);
+        OfferSession offerSession = data.offers().find(villagerUuid).orElse(null);
 
         // Re-validate server-side; never trust the client's offered id. Against this villager's actual
         // offer set, not the eligible pool: a crafted packet could otherwise accept a quest that was
         // declined, or that this villager never drew, simply because it would have been offerable.
-        if (OfferSessionService.slotFor(data, villagerUuid, questId).isEmpty()) {
+        if (offerSession == null || offerSession.slots().stream()
+                .noneMatch(slot -> slot.questId().equals(questId))) {
             if (wasInSession && McaQuestsConfig.COMMON.questChatMessages.get()) {
                 player.sendSystemMessage(Component.translatable("mcaquests.message.offer_gone",
                         def.title(PlaceholderResolver.forPlayer(player))));
             }
             return false;
         }
+        String institutionalBinding = offerSession.institutionalBinding().orElse(null);
+        if (def.institutionalCommission()) {
+            if (institutionalBinding == null || !InstitutionalCommissionBridge.supportedDefinition(def)
+                    || offerSession.packGeneration() != QuestRegistry.generation()
+                    || offerSession.restrictedQuestIds().filter(ids -> ids.contains(questId)).isEmpty()) {
+                return false;
+            }
+        } else if (institutionalBinding != null) {
+            return false;
+        }
         // ...and re-run the offer gate at this exact moment. A session remembers its cards for up to
         // offerRefreshTicks, and the world moves under them: a situation closes, a cooldown starts. An
         // offer that has gone says so rather than leaving a button that silently does nothing.
-        OfferFilters.Result offerable = OfferFilters.explain(OfferFilters.Pass.of(player, villager, data), def);
+        OfferFilters.Pass acceptPass = OfferFilters.Pass.of(player, villager, data);
+        OfferFilters.Result offerable = OfferFilters.explain(acceptPass, def);
         if (!offerable.passes()) {
             if (McaQuestsConfig.COMMON.questChatMessages.get()) {
+                if (offerable.reason().startsWith("UNRESOLVABLE_TARGET")) {
+                    Optional<Component> unresolvable = OfferFilters.unofferableComponent(
+                            acceptPass.contextFor(def), def);
+                    if (unresolvable.isPresent()) {
+                        player.sendSystemMessage(formatSpokenChatLine(McaCompat.getVillagerDisplayName(villager),
+                                Component.translatable("mcaquests.message.target_gone", unresolvable.get())));
+                        return false;
+                    }
+                }
                 player.sendSystemMessage(Component.translatable("mcaquests.message.offer_gone",
                         def.title(PlaceholderResolver.forPlayer(player))));
-            }
-            return false;
-        }
-        // ...and re-ask, at this exact moment, whether the villager this quest names still exists. The
-        // offer gate answered that when the menu was built; a relative can die, or the situation's focal
-        // villager can be cured, between the menu opening and the button being clicked. Refusing here is
-        // what stops a phantom being bound into the objective's progress permanently.
-        Optional<Component> unresolvable = OfferFilters.unofferableComponent(
-                new QuestContext(player, villager, data, def.id()), def);
-        if (unresolvable.isPresent()) {
-            if (McaQuestsConfig.COMMON.questChatMessages.get()) {
-                player.sendSystemMessage(formatSpokenChatLine(McaCompat.getVillagerDisplayName(villager),
-                        Component.translatable("mcaquests.message.target_gone", unresolvable.get())));
             }
             return false;
         }
@@ -781,13 +990,23 @@ public final class QuestManager {
                 .map(community -> OptionalInt.of(community.villageId()))
                 .orElseGet(OptionalInt::empty);
 
+        // This is the last authorization read before acceptance. The offer may have been open while a
+        // service suspension, restitution requirement, or contract cancellation changed in Kingdoms.
+        if (institutionalBinding != null) {
+            String refusal = InstitutionalCommissionBridge.validate(
+                    player, villager, questId, institutionalBinding, false);
+            if (!refusal.isEmpty()) {
+                player.sendSystemMessage(InstitutionalCommissionBridge.message(refusal));
+                return false;
+            }
+        }
+
         ActiveQuest active = ActiveQuest.create(questId, villagerUuid,
                 McaCompat.getVillagerDisplayName(villager),
                 McaCompat.getProfessionId(villager).orElse(null),
                 player.level().dimension().location(),
                 startTime, OptionalLong.of(startDayTime), villageId,
                 accepted.objectives().size(), frozen, situationLink);
-        active.addSituationSuspendedTicks(situationPausedTicks);
         if (player.getServer() != null && accepted.narrativeMetaOrNone().allowEmergentOpportunity()) {
             dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
                     .claimForVillagerOffer(player.getServer(), player, villager, accepted.id())
@@ -797,13 +1016,30 @@ public final class QuestManager {
                                 .bindActiveQuestInstance(player.getServer(), oppId, active.instance());
                     });
         }
-        dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialize(active, accepted, startTime);
+        dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialize(active, accepted, now);
+        if (institutionalBinding != null) {
+            Optional<UUID> instance = active.bindInstitutional(institutionalBinding, accepted);
+            if (instance.isEmpty() || !InstitutionalCommissionBridge.accepted(
+                    player, villager, questId, institutionalBinding, instance.get())) {
+                player.sendSystemMessage(Component.translatable("mcaquests.commission.accept_failed"));
+                return false;
+            }
+        }
+        // What this copy was accepted against, so a later datapack edit cannot reinterpret its progress.
+        QuestDrift.capture(active, accepted);
+        if (!KingdomQuestLifecycle.bindAtAccept(accepted, active, player, villager)) {
+            if (McaQuestsConfig.COMMON.questChatMessages.get()) {
+                player.sendSystemMessage(Component.translatable("mcaquests.message.offer_gone",
+                        accepted.title(resolver)));
+            }
+            return false;
+        }
+        active.addSituationSuspendedTicks(situationPausedTicks);
         freezeRandomizedRewards(player, accepted, active);
         bindVillagerTargets(player, villager, accepted, active);
         bindDestinations(player, villager, accepted, active);
-        // What this copy was accepted against, so a later datapack edit cannot reinterpret its progress.
-        QuestDrift.capture(active, accepted);
         data.add(active);
+        dev.otectus.mcaquests.quest.guide.GuideProgressEvaluator.evaluateRetroactive(player, active);
         // 1.9.0: acceptance no longer pins a quest. A focus on another task is kept and guidance off
         // stays off; under recommendations a quest just accepted is put forward first, because a quest
         // you accept is almost always the one you mean to do next.
@@ -817,6 +1053,11 @@ public final class QuestManager {
             data.knownPlaces().observe(villager.getUUID(), active.villagerName().getString(),
                     acceptedIn.dimension().location(), villager.blockPosition(), acceptedIn.getGameTime(),
                     dev.otectus.mcaquests.state.KnownPlaces.Source.ACCEPTED);
+        }
+        if (active.isInstitutional()
+                && !CompletionReceiptDurability.flushInstitutionalAcceptance(player, active)) {
+            player.sendSystemMessage(Component.translatable("mcaquests.commission.unverified_save"));
+            return false;
         }
         if (situationLink != null && player.getServer() != null) {
             SituationSavedData.get(player.getServer()).recordParticipant(situationLink, player.getUUID());
@@ -968,12 +1209,18 @@ public final class QuestManager {
      * {@code difficulty} band, which is what lets a datapack set difficulty once at the top level.
      */
     private static void freezeRandomizedRewards(ServerPlayer player, QuestDefinition def, ActiveQuest active) {
+        freezeRandomizedRewards(player.getRandom(), def, active);
+    }
+
+    static void freezeRandomizedRewards(RandomSource random, QuestDefinition def, ActiveQuest active) {
         List<QuestReward> rewards = def.rewards();
         for (int i = 0; i < rewards.size(); i++) {
             if (rewards.get(i) instanceof CurrencyReward currency) {
-                active.freezeReward(i, inheritDifficulty(currency, def).roll(player.getRandom()));
+                CurrencyReward effective = inheritDifficulty(currency, def);
+                CurrencyReward.FrozenCurrency frozen = effective.freeze(random);
+                active.freezeCurrencyReward(i, frozen.amount(), frozen.itemId());
             } else if (rewards.get(i) instanceof ItemPoolReward pool) {
-                int choice = pool.pick(player.getRandom());
+                int choice = pool.pick(random);
                 if (choice >= 0) {
                     active.freezeReward(i, choice);
                 }
@@ -1187,6 +1434,12 @@ public final class QuestManager {
      */
     private static void grantSafely(ServerPlayer player, QuestReward reward, QuestDefinition def,
                                     ActiveQuest active, int rewardIndex, OptionalInt frozen, Runnable grant) {
+        grantSafely(player, reward, def, active, rewardIndex, frozen, Optional.empty(), grant);
+    }
+
+    private static void grantSafely(ServerPlayer player, QuestReward reward, QuestDefinition def,
+                                    ActiveQuest active, int rewardIndex, OptionalInt frozen,
+                                    Optional<String> frozenItem, Runnable grant) {
         try {
             grant.run();
         } catch (Throwable t) {
@@ -1196,7 +1449,7 @@ public final class QuestManager {
                     Optional.ofNullable(active.instance()), rewardIndex, rewardName(reward),
                     DefinitionFingerprint.of(dev.otectus.mcaquests.quest.reward.RewardTypes.CODEC, reward).orElse(""),
                     frozen, player.level().getGameTime(), String.valueOf(t),
-                    Optional.of(rewardContext(active, def)))));
+                    Optional.of(rewardContext(active, def)), frozenItem)));
             // The quest has already been claimed and its delivery items consumed, so the player would
             // otherwise see a turn-in that quietly paid less than it promised. Name the reward: only an
             // admin can fix an add-on's broken grant, and only if someone tells them.
@@ -1350,7 +1603,9 @@ public final class QuestManager {
         }
         try {
             if (reward instanceof CurrencyReward currency && held.frozen().isPresent()) {
-                currency.grantAmount(player, held.frozen().getAsInt());
+                currency.grantFrozen(player, held.frozen().getAsInt(), held.frozenItem());
+            } else if (reward instanceof CurrencyReward currency) {
+                inheritDifficulty(currency, def).grant(player, null);
             } else if (reward instanceof ItemPoolReward pool && held.frozen().isPresent()) {
                 pool.grantChoice(player, pool.clamp(held.frozen().getAsInt()));
             } else if (held.context().isPresent()) {
@@ -1411,9 +1666,7 @@ public final class QuestManager {
 
     /** {@code currency} with the quest's difficulty band filled in when it declares none of its own. */
     private static CurrencyReward inheritDifficulty(CurrencyReward currency, QuestDefinition def) {
-        return currency.difficulty().isPresent()
-                ? currency
-                : new CurrencyReward(currency.min(), currency.max(), def.difficulty());
+        return currency.withFallbackDifficulty(def.difficulty());
     }
 
     /**
@@ -1429,13 +1682,37 @@ public final class QuestManager {
         if (reconcileActiveQuestGiverProfession(player, active, data, true)) {
             return false;
         }
-        if (active.isExternal()) {
-            QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
-            if (!active.externalShapeMatches(current)) {
+        QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
+        if (!active.institutionalShapeMatches(current)) {
+            if (active.isInstitutional() || (current != null && current.institutionalCommission())) {
+                player.sendSystemMessage(Component.translatable("mcaquests.commission.terms_unavailable"));
+            }
+            return false;
+        }
+        boolean institutional = active.isInstitutional();
+        boolean external = active.isExternal();
+        if (institutional) {
+            Entity issuer = resolveGiver(player, active);
+            if (issuer == null) {
+                player.sendSystemMessage(Component.translatable("mcaquests.commission.issuer_unavailable"));
+                return false;
+            }
+            String refusal = InstitutionalCommissionBridge.validate(player, issuer, active.questId(),
+                    active.institutionalBinding(), true);
+            if (!refusal.isEmpty()) {
+                player.sendSystemMessage(InstitutionalCommissionBridge.message(refusal));
+                return false;
+            }
+            ItemReward payment = (ItemReward) def.rewards().get(0);
+            if (!ItemRewardDelivery.canFitExactly(player, payment.item(), payment.count())) {
+                player.sendSystemMessage(Component.translatable("mcaquests.commission.make_room"));
                 return false;
             }
         }
-        boolean external = active.isExternal();
+        if (KingdomQuestLifecycle.activeStatus(def, active, player, resolveGiver(player, active))
+                != KingdomQuestLifecycle.ActiveStatus.ALLOW) {
+            return false;
+        }
         if (active.transactionFault().isPresent()) {
             // Held after a hand-over that could not be verified undone (1.8.0); an operator releases it.
             player.sendSystemMessage(DeliveryResult.TRANSFER_UNRESOLVED.message());
@@ -1449,10 +1726,16 @@ public final class QuestManager {
             return false;
         }
         long now = ((ServerLevel) player.level()).getGameTime();
+        if (institutional && (!data.hasActiveCompletionReceiptConsumer(
+                dev.otectus.mcaquests.api.McaQuestsApi.institutionalCompletionConsumer(), now)
+                || !data.canCaptureCompletionReceipt(now))) {
+            player.sendSystemMessage(Component.translatable("mcaquests.commission.receipts_unavailable"));
+            return false;
+        }
         // A polling add-on opts this player into receipts. Standalone MCA: Quests never accumulates an
         // outbox merely because a possible future consumer could be installed. Once subscribed, refuse
         // before delivery or rewards rather than evict evidence its frozen consumer cohort has not acked.
-        boolean captureCompletionReceipt = external || data.shouldCaptureCompletionReceipt(now);
+        boolean captureCompletionReceipt = institutional || external || data.shouldCaptureCompletionReceipt(now);
         if (captureCompletionReceipt && !data.canCaptureCompletionReceipt(active, now)) {
             McaQuests.LOGGER.error("[MCA: Quests] Refusing completion of '{}' for {}: completion receipt "
                     + "outbox status is {}", def.id(), player.getUUID(), data.completionReceiptStatus());
@@ -1470,7 +1753,7 @@ public final class QuestManager {
             if (!data.externalContracts().canAppend(externalCharges)) {
                 McaQuests.LOGGER.error("[MCA: Quests] External contract delivery receipts for {} are full; refusing turn-in for {}",
                         player.getScoreboardName(), active.externalBinding());
-                player.sendSystemMessage(Component.translatable("mcaquests.message.completion_receipts_unavailable"));
+                player.sendSystemMessage(Component.translatable("mcaquests.commission.receipts_unavailable"));
                 return false;
             }
         }
@@ -1496,15 +1779,30 @@ public final class QuestManager {
         // policy that refuses the rest of this turn-in cannot make the player pay twice on the retry.
         // Written after the commit and never rolled back: the goods are gone.
         deliveries.creditLedger(player, active);
+        // Faction standing is all-or-nothing and may still refuse the completion (1.6.6). It is asked only
+        // once the hand-over has committed, been verified and been credited (1.8.0): asked before, a
+        // hand-over that then failed left standing granted for a turn-in that never happened, and the
+        // retry granted it again. If it refuses now, the goods stay paid in the ledger and the retry
+        // does not charge them twice.
+        QuestReward.RewardContext context = rewardContext(active, def);
+        if (!grantFactionRewards(player, grantVillager, def, active, context)) {
+            active.setRewardClaimed(false);
+            player.sendSystemMessage(Component.translatable("mcaquests.reward.faction_standing_unavailable"));
+            syncLog(player);
+            return false;
+        }
 
         for (int i = 0; i < def.objectives().size(); i++) {
             QuestObjective objective = def.objectives().get(i);
             if (objective instanceof ItemDeliveryObjective) {
                 continue; // the complete item hand-over was planned, committed and credited above
             }
-            objective.consumeOnTurnIn(player, active.progress(i));
+            if (objective instanceof dev.otectus.mcaquests.quest.objective.CraftCommissionObjective commission) {
+                commission.consumeForOwner(player, active.progress(i), active.villagerUuid(), active.villagerName().getString());
+            } else {
+                objective.consumeOnTurnIn(player, active.progress(i));
+            }
         }
-        QuestReward.RewardContext context = rewardContext(active, def);
         List<QuestReward> rewards = def.rewards();
         for (int i = 0; i < rewards.size(); i++) {
             QuestReward reward = rewards.get(i);
@@ -1512,14 +1810,19 @@ public final class QuestManager {
                 continue; // hearts run last, below
             }
             if (reward instanceof CurrencyReward currency) {
-                // Pay the amount frozen at accept time, never a fresh roll. This method is already
-                // guarded by the rewardClaimed flag above, so a retried turn-in packet pays nothing twice.
+                // Pay the amount and item frozen at accept time, never a fresh roll or silent re-resolve.
+                // This method is already guarded by rewardClaimed above, so a retried turn-in pays nothing twice.
                 OptionalInt frozenAmount = active.frozenReward(i);
                 if (frozenAmount.isPresent()) {
-                    grantSafely(player, reward, def, active, i, frozenAmount,
-                            () -> currency.grantAmount(player, frozenAmount.getAsInt()));
+                    Optional<String> frozenItem = active.frozenRewardItem(i);
+                    grantSafely(player, reward, def, active, i, frozenAmount, frozenItem,
+                            () -> currency.grantFrozen(player, frozenAmount.getAsInt(), frozenItem));
                     continue;
                 }
+                CurrencyReward effective = inheritDifficulty(currency, def);
+                grantSafely(player, reward, def, active, i, OptionalInt.empty(), Optional.empty(),
+                        () -> effective.grant(player, grantVillager, context));
+                continue;
             }
             if (reward instanceof ItemPoolReward pool) {
                 // The entry chosen at accept time. A quest accepted before this reward existed has no
@@ -1529,6 +1832,19 @@ public final class QuestManager {
                         : pool.pick(player.getRandom()));
                 grantSafely(player, reward, def, active, i, OptionalInt.of(choice), () -> pool.grantChoice(player, choice));
                 continue;
+            }
+            if (active.isInstitutional() && reward instanceof ItemReward item) {
+                if (!ItemRewardDelivery.grantExactly(player, item.item(), item.count())) {
+                    DeliveryService.holdForReview(player, active, "institutional-payout",
+                            "ItemRewardDelivery.grantExactly returned false after delivery commit");
+                    player.sendSystemMessage(Component.translatable("mcaquests.commission.payment_failed"));
+                    syncLog(player);
+                    return false;
+                }
+                continue;
+            }
+            if (reward instanceof FactionStandingReward faction) {
+                continue; // granted durably before delivery consumption; see grantFactionRewards
             }
             grantSafely(player, reward, def, active, i, OptionalInt.empty(),
                     () -> reward.grant(player, grantVillager, context));
@@ -1540,6 +1856,11 @@ public final class QuestManager {
                         () -> reward.grant(player, grantVillager, context));
             }
         }
+        List<QuestReward> nodeRewards = dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                .currentNode(def, active)
+                .map(dev.otectus.mcaquests.narrative.graph.QuestGraphNode::outcomeRewards)
+                .orElse(List.of());
+        grantNodeOutcomeRewards(player, grantVillager, def, nodeRewards, context);
         grantQuestReputation(player, grantVillager, def, active, "complete");
         TownsteadLifecycle.dispatch(player, active, grantVillager, TownsteadLifecycle.Phase.COMPLETED);
 
@@ -1593,8 +1914,13 @@ public final class QuestManager {
         if (McaQuestsConfig.COMMON.questChatMessages.get()) {
             PlaceholderResolver resolver = active.textResolver(player);
             Component systemFallback = Component.translatable("mcaquests.message.quest_completed", def.title(resolver));
-            Component completeLine = def.dialogueOr(QuestDefinition.COMPLETE, systemFallback, resolver);
-            Component resolved = QuestDialogueHooks.resolve(player, grantVillager, def, QuestDefinition.COMPLETE, completeLine);
+            String dialogueKey = dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                    .currentNode(def, active)
+                    .map(dev.otectus.mcaquests.narrative.graph.QuestGraphNode::completeDialogueKey)
+                    .filter(k -> !k.isBlank() && def.dialogue().containsKey(k))
+                    .orElse(QuestDefinition.COMPLETE);
+            Component completeLine = def.dialogueOr(dialogueKey, systemFallback, resolver);
+            Component resolved = QuestDialogueHooks.resolve(player, grantVillager, def, dialogueKey, completeLine);
             Component speaker = grantVillager != null ? McaCompat.getVillagerDisplayName(grantVillager) : active.villagerName();
             player.sendSystemMessage(resolved == systemFallback
                     ? resolved
@@ -1606,6 +1932,32 @@ public final class QuestManager {
                 SituationManager.resolveSuccess(player.getServer(), instanceId, player);
             }
         });
+        return true;
+    }
+
+    /**
+     * Faction writes are a completion prerequisite: each uses a stable receipt id and crosses Kingdoms'
+     * durability fence before objective items are consumed or the active quest can be removed.
+     */
+    private static boolean grantFactionRewards(ServerPlayer player, @Nullable Entity villager,
+                                               QuestDefinition def, ActiveQuest active,
+                                               QuestReward.RewardContext context) {
+        return applyFactionRewardBatch(def.rewards(), i -> {
+            FactionStandingReward faction = (FactionStandingReward) def.rewards().get(i);
+            try {
+                return faction.grantBound(player, villager, context, active.kingdomBinding(), i);
+            } catch (Throwable failure) {
+                McaQuests.LOGGER.error("[MCA: Quests] faction reward {} of '{}' was not durably applied",
+                        i, def.id(), failure);
+                return false;
+            }
+        });
+    }
+
+    static boolean applyFactionRewardBatch(List<QuestReward> rewards, IntPredicate grant) {
+        for (int i = 0; i < rewards.size(); i++) {
+            if (rewards.get(i) instanceof FactionStandingReward && !grant.test(i)) return false;
+        }
         return true;
     }
 
@@ -1671,7 +2023,13 @@ public final class QuestManager {
         if (authored.isPresent()) {
             outcome = authored.get();
         } else if ("complete".equals(outcomeKey)) {
-            int amount = completionReputationAmount(def);
+            if (MobCompatBridge.isOutlaw(grantVillager)) {
+                debugNoReputation(def, outcomeKey, "outlaw quest givers suppress default village reputation");
+                return;
+            }
+            int bonus = redeemedQuestReputationBonus(def, grantVillager);
+            long combined = (long) completionReputationAmount(def) + bonus;
+            int amount = (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, combined));
             if (amount == 0) {
                 debugNoReputation(def, outcomeKey, "the quest authors no reputation outcome and the "
                         + "configured default for its difficulty band is 0");
@@ -1733,6 +2091,52 @@ public final class QuestManager {
      * difficulty band it already declares for its currency reward. A quest with no declared difficulty
      * uses the medium band, which is the same fallback {@code CurrencyReward} has always used.
      */
+    private static int redeemedQuestReputationBonus(QuestDefinition def, @Nullable Entity grantVillager) {
+        int bonus = MobCompatBridge.redeemedVillagerReputationBonus();
+        if (bonus <= 0) {
+            return 0;
+        }
+        boolean redeemedGiver = grantVillager != null && MobCompatBridge.isRedeemed(grantVillager);
+        boolean redeemObjective = def.objectives().stream()
+                .anyMatch(dev.otectus.mcaquests.quest.objective.RedeemCharacterObjective.class::isInstance);
+        return (redeemedGiver || redeemObjective) ? bonus : 0;
+    }
+
+    private static void grantNodeOutcomeRewards(ServerPlayer player,
+                                                @Nullable Entity grantVillager,
+                                                QuestDefinition def,
+                                                List<QuestReward> nodeRewards,
+                                                QuestReward.RewardContext context) {
+        if (nodeRewards.isEmpty()) {
+            return;
+        }
+        for (QuestReward reward : nodeRewards) {
+            if (reward instanceof HeartsReward) {
+                continue;
+            }
+            try {
+                if (reward instanceof CurrencyReward currency) {
+                    inheritDifficulty(currency, def).grant(player, grantVillager, context);
+                } else {
+                    reward.grant(player, grantVillager, context);
+                }
+            } catch (Throwable t) {
+                McaQuests.LOGGER.error("[MCA: Quests] branch outcome reward {} of '{}' threw; continuing",
+                        rewardName(reward), def.id(), t);
+            }
+        }
+        for (QuestReward reward : nodeRewards) {
+            if (reward instanceof HeartsReward) {
+                try {
+                    reward.grant(player, grantVillager, context);
+                } catch (Throwable t) {
+                    McaQuests.LOGGER.error("[MCA: Quests] branch outcome hearts reward of '{}' threw; continuing",
+                            def.id(), t);
+                }
+            }
+        }
+    }
+
     static int completionReputationAmount(QuestDefinition def) {
         List<dev.otectus.mcaquests.quest.reward.VillageReputationReward> legacy = def.rewards().stream()
                 .filter(dev.otectus.mcaquests.quest.reward.VillageReputationReward.class::isInstance)
@@ -1790,6 +2194,14 @@ public final class QuestManager {
                                   PlayerQuestData data) {
         if (!data.active().contains(active)) {
             return false; // already reached a terminal state this tick — never abandon twice
+        }
+        // The owner contract reserves civic capacity and an honor slot. Release it durably before
+        // removing the native quest; a crash after that callback can only resurrect an unpayable quest,
+        // and the callback is idempotent when the player retries abandonment after restart.
+        if (active.isInstitutional() && !InstitutionalCommissionBridge.cancelled(player, active.questId(),
+                active.institutionalBinding(), active.instance())) {
+            player.sendSystemMessage(Component.translatable("mcaquests.commission.cancel_failed"));
+            return false;
         }
         // Said before the quest disappears, because afterwards there is nothing left to explain it with.
         // Committed goods are already in somebody else's hands or already consumed, so abandoning does
@@ -1862,7 +2274,10 @@ public final class QuestManager {
         if (!data.active().contains(active)) {
             return; // already reached a terminal state this tick — never fail (or double-fail) twice
         }
-        if (reason != QuestFailedEvent.Reason.TARGET_LOST && isSuspended(player, def, active)) {
+        if (reason != QuestFailedEvent.Reason.TARGET_LOST
+                && reason != QuestFailedEvent.Reason.KINGDOM_CHANGED
+                && reason != QuestFailedEvent.Reason.CIVIC_BUILDING_LOST
+                && isSuspended(player, def, active)) {
             // The quest cannot be played right now, so it cannot be lost right now either. Guarding the
             // funnel every failure path routes through covers deadlines, weather, and the protect /
             // escort / giver death handlers in one place.
@@ -1950,6 +2365,13 @@ public final class QuestManager {
     public static boolean withdrawForProfessionChange(ServerPlayer player, ActiveQuest active,
                                                       @Nullable Entity giver, PlayerQuestData data) {
         if (!data.active().contains(active) || active.rewardClaimed() || active.isExternal()) {
+            return false;
+        }
+        if (active.isInstitutional() && !InstitutionalCommissionBridge.cancelled(player, active.questId(),
+                active.institutionalBinding(), active.instance())) {
+            McaQuests.LOGGER.warn("[MCA: Quests] Could not cancel institutional commission '{}' during "
+                    + "profession change for {}; keeping active copy",
+                    active.questId(), player.getScoreboardName());
             return false;
         }
         Optional<QuestDefinition> resolvedBase = QuestDefinitions.resolve(active.questId());
@@ -2345,9 +2767,15 @@ public final class QuestManager {
     // ---------------------------------------------------------------- helpers
 
     public static boolean isComplete(ServerPlayer player, QuestDefinition def, ActiveQuest active) {
-        if (active != null && active.isExternal()) {
+        if (active != null && active.isInstitutional()) {
             QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
-            if (!active.externalShapeMatches(current)) return false;
+            if (!active.institutionalShapeMatches(current)
+                    || resolveGiver(player, active) == null) return false;
+        } else if (active != null && active.isExternal()) {
+            QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
+            if (!active.institutionalShapeMatches(current)) return false;
+        } else if (def.institutionalCommission()) {
+            return false;
         }
         // A copy whose definition was edited under it is paused (1.7.0), and a paused quest is not a
         // finished one. Every progress path already refused it; this answer did not, so a reordered
@@ -2360,6 +2788,10 @@ public final class QuestManager {
             return false; // held for an operator after a hand-over that could not be verified undone (1.8.0)
         }
         if (CapitalsQuestRequirements.unavailableReason(def).isPresent()) {
+            return false;
+        }
+        if (KingdomQuestLifecycle.activeStatus(def, active, player, resolveGiver(player, active))
+                != KingdomQuestLifecycle.ActiveStatus.ALLOW) {
             return false;
         }
         if (active != null && active.graphState() != null
@@ -2419,17 +2851,36 @@ public final class QuestManager {
      */
     public static Optional<Component> executionGate(ServerPlayer player, QuestDefinition def,
                                                     ActiveQuest active) {
-        return globalSuspension(player, def, active);
+        Optional<Component> global = globalSuspension(player, def, active);
+        if (global.isPresent()) {
+            return global;
+        }
+        KingdomQuestLifecycle.ActiveStatus lifecycle =
+                KingdomQuestLifecycle.activeStatus(def, active, player, resolveGiver(player, active));
+        if (lifecycle != KingdomQuestLifecycle.ActiveStatus.ALLOW) {
+            return Optional.of(Component.translatable("mcaquests.guide.paused.kingdom"));
+        }
+        return Optional.empty();
     }
 
     /** The suspension reasons that belong to the quest as a whole rather than to an objective. */
     private static Optional<Component> globalSuspension(ServerPlayer player, QuestDefinition def,
                                                         ActiveQuest active) {
-        if (active != null && active.isExternal()) {
+        if (active != null && active.isInstitutional()) {
             QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
-            if (!active.externalShapeMatches(current)) {
+            if (!active.institutionalShapeMatches(current)) {
+                return Optional.of(Component.translatable("mcaquests.commission.suspended.terms_changed"));
+            }
+            if (resolveGiver(player, active) == null) {
+                return Optional.of(Component.translatable("mcaquests.commission.suspended.issuer"));
+            }
+        } else if (active != null && active.isExternal()) {
+            QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
+            if (!active.institutionalShapeMatches(current)) {
                 return Optional.of(Component.translatable("mcaquests.quest.suspended.definition_changed"));
             }
+        } else if (def.institutionalCommission()) {
+            return Optional.of(Component.translatable("mcaquests.commission.suspended.ownership"));
         }
         // A datapack edit that moved this quest's objectives would reinterpret its progress (1.7.0).
         if (active != null && QuestDrift.drifted(active, def)) {
@@ -2560,9 +3011,10 @@ public final class QuestManager {
             case ORIGINAL_GIVER -> isGiver
                     || (giverPresence(active, villager).permitsSameProfessionFallback(
                             McaQuestsConfig.COMMON.allowTurnInToSameProfessionIfOriginalMissing.get())
-                        && sameProfessionAsGiver(active, villager));
-            case ANY_VILLAGER -> true;
-            case SAME_PROFESSION -> isGiver || sameProfessionAsGiver(active, villager);
+                        && sameProfessionAsGiver(active, def, villager));
+            case ANY_VILLAGER -> !MobCompatBridge.isOutlaw(villager)
+                    || MobCompatCharacterCondition.isMobCompatTargeted(def);
+            case SAME_PROFESSION -> isGiver || sameProfessionAsGiver(active, def, villager);
             case SPECIFIED_PROFESSION -> ProfessionMatcher.matchesAny(def.turnIn().professions(),
                     McaCompat.getProfessionId(villager).orElse(null), profMode());
             case SELF_COMPLETE -> false; // completed automatically, never via the menu
@@ -2576,7 +3028,21 @@ public final class QuestManager {
                 : GiverPresence.UNLOADED_OR_UNKNOWN;
     }
 
-    private static boolean sameProfessionAsGiver(ActiveQuest active, Entity villager) {
+    private static boolean sameProfessionAsGiver(ActiveQuest active, QuestDefinition def, Entity villager) {
+        Optional<MobCompatBridge.ProxyCharacterInfo> mcInfo = MobCompatBridge.characterInfo(villager);
+        if (MobCompatCharacterCondition.isMobCompatTargeted(def)) {
+            return mcInfo.isPresent() && MobCompatCharacterCondition.matchesCharacterConditions(
+                    def.effectiveConditions().orElse(null), mcInfo.get());
+        }
+        if (mcInfo.isPresent()) {
+            MobCompatBridge.ProxyCharacterInfo ci = mcInfo.get();
+            if (ci.isActiveOutlaw()
+                    || (!ci.isResidentReleased()
+                    && ci.archetype().isSpeciesExclusive()
+                    && MobCompatBridge.speciesExclusiveOffersEnabled())) {
+                return false;
+            }
+        }
         ResourceLocation giverProfession = active.villagerProfession();
         ResourceLocation actual = McaCompat.getProfessionId(villager).orElse(null);
         return giverProfession != null && actual != null
@@ -2843,6 +3309,7 @@ public final class QuestManager {
         QuestDrift.capture(active, def);
         freezeRandomizedRewards(player, def, active);
         data.add(active);
+        dev.otectus.mcaquests.quest.guide.GuideProgressEvaluator.evaluateRetroactive(player, active);
         syncLog(player);
         return true;
     }
@@ -3104,6 +3571,10 @@ public final class QuestManager {
                 continue;
             }
             boolean done = objective.isSatisfied(player, active.progress(i));
+            if (!done && objective instanceof dev.otectus.mcaquests.quest.objective.CraftCommissionObjective commission) {
+                var reason = commission.inspectFirstMismatch(player);
+                if (reason.isPresent()) line = line.copy().append("  ").append(reason.get());
+            }
             CardObjective.State state = done ? CardObjective.State.DONE : CardObjective.State.PENDING;
             CardObjective delivery = deliveryLine(player, def, active, objective, i, line, icon,
                     state, villager).orElse(null);
@@ -3222,7 +3693,10 @@ public final class QuestManager {
             // request paid is the copy completed (1.8.0), never another copy of the same quest.
             turnIn(player, villager, request.questId(), request.instance());
         }
-        sendMenu(player, villager, outcome.message());
+        // The same refresh every other button on this screen uses, so a commission board stays one: a
+        // bare sendMenu drew the villager's ordinary offers once Deliver & complete had finished the
+        // last curated quest (1.7.1).
+        resendCurrentMenu(player, villager, outcome.message());
         syncLog(player);
     }
 
@@ -3251,16 +3725,23 @@ public final class QuestManager {
      * nothing (hearts, reputation, a title) contributes nothing here and the card falls back to its
      * text line, which every reward still has.
      */
-    private static List<ItemStack> rewardIcons(QuestDefinition def, @Nullable ActiveQuest active) {
+    static List<ItemStack> rewardIcons(QuestDefinition def, @Nullable ActiveQuest active) {
         List<ItemStack> icons = new ArrayList<>();
         List<QuestReward> rewards = def.rewards();
         for (int i = 0; i < rewards.size(); i++) {
             QuestReward reward = rewards.get(i);
             OptionalInt frozen = active == null ? OptionalInt.empty() : active.frozenReward(i);
-            // An offer shows everything the pool could give; an accepted quest shows only what it will.
-            List<ItemStack> preview = reward instanceof ItemPoolReward pool && frozen.isPresent()
-                    ? pool.previewIconsFrozen(pool.clamp(frozen.getAsInt()))
-                    : reward.previewIcons();
+            List<ItemStack> preview;
+            if (reward instanceof CurrencyReward currency) {
+                preview = frozen.isPresent()
+                        ? currency.previewIconsFrozen(frozen.getAsInt(), active.frozenRewardItem(i))
+                        : inheritDifficulty(currency, def).previewIcons();
+            } else if (reward instanceof ItemPoolReward pool && frozen.isPresent()) {
+                // An offer shows everything the pool could give; an accepted quest shows only what it will.
+                preview = pool.previewIconsFrozen(pool.clamp(frozen.getAsInt()));
+            } else {
+                preview = reward.previewIcons();
+            }
             for (ItemStack stack : preview) {
                 if (!stack.isEmpty()) {
                     icons.add(stack);
@@ -3280,19 +3761,20 @@ public final class QuestManager {
     /**
      * Reward summaries for a card. An <em>offer</em> ({@code active == null}) shows a randomized reward's
      * honest range, because no amount has been rolled yet; an <em>accepted</em> quest shows the exact
-     * amount frozen at accept time, which is also what turn-in will pay. The player therefore never sees a
-     * number that differs from what they receive.
+     * amount and item frozen at accept time, which is also what turn-in will pay. The player therefore never
+     * sees a number or currency that differs from what they receive.
      */
-    private static List<Component> rewardLines(QuestDefinition def, @Nullable ActiveQuest active) {
+    static List<Component> rewardLines(QuestDefinition def, @Nullable ActiveQuest active) {
         List<QuestReward> rewards = def.rewards();
         List<Component> lines = new ArrayList<>(rewards.size());
         for (int i = 0; i < rewards.size(); i++) {
             QuestReward reward = rewards.get(i);
             OptionalInt frozen = active == null ? OptionalInt.empty() : active.frozenReward(i);
             if (reward instanceof CurrencyReward currency) {
-                lines.add(frozen.isPresent()
-                        ? currency.describeFrozen(frozen.getAsInt())
-                        : inheritDifficulty(currency, def).describe());
+                Optional<Component> line = frozen.isPresent()
+                        ? currency.describeFrozen(frozen.getAsInt(), active.frozenRewardItem(i))
+                        : inheritDifficulty(currency, def).describeOffer();
+                line.ifPresent(lines::add);
             } else if (reward instanceof ItemPoolReward pool) {
                 lines.add(frozen.isPresent()
                         ? pool.describeFrozen(pool.clamp(frozen.getAsInt()))
@@ -3460,6 +3942,7 @@ public final class QuestManager {
                 player.getInventory().getTimesChanged(),
                 CompatRegistry.get().reprobeCount(),
                 QuestRegistry.generation());
+        digest = 31L * digest + CurrencyProvider.generation();
         digest = 31L * digest + (player.getServer() != null
                 && dev.otectus.mcaquests.compat.CrimeBridge.pausesQuests(player) ? 1L : 0L);
         return digest;

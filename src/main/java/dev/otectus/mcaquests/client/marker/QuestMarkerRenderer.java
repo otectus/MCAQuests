@@ -7,6 +7,7 @@ import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.client.ClientGuidanceData;
 import dev.otectus.mcaquests.client.GuidanceText;
+import dev.otectus.mcaquests.client.GuiTheme;
 import dev.otectus.mcaquests.client.gui.GuiTextures;
 import dev.otectus.mcaquests.quest.guidance.ActiveGuidance;
 import dev.otectus.mcaquests.quest.guidance.GuidanceTarget;
@@ -517,7 +518,7 @@ public final class QuestMarkerRenderer {
                         MarkerFrameState.CURRENT.nextFrameId(event.getRenderTick()),
                         edgeActive, hudGlyph && !edgeActive,
                         EDGE.edgeX(), EDGE.edgeY(), EDGE.angleRadians(),
-                        MarkerColours.of(target.kind()), Math.round(distance), target.kind(), alpha,
+                        MarkerColours.hudOf(target.kind(), GuiTheme.useCinematicHud()), Math.round(distance), target.kind(), alpha,
                         EDGE.edgeSide());
             }
         }
@@ -530,7 +531,7 @@ public final class QuestMarkerRenderer {
 
         MultiBufferSource.BufferSource buffers = MarkerBuffers.get();
         PoseStack pose = event.getPoseStack();
-        int colour = settings.highContrast() ? 0xFFFFFF : MarkerColours.of(target.kind());
+        int colour = settings.highContrast() ? 0xFFFFFF : MarkerColours.hudOf(target.kind(), GuiTheme.useCinematicHud());
         McaQuestsConfig.Client.MarkerOcclusion occlusion = settings.occlusion();
         boolean throughWalls = occlusion == McaQuestsConfig.Client.MarkerOcclusion.FULL;
 

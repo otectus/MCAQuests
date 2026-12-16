@@ -3,6 +3,7 @@ package dev.otectus.mcaquests.quest;
 import dev.otectus.mcaquests.data.QuestRegistry;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.network.JournalArchiveEntry;
+import dev.otectus.mcaquests.network.JournalOutcomeEntry;
 import dev.otectus.mcaquests.network.JournalSyncS2CPacket;
 import dev.otectus.mcaquests.network.JournalVillageEntry;
 import dev.otectus.mcaquests.network.QuestNetwork;
@@ -15,6 +16,7 @@ import dev.otectus.mcaquests.quest.template.PlaceholderResolver;
 import dev.otectus.mcaquests.quest.title.Titles;
 import dev.otectus.mcaquests.state.PlayerQuestData;
 import dev.otectus.mcaquests.state.QuestCapabilities;
+import dev.otectus.mcaquests.state.QuestHistory;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -98,10 +100,11 @@ public final class JournalService {
         Function<ResourceLocation, Component> titleResolver = id ->
                 QuestRegistry.get(id).map(def -> def.title(resolver)).orElseGet(() -> Component.literal(id.toString()));
         List<JournalArchiveEntry> archive = buildArchive(data.history().completionsView(), titleResolver, ARCHIVE_CAP);
+        List<JournalOutcomeEntry> outcomes = buildOutcomes(data.history().outcomesView(), titleResolver, ARCHIVE_CAP);
 
         PacketDistributor.sendToPlayer(player,
                 new JournalSyncS2CPacket(globalTitles, villages, archive,
-                        dev.otectus.mcaquests.compat.ReputationBridge.isCanonical()));
+                        dev.otectus.mcaquests.compat.ReputationBridge.isCanonical(), outcomes));
     }
 
     /**
@@ -221,5 +224,46 @@ public final class JournalService {
                 .limit(cap)
                 .map(e -> new JournalArchiveEntry(titleResolver.apply(e.getKey()), e.getValue(), e.getKey()))
                 .toList();
+    }
+
+    /**
+     * Pure: turns raw {@code "<quest>|<OUTCOME>"} outcome counts into sorted, capped journal outcome
+     * entries for failed, abandoned, and declined quests.
+     */
+    public static List<JournalOutcomeEntry> buildOutcomes(Map<String, Integer> rawOutcomes,
+                                                          Function<ResourceLocation, Component> titleResolver,
+                                                          int cap) {
+        if (rawOutcomes == null || rawOutcomes.isEmpty() || cap <= 0) {
+            return List.of();
+        }
+        List<JournalOutcomeEntry> out = new ArrayList<>();
+        rawOutcomes.entrySet().stream()
+                .filter(e -> e.getKey() != null && e.getValue() != null && e.getValue() > 0)
+                .sorted(Comparator.<Map.Entry<String, Integer>>comparingInt(Map.Entry::getValue).reversed()
+                        .thenComparing(Map.Entry::getKey))
+                .forEach(entry -> {
+                    if (out.size() >= cap) {
+                        return;
+                    }
+                    int sep = entry.getKey().lastIndexOf('|');
+                    if (sep <= 0 || sep >= entry.getKey().length() - 1) {
+                        return;
+                    }
+                    ResourceLocation questId = ResourceLocation.tryParse(entry.getKey().substring(0, sep));
+                    if (questId == null) {
+                        return;
+                    }
+                    QuestHistory.Outcome outcome;
+                    try {
+                        outcome = QuestHistory.Outcome.valueOf(entry.getKey().substring(sep + 1));
+                    } catch (IllegalArgumentException ignored) {
+                        return;
+                    }
+                    if (outcome == QuestHistory.Outcome.COMPLETED) {
+                        return;
+                    }
+                    out.add(new JournalOutcomeEntry(questId, titleResolver.apply(questId), outcome, entry.getValue()));
+                });
+        return List.copyOf(out);
     }
 }

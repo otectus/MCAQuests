@@ -9,6 +9,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.UUID;
 
@@ -19,6 +20,15 @@ import java.util.UUID;
 public final class QuestClientHandlers {
 
     private QuestClientHandlers() {
+    }
+
+    /**
+     * True when {@code screen} is an MCA: Quests screen that a spurious {@code containerId == 0}
+     * close packet must not dismiss.
+     */
+    public static boolean isProtectedQuestsScreen(@Nullable Screen screen) {
+        return screen instanceof McaQuestsScreen
+                || screen instanceof dev.otectus.mcaquests.client.gui.cinematic.CinematicConfirmScreen;
     }
 
     /**
@@ -41,8 +51,38 @@ public final class QuestClientHandlers {
             return;
         }
         if (screen == null || screen instanceof QuestMenuScreen
-                || McaScreenButtons.isMcaInteractScreen(screen)) {
-            minecraft.setScreen(new QuestMenuScreen(data));
+                || McaScreenButtons.isMcaInteractScreen(screen)
+                || ConversationsUiBridge.isConversationsScreen(screen)) {
+            boolean replacingConversation = McaScreenButtons.isMcaInteractScreen(screen)
+                    || ConversationsUiBridge.isConversationsScreen(screen);
+            Screen returnParent = null;
+            if (screen instanceof QuestMenuScreen prev) {
+                returnParent = prev.returnParent();
+            } else {
+                returnParent = ConversationsUiBridge.consumeReturnScreen(data.villagerUuid());
+                if (returnParent == null
+                        && replacingConversation
+                        && GuiTheme.returnToConversation()
+                        && ConversationsUiBridge.isVillagerLive(data.villagerUuid())) {
+                    returnParent = screen;
+                }
+            }
+            QuestMenuScreen menuScreen = new QuestMenuScreen(data, returnParent);
+            if (returnParent != null) {
+                ConversationsUiBridge.registerChildScreen(menuScreen, data.villagerUuid());
+                minecraft.setScreen(menuScreen);
+                if (minecraft.screen != menuScreen) {
+                    ConversationsUiBridge.unregisterChildScreen(menuScreen);
+                }
+            } else {
+                minecraft.setScreen(menuScreen);
+                if (minecraft.screen == menuScreen && replacingConversation) {
+                    ConversationsUiBridge.closeParkedConversation(screen);
+                }
+            }
+            if (!data.notice().getString().isBlank()) {
+                QuestAudio.play(QuestAudio.Cue.HAND_IN_SETTLED, null);
+            }
         }
     }
 
@@ -78,7 +118,20 @@ public final class QuestClientHandlers {
         List<ProjectCard> cards = ClientProjectData.menuFor(villagerUuid);
         if (!cards.isEmpty()) {
             Minecraft minecraft = Minecraft.getInstance();
-            minecraft.setScreen(new ProjectMenuScreen(villagerUuid, cards, minecraft.screen));
+            Screen previous = minecraft.screen;
+            ProjectMenuScreen projectScreen = new ProjectMenuScreen(villagerUuid, cards, previous);
+            boolean keepConversation = (previous instanceof QuestMenuScreen qm && qm.returnParent() != null)
+                    || McaScreenButtons.isMcaInteractScreen(previous)
+                    || ConversationsUiBridge.isConversationsScreen(previous);
+            if (keepConversation) {
+                ConversationsUiBridge.registerChildScreen(projectScreen, villagerUuid);
+                minecraft.setScreen(projectScreen);
+                if (minecraft.screen != projectScreen) {
+                    ConversationsUiBridge.unregisterChildScreen(projectScreen);
+                }
+            } else {
+                minecraft.setScreen(projectScreen);
+            }
         }
     }
 
@@ -98,7 +151,7 @@ public final class QuestClientHandlers {
         if (McaQuestsConfig.CLIENT.showQuestToasts.get()) {
             minecraft.getToasts().addToast(new QuestToast(questTitle));
         }
-        if (McaQuestsConfig.CLIENT.playQuestSounds.get()) {
+        if (playToastFanfare()) {
             minecraft.getSoundManager().play(
                     SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0F));
         }
@@ -109,7 +162,7 @@ public final class QuestClientHandlers {
         if (McaQuestsConfig.CLIENT.showQuestToasts.get()) {
             minecraft.getToasts().addToast(new ReputationTierToast(tierName));
         }
-        if (McaQuestsConfig.CLIENT.playQuestSounds.get()) {
+        if (playToastFanfare()) {
             minecraft.getSoundManager().play(
                     SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0F));
         }
@@ -120,7 +173,7 @@ public final class QuestClientHandlers {
         if (McaQuestsConfig.CLIENT.showQuestToasts.get()) {
             minecraft.getToasts().addToast(new ProjectToast(projectTitle, phaseLabel));
         }
-        if (McaQuestsConfig.CLIENT.playQuestSounds.get()) {
+        if (playToastFanfare()) {
             minecraft.getSoundManager().play(
                     SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0F));
         }
@@ -130,10 +183,7 @@ public final class QuestClientHandlers {
         Minecraft minecraft = Minecraft.getInstance();
         if (McaQuestsConfig.CLIENT.showSituationToast.get()) {
             minecraft.getToasts().addToast(new SituationToast(title));
-            if (McaQuestsConfig.CLIENT.playQuestSounds.get()) {
-                minecraft.getSoundManager().play(
-                        SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0F));
-            }
+            QuestAudio.play(QuestAudio.Cue.SIGNIFICANT_GATHERING, null);
         }
     }
 
@@ -148,10 +198,14 @@ public final class QuestClientHandlers {
         }
         Minecraft minecraft = Minecraft.getInstance();
         minecraft.getToasts().addToast(new NarrativeToast(title, body));
-        if (McaQuestsConfig.CLIENT.playQuestSounds.get()) {
+        if (playToastFanfare()) {
             minecraft.getSoundManager().play(
                     SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0F));
         }
+    }
+
+    private static boolean playToastFanfare() {
+        return McaQuestsConfig.CLIENT.playQuestSounds.get() && !McaQuestsConfig.CLIENT.quietMode.get();
     }
 
     /** The full set of villagers this player's active quests want outlined; replaces whatever was set. */
@@ -186,5 +240,19 @@ public final class QuestClientHandlers {
 
     public static void setLensResult(int sequence, dev.otectus.mcaquests.quest.guidance.ActionLens.Result result) {
         ActionLensClient.accept(sequence, result);
+    }
+
+    public static void openNoticeBoard(dev.otectus.mcaquests.network.S2COpenNoticeBoardPacket data) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null && minecraft.level != null) {
+            minecraft.setScreen(new NoticeBoardScreen(data));
+        }
+    }
+
+    public static void openReturnSummary(dev.otectus.mcaquests.network.S2CReturnSummaryPacket data) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null && minecraft.level != null && minecraft.screen == null) {
+            minecraft.setScreen(new ReturnSummaryScreen(data));
+        }
     }
 }

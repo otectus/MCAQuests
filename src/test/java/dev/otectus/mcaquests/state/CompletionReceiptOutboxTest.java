@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.UUID;
@@ -43,10 +44,9 @@ class CompletionReceiptOutboxTest {
         QuestCompletionReceipt visible = outbox.read(CONSUMER, 8, 90L).get(0);
         assertEquals(captured, visible);
         assertEquals(12, visible.acceptedVillageId().orElseThrow());
-        // Kingdom context is MCA: Kingdoms', which has no NeoForge build: the components are always empty.
-        assertTrue(visible.kingdomBinding().isEmpty());
-        assertTrue(visible.civicBuildingBinding().isEmpty());
-        assertEquals("", visible.institutionalBinding());
+        assertEquals(ResourceLocation.fromNamespaceAndPath("mcakingdoms", "madera"),
+                visible.kingdomBinding().orElseThrow().kingdomId());
+        assertEquals("guild_hall", visible.civicBuildingBinding().orElseThrow().family());
 
         // A receipt loaded from a player file has necessarily crossed that file's fence.
         CompletionReceiptOutbox restored = new CompletionReceiptOutbox();
@@ -350,6 +350,22 @@ class CompletionReceiptOutboxTest {
     }
 
     @Test
+    void institutionalCompletionRequiresItsExactActiveConsumerLease() {
+        CompletionReceiptOutbox outbox = new CompletionReceiptOutbox();
+        ResourceLocation civic = ResourceLocation.fromNamespaceAndPath("mcakingdoms", "regional_civic_network");
+        assertEquals(civic, dev.otectus.mcaquests.api.McaQuestsApi.INSTITUTIONAL_COMPLETION_CONSUMER);
+        assertEquals(civic, dev.otectus.mcaquests.api.McaQuestsApi.institutionalCompletionConsumer(),
+                "with no Kingdoms installed the consumer is the current generation's");
+        assertFalse(outbox.hasActiveConsumer(civic, 10L));
+        outbox.read(AUDIT, 8, 10L);
+        assertFalse(outbox.hasActiveConsumer(civic, 10L), "an unrelated subscriber is insufficient");
+        outbox.read(civic, 8, 10L);
+        assertTrue(outbox.hasActiveConsumer(civic, 10L));
+        assertFalse(outbox.hasActiveConsumer(civic,
+                10L + CompletionReceiptOutbox.SUBSCRIPTION_LEASE_TICKS + 1L));
+    }
+
+    @Test
     void consumerRenameTouchesOnlyTheLegacyKingdomsNamespace() {
         assertEquals("mcakingdoms:regional_civic_network",
                 CompletionReceiptOutbox.renamedConsumer("ultima_kingdoms:regional_civic_network"));
@@ -363,6 +379,15 @@ class CompletionReceiptOutboxTest {
                 ResourceLocation.fromNamespaceAndPath("minecraft", "librarian"),
                 ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"), acceptedAt,
                 OptionalLong.of(acceptedAt), OptionalInt.of(12), List.of(), null, null);
+        quest.bindKingdom(new KingdomBindingSnapshot(
+                UUID.fromString("41cfe97d-baf2-452e-91fe-ad8654e512fe"),
+                ResourceLocation.fromNamespaceAndPath("mcakingdoms", "madera"), 7L,
+                ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"),
+                Optional.of(ResourceLocation.fromNamespaceAndPath("minecraft", "overworld")), OptionalInt.of(12)));
+        quest.bindCivicBuilding(new CivicBuildingBinding(
+                UUID.fromString("3d1c4a87-0d42-459d-819d-68a3c5b963db"),
+                UUID.fromString("41cfe97d-baf2-452e-91fe-ad8654e512fe"),
+                ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"), 12, 4, "guild_hall", "masonry"));
         return quest;
     }
 }

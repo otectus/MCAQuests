@@ -201,7 +201,8 @@ public final class NarrativeCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> repairCommand() {
         return Commands.literal("repair")
                 .requires(src -> src.hasPermission(3))
-                .then(Commands.literal("narrative").executes(NarrativeCommands::repairNarrativeCmd));
+                .then(Commands.literal("narrative").executes(NarrativeCommands::repairNarrativeCmd))
+                .then(Commands.literal("claims").executes(NarrativeCommands::repairClaimsCmd));
     }
 
     private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String> uuidArg(
@@ -615,6 +616,36 @@ public final class NarrativeCommands {
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "[MUTATION] Narrative repair completed; cleaned " + fixed + " orphaned reference(s)."), true);
         return fixed;
+    }
+
+    private static int repairClaimsCmd(CommandContext<CommandSourceStack> ctx) {
+        int fixed = repairClaims(ctx.getSource().getServer());
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "Claims repair completed cleanly: " + fixed + " stale reservations/claims released."), true);
+        return fixed;
+    }
+
+    /** Repairs expired/orphaned opportunity claims and order reservations cleanly. */
+    public static int repairClaims(MinecraftServer server) {
+        if (server == null) {
+            return 0;
+        }
+        long now = server.overworld().getGameTime();
+        long day = dev.otectus.mcaquests.narrative.simulation.BusinessClockSavedData.get(server).currentBusinessDay();
+        int expired = dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.get(server)
+                .releaseExpiredReservations(now, day);
+        OpportunitySavedData oppData = OpportunitySavedData.get(server);
+        int cleaned = 0;
+        for (QuestOpportunity opp : oppData.allLive()) {
+            if (opp.isExpired(now) && opp.closeWithOutcome(
+                    dev.otectus.mcaquests.narrative.opportunity.QuestOutcome.EXPIRED, "repair_claims", now)) {
+                cleaned++;
+            }
+        }
+        if (cleaned > 0) {
+            oppData.markDirty();
+        }
+        return expired + cleaned;
     }
 
     /** Public helper for repairing orphaned opportunity/circumstance/graph references cleanly. */

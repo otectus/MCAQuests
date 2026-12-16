@@ -62,6 +62,19 @@ public final class McaVillagerSnapshot {
      * catalogue on every single villager interaction.
      */
     private final Map<String, List<RelativeCandidate>> candidateMemo = new HashMap<>();
+    @Nullable
+    private Object compatCache;
+
+    /**
+     * Returns or lazily computes a per-snapshot external compatibility cache entry (such as
+     * MCA: Mob Compatibility metadata) without coupling snapshot types to compat implementations.
+     */
+    public Object getOrComputeCompatCache(java.util.function.Supplier<Object> supplier) {
+        if (compatCache == null && supplier != null) {
+            compatCache = supplier.get();
+        }
+        return compatCache;
+    }
 
     public McaVillagerSnapshot(ServerPlayer player, Entity villager) {
         this.player = player;

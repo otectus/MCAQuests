@@ -32,7 +32,10 @@ public final class OptionalModNamespaces {
 
     private static final Set<String> KNOWN = Set.of(
             "townstead", "mcacapitals", "mcakingdoms", "ultima_kingdoms", "mcareputation", "mcaconversations",
-            "mcacrime", "ftbquests", "iceandfire", "bountiful");
+            "mcacrime", "ftbquests", "iceandfire", "bountiful",
+            "mcamobcompat", "ribbits", "guardribbits", "kobolds", "dwarfs_tyranny", "goblins_tyranny",
+            "seadwellers", "vinery", "irons_spellbooks", "irons_artifice", "goety",
+            "guardvillagers", "recruits", "workers");
 
     /** Namespaces that are one mod under two loader ids; each counts as installed when the other is. */
     private static final Map<String, String> ALIASES = Map.of(

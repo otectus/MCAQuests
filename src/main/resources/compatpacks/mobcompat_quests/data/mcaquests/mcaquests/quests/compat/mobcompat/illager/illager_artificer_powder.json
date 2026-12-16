@@ -1,0 +1,85 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/illager/illager_artificer_powder",
+  "weight": 5,
+  "category": "delivery",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 36000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_illager_artificer_powder.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_illager_artificer_powder.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_illager_artificer_powder.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_illager_artificer_powder.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_illager_artificer_powder.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_illager_artificer_powder.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_illager_artificer_powder.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:gunpowder",
+      "count": 12,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:redstone",
+      "count": 8,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:fire_charge",
+      "count": 4
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 45
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "illager_artificer",
+          "illager_warrior",
+          "illager_caster"
+        ]
+      }
+    ]
+  },
+  "turn_in": {
+    "mode": "same_profession"
+  }
+}

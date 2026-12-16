@@ -1,6 +1,9 @@
 package dev.otectus.mcaquests.compat.mapatlases.client;
 
 import dev.otectus.mcaquests.McaQuestsConfig;
+import dev.otectus.mcaquests.client.GuiTheme;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
 import dev.otectus.mcaquests.client.map.MapActionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -17,9 +20,18 @@ public final class AtlasScreenEvents {
     @SubscribeEvent public void init(ScreenEvent.Init.Post event) {
         AtlasRuntime runtime=AtlasRuntime.get();
         if (runtime==null || !runtime.binding().isScreen(event.getScreen())) return;
-        event.addListener(Button.builder(Component.translatable("mcaquests.atlas.destinations"), b ->
-                Minecraft.getInstance().setScreen(new AtlasDestinationsScreen(event.getScreen(),Set.of())))
-                .bounds(6,6,Math.min(145,event.getScreen().width-12),20).build());
+        if (GuiTheme.isCinematic()) {
+            event.addListener(CinematicButton.create(Component.translatable("mcaquests.atlas.destinations"), b ->
+                    Minecraft.getInstance().setScreen(new AtlasDestinationsScreen(event.getScreen(), Set.of())))
+                    .variant(CinematicButton.Variant.SECONDARY_BRONZE)
+                    .icon(CinematicTextures.Icon.COMPASS)
+                    .bounds(6, 6, Math.min(145, event.getScreen().width - 12), 20)
+                    .build());
+        } else {
+            event.addListener(Button.builder(Component.translatable("mcaquests.atlas.destinations"), b ->
+                    Minecraft.getInstance().setScreen(new AtlasDestinationsScreen(event.getScreen(), Set.of())))
+                    .bounds(6, 6, Math.min(145, event.getScreen().width - 12), 20).build());
+        }
     }
     @SubscribeEvent public void opening(ScreenEvent.Opening event) {
         AtlasRuntime runtime=AtlasRuntime.get();

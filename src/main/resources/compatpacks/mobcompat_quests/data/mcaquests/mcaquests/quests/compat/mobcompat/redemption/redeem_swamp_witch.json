@@ -1,0 +1,75 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/redemption/redeem_swamp_witch",
+  "weight": 4,
+  "category": "exploration",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true,
+    "professions": [
+      "minecraft:cleric",
+      "minecraft:librarian"
+    ]
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_redeem_swamp_witch.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_redeem_swamp_witch.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_redeem_swamp_witch.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_redeem_swamp_witch.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_redeem_swamp_witch.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_redeem_swamp_witch.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_redeem_swamp_witch.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:redeem_character",
+      "target": {
+        "entity": "minecraft:witch"
+      },
+      "archetypes": [
+        "witch"
+      ],
+      "count": 1
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 75
+    },
+    {
+      "type": "mcaquests:village_reputation",
+      "amount": 10
+    },
+    {
+      "type": "mcaquests:knowledge_unlock",
+      "flag": "mcaquests:swamp_coven_truce",
+      "description_key": "mcaquests.quest.mobcompat_redeem_swamp_witch.unlock"
+    }
+  ],
+  "conditions": {
+    "type": "mcaquests:compat_capability",
+    "provider": "mcamobcompat",
+    "capability": "surrender_api"
+  }
+}

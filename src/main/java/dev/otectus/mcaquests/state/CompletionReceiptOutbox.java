@@ -32,7 +32,7 @@ final class CompletionReceiptOutbox {
      * True while the pre-rename Ultima Kingdoms jar is installed, so its consumer ids must stay. MCA: Kingdoms
      * has no NeoForge build, so here it never is; the seam matches the Forge build's and lets tests choose.
      */
-    static BooleanSupplier legacyKingdomsInstalled = () -> false;
+    static BooleanSupplier legacyKingdomsInstalled = dev.otectus.mcaquests.compat.KingdomIntegration::legacyInstalled;
     static final int MAX_RECEIPTS = 256;
     static final int MAX_ACK_TOMBSTONES = 512;
     static final int MAX_CONSUMERS = 32;
@@ -152,9 +152,15 @@ final class CompletionReceiptOutbox {
                 active.questId(), ++revision, QuestCompletionReceipt.Outcome.COMPLETED,
                 completedGameTime, active.startGameTime(), active.villagerUuid(), active.dimension(),
                 active.villageId().isPresent() ? Optional.of(active.villageId().getAsInt()) : Optional.empty(),
-                // Kingdom and civic-building context come from MCA: Kingdoms, which has no NeoForge build:
-                // the components exist so a receipt has one shape on both loaders.
-                Optional.empty(), Optional.empty(), active.receiptBinding());
+                active.kingdomBinding().map(binding -> new QuestCompletionReceipt.KingdomBinding(
+                        binding.settlementId(), binding.kingdomId(), binding.settlementRevision(),
+                        binding.dimension(), binding.localDimension(),
+                        binding.localVillageId().isPresent()
+                                ? Optional.of(binding.localVillageId().getAsInt()) : Optional.empty())),
+                active.civicBuildingBinding().map(binding -> new QuestCompletionReceipt.CivicBuildingBinding(
+                        binding.bindingId(), binding.settlementId(), binding.dimension(), binding.villageId(),
+                        binding.buildingId(), binding.family(), binding.typeAtBinding())),
+                active.receiptBinding());
         if (entries.putIfAbsent(receipt.receiptId(), new Entry(receipt, intendedConsumers)) != null) {
             throw new IllegalStateException("duplicate completion receipt id " + receipt.receiptId());
         }

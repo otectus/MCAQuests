@@ -266,7 +266,7 @@ mixture of a tag's items to be handed over, use `mcaquests:deliver_to_villager` 
 | `mcaquests:craft_item` | item target, `count` | Craft that many. **An activity only**: the crafted items stay with the player. Pair it with a hand-in when the villager receives them. |
 | `mcaquests:fish_item` | item target, `count` | Fish up that many. **An activity only**: the catch stays with the player. Pair it with a hand-in when the villager receives it. |
 | `mcaquests:use_item` | `item` (resource location), `count`, `require_success` (bool, default `false`), `source` (optional) | Use an item (right-click). `require_success:false` credits any use attempt; `require_success:true` credits only a finished use for items with a use duration (e.g., eating). Neither a **bow** nor a **crossbow** ever fires the finish event `require_success` otherwise relies on: a bow's use ends on release and a crossbow's use ends on loading, with the shot itself happening later, outside any use. Both are instead credited through the actual shot — a bow needs ammunition and a draw held long enough to loose an arrow, a crossbow (already charged) needs only ammunition. An item id that is not registered makes the quest unofferable/paused rather than failing to load. |
-| `mcaquests:kill_entity` | entity target, `count` | Player-credited kills. Credit follows the blow, the player's **tamed animal**, or — when something else lands the last hit (TNT, lava, a fall after the player struck) — vanilla's own kill credit, the same rule the death message uses. `defend_villager`, `defend_location` and the project kill objectives all read the same answer. |
+| `mcaquests:kill_entity` | entity target, `count`, `allow_non_lethal` (bool, optional) | Player-credited kills. Credit follows the blow, the player's **tamed animal**, or — when something else lands the last hit (TNT, lava, a fall after the player struck) — vanilla's own kill credit, the same rule the death message uses. When MCA: Mob Compatibility `0.4.0+` surrender integration is active and `allow_non_lethal` is omitted (`nonLethalCountsForElimination = true`) or `true`, forcing a target to surrender or redeeming them also satisfies the objective (once per character UUID, preventing surrender + kill double-counting); set `"allow_non_lethal": false` on lethal-only bounties. |
 | `mcaquests:break_block` | block target, `count` | Player-broken blocks. A block the player placed while the objective was open does not count when they break it (1.7.0), so place-and-break cannot farm it. Since 1.8.1 that memory carries the world: a block placed in the Overworld no longer suppresses a natural block at the same coordinates in the Nether. Automation (fake players) never earns credit. |
 | `mcaquests:place_block` | block target, `count` | Player-placed blocks. Each position counts once: breaking a counted block and placing another in the same spot does not count again (1.7.0). Since 1.8.1 a position is a position **in a world**, a placement counts only once it has survived every other mod's veto (a claim-protected or rolled-back placement counts nothing), and a placement that makes several blocks counts its **logical objects**: a bed or a door counts once at its foot / lower half, independent blocks placed together each count. Automation (fake players) never earns credit. |
 | `mcaquests:interact_block` | exactly one of `block` or `tag`, `count`, `source` (optional) | Right-click a block. The interaction is never cancelled and its result is never changed — credited only on server-side success. A block id that is not registered makes the quest unofferable/paused rather than failing to load; a tag is strict (a tag that resolves to nothing is always unmatched). |
@@ -282,8 +282,10 @@ dimension change, villager/chunk unload, and dedicated-server restart. They neve
 |---|---|---|
 | `mcaquests:escort_entity` | `villager` (default self), `destination` (anchor, req.), `radius` (1–64, def 6), `follow` (bool, def true), `lead` (bool, def false), `wait_distance` (1–64, def 6), `stage_until_near` (bool, optional), `min_journey` (0–512, optional) | Get a villager to a location; arrival sticks complete. With `follow` (default) the **player** leads and the villager trails. With `lead:true` the **villager** walks to the destination itself (re-pathed every tick), pausing whenever the player is farther than `wait_distance` blocks (so the player must stay close to guard it); `follow` is ignored. The destination is **resolved and frozen when the quest is accepted** — position and dimension both — so a `nearest_village`/relative target never drifts. When the player is in another dimension than the frozen destination, guidance shows a text-only instruction naming that dimension instead of a marker; arrival is likewise checked against the destination's own dimension, not whichever level happens to be evaluating the objective. **Arrival** is border-aware: for a `home_village`/`nearest_village` anchor the villager need only be **inside the village border**; for any other anchor it is a horizontal (Y-ignored) distance within `radius`. Pair with `failure.fail_on_giver_death` so it fails if the escorted villager dies.<br>**`min_journey`** is how far the escortee must **start** from the destination for the trip to count, defaulting to the `minEscortJourney` config (24). Below it the quest is **not offered at all**, and if it is granted some other way (a chain stage, a command) arrival is **not credited** until the escortee has genuinely been that far away — otherwise a villager standing at the destination completes the quest on the first poll and the reward is free. A quest already in flight when this was introduced is treated as having travelled, so it completes exactly as it always would have.<br>**Staged escort:** when `lead` is on and the escortee is **not the giver** (a relative/other villager), the escort is *staged* — the escortee waits **invulnerable and motionless** at its spot until the player comes within `wait_distance`, then the escort begins and from that point the escortee's **death fails the quest**. Auto-detected for `lead` + non-`self` villager; `stage_until_near` forces it on (`true`) or off (`false`). Every `escort_entity` quest is additionally gated by the `minEscortDistanceFromVillage` config: on top of `min_journey` above, it is not offered unless the giver villager is that far from any village — see [Village structure tag](#village-structure-tag). |
 | `mcaquests:protect_entity` | `villager` (default self), `duration_ticks` (≥20, def 2400), `require_near_player` (bool), `near_radius` (1–64, def 16), `fail_on_death` (bool, def true) | Keep a villager alive for a duration (shown in seconds). |
-| `mcaquests:defend_villager` | `villager` (default self), `threat` (entity target, req.), `radius` (1–64, def 16), `count` (def 5) | Kill hostile threats near a villager. |
-| `mcaquests:defend_location` | `location` (anchor, req.), `threat` (entity target, req.), `radius` (1–64, def 16), `count` (def 5) | Kill hostile threats near a fixed place (a gate, well, village center) — the place-anchored sibling of `defend_villager`. The range is an [objective area](#where-area-work-counts-181): around a village anchor it is measured **horizontally**, at any height. |
+| `mcaquests:defend_villager` | `villager` (default self), `threat` (entity target, req.), `radius` (1–64, def 16), `count` (def 5), `allow_non_lethal` (bool, optional) | Kill hostile threats near a villager (or pacify them via surrender/redemption when non-lethal resolution is allowed). |
+| `mcaquests:defend_location` | `location` (anchor, req.), `threat` (entity target, req.), `radius` (1–64, def 16), `count` (def 5), `allow_non_lethal` (bool, optional) | Kill or pacify hostile threats near a fixed place (a gate, well, village center) — the place-anchored sibling of `defend_villager`. The range is an [objective area](#where-area-work-counts-181): around a village anchor it is measured **horizontally**, at any height. |
+| `mcaquests:surrender_mob` | inline entity target (`entity` or `tag`), `count` (def 1), `archetypes` (optional string list), `near` (anchor, optional), `radius` (1–128, def 32) | Force hostile outlaws to disarm/surrender (`mcamobcompat` `0.4.0+` `surrender_api`). Credits once per character UUID on initial surrender; retaliation resets do not replay credit. |
+| `mcaquests:redeem_character` | `target` (optional `{entity\|tag}` object), `count` (def 1), `archetypes` (optional string list), `near` (anchor, optional), `radius` (1–128, def 48) | Redeem calmly surrendered outlaws into village residents (`mcamobcompat` `0.4.0+` `surrender_api`). Tracks both canonical character UUID and transaction ID across entity conversion, and automatically remaps active escort/deliver/protect target bindings onto the redeemed villager's UUID. |
 | `mcaquests:trade_with_villager` | `villager` **or** `profession` (both optional), `count` (def 1) | Complete trades with a villager / profession. A completed trade counts, not opening the trade screen. Since 1.8.1 `profession` is matched under `professionMatchingMode` exactly as `talk_to_profession` matches it, and a named or family `villager` is bound once (at acceptance) so the merchant the log names is the one whose trades count. A `profession` with no villager stays open: any such merchant will do. |
 | `mcaquests:bountiful_bounties` | `count`, `min_rarity` (optional, one of `COMMON`/`UNCOMMON`/`RARE`/`EPIC`/`LEGENDARY`), `source` (optional) | Cash in Bountiful bounties (hand them to a bounty board). Requires the Bountiful cash-in hook capability; when absent, the quest is not offered / pauses. When `min_rarity` is set, it additionally requires the rarity-reading capability — an objective with an unreadable rarity is also unavailable. |
 | `mcaquests:heal_entity` | `villager` (default self), item target (req.), `below_health_fraction` (0–1, def 1.0), `count` (def 1), `consume` (bool, def false) | Use a remedy item on a hurt villager — a **tending** objective: it counts a main-hand right-click with the remedy on the bound villager while they are hurt enough, and does not itself heal anybody or measure health restored (a healing spell is not tending). A villager at **full health never credits**, whatever `below_health_fraction` is set to — the default of `1.0` means "hurt at all," not "any health." An unreadable health fraction is treated as full and does not credit either. Since 1.8.1 the click is read through both of MCA's interaction routes, once, and settled at the end of the tick: a cancelled click neither counts nor costs a remedy, and with `consume` one remedy is taken from the hand that was used, once, however many quests the click satisfied. |
@@ -742,12 +744,14 @@ rewards; arbitrary command or add-on side effects cannot be rolled back as an in
 ```
 
 - With no `min`/`max`, the range comes from the difficulty band's `[rewards.currency]` config (see [CONFIG.md](CONFIG.md#rewardscurrency)).
-- The band is the reward's own `difficulty`, else the quest's, else `medium`.
+- Each currency reward resolves its difficulty band independently: its own `"difficulty"` wins, then the parent quest's `"difficulty"`, then `medium`.
+- Explicit `min`/`max` override quantity only (scaled once by `currencyRewardMultiplier`): they still pay in the resolved difficulty's item when `currencyProvider = "CUSTOM"`, never convert denominations, and never scale twice.
+- Under `currencyProvider = "CUSTOM"`, servers can assign distinct items per difficulty via `easyCurrencyItem`, `mediumCurrencyItem`, and `hardCurrencyItem` (or configure a partial override such as only `hardCurrencyItem`, leaving blank tiers to inherit `customCurrencyItem`; see [CONFIG.md](CONFIG.md#rewardscurrency)).
 - `min`/`max` are validated at load: negative values or `min > max` are reported by `/mcaquests validate`.
 
-**The amount is rolled once, when the quest is accepted**, and stored with it. Reopening the menu, reconnecting, reloading the world, or a retried turn-in packet all read that same number back — a player cannot reroll a payout by reopening the UI. An offer card shows the honest *range*; an accepted quest shows the exact frozen amount, which is what turn-in pays. Project phase rewards freeze the same way, per phase, so everyone who helped — including someone who was offline and collects later — is paid the same.
+**Both the resolved item and the amount are frozen once, when the quest is accepted** (or when a project phase completes), including a skipped outcome when `currencyFallback = "DISABLE"`. Reopening the menu, reconnecting, reloading the world, changing config, or a retried turn-in packet all reuse that stored result — offers show the item icon, name, and range, while accepted quests show and pay the exact frozen item and amount. (If a stored item is later removed from the pack, `currencyFallback` applies consistently in the UI and payout; legacy saves lacking an item snapshot keep their stored amount under global `CUSTOM` rules.)
 
-If the configured currency item can't be resolved (the mod isn't installed, or the id is a typo), the reward falls back to emeralds or is skipped per `currencyFallback`, and logs once.
+If the selected currency item is malformed, missing, or unusable (`minecraft:air`), `currencyFallback` applies directly (`EMERALDS` pays emeralds; `DISABLE` skips only that currency reward) and logs the offending key and ID once per distinct issue until reload.
 
 ### Item pools
 
@@ -802,7 +806,8 @@ An extra gate on whether the quest is **offered**. A single condition object, wh
 | `mcaquests:quest_declined` | `quest` (resource location), `scope` — true once the player turned that offer down. Declining costs nothing, so branch on it as a preference ("offer the softer version instead"), not as a punishment |
 | `mcaquests:village_reputation` | `min`, `max` — raw reputation with the giver's village |
 | `mcaquests:reputation_tier` | `min_tier` (required), `max_tier`, `ladder` (default `mcaquests:default`) — tier with the giver's village (see Progression) |
-| `mcaquests:compat_capability` | `provider` (required), `capability` (required), `present` (bool, default `true`) | True when a registered optional-mod provider reports a capability as present (or absent, when `present: false`). Used to gate content on third-party mods: Ice & Fire, Bountiful, MCA Capitals, and built-in facilities like Townstead. An unknown provider or capability id is simply not present — it is not a parse error, because a pack may legitimately name a provider that an add-on registers. See Optional-mod compatibility below. |
+| `mcaquests:compat_capability` | `provider` (required), `capability` (required), `present` (bool, default `true`) | True when a registered optional-mod provider reports a capability as present (or absent, when `present: false`). Used to gate content on third-party mods: Ice & Fire, Bountiful, MCA Capitals, MCA: Mob Compatibility, and built-in facilities like Townstead. An unknown provider or capability id is simply not present — it is not a parse error, because a pack may legitimately name a provider that an add-on registers. See Optional-mod compatibility below. |
+| `mcaquests:mobcompat_character` | `adapters`, `archetypes`, `actor_types`, `sub_roles`, `standings` (string lists, optional), `present` (bool, default `true`), `redeemed` (bool, optional), `surrender_stages` (string list, optional), `redeemed_by_player` (bool, optional) | True when the quest giver is bridged by MCA: Mob Compatibility (`mcamobcompat`) and matches every non-empty filter (archetype ids include `pillager`, `illager_warrior`, `illager_caster`, `illager_artificer`, `witch`, `wandering_trader`, `wandering_winemaker`, `irons_wizard`, `ribbit`, `guard_ribbit`, `kobold`, `dwarf`, `goblin`, `sea_dweller`, `guard_villager`, `recruit`, `worker`). When `redeemed` is omitted and `standings` does not explicitly list `"resident"`, already-redeemed former outlaws are excluded from active outlaw quests. `redeemed_by_player: true` restricts the offer to the player who redeemed that villager. |
 | `mcaquests:capital_present` | `subject` (`"giver"`/`"player_village"`, default `"giver"`), `present` (bool, default `true`) | True when the subject's village has an ACTIVE capital. `subject=giver` checks whether the giver belongs to a capital; `subject=player_village` checks the player's village as the nearest MCA village within 128 blocks (`CapitalsQueries.VILLAGE_RESOLUTION_RADIUS`). |
 | `mcaquests:capital_role` | `subject` (`"player"`/`"giver"`, default `"player"`), `role` (required; see Role names below), `capital` (`"giver"`/`"any"`, default `"giver"`), `present` (bool, default `true`) | True when the subject holds the office in the capital. `subject=player` checks whether the player holds the role in the capital (or any capital if `capital=any`); `subject=giver` checks whether the giver holds it in their own capital. A role only applies to villagers or players; `subject=player` rejects roles a player cannot hold, and `subject=giver` rejects roles a villager cannot hold. Invalid combinations are validated at load (e.g., `subject=giver role=archduke` is an error because villagers cannot hold archduke). |
 | `mcaquests:capital_allegiance` | `match` (`"giver"`/`"any"`, default `"giver"`), `present` (bool, default `true`) | True when the player's declared allegiance matches the subject. `match=giver` is true when the player is sworn to the giver's capital (or that capital is absent, in which case the condition is false); `match=any` is true when the player is sworn to any capital at all. |
@@ -995,6 +1000,7 @@ MCA: Quests ships built-in quest and bounty content for these mods, mounted as d
 | `mcaquests/bountiful_core` | Bountiful installed with board registered, and `compat.bountiful.enableBuiltinContent` on | Quest ids: `mcaquests:compat/bountiful/*` — bounty board discovery, quest chains for contract specialties |
 | `mcaquests/bountiful_iafce` | Both mods above, and `compat.bountiful.enableIceAndFirePools` on | Bounty pools and decrees for Ice & Fire hunts (not quests), fed to Bountiful's own generator |
 | `mcaquests/capitals_court` | MCA Capitals installed with registry capability, and `compat.capitals.enableBuiltinContent` on | Quest ids: `mcaquests:compat/capitals/*` — court duties and succession (eight quests, two situations) |
+| `mcaquests/mobcompat_quests` | MCA: Mob Compatibility installed with `character_api`, and `compat.mobcompat.enableBuiltinContent` on | Quest ids: `mcaquests:compat/mobcompat/*` — `76` quests across all 14 MobCompat character families plus surrender, redemption, rehabilitated resident quests, and branching outcomes, and `4` high-priority faction voice pools |
 
 A pack author can override or disable a quest by creating a datapack with an identical resource path. For example, to shadow `mcaquests:compat/iceandfire/dragon_seeker_trial` (which conventionally matches its quest id), create a datapack at `data/mcaquests/mcaquests/quests/compat/iceandfire/dragon_seeker_trial.json` — the merge resolves the override by resource path (which conventionally matches the quest id), so you can shadow a built-in quest completely or copy it and vary one field. An owner's datapack wins over the mounted compat pack at the same path.
 
@@ -1015,16 +1021,26 @@ What a definition needs is **derived from its typed content**, never from its id
   top-level condition or phase `unlock`, or an `all_of`. An `any_of` needs only what **every** branch
   needs, and `not` of a Townstead gate is an absent-mod gate, not a requirement.
 
+For MCA: Kingdoms: a `mcakingdoms:faction_standing` reward (turn-in waits until it is durably
+written, so it is a requirement, not a side effect); a `kingdom_lifecycle`, unless it is an `offer_only`
+inline gate that sets `"when_unknown": "allow"` and asks nothing about `standing`; a civic-building
+binding; a `mcakingdoms:standing` or `mcaquests:institutional_service_available` condition in a
+required position (under `not` it is an absent-mod gate); and `institutional_commission`. See
+[MCA: Kingdoms](#mca-kingdoms).
+
 **Townstead rewards are optional side effects** — one that cannot apply is skipped and the quest still
 completes — so they never make a core quest unavailable. Needs combine with AND: a definition that needs
 both mods needs both, and one that needs one never waits on the other.
 
 **A file that names another mod's own content is excluded the same way.** A definition can use a type,
-item or entity that only the other mod registers — `mcaconversations:talk_about`, an Ice & Fire item.
-Without that mod it cannot even be parsed. For the namespaces `townstead`, `mcacapitals`,
-`ultima_kingdoms`, `mcareputation`, `mcaconversations`, `ftbquests`, `iceandfire` and `bountiful` that is
-an exclusion, not an error, strict mode included (1.7.0). Any other unknown namespace still fails the file,
-because on a server without the mod a typo and an absent mod look the same.
+item or entity that only the other mod registers — `mcakingdoms:kingdom`, `mcaconversations:talk_about`,
+an Ice & Fire item. Without that mod it cannot even be parsed. For the namespaces `townstead`,
+`mcacapitals`, `mcakingdoms`, `ultima_kingdoms`, `mcareputation`, `mcaconversations`, `ftbquests`,
+`iceandfire` and `bountiful` that is an exclusion, not an error, strict mode included (1.7.0). Any other
+unknown namespace still fails the file, because on a server without the mod a typo and an absent mod look
+the same. `mcakingdoms` and `ultima_kingdoms` are one mod (MCA: Kingdoms was Ultima Kingdoms before its
+0.1.1 rename): with it installed under either id, a file naming a type the installed jar does not register
+is an error you can fix, not content for a missing mod.
 
 This is a supported outcome, never a validation error, including under `strictJsonValidation`; a
 malformed file still fails as before. A chain `unlocks` or `prerequisites` entry, or a project
@@ -1066,7 +1082,9 @@ The registry queried by `mcaquests:compat_capability` is populated at startup wi
 | `bountiful` | Bountiful is installed | `bountiful.data_pack` (our pools can be mounted), `bountiful.board_registry` (the bounty board block exists), `bountiful.cash_in_hook` (cash-ins are observable), `bountiful.read_rarity` (bounty rarity can be read), `bountiful.read_objectives` (bounty objective lists can be read). | `{"type": "mcaquests:compat_capability", "provider": "bountiful", "capability": "bountiful.cash_in_hook"}` |
 | `mcacapitals` | MCA Capitals is installed | `capitals.registry`, `capitals.roles`, `capitals.player_titles`, `capitals.title_grants`, `capitals.allegiance`, `capitals.diplomacy`, `capitals.interregnum`, `capitals.chronicle`, `capitals.villager_titles`. | `{"type": "mcaquests:compat_capability", "provider": "mcacapitals", "capability": "capitals.registry"}` |
 | `ftbquests` | FTB Quests is installed | `book` (FTB Quests is reachable), `progress` (reads/writes to the book are allowed). | `{"type": "mcaquests:compat_capability", "provider": "ftbquests", "capability": "progress"}` |
+| `mcakingdoms` *(alias `ultima_kingdoms`)* | MCA: Kingdoms is installed | `gating`, `factions`, `civic_buildings`, `institutions`. | `{"type": "mcaquests:compat_capability", "provider": "mcakingdoms", "capability": "institutions"}` |
 | `mcacrime` | MCA: Crime is installed | `wanted`, `custody`. | `{"type": "mcaquests:compat_capability", "provider": "mcacrime", "capability": "wanted"}` |
+| `mcamobcompat` | MCA: Mob Compatibility is installed | `proxy_tags`, `character_api`, `actor_api`, `vanilla_outlaws`, `surrender_api` (`0.4.0+`), `surrender_events` (`0.4.0+`), plus per-mod `species.*` probes (`ribbits`, `guard_ribbits`, `kobolds`, `dwarfs_tyranny`, `goblins_tyranny`, `sea_dwellers`, `vinery`, `irons_spellbooks`, `guard_villagers`, `recruits`, `workers`). | `{"type": "mcaquests:compat_capability", "provider": "mcamobcompat", "capability": "character_api"}` |
 
 ---
 
@@ -2480,6 +2498,54 @@ Operator commands:
 
 The project repairs `rebase` and `rebind` are in the [project commands](#commands).
 
+## MCA: Kingdoms
+
+**MCA: Kingdoms** (Ultima Kingdoms before its 0.1.1 rename) is optional. MCA: Quests reaches
+it by reflection and links none of its types. It recognizes the mod under its current id, `mcakingdoms`, and
+for one release under its old one, `ultima_kingdoms`, so a pack that still ships the old jar keeps working. Without it — or without the capability a definition reads — the definitions below are not loaded at
+all (see [Content that needs an optional mod](#content-that-needs-an-optional-mod-is-not-loaded-without-it-170)).
+
+### `kingdom_lifecycle` (quest field)
+
+```json
+"kingdom_lifecycle": {
+  "mode": "bound_at_accept",
+  "gate": {
+    "subject": "giver_residence",
+    "include": ["mcakingdoms:madera"],
+    "when_unknown": "deny",
+    "standing": { "scope": "effective", "min": 10 }
+  }
+}
+```
+
+| Field | Default | Notes |
+|---|---|---|
+| `mode` | `offer_only` | `offer_only`: the gate is checked when the quest is offered and accepted, and never again. `bound_at_accept`: the kingdom context is captured at acceptance and turn-in waits while the gate does not hold for that captured context. `live`: turn-in waits while the gate does not hold now. `fail_on_change`: the quest fails (`KINGDOM_CHANGED`) if the political context differs from the one captured at acceptance. Every mode but `offer_only` needs a `gate`. |
+| `gate` | — | A named Kingdoms gate, `{"gate": "<id>"}`, **or** an inline one: `subject` (`giver_residence` default, `giver_origin`, `giver_location`, `player_location`, `explicit_settlement`), `include` and `exclude` (kingdom ids), `when_unknown` (`deny` default, or `allow`), `settlement_id` (a UUID, for `explicit_settlement`) and `standing` — `scope` (`local`, `faction`, `effective` default, `either`, `both`), optional `kingdom`, and at least one of `min`/`max` (inclusive). A named gate cannot be mixed with the inline fields. |
+| `failure_reason` | — | Translation key shown when a `fail_on_change` quest fails. Required for that mode; otherwise `mcaquests.message.kingdom_context_changed`. |
+| `civic_building` | — | Binds the civic building the giver (`"target": "giver"`, default) or player (`"player"`) occupies at acceptance. `recovery`: `wait` (default; turn-in waits while it is missing), `rebind_same_family`, or `fail_with_reason` (fails with `CIVIC_BUILDING_LOST`; needs `failure_reason`). |
+| `binding_subject` | the gate's `subject` | Whose kingdom context is captured at acceptance; the same values as `subject`. |
+
+A `kingdom_lifecycle` needs at least a `gate` or a `civic_building`. `assets/mcaquests/schemas/kingdom_lifecycle.schema.json`
+in the jar describes the field.
+
+### Condition, reward and commissions
+
+| Type | Fields | Notes |
+|---|---|---|
+| `mcakingdoms:standing` (condition) | `standing` (as above, required), optional `gate`, `subject`, `include`, `exclude`, `when_unknown`, `settlement_id` | The player's faction standing, evaluated by Kingdoms. |
+| `mcakingdoms:faction_standing` (reward) | `amount` (non-zero), optional `kingdom`, `subject` (`giver_residence` default, `giver_origin`, `giver_location`, `player_location`), `description`, `quiet` | Written through Kingdoms' durability fence with a stable receipt id before objective items are consumed; turn-in waits until it is written. |
+| `mcaquests:institutional_service_available` (condition) | none | True only while Kingdoms' institution service is fully present. Required on an institutional commission. |
+
+The condition and reward were `ultima_kingdoms:standing` and `ultima_kingdoms:faction_standing` before
+MCA: Kingdoms' rename. Both old ids are still read, as the same types, for one release; rename them in your
+files.
+
+`"institutional_commission": true` marks a quest only Kingdoms' institution service may issue: it is never
+in an ordinary villager's offers, it is opened by that service for one contract, and completing it is
+reported back to the contract through a completion receipt.
+
 ## Two invariants
 
 Everything the loader refuses, and much of what the runtime withholds, comes back to these two. They are
@@ -2563,8 +2629,8 @@ Two optional hooks let a conversation add-on such as **MCA: Conversations** driv
 ## External contracts (1.9.1 / 1.9.2)
 
 `dev.otectus.mcaquests.api.ExternalContractApi` (contract version 1) lets another mod put its own work in the quest
-journal (on `1.20.1` Forge, MCA: Kingdoms 0.4.0 uses it for realm jobs under the consumer `mcakingdoms:realm_contracts`).
-The inputs are map-shaped so a mod can call it by reflection, and every call is total and runs on the server thread.
+journal. MCA: Kingdoms 0.4.0 uses it for realm jobs, under the consumer `mcakingdoms:realm_contracts`. The inputs are
+map-shaped so a mod can call it by reflection, and every call is total and runs on the server thread.
 
 - `start(player, consumer, binding, giver, titleJson, deliveries, rewards)`: one quest copy per `(consumer, binding)`,
   given by a loaded MCA villager within 32 blocks. It has 1 to 6 item deliveries (`{item, count}`), consumed on
@@ -2658,7 +2724,8 @@ Any quest JSON may include an optional `"narrative"` object:
 
 Valid `"discovery_channel"` values (`DiscoveryChannel`): `direct_offer`, `conversation`, `noticeboard`, `correspondence`, `exploration`, `autonomous_rumor`.
 Valid `"ownership"` values (`OpportunityOwnership`): `personal`, `shared_cooperative`, `settlement_exclusive`, `faction_exclusive`, `competitive`.
-Valid `"terminal_outcome"` / `"outcome"` values (`OutcomeKind`): `none`, `full_success`, `partial_success`, `negotiated_resolution`, `alternate_success`, `failure`, `cancelled`.
+Valid `"terminal_outcome"` / `"outcome"` values (`OutcomeKind`): `none`, `success`, `partial_success`, `negotiated`, `failure`, `abandoned`.
+Transitions also support `"trigger": "objective_complete"` with `"objective_index"` (integer index into `"objectives"`), and nodes support `"outcome_rewards"` (branch-specific rewards granted upon completing on that terminal node) and `"complete_dialogue_key"` (referencing a custom branch key inside top-level `"dialogue"`).
 
 ### JSON Schemas & Representative Sample Datapacks
 
@@ -2699,3 +2766,16 @@ Valid `"terminal_outcome"` / `"outcome"` values (`OutcomeKind`): `none`, `full_s
 | `mcaquests:trade_agreement` | Records a persistent trade agreement and notifies Commerce SPI providers | `agreement_id`, `partner_category` |
 | `mcaquests:skill_training` | Grants skill experience via `ProfessionSkillProvider` (Runic Skills / fallback) | `skill`, `delta` |
 | `mcaquests:divine_favor` | Grants divine standing via `ReligionFavorProvider` (Runic Gods) | `god`, `favor_delta` |
+| `mcaquests:audience_standing` | Modifies one of the six independent audiences (`local_community`, `merchant_network`, `artisan_guild`, `nobility_crown`, `religious_institution`, `criminal_underworld`) | `audience`, `delta`, `scope` |
+
+### Runecraft 2.0.0 Taxonomy, Commissions, Verbs & Fieldwork Types
+
+Additive `schema_version: 2` quest/archetype fields (accepted either at quest top level or inside `"narrative"`): `work_form` (`guide`, `personal_story`, `world_opportunity`), `cause`, `ownership_mode`, `channels`, `economic_binding`, `receiver_policy` (`deputy_fallback` required on economic `world_opportunity` orders), `obligation_anchor` (`institution` vs `personal_skill`), `craft_specification`, `audiences`, `epistemic_output`, `chronicle`, `fallback_learning_path` (required when `mentor_taught: true`), and `mentor_taught`.
+
+| Category | Type ID | Purpose & Key Fields |
+|---|---|---|
+| Objective | `mcaquests:craft_commission` | Full 4D artisan inspection (`spec`: quality, grade, finish, hide traits, binding tier, substitute reagents, maker's mark, inscription, reproduction rejection), upfront `upfront_quote`, non-destructive refusal (`Faulty`/`Failed`/`Shattered`), optional heirloom ledger tracking (`track_as_heirloom`). |
+| Objective | `mcaquests:install_at_site` | Physical site-installation placement within `radius` of `location`, distinct from pocket part delivery; records `mitigates_cause_category` immunity against `settlement_id`. |
+| Objective | `mcaquests:fieldwork_study` | Multi-method survey/study (`discovery_id`, `default_publication`: `public` / `carrier_license` / `patron_restricted` / `held_private`, `route_from`, `route_to`, `revised_travel_ticks`, `unique_world_discovery`); supports trained reading, reflection-safe spell illumination, or charcoal rubbing. |
+| Condition | `mcaquests:audience_standing` | Gates eligibility on one of the six `audience` standings (`min_score`, `max_score`, optional `scope`). |
+| Condition | `mcaquests:verb_unlocked` | Requires a named interaction `verb` from the 7-discipline registry (`parley`, `mediate`, `guarantee`, `appraise`, `underwrite`, `decipher`, `survey`, `diagnose`, `prescribe`, `deputize`, `muster`, `perform`, `commission_work`). |

@@ -4,6 +4,7 @@ import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.data.QuestRegistry;
 import dev.otectus.mcaquests.quest.QuestDefinition;
+import dev.otectus.mcaquests.quest.InstitutionalCommissionBridge;
 import dev.otectus.mcaquests.quest.objective.ObjectiveProgress;
 import dev.otectus.mcaquests.quest.reputation.QuestReputation;
 import dev.otectus.mcaquests.quest.template.PlaceholderResolver;
@@ -58,6 +59,10 @@ public final class ActiveQuest {
      * resolvable village; the reward path then falls back to a resident scan.
      */
     private final OptionalInt villageId;
+    @Nullable
+    private KingdomBindingSnapshot kingdomBinding;
+    @Nullable
+    private CivicBuildingBinding civicBuildingBinding;
     private final List<ObjectiveProgress> progress;
     /** Frozen template values for a quest accepted from a template (spec: chosen values must not reroll). */
     @Nullable
@@ -76,6 +81,11 @@ public final class ActiveQuest {
      * Absent on pre-1.1.0 saves and on quests with no randomized reward, in which case nothing is written.
      */
     private final Map<Integer, Integer> frozenRewards = new HashMap<>();
+    /**
+     * Resolved currency item ids frozen alongside {@link #frozenRewards}, keyed by reward index:
+     * absent on legacy saves, empty string when skipped via {@code DISABLE}, or canonical item id.
+     */
+    private final Map<Integer, String> frozenRewardItems = new HashMap<>();
 
     /**
      * Destinations this quest has committed to, keyed by {@link LocationAnchor#fingerprint()}.
@@ -119,12 +129,16 @@ public final class ActiveQuest {
     private UUID opportunityId;
     @Nullable
     private dev.otectus.mcaquests.narrative.graph.ActiveGraphState graphState;
-    /** An external contract's owner (consumer id), opaque binding and frozen definition (1.9.1); empty otherwise. */
+    /** Opaque Kingdoms contract UUID; empty on every ordinary and legacy quest. */
+    private boolean institutionalMarker;
+    private String institutionalBinding = "";
+    /** Canonical accepted definition, persisted so reloads cannot reinterpret institutional terms. */
+    private String institutionalDefinitionJson = "";
+    private String institutionalDefinitionFingerprint = "";
+    /** An external contract's owner (consumer id) and its opaque binding (1.9.1); both empty otherwise. */
     private boolean externalMarker;
     private String externalConsumer = "";
     private String externalBinding = "";
-    private String externalDefinitionJson = "";
-    private String externalDefinitionFingerprint = "";
     private boolean rewardClaimed;
     private boolean readyNotified;
     /**
@@ -285,6 +299,13 @@ public final class ActiveQuest {
             // Corrupt or missing snapshot: do not cache base as this quest's terms; execution gates fail closed.
             return base;
         }
+        if (!institutionalBinding.isEmpty()) {
+            if (resolvedCache == null) {
+                resolvedCache = InstitutionalCommissionBridge.decodeSnapshot(
+                        institutionalDefinitionJson, institutionalDefinitionFingerprint).orElse(base);
+            }
+            return resolvedCache;
+        }
         reconcile(base);
         QuestDefinition resolved;
         if (template == null || base.template().isEmpty()) {
@@ -376,6 +397,24 @@ public final class ActiveQuest {
         return villageId;
     }
 
+    public Optional<KingdomBindingSnapshot> kingdomBinding() {
+        return Optional.ofNullable(kingdomBinding);
+    }
+
+    /** Acceptance is the only writer; an existing snapshot always wins on replay. */
+    public void bindKingdom(KingdomBindingSnapshot binding) {
+        if (kingdomBinding == null) kingdomBinding = java.util.Objects.requireNonNull(binding, "binding");
+    }
+
+    public Optional<CivicBuildingBinding> civicBuildingBinding() {
+        return Optional.ofNullable(civicBuildingBinding);
+    }
+
+    /** Recovery may replace the stable identifier with the deterministic same-family rebind. */
+    public void bindCivicBuilding(CivicBuildingBinding binding) {
+        civicBuildingBinding = java.util.Objects.requireNonNull(binding, "binding");
+    }
+
     /** The giver's community, for the reward paths that must work without the giver entity. */
     public Optional<QuestReputation.Community> community() {
         return villageId.isPresent()
@@ -420,22 +459,44 @@ public final class ActiveQuest {
     }
 
     /**
+     * Freezes owner and terms before Kingdoms' accepted callback. The returned instance is already the
+     * identity the callback must durably bind, although this quest has not yet entered player state.
+     */
+    public Optional<UUID> bindInstitutional(String binding, QuestDefinition acceptedDefinition) {
+        if (!institutionalBinding.isEmpty() || !InstitutionalCommissionBridge.validBinding(binding)) {
+            return Optional.empty();
+        }
+        Optional<InstitutionalCommissionBridge.Snapshot> snapshot =
+                InstitutionalCommissionBridge.snapshot(acceptedDefinition);
+        if (snapshot.isEmpty()) return Optional.empty();
+        institutionalBinding = binding;
+        institutionalMarker = true;
+        institutionalDefinitionJson = snapshot.get().json();
+        institutionalDefinitionFingerprint = snapshot.get().fingerprint();
+        resolvedCache = acceptedDefinition;
+        return Optional.of(instance());
+    }
+
+    public String institutionalBinding() {
+        return institutionalBinding;
+    }
+
+    /**
      * Binds this copy to an external contract (1.9.1) with its own concrete definition, frozen as codec JSON so a
      * datapack can never reinterpret it. Returns the copy's instance id, or empty when the definition cannot be frozen.
      */
     public Optional<UUID> bindExternal(String consumer, String binding, QuestDefinition concrete) {
-        if (isExternal() || consumer == null || binding == null
+        if (isExternal() || institutionalMarker || consumer == null || binding == null
                 || consumer.isEmpty() || binding.isEmpty() || consumer.length() > 48 || binding.length() > 64) {
             return Optional.empty();
         }
-        Optional<dev.otectus.mcaquests.quest.external.ExternalContracts.Snapshot> snapshot =
-                dev.otectus.mcaquests.quest.external.ExternalContracts.snapshot(concrete);
+        Optional<InstitutionalCommissionBridge.Snapshot> snapshot = InstitutionalCommissionBridge.snapshot(concrete);
         if (snapshot.isEmpty()) return Optional.empty();
         externalMarker = true;
         externalConsumer = consumer;
         externalBinding = binding;
-        externalDefinitionJson = snapshot.get().json();
-        externalDefinitionFingerprint = snapshot.get().fingerprint();
+        institutionalDefinitionJson = snapshot.get().json();
+        institutionalDefinitionFingerprint = snapshot.get().fingerprint();
         resolvedCache = concrete;
         return Optional.of(instance());
     }
@@ -443,11 +504,10 @@ public final class ActiveQuest {
     /** Re-freezes an external contract's definition (its reward states changed); false when it cannot be frozen. */
     public boolean replaceExternalDefinition(QuestDefinition concrete) {
         if (externalBinding.isEmpty()) return false;
-        Optional<dev.otectus.mcaquests.quest.external.ExternalContracts.Snapshot> snapshot =
-                dev.otectus.mcaquests.quest.external.ExternalContracts.snapshot(concrete);
+        Optional<InstitutionalCommissionBridge.Snapshot> snapshot = InstitutionalCommissionBridge.snapshot(concrete);
         if (snapshot.isEmpty()) return false;
-        externalDefinitionJson = snapshot.get().json();
-        externalDefinitionFingerprint = snapshot.get().fingerprint();
+        institutionalDefinitionJson = snapshot.get().json();
+        institutionalDefinitionFingerprint = snapshot.get().fingerprint();
         resolvedCache = concrete;
         return true;
     }
@@ -470,8 +530,8 @@ public final class ActiveQuest {
             return Optional.empty();
         }
         if (resolvedCache != null) return Optional.of(resolvedCache);
-        Optional<QuestDefinition> decoded = dev.otectus.mcaquests.quest.external.ExternalContracts.decodeSnapshot(
-                externalDefinitionJson, externalDefinitionFingerprint);
+        Optional<QuestDefinition> decoded = InstitutionalCommissionBridge.decodeSnapshot(
+                institutionalDefinitionJson, institutionalDefinitionFingerprint);
         decoded.ifPresent(def -> resolvedCache = def);
         return decoded;
     }
@@ -484,9 +544,29 @@ public final class ActiveQuest {
         return externalBinding;
     }
 
-    /** What a completion receipt carries as its binding: the external contract's binding, or empty otherwise. */
+    /** What a completion receipt carries as its binding: the external contract's, else the institutional one. */
     public String receiptBinding() {
-        return isExternal() ? "external:" + externalConsumer + "|" + externalBinding : "";
+        return isExternal() ? "external:" + externalConsumer + "|" + externalBinding : institutionalBinding;
+    }
+
+    public boolean isInstitutional() {
+        return institutionalMarker;
+    }
+
+    /** True only while the currently loaded datapack definition is byte-for-byte equivalent in codec form. */
+    public boolean institutionalDefinitionMatches(QuestDefinition current) {
+        return !isInstitutional()
+                || InstitutionalCommissionBridge.matches(current, institutionalDefinitionFingerprint);
+    }
+
+    /** Prevents either persisted kind of quest from being reinterpreted as the other after a reload. */
+    public boolean institutionalShapeMatches(@Nullable QuestDefinition current) {
+        if (isExternal()) {
+            return current != null && !current.institutionalCommission()
+                    && decodeExternalDefinition().isPresent();
+        }
+        return current != null && current.institutionalCommission() == isInstitutional()
+                && institutionalDefinitionMatches(current);
     }
 
     /** True only when an external contract's frozen snapshot decodes cleanly. */
@@ -587,6 +667,25 @@ public final class ActiveQuest {
     public OptionalInt frozenReward(int index) {
         Integer value = frozenRewards.get(index);
         return value == null ? OptionalInt.empty() : OptionalInt.of(value);
+    }
+
+    /**
+     * Atomically freezes both the rolled currency amount and its resolved item id (or empty for a
+     * skipped reward under {@code currencyFallback = DISABLE}). First writer wins.
+     */
+    public void freezeCurrencyReward(int index, int amount, Optional<String> resolvedItemId) {
+        if (!frozenRewards.containsKey(index)) {
+            frozenRewards.put(index, amount);
+            frozenRewardItems.put(index, resolvedItemId == null ? "" : resolvedItemId.orElse(""));
+        }
+    }
+
+    /**
+     * The frozen item snapshot for reward {@code index}: {@code Optional.empty()} when absent (legacy
+     * save or non-currency reward), {@code Optional.of("")} when frozen as skipped, or the canonical id.
+     */
+    public Optional<String> frozenRewardItem(int index) {
+        return Optional.ofNullable(frozenRewardItems.get(index));
     }
 
     public boolean rewardClaimed() {
@@ -774,6 +873,8 @@ public final class ActiveQuest {
         if (villageId.isPresent()) {
             tag.putInt("village", villageId.getAsInt());
         }
+        if (kingdomBinding != null) tag.put("kingdom_binding", kingdomBinding.save());
+        if (civicBuildingBinding != null) tag.put("civic_building_binding", civicBuildingBinding.save());
         tag.putBoolean("claimed", rewardClaimed);
         tag.putBoolean("ready_notified", readyNotified);
         if (suspendedTicks != 0L) {
@@ -825,13 +926,23 @@ public final class ActiveQuest {
         if (externalMarker || !externalBinding.isEmpty()) {
             tag.putString("external_consumer", externalConsumer);
             tag.putString("external_binding", externalBinding);
-            tag.putString("external_definition", externalDefinitionJson);
-            tag.putString("external_definition_fingerprint", externalDefinitionFingerprint);
+            tag.putString("external_definition", institutionalDefinitionJson);
+            tag.putString("external_definition_fingerprint", institutionalDefinitionFingerprint);
+        }
+        if (institutionalMarker) {
+            tag.putString("institutional_binding", institutionalBinding);
+            tag.putString("institutional_definition", institutionalDefinitionJson);
+            tag.putString("institutional_definition_fingerprint", institutionalDefinitionFingerprint);
         }
         if (!frozenRewards.isEmpty()) {
             CompoundTag frozen = new CompoundTag();
             frozenRewards.forEach((index, amount) -> frozen.putInt(String.valueOf(index), amount));
             tag.put("frozen_rewards", frozen);
+        }
+        if (!frozenRewardItems.isEmpty()) {
+            CompoundTag frozenItems = new CompoundTag();
+            frozenRewardItems.forEach((index, itemId) -> frozenItems.putString(String.valueOf(index), itemId));
+            tag.put("frozen_reward_items", frozenItems);
         }
         if (!frozenLocations.isEmpty()) {
             CompoundTag locations = new CompoundTag();
@@ -890,6 +1001,24 @@ public final class ActiveQuest {
             quest.graphState = dev.otectus.mcaquests.narrative.graph.ActiveGraphState.load(
                     tag.getCompound("graph_state"));
         }
+        // Raw key presence is the trust boundary. A corrupt wrong-type value must stay institutional
+        // and fail its bounded typed reads below, never silently downgrade into an ordinary quest.
+        boolean institutionalMarker = tag.contains("institutional_binding")
+                || tag.contains("institutional_definition")
+                || tag.contains("institutional_definition_fingerprint");
+        if (institutionalMarker) {
+            quest.institutionalMarker = true;
+            String institutionalBinding = tag.getString("institutional_binding");
+            String institutionalDefinition = tag.getString("institutional_definition");
+            String institutionalFingerprint = tag.getString("institutional_definition_fingerprint");
+            // Presence is the security boundary. Bound malformed content before retaining it so corrupted
+            // data fails closed without carrying an unbounded string through every later save.
+            quest.institutionalBinding = institutionalBinding.length() <= 128 ? institutionalBinding : "";
+            quest.institutionalDefinitionJson = institutionalDefinition.length() <= 131_072
+                    ? institutionalDefinition : "";
+            quest.institutionalDefinitionFingerprint = institutionalFingerprint.length() <= 128
+                    ? institutionalFingerprint : "";
+        }
         boolean hasExternalMarker = tag.contains("external_binding") || tag.contains("external_consumer")
                 || tag.contains("external_definition") || tag.contains("external_definition_fingerprint");
         if (hasExternalMarker) {
@@ -902,9 +1031,16 @@ public final class ActiveQuest {
                     && definition.length() <= 131_072 && fingerprint.length() <= 128) {
                 quest.externalConsumer = consumer;
                 quest.externalBinding = binding;
-                quest.externalDefinitionJson = definition;
-                quest.externalDefinitionFingerprint = fingerprint;
+                quest.institutionalDefinitionJson = definition;
+                quest.institutionalDefinitionFingerprint = fingerprint;
             }
+        }
+        if (tag.contains("kingdom_binding", Tag.TAG_COMPOUND)) {
+            KingdomBindingSnapshot.load(tag.getCompound("kingdom_binding")).ifPresent(quest::bindKingdom);
+        }
+        if (tag.contains("civic_building_binding", Tag.TAG_COMPOUND)) {
+            CivicBuildingBinding.load(tag.getCompound("civic_building_binding"))
+                    .ifPresent(quest::bindCivicBuilding);
         }
         quest.rewardClaimed = tag.getBoolean("claimed");
         quest.readyNotified = tag.getBoolean("ready_notified");
@@ -956,6 +1092,16 @@ public final class ActiveQuest {
             for (String key : frozen.getAllKeys()) {
                 try {
                     quest.frozenRewards.put(Integer.parseInt(key), frozen.getInt(key));
+                } catch (NumberFormatException ignored) {
+                    // Drop an unparseable index rather than failing the whole quest load.
+                }
+            }
+        }
+        if (tag.contains("frozen_reward_items", Tag.TAG_COMPOUND)) {
+            CompoundTag frozenItems = tag.getCompound("frozen_reward_items");
+            for (String key : frozenItems.getAllKeys()) {
+                try {
+                    quest.frozenRewardItems.put(Integer.parseInt(key), frozenItems.getString(key));
                 } catch (NumberFormatException ignored) {
                     // Drop an unparseable index rather than failing the whole quest load.
                 }

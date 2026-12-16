@@ -133,6 +133,16 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
         return indices;
     }
 
+    /** Returns the currently active graph node for {@code active}, if any. */
+    public static Optional<QuestGraphNode> currentNode(QuestDefinition def, @Nullable ActiveQuest active) {
+        if (def == null || active == null || active.graphState() == null) {
+            return Optional.empty();
+        }
+        return def.narrativeMeta()
+                .flatMap(QuestNarrativeMeta::graph)
+                .flatMap(graph -> graph.node(active.graphState().currentNodeId()));
+    }
+
     /**
      * Evaluates dynamic objective substitutions and automatic branch transitions for an active quest.
      */
@@ -415,6 +425,17 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
                 });
             }
         }
+        if (spec.reputationDelta() != 0 && settlementId.isPresent()) {
+            dev.otectus.mcaquests.quest.reputation.QuestReputation.award(
+                    dev.otectus.mcaquests.compat.ReputationAward
+                            .builder(server, playerUuid, dimension, settlementId.getAsInt(),
+                                    dev.otectus.mcaquests.quest.reputation.QuestReputation.SOURCE)
+                            .delta(spec.reputationDelta())
+                            .dedupeKey("graph_consequence:" + questId + ":" + playerUuid + ":"
+                                    + spec.outcomeTag())
+                            .context("quest", questId.toString())
+                            .build());
+        }
         ServerPlayer player = server.getPlayerList().getPlayer(playerUuid);
         if (player != null) {
             if (!spec.addKnowledgeFlag().isBlank()) {
@@ -437,6 +458,16 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
         return switch (tr.trigger()) {
             case ALL_REQUIRED_COMPLETE -> areNodeObjectivesSatisfied(node, player, active, def);
             case ANY_OBJECTIVE_COMPLETE -> anyNodeObjectiveSatisfied(node, player, active, def);
+            case OBJECTIVE_COMPLETE -> {
+                int idx = tr.objectiveIndex();
+                if (idx < 0 || idx >= def.objectives().size()) {
+                    yield false;
+                }
+                QuestObjective obj = def.objectives().get(idx);
+                ObjectiveProgress prog = active.progress(idx);
+                ServerLevel level = (ServerLevel) player.level();
+                yield obj.unavailableReason(player, active, prog, level).isEmpty() && obj.isSatisfied(player, prog);
+            }
             case TIME_ELAPSED -> tr.elapsedTicksRequired() > 0L
                     && (now - state.enteredNodeTick()) >= tr.elapsedTicksRequired();
             case CIRCUMSTANCE_CHANGED -> {

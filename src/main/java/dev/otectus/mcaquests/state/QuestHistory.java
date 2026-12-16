@@ -196,6 +196,11 @@ public final class QuestHistory {
         return view;
     }
 
+    /** A read-only view of raw aggregated non-completion outcome entries ({@code "<quest>|<OUTCOME>"} -> count). */
+    public Map<String, Integer> outcomesView() {
+        return java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(outcomes));
+    }
+
     /** Completions of {@code quest} turned in to {@code villager} specifically. */
     public int completionCountByGiver(ResourceLocation quest, UUID villager) {
         return completionsByGiver.getOrDefault(key(quest, villager), 0);

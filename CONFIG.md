@@ -54,20 +54,63 @@ Scaling is applied **before** the amount is displayed, and a randomized currency
 
 ### `[rewards.currency]`
 
-*(1.1.0)*
+*(1.1.0; per-difficulty `CUSTOM` items in 2.0.1)*
 
-The `mcaquests:currency` reward says *"pay the player some money"* and lets the server decide what money is. Switching every currency reward in every installed pack to another mod's coin is one config line; no datapack is rewritten.
+The `mcaquests:currency` reward says *"pay the player some money"* and lets the server decide what money is. Switching every currency reward in every installed pack to another mod's coin is config-only; no datapack is rewritten.
 
 | Option | Default | What it does |
 |---|---|---|
 | `currencyProvider` | `VANILLA` | What currency is paid in: `VANILLA` (emeralds), `NUMISMATICS` (Create: Numismatics coins), `NUMISMATIC_OVERHAUL` (Numismatic Overhaul Reforged / Reforged Again coins), or `CUSTOM`. |
 | `numismaticsCurrencyItem` | `numismatics:spur` | Item id used when the provider is `NUMISMATICS`. The spur is the smallest denomination, so small datapack amounts stay meaningful. |
 | `numismaticOverhaulCurrencyItem` | `numismaticoverhaul:silver_coin` | Item id used when the provider is `NUMISMATIC_OVERHAUL`. Numismatic Overhaul prices an emerald at 125 bronze, so a silver coin (100 bronze) is about one emerald and the default bands keep their meaning. `bronze_coin` and `gold_coin` also work. |
-| `customCurrencyItem` | `minecraft:emerald` | Item id used when the provider is `CUSTOM`. |
-| `currencyFallback` | `EMERALDS` | What happens when the configured item cannot be resolved (mod not installed, id typo): `EMERALDS` pays emeralds instead, `DISABLE` grants nothing. Either way the problem is logged **once**, not once per turn-in. |
-| `easyCurrencyMin` / `easyCurrencyMax` | `1` / `2` | Payout range for a quest with `"difficulty": "easy"`. |
-| `mediumCurrencyMin` / `mediumCurrencyMax` | `2` / `4` | Payout range for `"difficulty": "medium"`. |
+| `customCurrencyItem` | `minecraft:emerald` | Default item id used when `currencyProvider = CUSTOM`, and inherited by any difficulty tier whose `*CurrencyItem` override is blank. |
+| `easyCurrencyItem` | `""` | Optional item id override for `"difficulty": "easy"` when `currencyProvider = CUSTOM`. Trimmed; blank inherits `customCurrencyItem`. |
+| `mediumCurrencyItem` | `""` | Optional item id override for `"difficulty": "medium"` (and unclassified quests/rewards) when `currencyProvider = CUSTOM`. Trimmed; blank inherits `customCurrencyItem`. |
+| `hardCurrencyItem` | `""` | Optional item id override for `"difficulty": "hard"` when `currencyProvider = CUSTOM`. Trimmed; blank inherits `customCurrencyItem`. |
+| `currencyFallback` | `EMERALDS` | What happens when the selected item cannot be resolved (blank `customCurrencyItem`, malformed id, mod not installed, or `minecraft:air`): `EMERALDS` pays emeralds instead, `DISABLE` skips only that currency reward. Each distinct offending key and id is logged **once** per session (cleared on config/datapack reload), not once per turn-in. |
+| `easyCurrencyMin` / `easyCurrencyMax` | `1` / `2` | Payout range for a quest or reward with `"difficulty": "easy"`. |
+| `mediumCurrencyMin` / `mediumCurrencyMax` | `2` / `4` | Payout range for `"difficulty": "medium"` (and unclassified quests). |
 | `hardCurrencyMin` / `hardCurrencyMax` | `4` / `8` | Payout range for `"difficulty": "hard"`. |
+
+**How per-difficulty `CUSTOM` resolution works:**
+
+1. `easyCurrencyItem`, `mediumCurrencyItem`, and `hardCurrencyItem` apply **only** when `currencyProvider = "CUSTOM"`. `VANILLA`, `NUMISMATICS`, and `NUMISMATIC_OVERHAUL` keep their existing behavior unchanged.
+2. Each `mcaquests:currency` reward resolves its difficulty independently: the reward's own `"difficulty"` wins, then the parent quest's `"difficulty"`, then `"medium"`.
+3. The chosen override is trimmed; missing or blank (`""` / whitespace) values inherit `customCurrencyItem`.
+4. Nonblank malformed, missing, or unusable (`minecraft:air`) IDs apply `currencyFallback` **directly** (never falling back from a bad tier override to `customCurrencyItem`). Valid tiers continue paying normally.
+5. Both the resolved item ID (or skipped outcome) and the rolled amount are frozen at quest acceptance or project phase distribution and synced to the client, so reopening, reconnecting, reloading, or editing config never rerolls or switches an accepted reward. Legacy saves lacking a frozen item snapshot keep their stored amount and resolve via global `CUSTOM` behavior (`customCurrencyItem`).
+
+**Example — tiered coins by difficulty (Numismatic Overhaul items under `CUSTOM`):**
+
+```toml
+[rewards.currency]
+currencyProvider = "CUSTOM"
+customCurrencyItem = "minecraft:emerald"
+currencyFallback = "EMERALDS"
+
+easyCurrencyItem = "numismaticoverhaul:bronze_coin"
+easyCurrencyMin = 1
+easyCurrencyMax = 2
+
+mediumCurrencyItem = "numismaticoverhaul:silver_coin"
+mediumCurrencyMin = 2
+mediumCurrencyMax = 4
+
+hardCurrencyItem = "numismaticoverhaul:gold_coin"
+hardCurrencyMin = 4
+hardCurrencyMax = 8
+```
+
+**Example — partial override (hard quests pay gold coins; easy and medium inherit `customCurrencyItem`):**
+
+```toml
+[rewards.currency]
+currencyProvider = "CUSTOM"
+customCurrencyItem = "minecraft:emerald"
+currencyFallback = "EMERALDS"
+
+hardCurrencyItem = "numismaticoverhaul:gold_coin"
+```
 
 ### `[rewards.reputation]`
 
@@ -207,6 +250,19 @@ The project tracker's two client keys, `showProjectTrackerHud` and `projectTrack
 | `enabled` | `true` | Master switch for the optional MCA Capitals integration. When false, every Capitals capability reports unavailable, so gated quests are never offered and any a player already holds pause rather than break. The registry probe still runs, so `/mcaquests compat capitals status` keeps telling the truth about what is installed. Role gating is done through `capital_role` conditions in quest JSON, not through config. |
 | `enableBuiltinContent` | `true` | Whether MCA: Quests mounts its own MCA Capitals quest pack. Turn this off to keep the capability probing and the `compat_capability` condition, but author all court content yourself. |
 | `pollIntervalTicks` | `200` | How often (ticks) the capital situation poller samples thrones and diplomacy. Persistent changes are normally detected within this interval; a vacancy that starts and ends between samples can be missed. The first successful sample establishes the baseline without replaying existing events. Failed samples preserve the baseline. Polled because reading beside Capitals' own succession handler would race. Clamp `20`–`6000`. |
+
+### `[compat.mobcompat]` (`2.0.1`)
+| Option | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | Master switch for deep MCA: Mob Compatibility integration. When false, the `mcamobcompat` provider reports `DISABLED`, survival Illager Parley / Witch's Bargain hooks no-op, and `mobcompat_character` conditions evaluate unmet. |
+| `enableBuiltinContent` | `true` | Whether MCA: Quests mounts its bundled `mobcompat_quests` datapack covering all 14 MCA: Mob Compatibility character families and themed dialogue voice pools. |
+| `speciesExclusiveOffers` | `true` | When true, distinct species and traveling visitors (Ribbits, Guard Ribbits, Kobolds, Dwarves, Goblins, Sea Dwellers, Wandering Traders, Winemakers, Iron's Wizards) draw exclusively from `mobcompat_character`-targeted quests rather than generic human villager quests. Outlaws (Illagers and Witches) are always exclusive. |
+| `enableIllagerParley` | `true` | Enables survival **Illager Parley** truces and direct quest contract opening on non-raiding bridged Pillagers and Illagers (Ominous Banner, Bad Omen, MCA: Crime outlaw/wanted status, active Illager quest, `mcaquests:illager_pact`, or sneaking with 4 Emeralds / 1 Emerald Block). |
+| `enableWitchBargain` | `true` | Enables survival **Witch's Bargain** truces and direct quest contract opening on non-raiding bridged Witches (holding alchemical reagents, tamed Cat companion nearby, active Witch quest, `mcaquests:witch_accord`, or sneaking with a brewing reagent). |
+| `parleyDurationTicks` | `6000` | Duration (ticks) for emerald/reagent bribe truces and attack-shatter cooldowns under Illager Parley and Witch's Bargain (`600`–`72000`; default 5 minutes). |
+| `enableSurrenderIntegration` | `true` | Enables integration with MCA: Mob Compatibility `0.4.0+` Surrender & Redemption mechanics (new surrender/redemption objectives, redeemed character roles/voice lines/quests, and identity tracking across actor retirement). |
+| `nonLethalCountsForElimination` | `true` | When true, `kill_entity`, `defend_villager`, and `defend_location` objectives treat forcing a surrender or redeeming an eligible foe as non-lethal completion unless the objective explicitly sets `"allow_non_lethal": false`. |
+| `redeemedVillagerReputationBonus` | `5` | Additional village reputation granted on completion of quests offered directly by redeemed former outlaws (`0`–`50`). |
 
 ### `[compat.ftbquests]`
 | Option | Default | What it does |
@@ -359,6 +415,29 @@ The arrow at the edge of the screen that points at a target you are not looking 
 | `mapAtlasesWaypoints` | `true` | Put quest destinations on **Map Atlases** (if installed), as automatic overlays on its atlas screen, minimap and, where allowed below, a held atlas's own map. Only matters when `mapWaypoints=true`. |
 | `mapWaypointsFollowedOnly` | `false` | Restrict those waypoints to the quest you are following, so the map carries one at a time rather than one per quest. The in-world marker shows only one quest at a time; this makes the map match it. |
 
+### `[client]` Living World Audio & Accessibility (`2.0.0`)
+
+| Option | Default | What it does |
+|---|---|---|
+| `quietMode` | `false` | Mute all three settlement/quest sound cues (`hand_in_settled`, `notice_amended`, `significant_gathering`) and replace them with visual action-bar captions. |
+| `handInSoundVolume` | `1.0` | Volume scale for the `hand_in_settled` cue (`0.0`–`1.0`). |
+| `noticeSoundVolume` | `1.0` | Volume scale for the `notice_amended` cue (`0.0`–`1.0`). |
+| `gatheringSoundVolume` | `1.0` | Volume scale for the `significant_gathering` cue (`0.0`–`1.0`). |
+| `highContrastCommitmentBadges` | `false` | Draw high-contrast guaranteed/open commitment labels and colors on settlement notices and opportunity cards. |
+
+### `[client.gui]` CINEMATIC Interface & Accessibility
+
+| Option | Default | What it does |
+|---|---|---|
+| `guiStyle` | `CINEMATIC` | Visual style for MCA: Quests screens (`CINEMATIC` for the medieval dark-umber, gold, and parchment RPG interface matching MCA: Conversations; `CLASSIC` for the legacy vanilla-grey container panels). |
+| `guiBackdropOpacity` | `35` | World backdrop dimming percentage (`0`–`100`) behind CINEMATIC screens so surrounding gameplay remains visible. |
+| `guiMotionMode` | `FULL` | Transition animation intensity (`FULL`, `REDUCED`, or `OFF`). Automatically steps down from `FULL` to `REDUCED` when `questMarkerReducedMotion` is enabled. |
+| `guiShowKeyHints` | `true` | Display the bottom keycap shortcut bar on CINEMATIC screens. |
+| `guiScaleFactor` | `1.0` | Scale multiplier (`0.8`–`1.35`) for CINEMATIC screens on top of Minecraft's GUI scale. |
+| `guiCinematicToasts` | `true` | Render quest, project, reputation tier, situation, and narrative toasts using the CINEMATIC dark-gold plate when `guiStyle` is `CINEMATIC`. |
+| `guiCinematicHud` | `true` | Render the quest tracker HUD, Action Lens, and Build Area banner using the CINEMATIC theme when `guiStyle` is `CINEMATIC`. |
+| `guiReturnToConversation` | `true` | Return smoothly to the open MCA villager / MCA: Conversations interface when closing a villager's quest screen. |
+
 ### Map Atlases
 
 `mapAtlasesWorldMap`, `mapAtlasesMinimap`, `mapAtlasesInHand`, `mapAtlasesPrimaryEdgeArrow`,
@@ -417,6 +496,10 @@ which work whether or not the automatic overlays are on.
 | `maxWorldHistoryRecords` | `512` | Maximum detailed world history records retained before oldest entries compact into settlement era summaries. Range `32`–`4096`. |
 | `historySignificanceThreshold` | `1` | Minimum historical significance level recorded (`1` = minor, `2` = notable, `3` = major, `4` = epoch). Range `1`–`4`. |
 | `enforceRewardRealism` | `true` | Apply realistic giver profession payout bounds and anti-duplication guards to quest rewards. |
+| `returnSummaryMinAbsenceDays` | `3` | Minimum elapsed business days offline before displaying the calm 3-item Return Summary on login. Range `1`–`30`. |
+| `pauseCivicSimulationWhenEmpty` | `true` | Pause settlement civic business-clock advancement and remote regional stepping when zero players are connected. |
+| `enableZeroMenuSpotDelivery` | `true` | Allow direct main-hand MCA Gift hand-ins to fulfill matching open town notices without opening a quest acceptance menu first. |
+| `enableBuybackArbitrageGuard` | `true` | Enable datapack and settlement resale guards blocking positive buyback/subsidy arbitrage loops in the same town. |
 
 ---
 

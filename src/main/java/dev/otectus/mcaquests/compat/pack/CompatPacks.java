@@ -8,6 +8,7 @@ import dev.otectus.mcaquests.compat.bountiful.BountifulCompat;
 import dev.otectus.mcaquests.compat.iceandfire.IceAndFireCapabilities;
 import dev.otectus.mcaquests.compat.iceandfire.IceAndFireCompat;
 import dev.otectus.mcaquests.compat.iceandfire.IceAndFireRegistryManifest;
+import dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -38,6 +39,10 @@ public final class CompatPacks {
     /** The same seam for {@code compat.capitals.enableBuiltinContent}. */
     private static volatile BooleanSupplier capitalsBuiltinContent =
             () -> McaQuestsConfig.COMMON.capitalsEnableBuiltinContent.get();
+
+    /** The same seam for {@code compat.mobcompat.enableBuiltinContent}. */
+    private static volatile BooleanSupplier mobCompatBuiltinContent =
+            CompatPacks::configuredMobCompatBuiltinContent;
 
     /** The same seam for {@code compat.bountiful.enableIceAndFirePools}. */
     private static volatile BooleanSupplier bountifulIceAndFirePools =
@@ -100,12 +105,22 @@ public final class CompatPacks {
             registry -> registry.has("mcacapitals", "capitals.registry")
                     && capitalsBuiltinContent.getAsBoolean());
 
+    /**
+     * MCA: Mob Compatibility faction and species quest pack: mounted when {@code mcamobcompat}'s
+     * character API is bound and {@code compat.mobcompat.enableBuiltinContent} is true.
+     */
+    public static final ConditionalCompatPack MOBCOMPAT_QUESTS = new ConditionalCompatPack(
+            "mobcompat_quests", "mobcompat_quests",
+            registry -> registry.has(MobCompatBridge.MOD_ID, "character_api")
+                    && mobCompatBuiltinContent.getAsBoolean());
+
     /** In declaration order, which is the order they are offered to the repository. */
     private static final List<ConditionalCompatPack> ALL = List.of(
             ICEANDFIRE_QUESTS,
             BOUNTIFUL_CORE,
             BOUNTIFUL_ICEANDFIRE,
-            CAPITALS_COURT);
+            CAPITALS_COURT,
+            MOBCOMPAT_QUESTS);
 
     private CompatPacks() {
     }
@@ -136,6 +151,22 @@ public final class CompatPacks {
         capitalsBuiltinContent = override == null
                 ? () -> McaQuestsConfig.COMMON.capitalsEnableBuiltinContent.get()
                 : override;
+    }
+
+    /** Overrides {@code compat.mobcompat.enableBuiltinContent} for one test; {@code null} restores it. */
+    public static void setMobCompatBuiltinContentForTest(BooleanSupplier override) {
+        mobCompatBuiltinContent = override == null
+                ? CompatPacks::configuredMobCompatBuiltinContent
+                : override;
+    }
+
+    private static boolean configuredMobCompatBuiltinContent() {
+        try {
+            return McaQuestsConfig.COMMON.mobCompatEnabled.get()
+                    && McaQuestsConfig.COMMON.mobCompatEnableBuiltinContent.get();
+        } catch (RuntimeException e) {
+            return true;
+        }
     }
 
     /**

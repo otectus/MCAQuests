@@ -1,0 +1,92 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/ribbit/ribbit_sorcerer_dew",
+  "weight": 5,
+  "category": "delivery",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 36000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_ribbit_sorcerer_dew.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_sorcerer_dew.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_sorcerer_dew.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_sorcerer_dew.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_sorcerer_dew.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_sorcerer_dew.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_ribbit_sorcerer_dew.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:glow_ink_sac",
+      "count": 6,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:amethyst_shard",
+      "count": 4,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:experience_bottle",
+      "count": 4
+    },
+    {
+      "type": "mcaquests:effect",
+      "effect": "minecraft:jump_boost",
+      "duration": 2400
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 8
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 45
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "ribbit"
+        ],
+        "sub_roles": [
+          "sorcerer"
+        ]
+      }
+    ]
+  }
+}

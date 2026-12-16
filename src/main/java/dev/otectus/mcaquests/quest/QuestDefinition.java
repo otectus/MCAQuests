@@ -50,6 +50,8 @@ public record QuestDefinition(
         Optional<TemplateSpec> template,
         OfferShaping offerShaping,
         dev.otectus.mcaquests.quest.reputation.QuestReputationBlock reputation,
+        Optional<dev.otectus.mcaquests.quest.kingdom.KingdomLifecycleSpec> kingdomLifecycle,
+        boolean institutionalCommission,
         Optional<dev.otectus.mcaquests.quest.guidance.GuidanceMeta> guidance,
         Optional<dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta> narrativeMeta) {
 
@@ -61,9 +63,27 @@ public record QuestDefinition(
                            Optional<ChainSpec> chain, Optional<FailureSpec> failure,
                            Optional<TemplateSpec> template, OfferShaping offerShaping,
                            dev.otectus.mcaquests.quest.reputation.QuestReputationBlock reputation,
+                           Optional<dev.otectus.mcaquests.quest.kingdom.KingdomLifecycleSpec> kingdomLifecycle,
+                           boolean institutionalCommission,
                            Optional<dev.otectus.mcaquests.quest.guidance.GuidanceMeta> guidance) {
         this(id, enabled, weight, category, titleOverride, repeat, giver, dialogue, objectives, rewards,
-                turnIn, conditions, chain, failure, template, offerShaping, reputation, guidance, Optional.empty());
+                turnIn, conditions, chain, failure, template, offerShaping, reputation, kingdomLifecycle,
+                institutionalCommission, guidance, Optional.empty());
+    }
+
+    /** NeoForge 1.9/2.0 source-compatible 19-arg shape without kingdom lifecycle metadata. */
+    public QuestDefinition(ResourceLocation id, boolean enabled, int weight, Optional<String> category,
+                           Optional<QuestText> titleOverride, RepeatRule repeat, GiverSpec giver,
+                           Map<String, QuestText> dialogue, List<QuestObjective> objectives,
+                           List<QuestReward> rewards, TurnInSpec turnIn, Optional<QuestCondition> conditions,
+                           Optional<ChainSpec> chain, Optional<FailureSpec> failure,
+                           Optional<TemplateSpec> template, OfferShaping offerShaping,
+                           dev.otectus.mcaquests.quest.reputation.QuestReputationBlock reputation,
+                           Optional<dev.otectus.mcaquests.quest.guidance.GuidanceMeta> guidance,
+                           Optional<dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta> narrativeMeta) {
+        this(id, enabled, weight, category, titleOverride, repeat, giver, dialogue, objectives, rewards,
+                turnIn, conditions, chain, failure, template, offerShaping, reputation, Optional.empty(), false,
+                guidance, narrativeMeta);
     }
 
     /** The 1.8 shape: a definition with no authored guidance block (1.9.0 added one). */
@@ -73,9 +93,37 @@ public record QuestDefinition(
                            List<QuestReward> rewards, TurnInSpec turnIn, Optional<QuestCondition> conditions,
                            Optional<ChainSpec> chain, Optional<FailureSpec> failure,
                            Optional<TemplateSpec> template, OfferShaping offerShaping,
+                           dev.otectus.mcaquests.quest.reputation.QuestReputationBlock reputation,
+                           Optional<dev.otectus.mcaquests.quest.kingdom.KingdomLifecycleSpec> kingdomLifecycle,
+                           boolean institutionalCommission) {
+        this(id, enabled, weight, category, titleOverride, repeat, giver, dialogue, objectives, rewards,
+                turnIn, conditions, chain, failure, template, offerShaping, reputation, kingdomLifecycle,
+                institutionalCommission, Optional.empty(), Optional.empty());
+    }
+
+    /** Source-compatible shape from before institutional commissions were introduced. */
+    public QuestDefinition(ResourceLocation id, boolean enabled, int weight, Optional<String> category,
+                           Optional<QuestText> titleOverride, RepeatRule repeat, GiverSpec giver,
+                           Map<String, QuestText> dialogue, List<QuestObjective> objectives,
+                           List<QuestReward> rewards, TurnInSpec turnIn, Optional<QuestCondition> conditions,
+                           Optional<ChainSpec> chain, Optional<FailureSpec> failure,
+                           Optional<TemplateSpec> template, OfferShaping offerShaping,
+                           dev.otectus.mcaquests.quest.reputation.QuestReputationBlock reputation,
+                           Optional<dev.otectus.mcaquests.quest.kingdom.KingdomLifecycleSpec> kingdomLifecycle) {
+        this(id, enabled, weight, category, titleOverride, repeat, giver, dialogue, objectives, rewards,
+                turnIn, conditions, chain, failure, template, offerShaping, reputation, kingdomLifecycle, false);
+    }
+
+    /** Source-compatible shape for add-ons and tests written before kingdom lifecycle metadata. */
+    public QuestDefinition(ResourceLocation id, boolean enabled, int weight, Optional<String> category,
+                           Optional<QuestText> titleOverride, RepeatRule repeat, GiverSpec giver,
+                           Map<String, QuestText> dialogue, List<QuestObjective> objectives,
+                           List<QuestReward> rewards, TurnInSpec turnIn, Optional<QuestCondition> conditions,
+                           Optional<ChainSpec> chain, Optional<FailureSpec> failure,
+                           Optional<TemplateSpec> template, OfferShaping offerShaping,
                            dev.otectus.mcaquests.quest.reputation.QuestReputationBlock reputation) {
         this(id, enabled, weight, category, titleOverride, repeat, giver, dialogue, objectives, rewards,
-                turnIn, conditions, chain, failure, template, offerShaping, reputation, Optional.empty(), Optional.empty());
+                turnIn, conditions, chain, failure, template, offerShaping, reputation, Optional.empty(), false);
     }
 
     /** Dialogue states (spec section 9). */
@@ -116,22 +164,45 @@ public record QuestDefinition(
                             Codec.mapPair(
                                     StrictCodecs.strictOptional(dev.otectus.mcaquests.quest.reputation.QuestReputationBlock.CODEC, "reputation",
                                                     dev.otectus.mcaquests.quest.reputation.QuestReputationBlock.NONE),
-                                    // Guidance metadata (1.9.0). Outside every objective, so it never moves a
-                                    // drift fingerprint.
                                     Codec.mapPair(
-                                            dev.otectus.mcaquests.quest.guidance.GuidanceMeta.lenientField("guidance"),
-                                            StrictCodecs.strictOptional(
-                                                    dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.CODEC,
-                                                    "narrative"))))
+                                            StrictCodecs.strictOptional(dev.otectus.mcaquests.quest.kingdom.KingdomLifecycleSpec.CODEC,
+                                                    "kingdom_lifecycle"),
+                                            Codec.mapPair(
+                                                    StrictCodecs.strictOptional(Codec.BOOL, "institutional_commission", false),
+                                                    // Guidance metadata (1.9.0). Outside every objective, so it never
+                                                    // moves a drift fingerprint.
+                                                    Codec.mapPair(
+                                                            dev.otectus.mcaquests.quest.guidance.GuidanceMeta
+                                                                    .lenientField("guidance"),
+                                                            Codec.mapPair(
+                                                                    StrictCodecs.strictOptional(
+                                                                            dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.CODEC,
+                                                                            "narrative"),
+                                                                    dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.RunecraftV2Meta.MAP_CODEC))))))
                     .forGetter(def -> com.mojang.datafixers.util.Pair.of(def.offerShaping(),
                             com.mojang.datafixers.util.Pair.of(def.reputation(),
-                                    com.mojang.datafixers.util.Pair.of(def.guidance(), def.narrativeMeta()))))
+                                    com.mojang.datafixers.util.Pair.of(def.kingdomLifecycle(),
+                                            com.mojang.datafixers.util.Pair.of(def.institutionalCommission(),
+                                                    com.mojang.datafixers.util.Pair.of(def.guidance(),
+                                                            com.mojang.datafixers.util.Pair.of(
+                                                                    def.narrativeMeta(),
+                                                                    dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.RunecraftV2Meta.NONE)))))))
     ).apply(instance, (id, enabled, weight, category, title, repeat, giver, dialogue, objectives, rewards,
-                       turnIn, conditions, chain, failure, template, tail) ->
-            new QuestDefinition(id, enabled, weight, category, title, repeat, giver, dialogue, objectives,
-                    rewards, turnIn, conditions, chain, failure, template, tail.getFirst(),
-                    tail.getSecond().getFirst(), tail.getSecond().getSecond().getFirst(),
-                    tail.getSecond().getSecond().getSecond())));
+                       turnIn, conditions, chain, failure, template, tail) -> {
+        var topV2 = tail.getSecond().getSecond().getSecond().getSecond().getSecond().getSecond();
+        Optional<dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta> baseMeta =
+                tail.getSecond().getSecond().getSecond().getSecond().getSecond().getFirst();
+        Optional<dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta> mergedMeta =
+                (topV2 != null && !topV2.isEmpty())
+                        ? Optional.of(baseMeta.orElse(dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.NONE).mergeTopLevel(topV2))
+                        : baseMeta;
+        return new QuestDefinition(id, enabled, weight, category, title, repeat, giver, dialogue, objectives,
+                rewards, turnIn, conditions, chain, failure, template, tail.getFirst(),
+                tail.getSecond().getFirst(), tail.getSecond().getSecond().getFirst(),
+                tail.getSecond().getSecond().getSecond().getFirst(),
+                tail.getSecond().getSecond().getSecond().getSecond().getFirst(),
+                mergedMeta);
+    }));
 
     /** Translation key for this quest's display title (spec section 32), e.g. {@code mcaquests.quest.<path>.title}. */
     public String titleKey() {
@@ -175,19 +246,24 @@ public record QuestDefinition(
     public QuestDefinition withConcrete(TemplateSpec.Concrete concrete) {
         return new QuestDefinition(id, enabled, weight, category, titleOverride, repeat, giver, dialogue,
                 concrete.objectives(), concrete.rewards(), turnIn, conditions, chain, failure, template,
-                offerShaping, reputation, guidance, narrativeMeta);
+                offerShaping, reputation, kingdomLifecycle, institutionalCommission, guidance, narrativeMeta);
     }
 
     /** The same definition with a different guidance block, or none (1.9.0). */
     public QuestDefinition withGuidance(Optional<dev.otectus.mcaquests.quest.guidance.GuidanceMeta> replaced) {
         return new QuestDefinition(id, enabled, weight, category, titleOverride, repeat, giver, dialogue,
                 objectives, rewards, turnIn, conditions, chain, failure, template, offerShaping, reputation,
-                replaced, narrativeMeta);
+                kingdomLifecycle, institutionalCommission, replaced, narrativeMeta);
     }
 
     /** Returns the authored emergent narrative block, or {@link dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta#NONE} when absent. */
     public dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta narrativeMetaOrNone() {
         return narrativeMeta.orElse(dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta.NONE);
+    }
+
+    /** Returns the work taxonomy form ({@code guide}, {@code personal_story}, or {@code world_opportunity}). */
+    public WorkForm workForm() {
+        return WorkForm.inferDefault(this);
     }
 
     /** The authored guidance block, or the empty one when the pack wrote none. */

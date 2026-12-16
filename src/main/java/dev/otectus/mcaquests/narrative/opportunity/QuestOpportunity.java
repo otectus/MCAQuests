@@ -57,6 +57,12 @@ public final class QuestOpportunity {
     private int revision;
     @Nullable
     private String retirementReason;
+    @Nullable
+    private QuestOutcome terminalOutcome;
+    @Nullable
+    private String orderId;
+    @Nullable
+    private UUID deputyReceiverId;
 
     public QuestOpportunity(UUID opportunityId,
                             ResourceLocation archetypeId,
@@ -166,6 +172,34 @@ public final class QuestOpportunity {
     }
     public int revision() { return revision; }
     @Nullable public String retirementReason() { return retirementReason; }
+    @Nullable public QuestOutcome terminalOutcome() { return terminalOutcome; }
+    @Nullable public String orderId() { return orderId; }
+    @Nullable public UUID deputyReceiverId() { return deputyReceiverId; }
+
+    public void setOrderId(@Nullable String orderId, long now) {
+        this.orderId = (orderId == null || orderId.isBlank()) ? null : orderId;
+        touch(now);
+    }
+
+    public void setDeputyReceiverId(@Nullable UUID deputyReceiverId, long now) {
+        this.deputyReceiverId = deputyReceiverId;
+        touch(now);
+    }
+
+    public boolean closeWithOutcome(QuestOutcome outcome, @Nullable String reason, long now) {
+        if (outcome == null) {
+            return false;
+        }
+        OpportunityStatus targetStatus = switch (outcome) {
+            case FULFILLED -> OpportunityStatus.COMPLETED;
+            case PARTLY_FULFILLED -> OpportunityStatus.COMPLETED;
+            case SOLVED_ELSEWHERE, WITHDRAWN -> OpportunityStatus.RETIRED;
+            case EXPIRED -> OpportunityStatus.EXPIRED;
+            case FAILED_BROKEN_COMMITMENT -> OpportunityStatus.FAILED;
+        };
+        this.terminalOutcome = outcome;
+        return transitionStatus(targetStatus, reason == null ? outcome.serializedName() : reason, now);
+    }
 
     public Set<UUID> claimedByPlayers() { return Collections.unmodifiableSet(claimedByPlayers); }
     public Set<UUID> activeQuestInstances() { return Collections.unmodifiableSet(activeQuestInstances); }
@@ -322,6 +356,9 @@ public final class QuestOpportunity {
         tag.putInt("max_participants", maxParticipants);
         tag.putInt("revision", revision);
         if (retirementReason != null) tag.putString("retirement_reason", retirementReason);
+        if (terminalOutcome != null) tag.putString("terminal_outcome", terminalOutcome.serializedName());
+        if (orderId != null && !orderId.isBlank()) tag.putString("order_id", orderId);
+        if (deputyReceiverId != null) tag.putUUID("deputy_receiver", deputyReceiverId);
 
         if (!claimedByPlayers.isEmpty()) {
             ListTag claims = new ListTag();
@@ -395,6 +432,15 @@ public final class QuestOpportunity {
         opp.revision = Math.max(1, tag.getInt("revision"));
         if (tag.contains("retirement_reason", Tag.TAG_STRING)) {
             opp.retirementReason = tag.getString("retirement_reason");
+        }
+        if (tag.contains("terminal_outcome", Tag.TAG_STRING)) {
+            opp.terminalOutcome = QuestOutcome.byName(tag.getString("terminal_outcome"));
+        }
+        if (tag.contains("order_id", Tag.TAG_STRING)) {
+            opp.orderId = tag.getString("order_id");
+        }
+        if (tag.hasUUID("deputy_receiver")) {
+            opp.deputyReceiverId = tag.getUUID("deputy_receiver");
         }
         ListTag claims = tag.getList("claimed_by", Tag.TAG_STRING);
         for (int i = 0; i < claims.size(); i++) {

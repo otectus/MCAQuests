@@ -21,6 +21,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.neoforged.neoforge.event.level.SleepFinishedTimeEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -75,12 +77,50 @@ public final class NarrativeDirector {
     }
 
     @SubscribeEvent
+    public static void onServerStarted(ServerStartedEvent event) {
+        MinecraftServer server = event.getServer();
+        if (server == null) {
+            return;
+        }
+        lastCycleTick = Long.MIN_VALUE;
+        lastAutonomyTick = Long.MIN_VALUE;
+        evaluationCursor = 0;
+        // Two-phase PendingTransferJournal crash recovery on world load (§16).
+        dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.get(server)
+                .recoverPendingTransfers(server, journal -> {
+                    McaQuests.LOGGER.warn("[MCA: Quests] Retaining unresolved transfer {} for order {}",
+                            journal.journalId(), journal.orderId());
+                    return false;
+                });
+    }
+
+    @SubscribeEvent
+    public static void onSleepFinished(SleepFinishedTimeEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && level.getServer() != null) {
+            dev.otectus.mcaquests.narrative.simulation.BusinessClockSavedData.get(level.getServer())
+                    .onSleepFinished(event.getNewTime(), level.getGameTime());
+        }
+    }
+
+    @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
         if (server == null) {
             return;
         }
+        var clock = dev.otectus.mcaquests.narrative.simulation.BusinessClockSavedData.get(server);
+        clock.advanceTick(server);
+        if (!McaQuestsConfig.COMMON.pauseCivicSimulationWhenEmpty.get() || server.getPlayerCount() > 0) {
+            long now = server.overworld().getGameTime();
+            if (now % 20L == 0L) {
+                dev.otectus.mcaquests.narrative.economy.VillageEconomy.tick(server, now, clock.currentBusinessDay());
+            }
+        }
         tick(server);
+    }
+
+    static boolean cycleDue(long last, long now, int interval) {
+        return last == Long.MIN_VALUE || now < last || now - last >= interval;
     }
 
     public static void tick(MinecraftServer server) {
@@ -96,7 +136,7 @@ public final class NarrativeDirector {
         }
 
         int interval = Math.max(20, DirectorBudget.cycleIntervalTicks());
-        if (lastCycleTick <= now && (now - lastCycleTick) < interval) {
+        if (!cycleDue(lastCycleTick, now, interval)) {
             return;
         }
         lastCycleTick = now;
@@ -136,7 +176,7 @@ public final class NarrativeDirector {
 
         int autoInterval = Math.max(20, DirectorBudget.autonomyIntervalTicks());
         if (McaQuestsConfig.COMMON.enableNpcAutonomy.get()
-                && (lastAutonomyTick > now || (now - lastAutonomyTick) >= autoInterval)) {
+                && cycleDue(lastAutonomyTick, now, autoInterval)) {
             lastAutonomyTick = now;
             int autoBudget = DirectorBudget.maxAutonomyActionsPerCycle();
             for (CycleDelegate d : DELEGATES) {
@@ -241,6 +281,15 @@ public final class NarrativeDirector {
         if (typeOpt.isEmpty() || !typeOpt.get().opensCircumstanceByDefault()) {
             return;
         }
+        // Causal cargo-theft gating (§07): never manufacture theft/broker cases when missingUnits == 0.
+        if (event.payload().containsKey("missing_units")) {
+            try {
+                if (Integer.parseInt(event.payload().get("missing_units")) <= 0) {
+                    return;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
         ResourceLocation circTypeId = typeOpt.get().defaultCircumstanceType();
         Optional<CircumstanceTypeDefinition> defOpt = CircumstanceTypeRegistry.get(circTypeId);
         CircumstanceCategory cat = defOpt.map(CircumstanceTypeDefinition::category).orElse(typeOpt.get().category());
@@ -274,6 +323,21 @@ public final class NarrativeDirector {
             event.actorNpcs().forEach(c::addAffectedNpc);
             CircumstanceSavedData.get(server).markUpdated(c);
         });
+    }
+
+    @SubscribeEvent
+    public static void onLivingDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+        if (event.getEntity() == null || event.getEntity().level().isClientSide()) {
+            return;
+        }
+        Entity entity = event.getEntity();
+        if (!McaCompat.isMcaVillager(entity) || entity.getServer() == null) {
+            return;
+        }
+        MinecraftServer server = entity.getServer();
+        long now = server.overworld().getGameTime();
+        dev.otectus.mcaquests.narrative.opportunity.OpportunityReconciler
+                .reconcileDeceasedReceiver(server, entity.getUUID(), now);
     }
 
     /** Utility check that an NPC is alive and non-hostile for opportunity/story casting. */

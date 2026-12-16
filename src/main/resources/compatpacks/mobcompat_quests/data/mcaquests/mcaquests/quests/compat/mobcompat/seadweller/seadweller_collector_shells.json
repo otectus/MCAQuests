@@ -1,0 +1,92 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/seadweller/seadweller_collector_shells",
+  "weight": 5,
+  "category": "delivery",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 48000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_seadweller_collector_shells.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_collector_shells.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_collector_shells.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_collector_shells.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_collector_shells.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_collector_shells.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_seadweller_collector_shells.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:nautilus_shell",
+      "count": 2,
+      "consume": true
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:prismarine_crystals",
+      "count": 8,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:iron_helmet",
+      "count": 1,
+      "enchantments": {
+        "minecraft:respiration": 1
+      }
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 10
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 70
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "sea_dweller"
+        ],
+        "sub_roles": [
+          "collector",
+          "coral_orange",
+          "coral_yellow"
+        ]
+      }
+    ]
+  }
+}

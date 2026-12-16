@@ -1,0 +1,99 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/redemption/rehabilitate_shelter",
+  "weight": 5,
+  "category": "chain",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "once"
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_rehabilitate_shelter.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_rehabilitate_shelter.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_rehabilitate_shelter.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_rehabilitate_shelter.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_rehabilitate_shelter.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_rehabilitate_shelter.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_rehabilitate_shelter.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:build_near_location",
+      "block": "minecraft:oak_planks",
+      "location": {
+        "anchor": "home_village"
+      },
+      "radius": 32,
+      "count": 8
+    },
+    {
+      "type": "mcaquests:build_near_location",
+      "block": "minecraft:lantern",
+      "location": {
+        "anchor": "home_village"
+      },
+      "radius": 32,
+      "count": 2
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 50
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 12
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "surrender_api"
+      },
+      {
+        "type": "mcaquests:knowledge_flag",
+        "flag": "mcaquests:has_redeemed_outlaw"
+      }
+    ]
+  },
+  "chain": {
+    "chain": "second_chances",
+    "stage": 2,
+    "stage_total": 3,
+    "relationship_arc": {
+      "translate": "mcaquests.quest.mobcompat_second_chances.chain.arc"
+    },
+    "chapter": {
+      "translate": "mcaquests.quest.mobcompat_rehabilitate_shelter.chain.chapter"
+    },
+    "prerequisites": [
+      "mcaquests:compat/mobcompat/redemption/redeem_first_raider"
+    ],
+    "unlocks": [
+      "mcaquests:compat/mobcompat/redemption/reintegrate_welcome"
+    ]
+  }
+}

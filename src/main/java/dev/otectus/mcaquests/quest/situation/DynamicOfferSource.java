@@ -3,6 +3,7 @@ package dev.otectus.mcaquests.quest.situation;
 import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.McaQuestsConfig.ProfessionMatchingMode;
 import dev.otectus.mcaquests.compat.McaCompat;
+import dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge;
 import dev.otectus.mcaquests.profession.ProfessionMatcher;
 import dev.otectus.mcaquests.quest.GiverSpec;
 import dev.otectus.mcaquests.quest.OfferFilters;
@@ -60,6 +61,9 @@ public final class DynamicOfferSource {
             return List.of();
         }
         Entity villager = pass.villager();
+        if (MobCompatBridge.isOutlaw(villager)) {
+            return List.of();
+        }
         OptionalInt villageId = McaCompat.getHomeVillageId(villager);
         if (villageId.isEmpty()) {
             return List.of();

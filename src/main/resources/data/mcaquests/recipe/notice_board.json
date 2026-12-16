@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PPP",
+    "PNP",
+    "PPP"
+  ],
+  "key": {
+    "P": { "tag": "minecraft:planks" },
+    "N": { "item": "minecraft:paper" }
+  },
+  "result": {
+    "id": "mcaquests:notice_board",
+    "count": 1
+  }
+}

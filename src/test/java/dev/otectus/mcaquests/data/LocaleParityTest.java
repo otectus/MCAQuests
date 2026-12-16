@@ -268,4 +268,39 @@ class LocaleParityTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("all static Java translation keys and data *_key values exist in en_us without colon typos")
+    void javaAndDataTranslationKeysExistInEnUs() throws IOException {
+        Map<String, String> source = load(SOURCE_LOCALE);
+        List<String> problems = new ArrayList<>();
+        Pattern callPattern = Pattern.compile("(?:Component\\.translatable|t|I18n\\.get)\\(\\s*\"(mcaquests[^\"]*)\"\\s*(?:,|\\))");
+        Path javaRoot = TestPaths.of("src/main/java");
+        try (Stream<Path> files = Files.walk(javaRoot)) {
+            for (Path jf : files.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
+                String txt = read(jf);
+                Matcher m = callPattern.matcher(txt);
+                while (m.find()) {
+                    String key = m.group(1);
+                    if (!key.endsWith(".") && !source.containsKey(key)) {
+                        problems.add(javaRoot.relativize(jf) + ": missing translation key '" + key + "'");
+                    }
+                }
+            }
+        }
+        Pattern jsonKeyPattern = Pattern.compile("\"([a-z0-9_]+_key)\"\\s*:\\s*\"([^\"]+)\"");
+        for (Path df : dataFiles()) {
+            String txt = read(df);
+            Matcher m = jsonKeyPattern.matcher(txt);
+            while (m.find()) {
+                String val = m.group(2);
+                if (val.startsWith("mcaquests:")) {
+                    problems.add(df.getFileName() + ": colon typo in key '" + val + "'");
+                } else if (val.startsWith("mcaquests.") && !source.containsKey(val)) {
+                    problems.add(df.getFileName() + ": missing data translation key '" + val + "'");
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), () -> "Missing or malformed translation keys:\n  " + String.join("\n  ", problems));
+    }
 }

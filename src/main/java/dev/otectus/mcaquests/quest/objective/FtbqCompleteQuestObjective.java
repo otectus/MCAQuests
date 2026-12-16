@@ -62,7 +62,7 @@ public record FtbqCompleteQuestObjective(String quest, AlreadyCompleteMode alrea
     /** {@code display_name} resolved, or the documented fallback naming the raw hex id (spec §18). */
     private Component displayOrFallback() {
         return displayName.map(QuestText::resolve)
-                .orElseGet(() -> Component.literal("the linked FTB quest (" + quest + ")"));
+                .orElseGet(() -> Component.translatable("mcaquests.objective.ftbq.fallback", quest));
     }
 
     @Override

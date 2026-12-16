@@ -1,0 +1,94 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/dwarf/dwarf_king_deep_clear",
+  "weight": 4,
+  "category": "combat",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 48000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_dwarf_king_deep_clear.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_dwarf_king_deep_clear.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_dwarf_king_deep_clear.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_dwarf_king_deep_clear.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_dwarf_king_deep_clear.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_dwarf_king_deep_clear.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_dwarf_king_deep_clear.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:skeleton",
+      "count": 10
+    },
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:creeper",
+      "count": 6
+    },
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:enderman",
+      "count": 4
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:iron_chestplate",
+      "count": 1,
+      "enchantments": {
+        "minecraft:protection": 1
+      }
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 14
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 80
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "dwarf"
+        ],
+        "sub_roles": [
+          "king",
+          "guard"
+        ]
+      }
+    ]
+  }
+}

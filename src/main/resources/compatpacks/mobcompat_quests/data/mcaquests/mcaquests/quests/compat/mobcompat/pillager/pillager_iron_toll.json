@@ -1,0 +1,82 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/pillager/pillager_iron_toll",
+  "weight": 4,
+  "category": "combat",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 48000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_pillager_iron_toll.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_pillager_iron_toll.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_pillager_iron_toll.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_pillager_iron_toll.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_pillager_iron_toll.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_pillager_iron_toll.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_pillager_iron_toll.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:iron_golem",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:iron_ingot",
+      "count": 4,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:crossbow",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 50
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "pillager"
+        ]
+      }
+    ]
+  },
+  "turn_in": {
+    "mode": "same_profession"
+  }
+}

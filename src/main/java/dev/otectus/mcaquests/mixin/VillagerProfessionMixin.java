@@ -12,6 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 /**
  * Observes live server-side villager profession transitions through vanilla's
@@ -24,22 +26,29 @@ public abstract class VillagerProfessionMixin {
 
     @Unique
     @Nullable
-    private VillagerProfession mcaquests$previousProfession;
+    private Deque<VillagerProfession> mcaquests$previousProfessions;
 
     @Inject(method = "setVillagerData", at = @At("HEAD"))
     private void mcaquests$capturePreviousProfession(VillagerData data, CallbackInfo ci) {
         Villager self = (Villager) (Object) this;
-        this.mcaquests$previousProfession = self.level().isClientSide()
-                ? null
-                : self.getVillagerData().getProfession();
+        if (self.level().isClientSide()) {
+            return;
+        }
+        if (this.mcaquests$previousProfessions == null) {
+            this.mcaquests$previousProfessions = new ArrayDeque<>(2);
+        }
+        this.mcaquests$previousProfessions.push(self.getVillagerData().getProfession());
     }
 
     @Inject(method = "setVillagerData", at = @At("TAIL"))
     private void mcaquests$onVillagerDataChanged(VillagerData data, CallbackInfo ci) {
-        VillagerProfession previous = this.mcaquests$previousProfession;
-        this.mcaquests$previousProfession = null;
         Villager self = (Villager) (Object) this;
-        if (previous == null || !(self.level() instanceof ServerLevel level)) {
+        if (self.level().isClientSide() || this.mcaquests$previousProfessions == null
+                || this.mcaquests$previousProfessions.isEmpty()) {
+            return;
+        }
+        VillagerProfession previous = this.mcaquests$previousProfessions.pop();
+        if (!(self.level() instanceof ServerLevel level)) {
             return;
         }
         VillagerProfession current = self.getVillagerData().getProfession();

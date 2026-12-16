@@ -12,7 +12,7 @@ package dev.otectus.mcaquests.client;
  * <p>Every mutator re-clamps the scroll offset, so a resize or a now-shorter content list can never
  * strand the view past the end of the content.
  */
-final class ScrollView {
+public final class ScrollView {
 
     /** Minimum scrollbar thumb size, so it stays grabbable when the content is very long. */
     private static final int MIN_THUMB_HEIGHT = 8;
@@ -23,33 +23,37 @@ final class ScrollView {
     private int scroll;
 
     /** Sets the visible window in screen coordinates. */
-    void setViewport(int top, int bottom) {
+    public void setViewport(int top, int bottom) {
         this.top = top;
         this.bottom = Math.max(top, bottom);
         clampScroll();
     }
 
     /** Sets the full height of the laid-out content, measured up front by the caller. */
-    void setContentHeight(int contentHeight) {
+    public void setContentHeight(int contentHeight) {
         this.contentHeight = Math.max(0, contentHeight);
         clampScroll();
     }
 
     /** Scrolls by {@code dy} content pixels (positive scrolls down), clamped to the content. */
-    void scrollBy(int dy) {
+    public void scrollBy(int dy) {
         scroll = (int) Math.max(0L, Math.min(maxScroll(), (long) scroll + dy));
     }
 
-    int top() {
+    public int top() {
         return top;
     }
 
-    int bottom() {
+    public int bottom() {
         return bottom;
     }
 
+    public int contentHeight() {
+        return contentHeight;
+    }
+
     /** Height of the visible window. */
-    int viewportHeight() {
+    public int viewportHeight() {
         return bottom - top;
     }
 
@@ -60,7 +64,7 @@ final class ScrollView {
      * and a focused button the player cannot see is worse than no focus at all. A band taller than
      * the window settles with its top edge at the top, which is the half a reader wants first.
      */
-    void scrollIntoView(int contentY, int height) {
+    public void scrollIntoView(int contentY, int height) {
         if (contentY + height > scroll + viewportHeight()) {
             scroll = contentY + height - viewportHeight();
         }
@@ -70,22 +74,22 @@ final class ScrollView {
         clampScroll();
     }
 
-    int scroll() {
+    public int scroll() {
         return scroll;
     }
 
     /** How far the content can scroll; 0 when it already fits. */
-    int maxScroll() {
+    public int maxScroll() {
         return Math.max(0, contentHeight - viewportHeight());
     }
 
     /** Whether the content is taller than the window (i.e. a scrollbar is warranted). */
-    boolean overflows() {
+    public boolean overflows() {
         return maxScroll() > 0;
     }
 
     /** Screen y for a content-space y. */
-    int screenY(int contentY) {
+    public int screenY(int contentY) {
         return top + contentY - scroll;
     }
 
@@ -94,13 +98,13 @@ final class ScrollView {
      * this: {@code super.render()} draws them outside our scissor and so cannot clip them, and a
      * widget straddling an edge would both paint over the header/footer and stay clickable there.
      */
-    boolean isFullyVisible(int contentY, int height) {
+    public boolean isFullyVisible(int contentY, int height) {
         int y = screenY(contentY);
         return y >= top && y + height <= bottom;
     }
 
     /** Top of the scrollbar thumb, in screen coordinates. Meaningless unless {@link #overflows()}. */
-    int thumbTop() {
+    public int thumbTop() {
         if (!overflows()) {
             return top;
         }
@@ -108,7 +112,7 @@ final class ScrollView {
         return top + (int) ((long) travel * scroll / maxScroll());
     }
 
-    int thumbHeight() {
+    public int thumbHeight() {
         if (contentHeight <= 0) {
             return viewportHeight();
         }

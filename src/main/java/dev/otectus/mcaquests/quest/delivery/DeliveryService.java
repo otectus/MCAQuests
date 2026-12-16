@@ -7,6 +7,7 @@ import dev.otectus.mcaquests.compat.mca.McaGiftHookProbe;
 import dev.otectus.mcaquests.quest.CapitalsQuestRequirements;
 import dev.otectus.mcaquests.quest.situation.QuestDefinitions;
 import dev.otectus.mcaquests.quest.QuestDefinition;
+import dev.otectus.mcaquests.quest.InstitutionalCommissionBridge;
 import dev.otectus.mcaquests.quest.QuestManager;
 import dev.otectus.mcaquests.quest.objective.DeliverToVillagerObjective;
 import dev.otectus.mcaquests.quest.objective.DeliveryDestination;
@@ -506,9 +507,23 @@ public final class DeliveryService {
     private static Outcome commitTo(ServerPlayer player, ServerLevel level, ActiveQuest active,
                                     QuestDefinition def, Obligation obligation, LivingEntity recipient,
                                     DeliveryRequest request) {
-        if (active.isExternal()) {
-            QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
-            if (!active.externalShapeMatches(current)) {
+        QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
+        if (active.isInstitutional() || active.isExternal() || def.institutionalCommission()) {
+            if (current == null || !active.institutionalShapeMatches(current)) {
+                return Outcome.of(DeliveryResult.OBJECTIVE_PAUSED);
+            }
+        } else if (current != null && !active.institutionalShapeMatches(current)) {
+            return Outcome.of(DeliveryResult.OBJECTIVE_PAUSED);
+        }
+        if (active.isInstitutional()) {
+            Entity issuer = level.getEntity(active.villagerUuid());
+            if (issuer == null) {
+                return Outcome.of(DeliveryResult.OBJECTIVE_PAUSED);
+            }
+            String refusal = InstitutionalCommissionBridge.validate(player, issuer, active.questId(),
+                    active.institutionalBinding(), true);
+            if (!refusal.isEmpty()) {
+                player.sendSystemMessage(dev.otectus.mcaquests.quest.InstitutionalCommissionBridge.message(refusal));
                 return Outcome.of(DeliveryResult.OBJECTIVE_PAUSED);
             }
         }
@@ -577,7 +592,7 @@ public final class DeliveryService {
             if (extData == null || !extData.externalContracts().canAppend(1)) {
                 McaQuests.LOGGER.error("[MCA: Quests] External contract delivery receipts for {} are full or unavailable; refusing hand-over",
                         player.getScoreboardName());
-                player.sendSystemMessage(Component.translatable("mcaquests.message.completion_receipts_unavailable"));
+                player.sendSystemMessage(Component.translatable("mcaquests.commission.receipts_unavailable"));
                 return Outcome.of(DeliveryResult.OBJECTIVE_PAUSED);
             }
         }
@@ -868,7 +883,7 @@ public final class DeliveryService {
                 .filter(view -> wantsHeld(player, view, held))
                 .toList();
         if (matching.isEmpty()) {
-            return Optional.empty();
+            return dev.otectus.mcaquests.narrative.economy.SpotDeliveryBridge.trySpotGiftDelivery(player, villager, held);
         }
         DeliveryView chosen = choose(player, matching).orElse(null);
         if (chosen == null) {
@@ -1101,9 +1116,17 @@ public final class DeliveryService {
             // planned against them now would be planned against a state that never existed.
             return TurnInPlan.refused(null);
         }
-        if (active.isExternal()) {
+        if (active.isInstitutional() || active.isExternal()) {
             QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
-            if (!active.externalShapeMatches(current)) {
+            if (!active.institutionalShapeMatches(current)) {
+                return TurnInPlan.refused(null);
+            }
+        } else {
+            if (def.institutionalCommission()) {
+                return TurnInPlan.refused(null);
+            }
+            QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
+            if (current != null && !active.institutionalShapeMatches(current)) {
                 return TurnInPlan.refused(null);
             }
         }

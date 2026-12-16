@@ -1,0 +1,89 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/wizard/wizard_pyromancer_cinders",
+  "weight": 4,
+  "category": "combat",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 48000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_wizard_pyromancer_cinders.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_wizard_pyromancer_cinders.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_wizard_pyromancer_cinders.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_wizard_pyromancer_cinders.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_wizard_pyromancer_cinders.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_wizard_pyromancer_cinders.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_wizard_pyromancer_cinders.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:blaze",
+      "count": 4
+    },
+    {
+      "type": "mcaquests:obtain_item",
+      "item": "minecraft:blaze_rod",
+      "count": 4
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:effect",
+      "effect": "minecraft:fire_resistance",
+      "duration": 6000
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:fire_charge",
+      "count": 4
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 75
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "irons_wizard"
+        ],
+        "sub_roles": [
+          "pyromancer"
+        ]
+      }
+    ]
+  },
+  "turn_in": {
+    "mode": "self_complete"
+  }
+}

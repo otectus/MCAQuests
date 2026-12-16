@@ -1,6 +1,9 @@
 package dev.otectus.mcaquests.client;
 
 import dev.otectus.mcaquests.McaQuests;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice;
 import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.network.InspectTargetC2SPacket;
@@ -190,10 +193,13 @@ public final class ActionLensClient {
             Font font = minecraft.font;
             int x = screenWidth / 2 + 10;
             int y = screenHeight / 2 + 10;
-            if (answer == null || resultSequence != sequence && answer == null) {
+            if (answer == null || resultSequence != sequence) {
                 if (lastSubject == null) {
-                    drawPlate(graphics, font, x, y, List.of(Component.translatable("mcaquests.lens.idle")),
-                            Palette.Hud.OBJECTIVE);
+                    drawPlate(graphics, font, x, y, screenWidth, screenHeight,
+                            List.of(Component.translatable("mcaquests.lens.idle")),
+                            GuiTheme.useCinematicHud()
+                                    ? dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette.TEXT_MUTED
+                                    : Palette.Hud.OBJECTIVE);
                 }
                 return;
             }
@@ -204,26 +210,43 @@ public final class ActionLensClient {
             List<Component> lines = new ArrayList<>(1 + answer.lines().size());
             lines.add(Component.literal(glyph(answer.verdict()) + " ").append(answer.headline()));
             lines.addAll(answer.lines());
-            drawPlate(graphics, font, x, y, lines, colour(answer.verdict()));
+            drawPlate(graphics, font, x, y, screenWidth, screenHeight, lines, colour(answer.verdict()));
         }
 
-        private static void drawPlate(GuiGraphics graphics, Font font, int x, int y, List<Component> lines,
-                                      int headColour) {
+        private static void drawPlate(GuiGraphics graphics, Font font, int x, int y,
+                                      int screenWidth, int screenHeight, List<Component> lines, int headColour) {
             List<FormattedCharSequence> rows = new ArrayList<>();
             List<Integer> colours = new ArrayList<>();
+            boolean cinematic = GuiTheme.useCinematicHud();
+            int bodyCol = cinematic
+                    ? dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette.TEXT_PRIMARY
+                    : Palette.Hud.OBJECTIVE;
             for (int i = 0; i < lines.size(); i++) {
                 for (FormattedCharSequence row : font.split(lines.get(i), MAX_WIDTH)) {
                     rows.add(row);
-                    colours.add(i == 0 ? headColour : Palette.Hud.OBJECTIVE);
+                    colours.add(i == 0 ? headColour : bodyCol);
                 }
             }
             int width = 0;
             for (FormattedCharSequence row : rows) {
                 width = Math.max(width, font.width(row));
             }
-            graphics.fill(x - 3, y - 3, x + width + 3, y + rows.size() * 10 + 2, 0xA0101010);
+            int pad = cinematic ? 5 : 3;
+            int plateW = width + pad * 2;
+            int plateH = rows.size() * 10 + pad * 2;
+            int clampedX = Math.max(4, Math.min(x - pad, Math.max(4, screenWidth - plateW - 4)));
+            int clampedY = Math.max(4, Math.min(y - pad, Math.max(4, screenHeight - plateH - 4)));
+            if (cinematic) {
+                dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice.blitNineSlice(
+                        graphics, dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures.HUD_PLATE,
+                        clampedX, clampedY, plateW, plateH, 1.0F);
+            } else {
+                graphics.fill(clampedX, clampedY, clampedX + plateW, clampedY + plateH, 0xA0101010);
+            }
+            int textX = clampedX + pad;
+            int textY = clampedY + pad;
             for (int i = 0; i < rows.size(); i++) {
-                graphics.drawString(font, rows.get(i), x, y + i * 10, colours.get(i));
+                graphics.drawString(font, rows.get(i), textX, textY + i * 10, colours.get(i));
             }
         }
     }

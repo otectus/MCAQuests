@@ -56,6 +56,13 @@ public final class RewardTypes {
 
     public static final QuestRewardType<VillageReputationReward> VILLAGE_REPUTATION =
             register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "village_reputation"), VillageReputationReward.CODEC);
+    /**
+     * {@code mcakingdoms:faction_standing}. Files may still name it {@code ultima_kingdoms:faction_standing},
+     * its id before MCA: Kingdoms' 0.1.1 rename; that spelling is accepted for one release.
+     */
+    public static final QuestRewardType<FactionStandingReward> FACTION_STANDING = alias(
+            register(ResourceLocation.fromNamespaceAndPath("mcakingdoms", "faction_standing"), FactionStandingReward.CODEC),
+            ResourceLocation.fromNamespaceAndPath("ultima_kingdoms", "faction_standing"));
     public static final QuestRewardType<UnlockReward> UNLOCK =
             register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "unlock"), UnlockReward.CODEC);
 
@@ -130,6 +137,9 @@ public final class RewardTypes {
     public static final QuestRewardType<DivineFavorReward> DIVINE_FAVOR =
             register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "divine_favor"),
                     DivineFavorReward.CODEC);
+    public static final QuestRewardType<AudienceStandingReward> AUDIENCE_STANDING =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "audience_standing"),
+                    AudienceStandingReward.CODEC);
 
     public static final Codec<QuestRewardType<?>> TYPE_CODEC = ResourceLocation.CODEC.flatXmap(
             id -> {
@@ -150,6 +160,14 @@ public final class RewardTypes {
         QuestRewardType<T> type = new QuestRewardType<>(id, codec);
         if (BY_ID.putIfAbsent(id, type) != null) {
             throw new IllegalArgumentException("Duplicate reward type id: " + id);
+        }
+        return type;
+    }
+
+    /** Decodes {@code alias} as {@code type}. Encoding always writes the type's own id. */
+    private static <T extends QuestReward> QuestRewardType<T> alias(QuestRewardType<T> type, ResourceLocation alias) {
+        if (BY_ID.putIfAbsent(alias, type) != null) {
+            throw new IllegalArgumentException("Duplicate reward type id: " + alias);
         }
         return type;
     }

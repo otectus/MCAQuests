@@ -8,22 +8,27 @@ import dev.otectus.mcaquests.client.gui.GuiTextures;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
 import dev.otectus.mcaquests.client.gui.TrackerBackground;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicConfirmScreen;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
+import dev.otectus.mcaquests.client.map.MapContextScreen;
 import dev.otectus.mcaquests.network.CardObjective;
 import dev.otectus.mcaquests.network.ProjectObjectiveLine;
 import dev.otectus.mcaquests.project.ProjectLogEntry;
 import dev.otectus.mcaquests.quest.QuestLogEntry;
 import dev.otectus.mcaquests.quest.guidance.GuidanceMode;
 import dev.otectus.mcaquests.quest.guidance.TaskGuide;
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.LayeredDraw;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.LayeredDraw;
 
 import java.util.ArrayList;
 import java.util.Optional;
@@ -59,15 +64,19 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
 
     @Override
     public void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
+        int screenWidth = graphics.guiWidth();
+        int screenHeight = graphics.guiHeight();
         Minecraft minecraft = Minecraft.getInstance();
-        if (!ClientQuestData.isHudVisible() || minecraft.options.hideGui) {
+        if (!ClientQuestData.isHudVisible()
+                || minecraft.options.hideGui
+                || minecraft.screen instanceof McaQuestsScreen
+                || minecraft.screen instanceof CinematicConfirmScreen
+                || minecraft.screen instanceof MapContextScreen) {
             return;
         }
         // The tracker's own text size, independent of the GUI scale and of the world marker's. The
         // whole block is laid out and wrapped in a screen that is 1/scale as large and drawn through
         // one pose scale, so every measurement inside stays in the units the rows were wrapped in.
-        int screenWidth = graphics.guiWidth();
-        int screenHeight = graphics.guiHeight();
         float scale = McaQuestsConfig.CLIENT.questTrackerScale.get() / 100.0F;
         graphics.pose().pushPose();
         graphics.pose().scale(scale, scale, 1.0F);
@@ -112,14 +121,14 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
                 Optional<TaskGuide> task = ClientGuidanceData.task(entry.instanceKey());
                 boolean primary = entry.instanceKey().equals(primaryKey);
                 MutableComponent title = entry.title().copy()
-                        .append(Component.literal(" - ").withStyle(ChatFormatting.GRAY))
-                        .append(entry.giverName().copy().withStyle(ChatFormatting.GRAY));
+                        .append(Component.literal(" - ").withStyle(style -> style.withColor(Palette.Hud.SUBTITLE & 0xFFFFFF)))
+                        .append(entry.giverName().copy().withStyle(style -> style.withColor(Palette.Hud.SUBTITLE & 0xFFFFFF)));
                 // "Ready" in words as well as in colour. The row was green and nothing else, which is
                 // no information at all to a player who cannot tell it from the objective green above
                 // it, and none whatsoever to one who is colour-blind.
                 if (entry.ready()) {
                     title.append(Component.translatable("mcaquests.hud.ready_suffix")
-                            .withStyle(ChatFormatting.GRAY));
+                            .withStyle(style -> style.withColor(Palette.Hud.SUBTITLE & 0xFFFFFF)));
                 }
                 int color = entry.ready() ? Palette.Hud.READY : Palette.Hud.TEXT;
                 // Every quest after the first opens with a gap, so its rows read as one block rather
@@ -183,8 +192,8 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
                 Optional<TaskGuide> task = ClientGuidanceData.task(project.instanceKey());
                 boolean primary = !primaryKey.isEmpty() && project.instanceKey().equals(primaryKey);
                 MutableComponent header = project.title().copy()
-                        .append(Component.literal(" \u00B7 ").withStyle(ChatFormatting.GRAY))
-                        .append(project.phaseLabel().copy().withStyle(ChatFormatting.GRAY));
+                        .append(Component.literal(" \u00B7 ").withStyle(style -> style.withColor(Palette.Hud.SUBTITLE & 0xFFFFFF)))
+                        .append(project.phaseLabel().copy().withStyle(style -> style.withColor(Palette.Hud.SUBTITLE & 0xFFFFFF)));
                 if (primary) {
                     addIcon(lines, font, screenWidth, header, Palette.Hud.TEXT, 2, GuiTextures.ICON_DOT,
                             i == 0 ? 0 : GROUP_GAP);
@@ -233,28 +242,38 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
         boolean right = anchor == HudAnchor.TOP_RIGHT || anchor == HudAnchor.BOTTOM_RIGHT;
         boolean bottom = anchor == HudAnchor.BOTTOM_LEFT || anchor == HudAnchor.BOTTOM_RIGHT;
 
-        int originX = right ? graphics.guiWidth() - offsetX - blockWidth : offsetX;
-        int originY = bottom ? graphics.guiHeight() - offsetY - blockHeight : offsetY;
+        int originX = right ? screenWidth - offsetX - blockWidth : offsetX;
+        int originY = bottom ? screenHeight - offsetY - blockHeight : offsetY;
         int rightEdge = originX + blockWidth;
 
         // Two distinct treatments, not two names for the same dark rectangle: PANEL is the nine-sliced
         // HUD plate, SHADED a soft wash that fades in from the top and leaves the world showing through.
         // questTrackerOpacity scales whichever one is drawn, and never the text on top of it.
+        boolean cinematicHud = GuiTheme.useCinematicHud();
         if (McaQuestsConfig.CLIENT.questTrackerBackground.get()) {
-            int padded = PADDING + 2;
+            int padded = PADDING + (cinematicHud ? 4 : 2);
             int opacity = McaQuestsConfig.CLIENT.questTrackerOpacity.get();
             if (McaQuestsConfig.CLIENT.questTrackerStyle.get() == HudBackground.PANEL) {
-                // The plate is a texture, so it can only be dimmed through the shader colour — and the
-                // tint has to come off again in a finally, or everything drawn after it (hotbar, chat)
-                // inherits it.
-                try {
-                    if (opacity < 100) {
-                        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, TrackerBackground.panelAlpha(opacity));
+                if (cinematicHud) {
+                    // Keep the entire bevel visible at the default four-pixel HUD offset.
+                    // Trim only the outer padding so configured text anchors stay fixed.
+                    int left = Math.max(0, originX - padded);
+                    int top = Math.max(0, originY - padded);
+                    int endX = Math.min(screenWidth, rightEdge + padded);
+                    int endY = Math.min(screenHeight, originY + blockHeight + padded);
+                    CinematicNineSlice.blitNineSlice(graphics, CinematicTextures.HUD_PLATE,
+                            left, top, Math.max(0, endX - left), Math.max(0, endY - top),
+                            TrackerBackground.panelAlpha(opacity));
+                } else {
+                    try {
+                        if (opacity < 100) {
+                            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, TrackerBackground.panelAlpha(opacity));
+                        }
+                        Panel.hud(graphics, originX - padded, originY - padded,
+                                blockWidth + padded * 2, blockHeight + padded * 2);
+                    } finally {
+                        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
                     }
-                    Panel.hud(graphics, originX - padded, originY - padded,
-                            blockWidth + padded * 2, blockHeight + padded * 2);
-                } finally {
-                    RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
                 }
             } else {
                 int[] wash = TrackerBackground.shadedGradient(opacity);
@@ -265,8 +284,6 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
 
         int y = originY;
         for (Line line : lines) {
-            // Right-anchored lines are mirrored rather than flattened: the indent is measured from the
-            // right edge, so the heading/quest/objective hierarchy survives in all four corners.
             int textWidth = font.width(line.text());
             int rowY = y + line.gapAbove();
             int x = right
@@ -274,22 +291,75 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
                     : originX + line.leftGutter() + line.indent();
             if (line.icon() != null) {
                 int iconX = right ? rightEdge - line.indent() - textWidth - ICON_GUTTER : originX;
-                // A heading's glyph is full size and sits proud of its taller row; a glyph on an
-                // ordinary row shares a 10px line with the text, so it is drawn at half scale and
-                // centred on the baseline rather than overlapping the row above.
-                if (line.heading()) {
+                if (cinematicHud) {
+                    CinematicTextures.Icon cinIcon = mapHudIcon(line.icon(), line.heading());
+                    if (line.heading()) {
+                        CinematicNineSlice.blitIcon(graphics, cinIcon, iconX + 1, rowY - 2, 12, 1.0F);
+                    } else {
+                        CinematicNineSlice.blitIcon(graphics, cinIcon, iconX + 3, rowY, 9, 1.0F);
+                    }
+                } else if (line.heading()) {
                     Panel.icon(graphics, line.icon(), iconX, rowY - 4);
                 } else {
                     Panel.iconScaled(graphics, line.icon(), iconX + 4, rowY - 1, 0.5F);
                 }
             }
-            graphics.drawString(font, line.text(), x, rowY, line.color());
+            int drawCol = cinematicHud ? remapHudColor(line.color()) : line.color();
+            graphics.drawString(font, line.text(), x, rowY, drawCol);
+            if (line.heading() && cinematicHud) {
+                graphics.fill(originX, rowY + 10, originX + blockWidth, rowY + 11,
+                        CinematicPalette.DIVIDER_SUBTLE);
+            }
             if (line.barMax() > 0) {
-                Panel.bar(graphics, x, rowY + LINE_HEIGHT - 1, Math.max(8, textWidth), line.barCurrent(), line.barMax(),
-                        GuiTextures.BAR_GREEN);
+                if (cinematicHud) {
+                    CinematicPrimitives.drawProgressBar(graphics, x, rowY + LINE_HEIGHT - 1,
+                            Math.max(12, textWidth), line.barCurrent(), line.barMax(),
+                            CinematicTextures.BAR_EMERALD, 1.0F);
+                } else {
+                    Panel.bar(graphics, x, rowY + LINE_HEIGHT - 1, Math.max(8, textWidth), line.barCurrent(), line.barMax(),
+                            GuiTextures.BAR_GREEN);
+                }
             }
             y += line.height();
         }
+    }
+
+    private static CinematicTextures.Icon mapHudIcon(GuiTextures.Sprite sprite, boolean heading) {
+        if (sprite == GuiTextures.ICON_PROJECT) {
+            return CinematicTextures.Icon.PROJECT;
+        }
+        if (sprite == GuiTextures.ICON_DOT) {
+            return CinematicTextures.Icon.COMPASS;
+        }
+        return heading ? CinematicTextures.Icon.SCROLL_CREST : CinematicTextures.Icon.CHECK;
+    }
+
+    private static int remapHudColor(int color) {
+        if (color == Palette.Hud.TITLE) {
+            return CinematicPalette.SPEAKER_GOLD;
+        }
+        if (color == Palette.Hud.HEADING) {
+            return CinematicPalette.GOLD_LIGHT;
+        }
+        if (color == Palette.Hud.DIRECTION) {
+            return CinematicPalette.HUD_DIRECTION;
+        }
+        if (color == Palette.Hud.OBJECTIVE) {
+            return CinematicPalette.TEXT_PRIMARY;
+        }
+        if (color == Palette.Hud.SUBTITLE) {
+            return CinematicPalette.TEXT_MUTED;
+        }
+        if (color == Palette.Hud.READY) {
+            return CinematicPalette.READY_LIGHT;
+        }
+        if (color == Palette.Hud.WARNING) {
+            return CinematicPalette.WARNING_LIGHT;
+        }
+        if (color == Palette.Hud.URGENT) {
+            return CinematicPalette.URGENT_LIGHT;
+        }
+        return color;
     }
 
     /** A plain row of text, wrapped if it is too wide or carries line breaks. */
@@ -368,16 +438,20 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
         }
         int actionColour = switch (task.execution()) {
             case COMPLETE -> Palette.Hud.READY;
-            case PAUSED, UNAVAILABLE, LOST -> Palette.Hud.WARNING;
+            case PAUSED, UNAVAILABLE, LOST, BLOCKED -> Palette.Hud.OBJECTIVE;
             default -> task.ready() ? Palette.Hud.READY : Palette.Hud.OBJECTIVE;
         };
         // Glyph and word for a state that is not simply "do this": a shape, never colour alone.
-        Component action = switch (task.execution()) {
-            case PAUSED, UNAVAILABLE -> Component.literal("\u23F8 ").append(task.action());
-            case WAITING -> Component.literal("\u231B ").append(task.action());
-            case LOST -> Component.literal("\u2716 ").append(task.action());
-            default -> task.action();
+        String marker = switch (task.execution()) {
+            case PAUSED, UNAVAILABLE -> "\u23F8 ";
+            case WAITING -> "\u231B ";
+            case LOST -> "\u2716 ";
+            case BLOCKED -> "! ";
+            default -> "";
         };
+        Component action = marker.isEmpty() ? task.action() : Component.empty()
+                .append(Component.literal(marker).withStyle(style -> style.withColor(Palette.Hud.WARNING)))
+                .append(task.action());
         if (full && task.required() > 1) {
             addBar(lines, font, screenWidth, Component.empty().append(action).append(Component.literal("  "))
                             .append(Component.translatable("mcaquests.hud.progress", task.current(), task.required(),
@@ -399,7 +473,7 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
                     Palette.Hud.DIRECTION, 6, 0);
         }
         task.detail().ifPresent(detail ->
-                addText(lines, font, screenWidth, detail, Palette.Hud.WARNING, 6, 0));
+                addText(lines, font, screenWidth, detail, Palette.Hud.SUBTITLE, 6, 0));
         if (preset == McaQuestsConfig.Client.TrackerPreset.DETAILED || task.target().isEmpty()) {
             task.after().ifPresent(after ->
                     addText(lines, font, screenWidth, after, Palette.Hud.SUBTITLE, 6, 0));

@@ -1,0 +1,86 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/ribbit/peaceful_marsh",
+  "weight": 5,
+  "category": "defense",
+  "difficulty": "easy",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 36000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_peaceful_marsh.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_peaceful_marsh.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_peaceful_marsh.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_peaceful_marsh.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_peaceful_marsh.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_peaceful_marsh.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_peaceful_marsh.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:surrender_mob",
+      "entity": "minecraft:witch",
+      "archetypes": [
+        "witch"
+      ],
+      "count": 1
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:lily_pad",
+      "count": 8,
+      "consume": true
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 35
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 8
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "surrender_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "ribbit"
+        ]
+      }
+    ]
+  }
+}

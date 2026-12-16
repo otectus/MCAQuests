@@ -97,6 +97,9 @@ class PayloadRegistryTest {
         S2C.put("InspectResultS2CPacket", "inspect_result");
         S2C.put("S2CSyncWorldAffairsPacket", "sync_world_affairs");
         S2C.put("S2CNarrativeNotificationPacket", "narrative_notification");
+        S2C.put("ExternalMapPointsS2CPacket", "external_map_points");
+        S2C.put("S2COpenNoticeBoardPacket", "open_notice_board");
+        S2C.put("S2CReturnSummaryPacket", "return_summary");
     }
 
     private static List<String> allPayloads() {
@@ -149,10 +152,10 @@ class PayloadRegistryTest {
     // ---------------------------------------------------------------- ids
 
     @Test
-    @DisplayName("all 37 payloads carry their specified ids")
+    @DisplayName("all 40 payloads carry their specified ids")
     void everyPayloadHasItsSpecifiedId() {
-        assertEquals(37, allPayloads().size(),
-                "spec §14.2 lists 22 payloads, 1.7.0 adds three, 1.8.1 one, 1.9.0 six, and 2.0.0 five");
+        assertEquals(40, allPayloads().size(),
+                "spec §14.2 lists 22 payloads, 1.7.0 adds three (+ExternalMapPoints), 1.8.1 one, 1.9.0 six, 2.0.0 five, and 2.0.2 two");
         for (String simpleName : allPayloads()) {
             String expected = C2S.containsKey(simpleName) ? C2S.get(simpleName) : S2C.get(simpleName);
             assertEquals(ResourceLocation.fromNamespaceAndPath("mcaquests", expected),
@@ -170,7 +173,7 @@ class PayloadRegistryTest {
             String id = type(simpleName).id().toString();
             assertTrue(seen.add(id), "duplicate payload id " + id + " (at " + simpleName + ")");
         }
-        assertEquals(37, seen.size());
+        assertEquals(40, seen.size());
     }
 
     // ---------------------------------------------------------------- direction
@@ -231,29 +234,29 @@ class PayloadRegistryTest {
                     CLIENT_HANDLERS + " has no static handler taking " + simpleName);
         }
         assertEquals(S2C.size(), handled.size(),
-                "the client bridge must handle the 19 S2C payloads and nothing else");
+                "the client bridge must handle the 22 S2C payloads and nothing else");
     }
 
     // ---------------------------------------------------------------- protocol and registration
 
     @Test
-    @DisplayName("the protocol version is 22")
-    void protocolVersionIs22() {
+    @DisplayName("the protocol version is 23")
+    void protocolVersionIs23() {
         // Read reflectively rather than exposed: the constant is deliberately private, and a test is
         // not a reason to widen it. A mismatch here is a client that can silently join a server
         // speaking a different wire format.
         try {
             Field field = QuestNetwork.class.getDeclaredField("PROTOCOL_VERSION");
             field.setAccessible(true);
-            // 22 since 2.0.0: adds emergent narrative world affairs sync, notifications, opportunity claims, and branch choices.
-            assertEquals("22", field.get(null), "the NeoForge protocol is 22");
+            // 23: adds VillagerMenuContext metadata and JournalOutcomeEntry non-completion history for CINEMATIC UI.
+            assertEquals("23", field.get(null), "the NeoForge protocol is 23");
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("QuestNetwork must keep a PROTOCOL_VERSION constant", e);
         }
     }
 
     @Test
-    @DisplayName("QuestNetwork registers 18 payloads to the server and 19 to the client")
+    @DisplayName("QuestNetwork registers 18 payloads to the server and 22 to the client")
     void registrationCountsMatchTheDirections() {
         String source = questNetworkSource();
         assertEquals(C2S.size(), countOf(source, "playToServer("),

@@ -1,5 +1,6 @@
 package dev.otectus.mcaquests;
 
+import com.electronwill.nightconfig.core.CommentedConfig;
 import com.mojang.logging.LogUtils;
 import dev.otectus.mcaquests.network.QuestNetwork;
 import dev.otectus.mcaquests.project.objective.ProjectObjectiveTypes;
@@ -12,8 +13,11 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.IConfigSpec;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import org.slf4j.Logger;
 
 /**
@@ -58,6 +62,10 @@ public final class McaQuests {
         }
 
         modBus.addListener(this::onCommonSetup);
+        dev.otectus.mcaquests.block.ModBlocks.register(modBus);
+        dev.otectus.mcaquests.sound.ModSounds.register(modBus);
+        modBus.addListener(this::onConfigLoading);
+        modBus.addListener(this::onConfigReloading);
         // Payloads register from the mod-bus event itself; deferring them to common-setup work is not
         // allowed on NeoForge and throws (spec §11.4).
         modBus.addListener(QuestNetwork::onRegisterPayloads);
@@ -96,6 +104,7 @@ public final class McaQuests {
         // one ModList check and nothing else (Townstead spec 3.2).
         event.enqueueWork(dev.otectus.mcaquests.compat.TownsteadCompat::init);
         event.enqueueWork(dev.otectus.mcaquests.compat.HarvestAndChopCompat::init);
+        event.enqueueWork(dev.otectus.mcaquests.compat.kingdoms.KingdomNarrativeBridge::init);
         event.enqueueWork(dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge::init);
         event.enqueueWork(dev.otectus.mcaquests.compat.runic.RunicSkillsCompat::init);
         event.enqueueWork(dev.otectus.mcaquests.compat.runic.RunicClassesCompat::init);
@@ -103,5 +112,46 @@ public final class McaQuests {
         event.enqueueWork(dev.otectus.mcaquests.compat.runic.RunicGodsCompat::init);
         event.enqueueWork(dev.otectus.mcaquests.compat.runic.RpgLoreCompat::init);
         event.enqueueWork(dev.otectus.mcaquests.compat.immersive.ImmersiveCraftingCompat::init);
+    }
+
+    private void onConfigLoading(ModConfigEvent.Loading event) {
+        canonicalizeEnums(event.getConfig());
+        resetCurrencyCacheOnCommon(event.getConfig());
+    }
+
+    private void onConfigReloading(ModConfigEvent.Reloading event) {
+        canonicalizeEnums(event.getConfig());
+        resetCurrencyCacheOnCommon(event.getConfig());
+    }
+
+    private static void resetCurrencyCacheOnCommon(ModConfig config) {
+        if (config != null && MOD_ID.equals(config.getModId()) && config.getType() == ModConfig.Type.COMMON) {
+            dev.otectus.mcaquests.quest.reward.CurrencyProvider.resetCache();
+        }
+    }
+
+    private static void canonicalizeEnums(ModConfig config) {
+        if (config == null || !MOD_ID.equals(config.getModId())) {
+            return;
+        }
+        if (!(config.getSpec() instanceof ModConfigSpec spec)) {
+            return;
+        }
+        try {
+            IConfigSpec.ILoadedConfig loaded = config.getLoadedConfig();
+            CommentedConfig data = loaded == null ? null : loaded.config();
+            if (data == null) {
+                return;
+            }
+            int rewritten = McaQuestsConfig.canonicalizeEnumValues(spec.getSpec(), data);
+            if (rewritten > 0) {
+                LOGGER.debug("[MCA: Quests] Normalised {} enum value(s) in {} to their constant names",
+                        rewritten, config.getFileName());
+            }
+        } catch (Throwable t) {
+            LOGGER.warn("[MCA: Quests] Could not normalise enum values in {}; "
+                    + "settings still apply, though a config editor may warn until restart",
+                    config.getFileName(), t);
+        }
     }
 }

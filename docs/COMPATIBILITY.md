@@ -72,6 +72,23 @@ When **Ice and Fire** is installed (`1.20.1` Forge & `1.21.1` NeoForge):
 - **Config**: Toggle via `[rewards.rewards.compat.iceandfire]` (`enabled`, `enableBuiltinContent`).
 - **Diagnostics**: `/mcaquests compat iceandfire status` and `/mcaquests compat iceandfire probe`.
 
+### MCA: Mob Compatibility (`2.0.1` + `0.4.0+` Surrender & Redemption)
+
+When **MCA: Mob Compatibility** (`mcamobcompat`) is installed:
+
+- **All 14 character families supported**: Pillagers (`pillager`), Vindicators/Evokers/Illusioners/modded Illagers (`illager_warrior`, `illager_caster`, `illager_artificer`), Witches (`witch`), Wandering Traders & Vinery Winemakers (`wandering_trader`, `wandering_winemaker`), Iron's Spells Merchant Wizards (`irons_wizard`), Ribbits & Guard Ribbits (`ribbit`, `guard_ribbit`), Kobolds (`kobold`), Dwarves (`dwarf`), Goblins (`goblin`), Sea Dwellers (`sea_dweller`), Guard Villagers (`guard_villager`), Villager Recruits (`recruit`), and Villager Workers (`worker`), with sub-role detection (`MobCompatArchetype`) and species-specific role headers and CINEMATIC badges.
+- **Bundled conditional pack (`mobcompat_quests`)**: Ships `76` thematic quests across all 14 families, surrender/non-lethal pacification, rehabilitation/reintegration, redeemed former-outlaw personal quests, and branching kill/spare/redeem storylines (`illager_blood_oath`, `coven_accord`, `song_of_the_marsh`, `mountain_hall_oath`, and the 3-stage `second_chances` rehabilitation arc), plus `4` high-priority faction `VoicePool` files (`greeting`, `cooldown`, `locked`, `no_quests`) including `redeemed` voice lines.
+- **Surrender & Redemption (`0.4.0+`, `surrender_api`)**:
+  - **New objectives**: `mcaquests:surrender_mob` (disarming/subduing hostiles) and `mcaquests:redeem_character` (restoring surrendered outlaws into village residents). Both track canonical character UUIDs, retired native actor UUIDs, and redemption transaction IDs via `MobCompatObjectiveDedupe` so retaliation resets, unarmed spawns, and kill-after-surrender never double-count.
+  - **Non-lethal alternatives & identity continuity**: `kill_entity`, `defend_villager`, and `defend_location` accept non-lethal surrender/redemption resolution when `nonLethalCountsForElimination = true` unless overridden with `"allow_non_lethal": false`. Active quest target UUIDs pointing at a retired native actor automatically remap onto the redeemed villager's canonical UUID.
+  - **Redeemed villager integration**: Redeemed villagers transition cleanly into village life (`isActiveOutlaw() == false`, resident roles/badges, bonus completion reputation via `redeemedVillagerReputationBonus`), do not trigger hostile Illager Parley / Witch's Bargain interceptors, and offer unique quests via `redeemed` / `redeemed_by_player` filters.
+  - **Branching outcomes**: Multi-path quest graphs (`OBJECTIVE_COMPLETE` transitions + `PLAYER_CHOICE` decisions + node-specific `outcome_rewards` and `complete_dialogue_key` dialogue) unlock divergent consequences and follow-up quests depending on whether targets are slain, spared, or redeemed.
+- **Survival Illager Parley & Witch's Bargain**:
+  - **Illager Parley** (`enableIllagerParley`): Non-raiding, non-surrendered Pillagers and Illagers hold fire and open quest contracts when approached while wearing/holding an Ominous Banner, carrying Bad Omen, holding MCA: Crime outlaw/wanted status, holding an active Illager quest, holding `mcaquests:illager_pact`, or sneak-offering 4 Emeralds (or 1 Emerald Block). Attacking shatters truces and bars diplomacy for `parleyDurationTicks`.
+  - **Witch's Bargain** (`enableWitchBargain`): Non-raiding, non-surrendered Witches hold fire and negotiate when holding brewing reagents, accompanied by a tamed Cat within 12 blocks, holding an active Witch quest, holding `mcaquests:witch_accord`, or sneaking with a brewing reagent.
+  - **Offer & World Isolation**: Distinct species and active outlaws receive exclusive MobCompat-targeted quests (`speciesExclusiveOffers`), active outlaws suppress default village reputation/project sponsorships/situations/MCA follow forcing, and outlaws + Goblins remain open to wanted players under MCA: Crime.
+- **Datapack & Diagnostics**: Adds `mcaquests:mobcompat_character` (`adapters`, `archetypes`, `actor_types`, `sub_roles`, `standings`, `present`, `redeemed`, `surrender_stages`, `redeemed_by_player`), `surrender_api` / `surrender_events` capabilities, and `/mcaquests compat mobcompat status|probe|inspect`.
+
 ### FTB Quests
 
 When **FTB Quests** is installed (`1.20.1` Forge `2001.4.22`, `1.21.1` NeoForge `2101.1.37+` / `2101.1.41`, `1.20.1` Fabric `1.3.0`):
@@ -108,7 +125,7 @@ Under `[rewards.currency]` in `mcaquests-common.toml`:
 - `VANILLA`: Pays `minecraft:emerald`.
 - `NUMISMATICS`: Pays `numismatics:spur` (or any configured item via `numismaticsCurrencyItem`) when **Create: Numismatics** is loaded.
 - `NUMISMATIC_OVERHAUL`: Pays `numismaticoverhaul:silver_coin` (verified on `4.0.0` / `2.0.1` on `1.21.1` and `1.9.1+` on `1.20.1`) when **Numismatic Overhaul** is loaded. `NumismaticPurseBridge` also reads and debits Numismatic Overhaul's player purse (`bronze_coin`, `silver_coin`, `gold_coin`) cleanly alongside inventory stacks during item deliveries and project coin donations.
-- `CUSTOM`: Pays `customCurrencyItem`.
+- `CUSTOM`: Pays `customCurrencyItem`, with optional per-difficulty overrides via `easyCurrencyItem`, `mediumCurrencyItem`, and `hardCurrencyItem` (blank tiers inherit `customCurrencyItem`).
 - If the chosen mod or item is missing, `currencyFallback` lets you choose between paying `EMERALDS` or disabling currency payouts (`DISABLE`).
 
 ### Runecraft RPG Ecosystem & Future `contract_only` SPIs (`2.0.0`)

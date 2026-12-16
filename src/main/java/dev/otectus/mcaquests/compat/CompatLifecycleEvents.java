@@ -31,11 +31,13 @@ public final class CompatLifecycleEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onAddReloadListener(AddReloadListenerEvent event) {
+        dev.otectus.mcaquests.quest.reward.CurrencyProvider.resetCache();
         CompatRegistry.get().reprobeAll("reload", event.getRegistryAccess());
     }
 
     @SubscribeEvent
     public static void onServerAboutToStart(ServerAboutToStartEvent event) {
+        dev.otectus.mcaquests.quest.reward.CurrencyProvider.resetCache();
         CompatRegistry.get().reprobeAll("server_start", null);
     }
 
@@ -103,5 +105,6 @@ public final class CompatLifecycleEvents {
     public static void onServerStopping(ServerStoppingEvent event) {
         TownsteadBridge.Holder.get().invalidateDataCaches();
         TownsteadFeatureAvailability.clear();
+        dev.otectus.mcaquests.quest.reward.CurrencyProvider.resetCache();
     }
 }

@@ -110,10 +110,12 @@ class FtbqCompleteQuestObjectiveTest {
         assertEquals(1, contents.getArgs().length);
         Object arg = contents.getArgs()[0];
         assertTrue(arg instanceof Component, "fallback arg must be a Component");
-        assertTrue(((Component) arg).getContents() instanceof PlainTextContents.LiteralContents);
-        String fallbackText = ((PlainTextContents.LiteralContents) ((Component) arg).getContents()).text();
-        assertTrue(fallbackText.contains(HEX), "fallback line must name the hex id");
-        assertTrue(fallbackText.toLowerCase().contains("linked ftb quest"), "fallback line must say what it is");
+        assertTrue(((Component) arg).getContents() instanceof TranslatableContents,
+                "fallback line must be translatable");
+        TranslatableContents fallback = (TranslatableContents) ((Component) arg).getContents();
+        assertEquals("mcaquests.objective.ftbq.fallback", fallback.getKey());
+        assertEquals(1, fallback.getArgs().length);
+        assertEquals(HEX, String.valueOf(fallback.getArgs()[0]), "fallback line must name the hex id");
     }
 
     @Test

@@ -1,0 +1,98 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/redeemed/outlaw_old_comrade",
+  "weight": 4,
+  "category": "combat",
+  "difficulty": "hard",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 72000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_outlaw_old_comrade.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_outlaw_old_comrade.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_outlaw_old_comrade.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_outlaw_old_comrade.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_outlaw_old_comrade.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_outlaw_old_comrade.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_outlaw_old_comrade.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:redeem_character",
+      "target": {
+        "tag": "minecraft:raiders"
+      },
+      "archetypes": [
+        "pillager",
+        "illager_warrior",
+        "illager_caster",
+        "illager_artificer",
+        "witch"
+      ],
+      "count": 1
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 85
+    },
+    {
+      "type": "mcaquests:village_reputation",
+      "amount": 10
+    },
+    {
+      "type": "mcaquests:hearts",
+      "amount": 20
+    },
+    {
+      "type": "mcaquests:currency"
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "surrender_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "pillager",
+          "illager_warrior",
+          "illager_caster",
+          "illager_artificer",
+          "witch"
+        ],
+        "redeemed": true
+      }
+    ]
+  }
+}

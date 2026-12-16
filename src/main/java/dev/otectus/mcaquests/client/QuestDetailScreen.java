@@ -8,19 +8,24 @@ import dev.otectus.mcaquests.client.gui.GuiTextures;
 import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
 import dev.otectus.mcaquests.client.map.ClientMapWaypointRegistry;
 import dev.otectus.mcaquests.network.C2SRequestWorldAffairsPacket;
 import dev.otectus.mcaquests.network.C2SSelectQuestChoicePacket;
 import dev.otectus.mcaquests.network.GuideDetailRequestC2SPacket;
 import dev.otectus.mcaquests.network.ProjectScopeRequestC2SPacket;
 import dev.otectus.mcaquests.network.QuestAreaRequestC2SPacket;
-import dev.otectus.mcaquests.network.QuestNetwork;
 import dev.otectus.mcaquests.network.QuestTrackC2SPacket;
 import dev.otectus.mcaquests.network.S2CSyncWorldAffairsPacket.ChoiceEntry;
 import dev.otectus.mcaquests.quest.guidance.GuidanceKind;
 import dev.otectus.mcaquests.quest.guidance.GuidanceMode;
 import dev.otectus.mcaquests.quest.guidance.GuideDetail;
 import dev.otectus.mcaquests.quest.guidance.TaskGuide;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.narration.NarratedElementType;
@@ -65,7 +70,8 @@ public class QuestDetailScreen extends McaQuestsScreen {
 
     /** One drawn line of the page. */
     private record Row(Component text, int indent, int colour, int contentY, int height,
-                       @Nullable GuiTextures.Sprite icon, int barCurrent, int barMax) {
+                       @Nullable GuiTextures.Sprite icon, @Nullable CinematicTextures.Icon cinematicIcon,
+                       int barCurrent, int barMax, boolean sectionRibbon) {
     }
 
     private final List<Row> rows = new ArrayList<>();
@@ -88,7 +94,7 @@ public class QuestDetailScreen extends McaQuestsScreen {
 
     @Override
     public void onClose() {
-        net.neoforged.neoforge.network.PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(""));
+        PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(""));
         if (parent != null && this.minecraft != null) {
             this.minecraft.setScreen(parent);
             return;
@@ -109,8 +115,8 @@ public class QuestDetailScreen extends McaQuestsScreen {
     protected void init() {
         super.init();
         if (ticks == 0) {
-            net.neoforged.neoforge.network.PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(instanceKey));
-            net.neoforged.neoforge.network.PacketDistributor.sendToServer(new C2SRequestWorldAffairsPacket());
+            PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(instanceKey));
+            PacketDistributor.sendToServer(new C2SRequestWorldAffairsPacket());
         }
         shownDetail = ClientGuidanceData.detail(instanceKey).orElse(null);
         shownTask = task().orElse(null);
@@ -124,15 +130,29 @@ public class QuestDetailScreen extends McaQuestsScreen {
             build(shownTask, shownDetail);
         }
         view.setContentHeight(cursor + PAD);
-        addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
-                .bounds(centerX() - 50, footerButtonY(), 100, 20)
-                .build());
+        if (GuiTheme.isCinematic()) {
+            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+                    .variant(CinematicButton.Variant.SECONDARY_BRONZE)
+                    .icon(CinematicTextures.Icon.CROSS)
+                    .bounds(centerX() - 52, footerButtonY(), 104, 20)
+                    .build());
+        } else {
+            addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+                    .bounds(centerX() - 50, footerButtonY(), 100, 20)
+                    .build());
+        }
+    }
+
+    @Override
+    protected CinematicTextures.Icon titlePlaqueIcon() {
+        return CinematicTextures.Icon.SCROLL_CREST;
     }
 
     // ------------------------------------------------------------------------------- page content
 
     private void build(TaskGuide task, @Nullable GuideDetail detail) {
-        text(task.title(), 0, Palette.TITLE);
+        boolean cinematic = GuiTheme.isCinematic();
+        text(task.title(), 0, uiTitleColor());
         text(Component.translatable("mcaquests.detail.status", task.verb().label(), task.execution().label()),
                 0, statusColour(task.execution()));
         gap(3);
@@ -140,25 +160,28 @@ public class QuestDetailScreen extends McaQuestsScreen {
         gap(4);
 
         heading("mcaquests.detail.section.next");
-        text(task.action(), 4, Palette.TEXT);
-        task.reason().ifPresent(reason -> text(reason, 4, Palette.CONTEXT));
+        text(task.action(), 4, uiTextColor());
+        task.reason().ifPresent(reason -> text(reason, 4, uiContextColor()));
         if (task.required() > 0) {
             bar(progressText(task.current(), task.required(), task.unit().label(), task.progressKind().label()),
                     4, task.current(), task.required());
         }
-        task.detail().ifPresent(line -> text(line, 4, Palette.WARNING));
-        destination(task).ifPresent(line -> text(line, 4, Palette.DIRECTION));
-        text(Component.translatable("mcaquests.detail.location", task.location().label()), 4, Palette.SUBTITLE);
-        task.after().ifPresent(line -> text(line, 4, Palette.CONTEXT));
+        int warnCol = cinematic ? CinematicPalette.PARCHMENT_WARNING : Palette.WARNING;
+        int dirCol = cinematic ? CinematicPalette.PARCHMENT_INFO : Palette.DIRECTION;
+        int objCol = cinematic ? CinematicPalette.PARCHMENT_INK : Palette.OBJECTIVE;
+        task.detail().ifPresent(line -> text(line, 4, warnCol));
+        destination(task).ifPresent(line -> text(line, 4, dirCol));
+        text(Component.translatable("mcaquests.detail.location", task.location().label()), 4, uiSubtitleColor());
+        task.after().ifPresent(line -> text(line, 4, uiContextColor()));
 
         if (detail == null) {
             gap(4);
-            text(Component.translatable("mcaquests.detail.loading"), 0, Palette.EMPTY);
+            text(Component.translatable("mcaquests.detail.loading"), 0, uiEmptyColor());
         } else {
             if (!detail.notes().isEmpty()) {
                 gap(4);
                 heading("mcaquests.detail.section.notes");
-                detail.notes().forEach(note -> text(note, 4, Palette.WARNING));
+                detail.notes().forEach(note -> text(note, 4, warnCol));
             }
             if (!detail.objectives().isEmpty()) {
                 gap(4);
@@ -170,38 +193,54 @@ public class QuestDetailScreen extends McaQuestsScreen {
             if (!detail.recent().isEmpty()) {
                 gap(4);
                 heading("mcaquests.detail.section.recent");
-                detail.recent().forEach(line -> text(line, 4, Palette.OBJECTIVE));
+                detail.recent().forEach(line -> text(line, 4, objCol));
             }
         }
         if (!shownChoices.isEmpty()) {
             gap(4);
             heading("mcaquests.detail.section.decisions");
             for (ChoiceEntry choice : shownChoices) {
-                McaButton choiceBtn = McaButton.create(choice.label(),
-                                b -> net.neoforged.neoforge.network.PacketDistributor.sendToServer(
-                                        new C2SSelectQuestChoicePacket(instanceKey, choice.choiceId())))
-                        .style(McaButton.Style.COMPACT)
-                        .bounds(contentLeft() + PAD + 4, view.screenY(cursor), Math.max(80, wrapWidth() - 12), BUTTON_H)
-                        .tooltip(!choice.available() && !choice.unavailableReason().getString().isEmpty()
-                                ? choice.unavailableReason() : choice.tooltip())
-                        .build();
-                choiceBtn.active = choice.available();
-                addScrolledWidget(choiceBtn, cursor, BUTTON_H);
-                cursor += BUTTON_H + 2;
+                int bw = Math.max(80, wrapWidth() - 12);
+                int bh = cinematic ? 18 : BUTTON_H;
+                if (cinematic) {
+                    CinematicButton choiceBtn = CinematicButton.create(choice.label(),
+                                    b -> PacketDistributor.sendToServer(
+                                            new C2SSelectQuestChoicePacket(instanceKey, choice.choiceId())))
+                            .variant(CinematicButton.Variant.PRIMARY_CYAN)
+                            .icon(CinematicTextures.Icon.BRANCH_FORK)
+                            .active(choice.available())
+                            .bounds(contentLeft() + PAD + 4, view.screenY(cursor), bw, bh)
+                            .tooltip(!choice.available() && !choice.unavailableReason().getString().isEmpty()
+                                    ? choice.unavailableReason() : choice.tooltip())
+                            .build();
+                    addScrolledWidget(choiceBtn, cursor, bh);
+                } else {
+                    McaButton choiceBtn = McaButton.create(choice.label(),
+                                    b -> PacketDistributor.sendToServer(
+                                            new C2SSelectQuestChoicePacket(instanceKey, choice.choiceId())))
+                            .style(McaButton.Style.COMPACT)
+                            .bounds(contentLeft() + PAD + 4, view.screenY(cursor), bw, bh)
+                            .tooltip(!choice.available() && !choice.unavailableReason().getString().isEmpty()
+                                    ? choice.unavailableReason() : choice.tooltip())
+                            .build();
+                    choiceBtn.active = choice.available();
+                    addScrolledWidget(choiceBtn, cursor, bh);
+                }
+                cursor += bh + 3;
                 if (!choice.tooltip().getString().isEmpty()) {
-                    text(choice.tooltip(), 8, Palette.CONTEXT);
+                    text(choice.tooltip(), 8, uiContextColor());
                 }
                 if (!choice.available() && !choice.unavailableReason().getString().isEmpty()) {
-                    text(choice.unavailableReason(), 8, Palette.WARNING);
+                    text(choice.unavailableReason(), 8, warnCol);
                 }
             }
         }
         gap(4);
         heading("mcaquests.detail.section.trouble");
-        troubleshooting(task).forEach(line -> text(line, 4, Palette.OBJECTIVE));
+        troubleshooting(task).forEach(line -> text(line, 4, objCol));
         gap(4);
         heading("mcaquests.detail.section.help");
-        text(Component.translatable("mcaquests.detail.help.ask"), 4, Palette.OBJECTIVE);
+        text(Component.translatable("mcaquests.detail.help.ask"), 4, objCol);
     }
 
     private void actionButtons(TaskGuide task) {
@@ -216,7 +255,7 @@ public class QuestDetailScreen extends McaQuestsScreen {
                         : "mcaquests.detail.tooltip.follow"),
                 () -> {
                     if (focused) {
-                        net.neoforged.neoforge.network.PacketDistributor.sendToServer(QuestTrackC2SPacket.auto());
+                        PacketDistributor.sendToServer(QuestTrackC2SPacket.auto());
                     } else {
                         follow(task, "");
                     }
@@ -248,7 +287,7 @@ public class QuestDetailScreen extends McaQuestsScreen {
                     if (ActionLensClient.toggled()) {
                         // Straight back to the world, where there is something to look at.
                         this.minecraft.setScreen(null);
-                        net.neoforged.neoforge.network.PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(""));
+                        PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(""));
                     } else {
                         rebuildWidgets();
                     }
@@ -258,21 +297,32 @@ public class QuestDetailScreen extends McaQuestsScreen {
 
     /** Adds one button of the action row, wrapping to a new row when the page is too narrow for it. */
     private int button(int x, int y, Component label, Component tooltip, Runnable action) {
-        int width = this.font.width(label) + 12;
+        int width = this.font.width(label) + 14;
+        int bh = GuiTheme.isCinematic() ? 16 : BUTTON_H;
         if (x + width > contentRight() - PAD && x > contentLeft() + PAD) {
-            cursor += BUTTON_H + 2;
+            cursor += bh + 3;
             x = contentLeft() + PAD;
         }
-        McaButton widget = McaButton.create(label, b -> action.run())
-                .style(McaButton.Style.COMPACT)
-                .bounds(x, view.screenY(cursor), width, BUTTON_H)
-                .tooltip(tooltip)
-                .build();
-        addScrolledWidget(widget, cursor, BUTTON_H);
+        if (GuiTheme.isCinematic()) {
+            CinematicButton widget = CinematicButton.create(label, b -> action.run())
+                    .variant(CinematicButton.Variant.COMPACT_CHIP)
+                    .bounds(x, view.screenY(cursor), width, bh)
+                    .tooltip(tooltip)
+                    .build();
+            addScrolledWidget(widget, cursor, bh);
+        } else {
+            McaButton widget = McaButton.create(label, b -> action.run())
+                    .style(McaButton.Style.COMPACT)
+                    .bounds(x, view.screenY(cursor), width, bh)
+                    .tooltip(tooltip)
+                    .build();
+            addScrolledWidget(widget, cursor, bh);
+        }
         return x + width + 3;
     }
 
     private void objective(TaskGuide task, ObjectiveGuide guide) {
+        boolean cinematic = GuiTheme.isCinematic();
         gap(2);
         GuiTextures.Sprite icon = switch (guide.execution()) {
             case COMPLETE -> GuiTextures.ICON_OBJ_DONE;
@@ -280,38 +330,57 @@ public class QuestDetailScreen extends McaQuestsScreen {
             case LOST -> GuiTextures.ICON_OBJ_FAILED;
             default -> GuiTextures.ICON_OBJ_PENDING;
         };
+        CinematicTextures.Icon cinIcon = switch (guide.execution()) {
+            case COMPLETE -> CinematicTextures.Icon.BOX_CHECKED;
+            case UNAVAILABLE, PAUSED -> CinematicTextures.Icon.PAUSED;
+            case LOST -> CinematicTextures.Icon.BOX_FAILED;
+            default -> CinematicTextures.Icon.BOX_EMPTY;
+        };
         boolean current = guide.key().equals(task.objectiveKey());
         MutableComponent summary = Component.empty().append(guide.summary());
         if (current) {
             summary.append(Component.literal("  ")).append(Component.translatable("mcaquests.detail.current"));
         }
         int rowY = cursor;
-        row(summary, 12, guide.complete() ? Palette.READY : Palette.TEXT, icon, 0, 0);
+        int doneCol = cinematic ? CinematicPalette.PARCHMENT_READY : Palette.READY;
+        row(summary, 14, guide.complete() ? doneCol : uiTextColor(), icon, cinIcon, 0, 0, false);
         if (!guide.complete() && !guide.key().isEmpty()) {
             Component label = Component.translatable("mcaquests.detail.button.follow_objective");
-            int width = this.font.width(label) + 10;
-            McaButton follow = McaButton.create(label, b -> follow(task, guide.key()))
-                    .style(McaButton.Style.COMPACT)
-                    .bounds(contentRight() - PAD - width, view.screenY(cursor), width, BUTTON_H)
-                    .tooltip(Component.translatable("mcaquests.detail.tooltip.follow_objective"))
-                    .build();
-            addScrolledWidget(follow, cursor, BUTTON_H);
-            cursor += BUTTON_H + 1;
+            int width = this.font.width(label) + 12;
+            int bh = cinematic ? 16 : BUTTON_H;
+            if (cinematic) {
+                CinematicButton follow = CinematicButton.create(label, b -> follow(task, guide.key()))
+                        .variant(CinematicButton.Variant.PRIMARY_CYAN)
+                        .bounds(contentRight() - PAD - width, view.screenY(cursor), width, bh)
+                        .tooltip(Component.translatable("mcaquests.detail.tooltip.follow_objective"))
+                        .build();
+                addScrolledWidget(follow, cursor, bh);
+            } else {
+                McaButton follow = McaButton.create(label, b -> follow(task, guide.key()))
+                        .style(McaButton.Style.COMPACT)
+                        .bounds(contentRight() - PAD - width, view.screenY(cursor), width, bh)
+                        .tooltip(Component.translatable("mcaquests.detail.tooltip.follow_objective"))
+                        .build();
+                addScrolledWidget(follow, cursor, bh);
+            }
+            cursor += bh + 2;
         }
         if (guide.counted()) {
             bar(progressText(guide.current(), guide.required(), guide.unit().label(), guide.kind().label()),
-                    12, guide.current(), guide.required());
+                    14, guide.current(), guide.required());
         }
         if (guide.complete()) {
             return;
         }
-        text(guide.instruction(), 12, Palette.OBJECTIVE);
-        guide.blockers().forEach(line -> text(line, 12, Palette.WARNING));
+        int objCol = cinematic ? CinematicPalette.PARCHMENT_INK : Palette.OBJECTIVE;
+        int warnCol = cinematic ? CinematicPalette.PARCHMENT_WARNING : Palette.WARNING;
+        text(guide.instruction(), 14, objCol);
+        guide.blockers().forEach(line -> text(line, 14, warnCol));
         labelled("mcaquests.detail.label.supplies", guide.supplies());
         labelled("mcaquests.detail.label.people", guide.people());
         labelled("mcaquests.detail.label.counts", guide.counts());
         labelled("mcaquests.detail.label.hints", guide.hints());
-        guide.after().ifPresent(line -> text(line, 12, Palette.CONTEXT));
+        guide.after().ifPresent(line -> text(line, 14, uiContextColor()));
         if (rowY == cursor) {
             gap(1);
         }
@@ -321,8 +390,9 @@ public class QuestDetailScreen extends McaQuestsScreen {
         if (lines.isEmpty()) {
             return;
         }
-        text(Component.translatable(key), 12, Palette.SUBTITLE);
-        lines.forEach(line -> text(line, 18, Palette.OBJECTIVE));
+        int objCol = GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_INK : Palette.OBJECTIVE;
+        text(Component.translatable(key), 14, uiSubtitleColor());
+        lines.forEach(line -> text(line, 20, objCol));
     }
 
     private static Component progressText(int current, int required, Component unit, Component kind) {
@@ -382,6 +452,14 @@ public class QuestDetailScreen extends McaQuestsScreen {
     }
 
     private static int statusColour(ExecutionStatus status) {
+        if (GuiTheme.isCinematic()) {
+            return switch (status) {
+                case COMPLETE -> CinematicPalette.PARCHMENT_READY;
+                case BLOCKED, WAITING, UNAVAILABLE, PAUSED -> CinematicPalette.PARCHMENT_WARNING;
+                case LOST -> CinematicPalette.PARCHMENT_URGENT;
+                default -> CinematicPalette.PARCHMENT_INK_MUTED;
+            };
+        }
         return switch (status) {
             case COMPLETE -> Palette.READY;
             case BLOCKED, WAITING, UNAVAILABLE, PAUSED -> Palette.WARNING;
@@ -391,7 +469,7 @@ public class QuestDetailScreen extends McaQuestsScreen {
     }
 
     private void follow(TaskGuide task, String objectiveKey) {
-        net.neoforged.neoforge.network.PacketDistributor.sendToServer(task.kind() == TaskGuide.Kind.PROJECT
+        PacketDistributor.sendToServer(task.kind() == TaskGuide.Kind.PROJECT
                 ? QuestTrackC2SPacket.project(task.instanceKey(), objectiveKey)
                 : QuestTrackC2SPacket.objective(task.villagerUuid(), task.id(), objectiveKey));
     }
@@ -399,37 +477,44 @@ public class QuestDetailScreen extends McaQuestsScreen {
     private void showArea(TaskGuide task) {
         if (task.kind() == TaskGuide.Kind.PROJECT) {
             BuildAreaClient.expect(null);
-            net.neoforged.neoforge.network.PacketDistributor.sendToServer(new ProjectScopeRequestC2SPacket(task.instanceKey()));
+            PacketDistributor.sendToServer(new ProjectScopeRequestC2SPacket(task.instanceKey()));
         } else {
             BuildAreaClient.expect(BuildAreaClient.questKey(task.villagerUuid(), task.id()));
-            net.neoforged.neoforge.network.PacketDistributor.sendToServer(new QuestAreaRequestC2SPacket(task.villagerUuid(), task.id()));
+            PacketDistributor.sendToServer(new QuestAreaRequestC2SPacket(task.villagerUuid(), task.id()));
         }
         this.minecraft.setScreen(null);
-        net.neoforged.neoforge.network.PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(""));
+        PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(""));
     }
 
     // ------------------------------------------------------------------------------- row helpers
 
     private void heading(String key) {
-        row(Component.translatable(key), 0, Palette.HEADING, null, 0, 0);
+        if (GuiTheme.isCinematic()) {
+            rows.add(new Row(Component.translatable(key), 0, uiHeadingColor(), cursor, 16, null,
+                    CinematicTextures.Icon.OBJECTIVES, 0, 0, true));
+            cursor += 17;
+            return;
+        }
+        row(Component.translatable(key), 0, Palette.HEADING, null, null, 0, 0, false);
     }
 
     private void text(Component line, int indent, int colour) {
         if (line.getString().isEmpty()) {
             return;
         }
-        row(line, indent, colour, null, 0, 0);
+        row(line, indent, colour, null, null, 0, 0, false);
     }
 
     private void bar(Component line, int indent, int current, int max) {
-        row(line, indent, Palette.OBJECTIVE, null, current, Math.max(1, max));
+        row(line, indent, GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_INK : Palette.OBJECTIVE,
+                null, null, current, Math.max(1, max), false);
     }
 
-    private void row(Component line, int indent, int colour, @Nullable GuiTextures.Sprite icon, int barCurrent,
-                     int barMax) {
-        int height = CardText.height(this.font, line, wrapWidth() - indent)
+    private void row(Component line, int indent, int colour, @Nullable GuiTextures.Sprite icon,
+                     @Nullable CinematicTextures.Icon cinIcon, int barCurrent, int barMax, boolean ribbon) {
+        int height = CardText.height(this.font, line, Math.max(20, wrapWidth() - indent))
                 + (barMax > 0 ? Panel.barHeight() + 2 : 0);
-        rows.add(new Row(line, indent, colour, cursor, height, icon, barCurrent, barMax));
+        rows.add(new Row(line, indent, colour, cursor, height, icon, cinIcon, barCurrent, barMax, ribbon));
         cursor += height;
     }
 
@@ -441,9 +526,10 @@ public class QuestDetailScreen extends McaQuestsScreen {
 
     @Override
     public void tick() {
+        super.tick();
         ticks++;
         if (ticks % RENEW_TICKS == 0) {
-            net.neoforged.neoforge.network.PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(instanceKey));
+            PacketDistributor.sendToServer(new GuideDetailRequestC2SPacket(instanceKey));
         }
         GuideDetail detail = ClientGuidanceData.detail(instanceKey).orElse(null);
         TaskGuide current = task().orElse(null);
@@ -500,14 +586,14 @@ public class QuestDetailScreen extends McaQuestsScreen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // The background pass, then everything this screen draws behind its widgets, as the port's
-        // other screens do: Screen.render calls it once a frame before drawing the widgets.
         super.renderBackground(graphics, mouseX, mouseY, partialTick);
         renderPanel(graphics);
         if (shownTask == null) {
             renderEmptyState(graphics, Component.translatable("mcaquests.detail.gone"));
             return;
         }
+        boolean cinematic = GuiTheme.isCinematic();
+        float alpha = cinematicAlpha(partialTick);
         beginContentClip(graphics);
         int left = contentLeft() + PAD;
         for (Row row : rows) {
@@ -515,15 +601,29 @@ public class QuestDetailScreen extends McaQuestsScreen {
             if (y + row.height() < wellTop() || y > wellBottom()) {
                 continue;
             }
-            if (row.icon() != null) {
+            if (cinematic && row.sectionRibbon()) {
+                CinematicPrimitives.drawSectionRibbon(graphics, this.font, left, y, wrapWidth(),
+                        row.cinematicIcon(), row.text(), alpha);
+                continue;
+            }
+            if (cinematic && row.cinematicIcon() != null) {
+                CinematicNineSlice.blitIcon(graphics, row.cinematicIcon(), left + 1, y, 10, alpha);
+            } else if (row.icon() != null) {
                 Panel.iconScaled(graphics, row.icon(), left + ObjectiveGlyphs.GLYPH_X, y + ObjectiveGlyphs.GLYPH_Y,
                         ObjectiveGlyphs.GLYPH_SCALE);
             }
             int below = CardText.draw(graphics, this.font, row.text(), left + row.indent(), y,
-                    wrapWidth() - row.indent(), row.colour());
+                    Math.max(20, wrapWidth() - row.indent()), row.colour());
             if (row.barMax() > 0) {
-                Panel.bar(graphics, left + row.indent(), below, Math.max(20, wrapWidth() - row.indent() - 8),
-                        row.barCurrent(), row.barMax(), GuiTextures.BAR_GREEN);
+                if (cinematic) {
+                    CinematicPrimitives.drawProgressBar(graphics, left + row.indent(), below,
+                            Math.max(20, wrapWidth() - row.indent() - 8),
+                            row.barCurrent(), row.barMax(), CinematicTextures.BAR_EMERALD, alpha);
+                } else {
+                    Panel.bar(graphics, left + row.indent(), below,
+                            Math.max(20, wrapWidth() - row.indent() - 8),
+                            row.barCurrent(), row.barMax(), GuiTextures.BAR_GREEN);
+                }
             }
         }
         endContentClip(graphics);
@@ -532,8 +632,6 @@ public class QuestDetailScreen extends McaQuestsScreen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Scrolled widgets must be moved onto their rows before super.render draws them; the panel
-        // and the content go in renderBackground above, which super.render calls first.
         if (shownTask != null) {
             applyScrolledVisibility();
         }

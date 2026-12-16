@@ -1,5 +1,6 @@
 package dev.otectus.mcaquests.quest.objective;
 
+import dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge;
 import dev.otectus.mcaquests.data.StrictCodecs;
 
 import com.mojang.serialization.Codec;
@@ -18,8 +19,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.LivingEntity;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Defeat a number of hostile threats near a villager (the giver by default). Credited on
@@ -28,14 +31,25 @@ import java.util.Optional;
  * counts for a short grace window, measured from where they were last seen — see {@link #onKill}.
  */
 public record DefendVillagerObjective(VillagerTarget villager, EntityTarget threat,
-                                      int radius, int count) implements QuestObjective, VillagerTargeted {
+                                      int radius, int count,
+                                      Optional<Boolean> allowNonLethal) implements QuestObjective, VillagerTargeted {
+
+    public DefendVillagerObjective(VillagerTarget villager, EntityTarget threat, int radius, int count) {
+        this(villager, threat, radius, count, Optional.empty());
+    }
 
     public static final MapCodec<DefendVillagerObjective> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             StrictCodecs.strictOptional(VillagerTarget.CODEC, "villager", VillagerTarget.SELF).forGetter(DefendVillagerObjective::villager),
             EntityTarget.MAP_CODEC.fieldOf("threat").forGetter(DefendVillagerObjective::threat),
             StrictCodecs.strictOptional(Codec.intRange(1, 64), "radius", 16).forGetter(DefendVillagerObjective::radius),
-            StrictCodecs.strictOptional(ExtraCodecs.POSITIVE_INT, "count", 5).forGetter(DefendVillagerObjective::count)
+            StrictCodecs.strictOptional(ExtraCodecs.POSITIVE_INT, "count", 5).forGetter(DefendVillagerObjective::count),
+            StrictCodecs.strictOptional(Codec.BOOL, "allow_non_lethal").forGetter(DefendVillagerObjective::allowNonLethal)
     ).apply(instance, DefendVillagerObjective::new));
+
+    /** Whether surrender/redemption near the defended villager satisfies this objective. */
+    public boolean acceptsNonLethal() {
+        return allowNonLethal.orElseGet(MobCompatBridge::nonLethalCountsForEliminationEnabled);
+    }
 
     /**
      * How long a kill still counts after the defended villager stopped resolving, in ticks (10 seconds).
@@ -145,20 +159,51 @@ public record DefendVillagerObjective(VillagerTarget villager, EntityTarget thre
      */
     public void onKill(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                        LivingEntity dead, ServerLevel level) {
-        if (progress.count() >= count || !ObjectiveSupport.isHostile(dead) || !threat.matches(dead)) {
-            return;
+        onResolution(player, active, progress, dead, level, null, null, "kill");
+    }
+
+    /** Credits one non-lethal surrender or redemption near the defended villager. */
+    public boolean onNonLethal(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+                               LivingEntity foe, @Nullable UUID canonicalUuid, @Nullable UUID actorUuid,
+                               String resolutionKind, ServerLevel level) {
+        if (!acceptsNonLethal()) {
+            return false;
         }
+        return onResolution(player, active, progress, foe, level, canonicalUuid, actorUuid, resolutionKind);
+    }
+
+    private boolean onResolution(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+                                 LivingEntity foe, ServerLevel level,
+                                 @Nullable UUID canonicalUuid, @Nullable UUID actorUuid, String resolutionKind) {
+        if (progress.count() >= count || !ObjectiveSupport.isHostile(foe) || !threat.matches(foe)) {
+            return false;
+        }
+        boolean inRange = false;
         Optional<LivingEntity> defended = ObjectiveSupport.resolveLocked(villager, player, active, progress, level);
         if (defended.isPresent()) {
             rememberSeen(progress, defended.get(), level);
-            if (ObjectiveSupport.withinRadius(dead, defended.get(), radius)) {
-                progress.add(1);
+            inRange = ObjectiveSupport.withinRadius(foe, defended.get(), radius);
+        } else if (nearLastSeen(progress, foe, level)) {
+            inRange = true;
+        }
+        if (!inRange) {
+            return false;
+        }
+        boolean isMobCompat = canonicalUuid != null || actorUuid != null
+                || MobCompatBridge.isCharacterActor(foe)
+                || MobCompatBridge.isSurrenderedOrRetaliating(foe);
+        if (isMobCompat) {
+            UUID resolvedCanonical = canonicalUuid != null
+                    ? canonicalUuid
+                    : MobCompatBridge.resolvePersistentVillagerUuid(foe);
+            UUID resolvedActor = actorUuid != null ? actorUuid : foe.getUUID();
+            if (!MobCompatObjectiveDedupe.tryClaim(progress, resolvedCanonical, resolvedActor, null)) {
+                return false;
             }
-            return;
         }
-        if (nearLastSeen(progress, dead, level)) {
-            progress.add(1);
-        }
+        progress.add(1);
+        MobCompatObjectiveDedupe.recordResolution(progress, resolutionKind);
+        return true;
     }
 
     /** Records where and when the defended villager last resolved, for the grace window above. */

@@ -87,6 +87,20 @@ public final class CircumstanceManager {
                     return externalReason;
                 }
             }
+            // Quiet-day & preventative mitigation guard: never reopen shortages mitigated by permanent repairs,
+            // and never manufacture crises when settlement stores & safety are healthy.
+            String settlementKey = spec.dimension() + "|" + villageId;
+            var ledger = dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.get(server);
+            if (ledger.isMitigated(settlementKey, spec.typeId().getPath())
+                    || ledger.isMitigated(settlementKey, spec.category().serializedName())) {
+                return Optional.of("preventative_mitigation_active:" + settlementKey);
+            }
+            if (spec.category() == CircumstanceCategory.FOOD_SUPPLY) {
+                OptionalInt food = McaCompat.getVillageFoodCount(level, villageId);
+                if (food.isPresent() && food.getAsInt() >= 24) {
+                    return Optional.of("quiet_day_healthy_reserves:" + food.getAsInt());
+                }
+            }
             return Optional.empty();
         });
     }

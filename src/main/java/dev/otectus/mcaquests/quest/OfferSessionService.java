@@ -91,6 +91,18 @@ public final class OfferSessionService {
      * so the answer is the same on the next open.
      */
     public static List<Offer> currentOffers(ServerPlayer player, Entity villager, PlayerQuestData data) {
+        return currentOffers(player, villager, data, null);
+    }
+
+    /** Same native offer session, restricted to an authorized caller's bounded commission catalogue. */
+    public static List<Offer> currentOffers(ServerPlayer player, Entity villager, PlayerQuestData data,
+                                            @javax.annotation.Nullable Set<ResourceLocation> allowedQuestIds) {
+        return currentOffers(player, villager, data, allowedQuestIds, null);
+    }
+
+    /** Institutional menu session carrying the opaque owner binding through the eventual accept click. */
+    public static List<Offer> currentOffers(ServerPlayer player, Entity villager, PlayerQuestData data,
+                                            Set<ResourceLocation> allowedQuestIds, String binding) {
         ServerLevel level = (ServerLevel) player.level();
         long now = level.getGameTime();
         int refreshTicks = McaQuestsConfig.COMMON.offerRefreshTicks.get();
@@ -105,8 +117,9 @@ public final class OfferSessionService {
                 ? null : VillagerProfessionsData.get(level.getServer()).entryOf(villagerUuid).orElse(null);
         reconcileSessionProfession(session, pass.profession(), ledgerEntry, now, pass.matching(),
                 QuestDefinitions::resolve);
-        if (session.isStale(now, refreshTicks, QuestRegistry.generation())) {
-            redraw(pass, session, now, refreshTicks);
+        if (!session.scopeMatches(allowedQuestIds, binding)
+                || session.isStale(now, refreshTicks, QuestRegistry.generation())) {
+            redraw(pass, session, now, refreshTicks, allowedQuestIds, binding);
         } else {
             revalidate(pass, session, now);
         }
@@ -216,19 +229,30 @@ public final class OfferSessionService {
     // ---------------------------------------------------------------- drawing
 
     private static void redraw(OfferFilters.Pass pass, OfferSession session, long now, int refreshTicks) {
+        redraw(pass, session, now, refreshTicks, null);
+    }
+
+    private static void redraw(OfferFilters.Pass pass, OfferSession session, long now, int refreshTicks,
+                               @javax.annotation.Nullable Set<ResourceLocation> allowedQuestIds) {
+        redraw(pass, session, now, refreshTicks, allowedQuestIds, null);
+    }
+
+    private static void redraw(OfferFilters.Pass pass, OfferSession session, long now, int refreshTicks,
+                               @javax.annotation.Nullable Set<ResourceLocation> allowedQuestIds,
+                               @javax.annotation.Nullable String binding) {
         // OfferSession#redraw drops the refusals that were only meant to last as long as the old set --
         // turning something down is meant to last until the villager has something new to say, not to ban
         // it. A refusal given an explicit declineCooldownTicks is about the clock rather than about this
         // menu, so it survives.
         long epoch = refreshTicks <= 0 ? 0L : now / refreshTicks;
         long seed = offerSeed(pass.player(), session.villagerUuid(), epoch);
-        List<QuestDefinition> pool = offerablePool(pass, session, now);
+        List<QuestDefinition> pool = offerablePool(pass, session, now, allowedQuestIds, binding);
         List<QuestDefinition> chosen = QuestManager.selectOffers(pass, pool, seed);
         List<OfferSession.Slot> slots = new ArrayList<>();
         for (QuestDefinition def : chosen) {
             freeze(pass, def).ifPresent(slots::add);
         }
-        session.redraw(slots, now, QuestRegistry.generation(), seed);
+        session.redraw(slots, now, QuestRegistry.generation(), seed, allowedQuestIds, binding);
     }
 
     /**
@@ -287,9 +311,24 @@ public final class OfferSessionService {
     /** One replacement slot, drawn from what is left after the current slots and the refusals. */
     private static Optional<OfferSession.Slot> drawOne(OfferFilters.Pass pass, OfferSession session, long now) {
         Set<ResourceLocation> taken = new HashSet<>();
-        session.slots().forEach(slot -> taken.add(slot.questId()));
+        Set<String> usedGroups = new HashSet<>();
+        int existingSituations = 0;
+        for (OfferSession.Slot slot : session.slots()) {
+            taken.add(slot.questId());
+            if (dev.otectus.mcaquests.quest.situation.SituationIds.isSyntheticId(slot.questId())) {
+                existingSituations++;
+            }
+            QuestDefinitions.resolve(slot.questId())
+                    .flatMap(QuestDefinition::offerGroup)
+                    .filter(g -> !g.isEmpty())
+                    .ifPresent(usedGroups::add);
+        }
+        int situationCap = McaQuestsConfig.COMMON.maxSituationOffersPerMenu.get();
+        final int currentSituations = existingSituations;
         List<QuestDefinition> pool = offerablePool(pass, session, now).stream()
                 .filter(def -> !taken.contains(def.id()))
+                .filter(def -> !dev.otectus.mcaquests.quest.situation.SituationIds.isSyntheticId(def.id())
+                        || currentSituations < situationCap)
                 .toList();
         if (pool.isEmpty()) {
             return Optional.empty();
@@ -297,7 +336,7 @@ public final class OfferSessionService {
         // Perturbed by how many slots are filled, so a refusal draws something other than the card that
         // was already sitting next to it, yet the same world state still gives the same replacement.
         long seed = session.seed() + 31L * (session.slots().size() + 1);
-        for (QuestDefinition def : WeightedPicker.pickMany(pool, QuestManager.weightFn(pass), seed, pool.size())) {
+        for (QuestDefinition def : QuestManager.selectReplacementCandidates(pass, pool, usedGroups, seed)) {
             Optional<OfferSession.Slot> frozen = freeze(pass, def);
             if (frozen.isPresent()) {
                 return frozen;
@@ -308,7 +347,24 @@ public final class OfferSessionService {
 
     private static List<QuestDefinition> offerablePool(OfferFilters.Pass pass, OfferSession session, long now) {
         return QuestManager.eligibleOffers(pass).stream()
+                .filter(def -> def.institutionalCommission() == session.institutionalBinding().isPresent())
                 .filter(def -> !session.isDeclined(def.id(), now))
+                .filter(def -> session.allowsInCurrentScope(def.id()))
+                .toList();
+    }
+
+    private static List<QuestDefinition> offerablePool(OfferFilters.Pass pass, OfferSession session, long now,
+                                                       @javax.annotation.Nullable Set<ResourceLocation> allowed) {
+        return offerablePool(pass, session, now, allowed, null);
+    }
+
+    private static List<QuestDefinition> offerablePool(OfferFilters.Pass pass, OfferSession session, long now,
+                                                       @javax.annotation.Nullable Set<ResourceLocation> allowed,
+                                                       @javax.annotation.Nullable String binding) {
+        return QuestManager.eligibleOffers(pass).stream()
+                .filter(def -> def.institutionalCommission() == (binding != null))
+                .filter(def -> !session.isDeclined(def.id(), now))
+                .filter(def -> allowed == null || allowed.contains(def.id()))
                 .toList();
     }
 

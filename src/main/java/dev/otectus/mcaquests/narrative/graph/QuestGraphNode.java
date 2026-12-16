@@ -3,6 +3,8 @@ package dev.otectus.mcaquests.narrative.graph;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.otectus.mcaquests.data.StrictCodecs;
+import dev.otectus.mcaquests.quest.reward.QuestReward;
+import dev.otectus.mcaquests.quest.reward.RewardTypes;
 
 import java.util.List;
 
@@ -21,7 +23,27 @@ public record QuestGraphNode(
         List<BranchTransition> transitions,
         List<ObjectiveSubstitutionRule> substitutions,
         String terminalOutcomeName,
-        List<NarrativeConsequenceSpec> entryConsequences) {
+        List<NarrativeConsequenceSpec> entryConsequences,
+        List<QuestReward> outcomeRewards,
+        String completeDialogueKey) {
+
+    public QuestGraphNode(
+            String nodeId,
+            String titleKey,
+            String summaryKey,
+            String executionModeName,
+            String objectiveModeName,
+            int requiredObjectiveCount,
+            List<Integer> objectiveIndices,
+            List<NarrativeChoice> choices,
+            List<BranchTransition> transitions,
+            List<ObjectiveSubstitutionRule> substitutions,
+            String terminalOutcomeName,
+            List<NarrativeConsequenceSpec> entryConsequences) {
+        this(nodeId, titleKey, summaryKey, executionModeName, objectiveModeName, requiredObjectiveCount,
+                objectiveIndices, choices, transitions, substitutions, terminalOutcomeName, entryConsequences,
+                List.of(), "");
+    }
 
     public static final Codec<QuestGraphNode> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("id").forGetter(QuestGraphNode::nodeId),
@@ -44,7 +66,11 @@ public record QuestGraphNode(
             StrictCodecs.strictOptional(Codec.STRING, "terminal_outcome", "none")
                     .forGetter(QuestGraphNode::terminalOutcomeName),
             StrictCodecs.strictOptional(NarrativeConsequenceSpec.CODEC.listOf(), "consequences", List.of())
-                    .forGetter(QuestGraphNode::entryConsequences)
+                    .forGetter(QuestGraphNode::entryConsequences),
+            StrictCodecs.strictOptional(RewardTypes.CODEC.listOf(), "outcome_rewards", List.of())
+                    .forGetter(QuestGraphNode::outcomeRewards),
+            StrictCodecs.strictOptional(Codec.STRING, "complete_dialogue_key", "")
+                    .forGetter(QuestGraphNode::completeDialogueKey)
     ).apply(instance, QuestGraphNode::new));
 
     public NodeExecutionMode executionMode() {

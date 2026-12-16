@@ -5,8 +5,16 @@ import dev.otectus.mcaquests.client.gui.IconButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
 import dev.otectus.mcaquests.client.gui.Scrollbar;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicGeometry;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicMotion;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicScrollbar;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTabButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -14,6 +22,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
+
+import javax.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +68,11 @@ abstract class McaQuestsScreen extends Screen {
 
     protected final ScrollView view = new ScrollView();
     protected final Scrollbar scrollbar = new Scrollbar();
+    protected final CinematicMotion cinematicMotion = new CinematicMotion();
+    private final CinematicScrollbar cinematicScrollbar = new CinematicScrollbar();
+    private boolean motionStarted;
+    @Nullable
+    private CinematicGeometry.ModalLayout cinematicLayout;
 
     /**
      * The widgets that live inside the scrolled content, each with the content-space y and height it
@@ -81,6 +96,49 @@ abstract class McaQuestsScreen extends Screen {
         super(title);
     }
 
+    protected int preferredModalBodyHeight() {
+        return 0;
+    }
+
+    protected boolean usesDefaultParchmentWell() {
+        return true;
+    }
+
+    @Nullable
+    protected CinematicTextures.Icon titlePlaqueIcon() {
+        return CinematicTextures.Icon.SCROLL_CREST;
+    }
+
+    protected Component displayWindowTitle() {
+        return this.title;
+    }
+
+    protected float cinematicAlpha(float partialTick) {
+        return cinematicMotion.openAlpha(partialTick, GuiTheme.effectiveMotionMode());
+    }
+
+    protected float cinematicAlpha() {
+        return cinematicMotion.openAlpha(1.0F, GuiTheme.effectiveMotionMode());
+    }
+
+    protected List<CinematicPrimitives.KeyHint> keyHints() {
+        List<CinematicPrimitives.KeyHint> hints = new ArrayList<>();
+        hints.add(new CinematicPrimitives.KeyHint(
+                Component.translatable("mcaquests.gui.cinematic.hint.key.esc").getString(),
+                Component.translatable("mcaquests.gui.cinematic.hint.back")));
+        if (view.maxScroll() > 0) {
+            hints.add(new CinematicPrimitives.KeyHint(
+                    Component.translatable("mcaquests.gui.cinematic.hint.key.scroll").getString(),
+                    Component.translatable("mcaquests.gui.cinematic.hint.scroll")));
+        }
+        if (tabStripHeight() > 0) {
+            hints.add(new CinematicPrimitives.KeyHint(
+                    Component.translatable("mcaquests.gui.cinematic.hint.key.tabs").getString(),
+                    Component.translatable("mcaquests.gui.cinematic.hint.switch_tab")));
+        }
+        return hints;
+    }
+
     /**
      * Pixels reserved above the window for a tab strip. Zero unless a subclass draws tabs, so a modal
      * screen does not pay for a strip it never shows.
@@ -91,9 +149,42 @@ abstract class McaQuestsScreen extends Screen {
 
     @Override
     protected void init() {
+        if (!motionStarted) {
+            motionStarted = true;
+            cinematicMotion.reset();
+        }
+        if (GuiTheme.isCinematic()) {
+            int tabReserve = tabStripHeight() > 0 ? 28 : 0;
+            int topReserved = tabReserve + extraHeaderHeight() + 6;
+            int titleW = this.font != null ? this.font.width(displayWindowTitle()) : 96;
+            cinematicLayout = CinematicGeometry.computeModal(
+                    this.width, this.height, GuiTheme.scaleFactor(), GuiTheme.showKeyHints(),
+                    titleW, topReserved, preferredModalBodyHeight());
+        } else {
+            cinematicLayout = null;
+        }
         geometry = new PanelGeometry(this.width, this.height, tabStripHeight(), extraHeaderHeight());
         view.setViewport(contentTop(), contentBottom());
         scrolledWidgets.clear();
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (GuiTheme.isCinematic()) {
+            cinematicMotion.tick();
+        }
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        if (GuiTheme.isCinematic()) {
+            cinematicMotion.observe(getClass().getSimpleName(), "", 1.0F);
+            CinematicPrimitives.drawBackdrop(graphics, this.width, this.height,
+                    GuiTheme.backdropOpacity(), cinematicAlpha());
+            return;
+        }
+        super.renderBackground(graphics, mouseX, mouseY, partialTick);
     }
 
     /**
@@ -133,84 +224,144 @@ abstract class McaQuestsScreen extends Screen {
         return 0;
     }
 
+    @Nullable
+    protected CinematicGeometry.ModalLayout cinematicLayout() {
+        return cinematicLayout;
+    }
+
     protected int panelWidth() {
-        return geometry.panelWidth();
+        return cinematicLayout != null ? cinematicLayout.window().width() : geometry.panelWidth();
     }
 
     protected int panelHeight() {
-        return geometry.panelHeight();
+        return cinematicLayout != null ? cinematicLayout.window().height() : geometry.panelHeight();
     }
 
     protected int leftPos() {
-        return geometry.left();
+        return cinematicLayout != null ? cinematicLayout.window().x() : geometry.left();
     }
 
     protected int topPos() {
-        return geometry.top();
+        return cinematicLayout != null ? cinematicLayout.window().y() : geometry.top();
     }
 
     protected int centerX() {
-        return geometry.centerX();
+        return cinematicLayout != null ? cinematicLayout.window().centerX() : geometry.centerX();
     }
 
     /** Left edge of the inset well. */
     protected int wellLeft() {
-        return geometry.wellLeft();
+        return cinematicLayout != null ? cinematicLayout.bodyArea().x() - 4 : geometry.wellLeft();
     }
 
     /** Right edge of the inset well, exclusive. */
     protected int wellRight() {
-        return geometry.wellRight();
+        return cinematicLayout != null ? cinematicLayout.bodyArea().right() + 4 : geometry.wellRight();
     }
 
     protected int wellTop() {
-        return geometry.wellTop();
+        return cinematicLayout != null ? cinematicLayout.bodyArea().y() - 3 : geometry.wellTop();
     }
 
+    /** Exclusive. Never above {@link #wellTop()}. */
     protected int wellBottom() {
-        return geometry.wellBottom();
+        return cinematicLayout != null ? cinematicLayout.bodyArea().bottom() + 3 : geometry.wellBottom();
     }
 
     /** Where the scrollbar track sits. Always reserved, so the layout does not shift as content grows. */
     protected int scrollbarX() {
-        return geometry.scrollbarX();
+        return cinematicLayout != null ? cinematicLayout.scrollbar().x() : geometry.scrollbarX();
     }
 
     protected int contentLeft() {
-        return geometry.contentLeft();
+        return cinematicLayout != null ? cinematicLayout.bodyArea().x() + 2 : geometry.contentLeft();
     }
 
     /** Right edge of the text column, clear of the scrollbar gutter. */
     protected int contentRight() {
-        return geometry.contentRight();
+        return cinematicLayout != null ? cinematicLayout.bodyArea().right() - 2 : geometry.contentRight();
     }
 
     protected int contentWidth() {
-        return geometry.contentWidth();
+        return Math.max(1, contentRight() - contentLeft());
     }
 
     protected int contentTop() {
-        return geometry.contentTop();
+        return cinematicLayout != null ? cinematicLayout.bodyArea().y() + 2 : geometry.contentTop();
     }
 
     protected int contentBottom() {
-        return geometry.contentBottom();
+        return cinematicLayout != null ? cinematicLayout.bodyArea().bottom() - 2 : geometry.contentBottom();
     }
 
-    /** Bottom of the title band — where a screen's own header rows begin. */
+    /** Bottom of the title band (or tab strip in CINEMATIC book screens) — where custom headers begin. */
     protected int headerBandBottom() {
+        if (cinematicLayout != null) {
+            return cinematicLayout.titlePlaque().bottom() + 2 + (tabStripHeight() > 0 ? 26 : 0);
+        }
         return geometry.headerBandBottom();
     }
 
     /** Y of the footer button row, so subclasses do not each re-derive it. */
     protected int footerButtonY() {
-        return geometry.footerButtonY();
+        return cinematicLayout != null ? cinematicLayout.footerBar().y() + 1 : geometry.footerButtonY();
+    }
+
+    protected int uiTitleColor() {
+        return GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_INK : Palette.TITLE;
+    }
+
+    protected int uiHeadingColor() {
+        return GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_DIALOGUE : Palette.HEADING;
+    }
+
+    protected int uiTextColor() {
+        return GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_INK : Palette.TEXT;
+    }
+
+    protected int uiSubtitleColor() {
+        return GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_INK_MUTED : Palette.SUBTITLE;
+    }
+
+    protected int uiDialogueColor() {
+        return GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_DIALOGUE : Palette.DIALOGUE;
+    }
+
+    protected int uiReadyColor() {
+        return GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_READY : Palette.READY;
+    }
+
+    protected int uiRewardColor() {
+        return GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_REWARD : Palette.REWARD;
+    }
+
+    protected int uiContextColor() {
+        return GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_INK_MUTED : Palette.CONTEXT;
+    }
+
+    protected int uiEmptyColor() {
+        return GuiTheme.isCinematic() ? CinematicPalette.PARCHMENT_INK_MUTED : Palette.EMPTY;
     }
 
     // --- chrome -----------------------------------------------------------------------------
 
-    /** Vanilla's dim, then the window, its header and footer bands, and the inset well. */
+    /** Draws the window frame, title plaque / header band, parchment well (if used), and key hint bar. */
     protected void renderPanel(GuiGraphics graphics) {
+        if (cinematicLayout != null) {
+            float alpha = cinematicAlpha();
+            CinematicPrimitives.drawWindowFrame(graphics, this.font,
+                    cinematicLayout.window(), cinematicLayout.titlePlaque(),
+                    displayWindowTitle(), titlePlaqueIcon(), alpha);
+            if (usesDefaultParchmentWell()) {
+                CinematicPrimitives.drawParchmentSheet(graphics,
+                        wellLeft(), wellTop(), wellRight() - wellLeft(), wellBottom() - wellTop(), alpha);
+            }
+            if (GuiTheme.showKeyHints()) {
+                CinematicPrimitives.drawKeyHintBar(graphics, this.font,
+                        cinematicLayout.hintBar(), keyHints(), alpha);
+            }
+            return;
+        }
         Panel.window(graphics, leftPos(), topPos(), panelWidth(), panelHeight());
         Panel.header(graphics, wellLeft(), topPos() + FRAME, wellRight() - wellLeft(), HEADER_H);
         Panel.footer(graphics, wellLeft(), topPos() + panelHeight() - FRAME - FOOTER_H,
@@ -235,6 +386,10 @@ abstract class McaQuestsScreen extends Screen {
     }
 
     protected void renderScrollbar(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (cinematicLayout != null) {
+            cinematicScrollbar.render(graphics, cinematicLayout.scrollbar(), view, mouseX, mouseY, cinematicAlpha());
+            return;
+        }
         scrollbar.render(graphics, scrollGeometry(), mouseX, mouseY);
     }
 
@@ -243,7 +398,7 @@ abstract class McaQuestsScreen extends Screen {
      * {@code this.height / 2}, which put it below the panel once there was a panel to be inside.
      */
     protected void renderEmptyState(GuiGraphics graphics, Component message) {
-        centered(graphics, message, centerX(), (wellTop() + wellBottom()) / 2 - 4, Palette.EMPTY);
+        centered(graphics, message, centerX(), (wellTop() + wellBottom()) / 2 - 4, uiEmptyColor());
     }
 
     /**
@@ -269,21 +424,28 @@ abstract class McaQuestsScreen extends Screen {
      * neither is somewhere you leaf to.
      */
     protected enum BookTab {
-        LOG("mcaquests.screen.log.title", GuiTextures.ICON_QUEST),
-        OPPORTUNITIES("mcaquests.screen.opportunities.title", GuiTextures.ICON_SITUATION),
-        JOURNAL("mcaquests.screen.journal.title", GuiTextures.ICON_BOOK),
-        CHRONICLE("mcaquests.screen.chronicle.title", GuiTextures.ICON_SCROLL);
+        LOG("mcaquests.screen.log.title", GuiTextures.ICON_QUEST, CinematicTextures.Icon.TAB_QUESTS),
+        OPPORTUNITIES("mcaquests.screen.opportunities.title", GuiTextures.ICON_SITUATION,
+                CinematicTextures.Icon.TAB_OPPORTUNITIES),
+        JOURNAL("mcaquests.screen.journal.title", GuiTextures.ICON_BOOK, CinematicTextures.Icon.TAB_JOURNAL),
+        CHRONICLE("mcaquests.screen.chronicle.title", GuiTextures.ICON_SCROLL, CinematicTextures.Icon.TAB_CHRONICLE);
 
         private final String titleKey;
         private final GuiTextures.Sprite icon;
+        private final CinematicTextures.Icon cinematicIcon;
 
-        BookTab(String titleKey, GuiTextures.Sprite icon) {
+        BookTab(String titleKey, GuiTextures.Sprite icon, CinematicTextures.Icon cinematicIcon) {
             this.titleKey = titleKey;
             this.icon = icon;
+            this.cinematicIcon = cinematicIcon;
         }
 
         Component title() {
             return Component.translatable(titleKey);
+        }
+
+        CinematicTextures.Icon cinematicIcon() {
+            return cinematicIcon;
         }
     }
 
@@ -297,10 +459,40 @@ abstract class McaQuestsScreen extends Screen {
     private static final int TAB_INSET = 4;
 
     /**
-     * Adds the tab strip above the window. The current tab is drawn selected and does nothing when
-     * pressed, the way vanilla's creative tabs behave.
+     * Adds the tab strip. In CINEMATIC mode renders labeled bookmark tabs inside the top header band;
+     * in CLASSIC mode draws icon tabs above the window frame.
      */
     protected void addBookTabs(BookTab active) {
+        if (cinematicLayout != null) {
+            int innerLeft = cinematicLayout.window().x() + CinematicGeometry.FRAME_BORDER + 2;
+            int innerRight = cinematicLayout.window().right() - CinematicGeometry.FRAME_BORDER - 2;
+            int tabY = Math.max(cinematicLayout.window().y() + CinematicGeometry.FRAME_BORDER + 2,
+                    cinematicLayout.titlePlaque().bottom() + 2);
+            boolean hasRail = CrossModJournalRail.hasCompanionJournal();
+            int railReserve = hasRail ? 96 : 0;
+            int availTabsW = Math.max(100, innerRight - innerLeft - railReserve);
+            int gap = 3;
+            int tabCount = BookTab.values().length;
+            int tabW = Math.max(24, Math.min(92, (availTabsW - (tabCount - 1) * gap) / tabCount));
+            int x = innerLeft;
+            for (BookTab tab : BookTab.values()) {
+                boolean selected = tab == active;
+                int count = tab == BookTab.LOG ? ClientQuestData.active().size() : 0;
+                CinematicTabButton btn = new CinematicTabButton(x, tabY, tabW, 20, tab.title(),
+                        tab.cinematicIcon, selected, count, b -> {
+                    if (!selected) {
+                        openTab(tab);
+                    }
+                });
+                btn.setTooltip(Tooltip.create(tab.title()));
+                addRenderableWidget(btn);
+                x += tabW + gap;
+            }
+            if (hasRail) {
+                CrossModJournalRail.attachSwitcherIfPresent(this, x + 2, tabY + 1);
+            }
+            return;
+        }
         int x = leftPos() + FRAME + TAB_INSET;
         for (BookTab tab : BookTab.values()) {
             boolean selected = tab == active;
@@ -318,6 +510,11 @@ abstract class McaQuestsScreen extends Screen {
             addRenderableWidget(button);
             x += TAB_W + 2;
         }
+        CrossModJournalRail.attachSwitcherIfPresent(this, x + 4, topPos() - TAB_H + 4);
+    }
+
+    void addRailButton(AbstractWidget widget) {
+        addRenderableWidget(widget);
     }
 
     private void openTab(BookTab tab) {
@@ -382,36 +579,56 @@ abstract class McaQuestsScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        // 1.21 splits the wheel into two axes; only the vertical one ever scrolled these screens.
         view.scrollBy(-(int) (scrollY * 12));
         return true;
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && scrollbar.mouseClicked(mouseX, mouseY, scrollGeometry())) {
-            applyScrollDrag(mouseY);
-            return true;
+        if (button == 0) {
+            if (cinematicLayout != null
+                    && cinematicScrollbar.mouseClicked(mouseX, mouseY, cinematicLayout.scrollbar(), view)) {
+                return true;
+            }
+            if (cinematicLayout == null && scrollbar.mouseClicked(mouseX, mouseY, scrollGeometry())) {
+                applyScrollDrag(mouseY);
+                return true;
+            }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (button == 0 && scrollbar.isDragging()) {
-            applyScrollDrag(mouseY);
-            return true;
+        if (button == 0) {
+            if (cinematicLayout != null
+                    && cinematicScrollbar.mouseDragged(mouseY, cinematicLayout.scrollbar(), view)) {
+                return true;
+            }
+            if (cinematicLayout == null && scrollbar.isDragging()) {
+                applyScrollDrag(mouseY);
+                return true;
+            }
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0 && scrollbar.isDragging()) {
-            scrollbar.release();
-            return true;
+        if (button == 0) {
+            if (cinematicLayout != null && cinematicScrollbar.mouseReleased()) {
+                return true;
+            }
+            if (cinematicLayout == null && scrollbar.isDragging()) {
+                scrollbar.release();
+                return true;
+            }
         }
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    protected boolean hasFocusedTextInput() {
+        return getFocused() instanceof EditBox box && box.isFocused();
     }
 
     /**
@@ -428,6 +645,28 @@ abstract class McaQuestsScreen extends Screen {
      */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (tabStripHeight() > 0 && !hasFocusedTextInput()) {
+            switch (keyCode) {
+                case GLFW.GLFW_KEY_1 -> {
+                    openTab(BookTab.LOG);
+                    return true;
+                }
+                case GLFW.GLFW_KEY_2 -> {
+                    openTab(BookTab.OPPORTUNITIES);
+                    return true;
+                }
+                case GLFW.GLFW_KEY_3 -> {
+                    openTab(BookTab.JOURNAL);
+                    return true;
+                }
+                case GLFW.GLFW_KEY_4 -> {
+                    openTab(BookTab.CHRONICLE);
+                    return true;
+                }
+                default -> {
+                }
+            }
+        }
         switch (keyCode) {
             case GLFW.GLFW_KEY_UP -> view.scrollBy(-LINE_SCROLL);
             case GLFW.GLFW_KEY_DOWN -> view.scrollBy(LINE_SCROLL);

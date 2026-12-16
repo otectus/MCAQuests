@@ -1,0 +1,84 @@
+{
+  "format_version": 1,
+  "id": "mcaquests:compat/mobcompat/wizard/wizard_cryomancer_frost",
+  "weight": 5,
+  "category": "combat",
+  "difficulty": "medium",
+  "repeat": {
+    "type": "cooldown",
+    "cooldown_ticks": 36000
+  },
+  "giver": {
+    "adult_only": true
+  },
+  "title": {
+    "translate": "mcaquests.quest.mobcompat_wizard_cryomancer_frost.title"
+  },
+  "dialogue": {
+    "offer": {
+      "translate": "mcaquests.quest.mobcompat_wizard_cryomancer_frost.dialogue.offer"
+    },
+    "accept": {
+      "translate": "mcaquests.quest.mobcompat_wizard_cryomancer_frost.dialogue.accept"
+    },
+    "decline": {
+      "translate": "mcaquests.quest.mobcompat_wizard_cryomancer_frost.dialogue.decline"
+    },
+    "in_progress": {
+      "translate": "mcaquests.quest.mobcompat_wizard_cryomancer_frost.dialogue.in_progress"
+    },
+    "ready": {
+      "translate": "mcaquests.quest.mobcompat_wizard_cryomancer_frost.dialogue.ready"
+    },
+    "complete": {
+      "translate": "mcaquests.quest.mobcompat_wizard_cryomancer_frost.dialogue.complete"
+    }
+  },
+  "objectives": [
+    {
+      "type": "mcaquests:obtain_item",
+      "item": "minecraft:snowball",
+      "count": 16
+    },
+    {
+      "type": "mcaquests:kill_entity",
+      "entity": "minecraft:skeleton",
+      "count": 6
+    }
+  ],
+  "rewards": [
+    {
+      "type": "mcaquests:currency"
+    },
+    {
+      "type": "mcaquests:item",
+      "item": "minecraft:lapis_lazuli",
+      "count": 10
+    },
+    {
+      "type": "mcaquests:xp",
+      "amount": 45
+    }
+  ],
+  "conditions": {
+    "all_of": [
+      {
+        "type": "mcaquests:compat_capability",
+        "provider": "mcamobcompat",
+        "capability": "character_api"
+      },
+      {
+        "type": "mcaquests:mobcompat_character",
+        "archetypes": [
+          "irons_wizard"
+        ],
+        "sub_roles": [
+          "cryomancer"
+        ]
+      }
+    ]
+  },
+  "turn_in": {
+    "mode": "self_complete"
+  }
+}

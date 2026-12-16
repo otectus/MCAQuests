@@ -1,0 +1,337 @@
+{
+  "icon_atlas": {
+    "file": "icons.png",
+    "w": 256,
+    "h": 256,
+    "cell": 32,
+    "rows": 6,
+    "cols": 8
+  },
+  "nine_slices": {
+    "window_frame": {
+      "file": "window_frame.png",
+      "w": 48,
+      "h": 48,
+      "corner": 12
+    },
+    "header_box": {
+      "file": "header_box.png",
+      "w": 48,
+      "h": 48,
+      "corner": 8
+    },
+    "title_plaque": {
+      "file": "title_plaque.png",
+      "w": 64,
+      "h": 24,
+      "corner": 10
+    },
+    "portrait_frame": {
+      "file": "portrait_frame.png",
+      "w": 48,
+      "h": 48,
+      "corner": 8
+    },
+    "speech_ribbon": {
+      "file": "speech_ribbon.png",
+      "w": 48,
+      "h": 24,
+      "corner": 6
+    },
+    "parchment_sheet": {
+      "file": "parchment_sheet.png",
+      "w": 48,
+      "h": 48,
+      "corner": 12
+    },
+    "parchment_card": {
+      "file": "parchment_card.png",
+      "w": 36,
+      "h": 36,
+      "corner": 8
+    },
+    "parchment_card_selected": {
+      "file": "parchment_card_selected.png",
+      "w": 36,
+      "h": 36,
+      "corner": 8
+    },
+    "parchment_card_ready": {
+      "file": "parchment_card_ready.png",
+      "w": 36,
+      "h": 36,
+      "corner": 8
+    },
+    "button_primary": {
+      "file": "button_primary.png",
+      "w": 48,
+      "h": 22,
+      "corner": 7
+    },
+    "button_primary_hover": {
+      "file": "button_primary_hover.png",
+      "w": 48,
+      "h": 22,
+      "corner": 7
+    },
+    "button_secondary": {
+      "file": "button_secondary.png",
+      "w": 48,
+      "h": 22,
+      "corner": 7
+    },
+    "button_secondary_hover": {
+      "file": "button_secondary_hover.png",
+      "w": 48,
+      "h": 22,
+      "corner": 7
+    },
+    "button_disabled": {
+      "file": "button_disabled.png",
+      "w": 48,
+      "h": 22,
+      "corner": 7
+    },
+    "button_danger": {
+      "file": "button_danger.png",
+      "w": 48,
+      "h": 22,
+      "corner": 7
+    },
+    "tab_active": {
+      "file": "tab_active.png",
+      "w": 36,
+      "h": 22,
+      "corner": 6
+    },
+    "tab_inactive": {
+      "file": "tab_inactive.png",
+      "w": 36,
+      "h": 22,
+      "corner": 6
+    },
+    "tab_hover": {
+      "file": "tab_hover.png",
+      "w": 36,
+      "h": 22,
+      "corner": 6
+    },
+    "hud_plate": {
+      "file": "hud_plate.png",
+      "w": 36,
+      "h": 36,
+      "corner": 8
+    }
+  },
+  "sprites": {
+    "speech_caret": {
+      "file": "speech_caret.png",
+      "u": 0,
+      "v": 0,
+      "w": 12,
+      "h": 7,
+      "texW": 12,
+      "texH": 7
+    },
+    "section_ribbon": {
+      "file": "section_ribbon.png",
+      "u": 0,
+      "v": 0,
+      "w": 48,
+      "h": 14,
+      "texW": 48,
+      "texH": 14,
+      "capLeft": 6,
+      "capRight": 10
+    },
+    "cyan_stud": {
+      "file": "ornaments.png",
+      "u": 0,
+      "v": 0,
+      "w": 9,
+      "h": 9,
+      "texW": 192,
+      "texH": 96
+    },
+    "gold_finial": {
+      "file": "ornaments.png",
+      "u": 10,
+      "v": 0,
+      "w": 7,
+      "h": 7,
+      "texW": 192,
+      "texH": 96
+    },
+    "new_pip": {
+      "file": "ornaments.png",
+      "u": 18,
+      "v": 0,
+      "w": 7,
+      "h": 7,
+      "texW": 192,
+      "texH": 96
+    },
+    "keycap": {
+      "file": "ornaments.png",
+      "u": 0,
+      "v": 12,
+      "w": 16,
+      "h": 14,
+      "texW": 192,
+      "texH": 96,
+      "corner": 4
+    },
+    "scroll_track": {
+      "file": "ornaments.png",
+      "u": 18,
+      "v": 12,
+      "w": 10,
+      "h": 32,
+      "texW": 192,
+      "texH": 96,
+      "cap": 4
+    },
+    "scroll_thumb_idle": {
+      "file": "ornaments.png",
+      "u": 30,
+      "v": 12,
+      "w": 8,
+      "h": 24,
+      "texW": 192,
+      "texH": 96,
+      "cap": 3
+    },
+    "scroll_thumb_hover": {
+      "file": "ornaments.png",
+      "u": 40,
+      "v": 12,
+      "w": 8,
+      "h": 24,
+      "texW": 192,
+      "texH": 96,
+      "cap": 3
+    },
+    "scroll_up_idle": {
+      "file": "ornaments.png",
+      "u": 50,
+      "v": 12,
+      "w": 10,
+      "h": 10,
+      "texW": 192,
+      "texH": 96
+    },
+    "scroll_up_hover": {
+      "file": "ornaments.png",
+      "u": 60,
+      "v": 12,
+      "w": 10,
+      "h": 10,
+      "texW": 192,
+      "texH": 96
+    },
+    "scroll_down_idle": {
+      "file": "ornaments.png",
+      "u": 50,
+      "v": 24,
+      "w": 10,
+      "h": 10,
+      "texW": 192,
+      "texH": 96
+    },
+    "scroll_down_hover": {
+      "file": "ornaments.png",
+      "u": 60,
+      "v": 24,
+      "w": 10,
+      "h": 10,
+      "texW": 192,
+      "texH": 96
+    },
+    "bar_track": {
+      "file": "ornaments.png",
+      "u": 72,
+      "v": 0,
+      "w": 48,
+      "h": 6,
+      "texW": 192,
+      "texH": 96,
+      "cap": 3
+    },
+    "bar_emerald": {
+      "file": "ornaments.png",
+      "u": 72,
+      "v": 7,
+      "w": 48,
+      "h": 6,
+      "texW": 192,
+      "texH": 96,
+      "cap": 3
+    },
+    "bar_gold": {
+      "file": "ornaments.png",
+      "u": 72,
+      "v": 14,
+      "w": 48,
+      "h": 6,
+      "texW": 192,
+      "texH": 96,
+      "cap": 3
+    },
+    "bar_cyan": {
+      "file": "ornaments.png",
+      "u": 72,
+      "v": 21,
+      "w": 48,
+      "h": 6,
+      "texW": 192,
+      "texH": 96,
+      "cap": 3
+    },
+    "bar_amber": {
+      "file": "ornaments.png",
+      "u": 72,
+      "v": 28,
+      "w": 48,
+      "h": 6,
+      "texW": 192,
+      "texH": 96,
+      "cap": 3
+    },
+    "slot_frame": {
+      "file": "ornaments.png",
+      "u": 124,
+      "v": 0,
+      "w": 18,
+      "h": 18,
+      "texW": 192,
+      "texH": 96
+    },
+    "crest_banner": {
+      "file": "ornaments.png",
+      "u": 0,
+      "v": 48,
+      "w": 52,
+      "h": 34,
+      "texW": 192,
+      "texH": 96
+    },
+    "crest_kingdom": {
+      "file": "ornaments.png",
+      "u": 56,
+      "v": 48,
+      "w": 52,
+      "h": 34,
+      "texW": 192,
+      "texH": 96
+    },
+    "crest_crime": {
+      "file": "ornaments.png",
+      "u": 112,
+      "v": 48,
+      "w": 52,
+      "h": 34,
+      "texW": 192,
+      "texH": 96
+    }
+  }
+}

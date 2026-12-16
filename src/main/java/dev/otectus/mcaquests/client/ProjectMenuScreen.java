@@ -4,14 +4,19 @@ import dev.otectus.mcaquests.client.gui.GuiTextures;
 import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
 import dev.otectus.mcaquests.network.ProjectCard;
 import dev.otectus.mcaquests.network.ProjectContributeC2SPacket;
 import dev.otectus.mcaquests.network.ProjectMenuStatus;
 import dev.otectus.mcaquests.network.ProjectObjectiveLine;
 import dev.otectus.mcaquests.network.ProjectScopeRequestC2SPacket;
 import dev.otectus.mcaquests.project.objective.ProjectObjectiveStatus;
-import dev.otectus.mcaquests.network.QuestNetwork;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -29,37 +34,19 @@ import java.util.UUID;
  * the richer project-only display — scope, sponsor/village, phase, shared progress bars, per-player
  * contributions, and rewards — with a Contribute button per active project. Individual quest cards stay
  * simple on {@link QuestMenuScreen}.
- *
- * <p>The progress bars here were the only ones in the mod, and were drawn as two flat {@code fill()}
- * rectangles two pixels tall. They are now textured, and they show <em>two</em> quantities: the
- * village's shared progress, and your own share of it over the top. The numbers were always on the
- * line above; the bar is what makes "nearly there" legible without reading them.
  */
 public class ProjectMenuScreen extends McaQuestsScreen {
 
-    /** The objective marker, shared by the height calculation and the draw so the indents match. */
-    /** The gutter every objective line is indented by, with a done/pending glyph drawn into it. */
     private static final String BULLET = ObjectiveGlyphs.GUTTER;
-    /** Inset from a card's frame to its text. Matches the card sprite's nine-slice border. */
-    private static final int CARD_PAD = 5;
-    private static final int CARD_GAP = 4;
-    /** The Contribute strip: a 20px button plus the padding above it. */
+    private static final int CARD_PAD = 6;
+    private static final int CARD_GAP = 6;
     private static final int BUTTON_STRIP = 24;
 
     private final UUID villagerUuid;
     private List<ProjectCard> cards;
-    /** Cards whose objective help is expanded; kept across in-place refreshes. */
     private final java.util.Set<ResourceLocation> expanded = new java.util.HashSet<>();
-    /** Card tops in content space (0 = first card), turned into screen y through {@link #view}. */
     private final List<Integer> cardTops = new ArrayList<>();
 
-    /**
-     * The screen to go back to, or null for the world.
-     *
-     * <p>This screen is only ever reached from the villager menu's View Project button, and Back used
-     * to close it outright — so leaving a project dropped the conversation you were in the middle of
-     * rather than returning to it.
-     */
     @Nullable
     private final Screen parent;
 
@@ -74,15 +61,16 @@ public class ProjectMenuScreen extends McaQuestsScreen {
         return villagerUuid;
     }
 
-    /**
-     * Takes a fresh set of cards without reopening the screen.
-     *
-     * <p>The server pushes the whole menu again after every contribution, and the handler used to
-     * answer that with a full {@code setScreen} — which threw the player's scroll position away mid
-     * read, every time they gave something. Rebuilding the widgets in place keeps it: {@code
-     * ScrollView} only ever clamps its offset, so a list that has grown or shrunk stays where the
-     * player left it.
-     */
+    @Override
+    protected boolean usesDefaultParchmentWell() {
+        return !GuiTheme.isCinematic();
+    }
+
+    @Override
+    protected CinematicTextures.Icon titlePlaqueIcon() {
+        return CinematicTextures.Icon.PROJECT;
+    }
+
     void refresh(List<ProjectCard> updated) {
         this.cards = updated;
         rebuildWidgets();
@@ -92,51 +80,71 @@ public class ProjectMenuScreen extends McaQuestsScreen {
         return Math.max(1, contentWidth() - CARD_PAD * 2);
     }
 
-    /** The title sits to the right of the project glyph, so it wraps to what is left of the card. */
     private int titleWidth() {
-        return Math.max(1, wrapWidth() - 16);
+        return Math.max(1, wrapWidth() - 18);
     }
 
     @Override
     protected void init() {
         super.init();
         cardTops.clear();
+        boolean cinematic = GuiTheme.isCinematic();
 
-        // Cards live in their own space starting at 0 and are clipped into the well, so a village with
-        // several projects doesn't run off the bottom (see QuestMenuScreen).
         int y = 0;
         for (ProjectCard card : cards) {
             cardTops.add(y);
             int height = cardHeight(card);
-            List<McaButton.Builder> strip = new ArrayList<>();
+            List<ButtonEntry> strip = new ArrayList<>();
             if (card.status() != ProjectMenuStatus.COMPLETE) {
-                strip.add(McaButton.create(Component.translatable("mcaquests.button.project.contribute"),
-                                b -> contribute(card.projectId()))
-                        .tooltip(Component.translatable("mcaquests.tooltip.project.contribute")));
+                strip.add(new ButtonEntry(
+                        Component.translatable("mcaquests.button.project.contribute"),
+                        Component.translatable("mcaquests.tooltip.project.contribute"),
+                        CinematicButton.Variant.PRIMARY_CYAN,
+                        CinematicTextures.Icon.CHECK,
+                        () -> contribute(card.projectId())));
             }
             if (hasHelp(card)) {
                 boolean open = expanded.contains(card.projectId());
-                strip.add(McaButton.create(Component.translatable(open
-                                        ? "mcaquests.button.project.hide_details" : "mcaquests.button.project.details"),
-                                b -> toggleDetails(card.projectId()))
-                        .tooltip(Component.translatable("mcaquests.tooltip.project.details")));
+                strip.add(new ButtonEntry(
+                        Component.translatable(open
+                                ? "mcaquests.button.project.hide_details" : "mcaquests.button.project.details"),
+                        Component.translatable("mcaquests.tooltip.project.details"),
+                        CinematicButton.Variant.SECONDARY_BRONZE,
+                        CinematicTextures.Icon.ASK,
+                        () -> toggleDetails(card.projectId())));
             }
             if (card.buildArea() && !card.instanceKey().isEmpty()) {
-                strip.add(McaButton.create(Component.translatable("mcaquests.button.project.build_area"),
-                                b -> {
-                                    BuildAreaClient.expect(null);
-                                    PacketDistributor.sendToServer(new ProjectScopeRequestC2SPacket(card.instanceKey()));
-                                })
-                        .tooltip(Component.translatable("mcaquests.tooltip.project.build_area")));
+                strip.add(new ButtonEntry(
+                        Component.translatable("mcaquests.button.project.build_area"),
+                        Component.translatable("mcaquests.tooltip.project.build_area"),
+                        CinematicButton.Variant.SECONDARY_BRONZE,
+                        CinematicTextures.Icon.MAP_PIN,
+                        () -> {
+                            BuildAreaClient.expect(null);
+                            PacketDistributor.sendToServer(
+                                    new ProjectScopeRequestC2SPacket(card.instanceKey()));
+                        }));
             }
             if (!strip.isEmpty()) {
-                int contentY = y + height - CARD_PAD - 20;
-                int gap = 4;
-                int total = Math.min(wrapWidth(), strip.size() * 120 + (strip.size() - 1) * gap);
+                int contentY = y + height - CARD_PAD - (cinematic ? 22 : 20);
+                int gap = 5;
+                int total = Math.min(wrapWidth(), strip.size() * 124 + (strip.size() - 1) * gap);
                 int each = (total - (strip.size() - 1) * gap) / strip.size();
                 int x = centerX() - total / 2;
-                for (McaButton.Builder builder : strip) {
-                    addScrolledWidget(builder.bounds(x, view.screenY(contentY), each, 20).build(), contentY, 20);
+                int btnH = cinematic ? 22 : 20;
+                for (ButtonEntry entry : strip) {
+                    AbstractWidget built = cinematic
+                            ? CinematicButton.create(entry.label(), b -> entry.action().run())
+                                    .variant(entry.variant())
+                                    .icon(entry.icon())
+                                    .tooltip(entry.tooltip())
+                                    .bounds(x, view.screenY(contentY), each, btnH)
+                                    .build()
+                            : McaButton.create(entry.label(), b -> entry.action().run())
+                                    .tooltip(entry.tooltip())
+                                    .bounds(x, view.screenY(contentY), each, btnH)
+                                    .build();
+                    addScrolledWidget(built, contentY, btnH);
                     x += each + gap;
                 }
             }
@@ -144,15 +152,36 @@ public class ProjectMenuScreen extends McaQuestsScreen {
         }
         view.setContentHeight(Math.max(0, y - CARD_GAP));
 
-        addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
-                .bounds(centerX() - 50, footerButtonY(), 100, 20)
-                .build());
+        int backW = 104;
+        if (cinematic) {
+            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+                    .variant(CinematicButton.Variant.SECONDARY_BRONZE)
+                    .icon(CinematicTextures.Icon.CROSS)
+                    .bounds(centerX() - backW / 2, footerButtonY(), backW, 22)
+                    .build());
+        } else {
+            addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+                    .bounds(centerX() - 50, footerButtonY(), 100, 20)
+                    .build());
+        }
+    }
+
+    private record ButtonEntry(Component label, Component tooltip, CinematicButton.Variant variant,
+                               CinematicTextures.Icon icon, Runnable action) {
     }
 
     @Override
     public void onClose() {
+        ConversationsUiBridge.unregisterChildScreen(this);
         if (this.minecraft != null && parent != null) {
+            if (parent instanceof QuestMenuScreen menu && menu.returnParent() != null) {
+                ConversationsUiBridge.registerChildScreen(menu, menu.villagerUuid());
+            }
             this.minecraft.setScreen(parent);
+            if (McaScreenButtons.isMcaInteractScreen(parent)
+                    || ConversationsUiBridge.isConversationsScreen(parent)) {
+                ConversationsUiBridge.reclaimDialogueScreen(parent, villagerUuid);
+            }
             return;
         }
         super.onClose();
@@ -173,7 +202,6 @@ public class ProjectMenuScreen extends McaQuestsScreen {
         return expanded.contains(card.projectId()) && hasHelp(card);
     }
 
-    /** Help lines for one objective, wrapped once so height and draw agree. */
     private List<FormattedCharSequence> helpLines(ProjectObjectiveLine line) {
         List<FormattedCharSequence> out = new ArrayList<>();
         for (Component detail : line.details()) {
@@ -186,13 +214,19 @@ public class ProjectMenuScreen extends McaQuestsScreen {
         PacketDistributor.sendToServer(new ProjectContributeC2SPacket(villagerUuid, projectId));
     }
 
-    /** Must agree exactly with {@link #renderCard}, or the Contribute buttons drift off their cards. */
     private int cardHeight(ProjectCard card) {
+        boolean cinematic = GuiTheme.isCinematic();
         int height = CARD_PAD * 2;
-        height += CardText.height(this.font, card.title(), titleWidth()) + 2; // title
+        height += CardText.height(this.font, card.title(), titleWidth()) + 2;
+        if (cinematic) {
+            height += 6;
+        }
         height += 10; // scope + sponsor
         height += 10; // phase
         height += this.font.split(card.dialogue(), wrapWidth()).size() * 10;
+        if (cinematic) {
+            height += 16; // Objectives ribbon
+        }
         boolean help = showsHelp(card);
         for (ProjectObjectiveLine line : card.objectives()) {
             height += CardText.heightBulleted(this.font, BULLET, objectiveLabel(line), wrapWidth());
@@ -204,6 +238,9 @@ public class ProjectMenuScreen extends McaQuestsScreen {
                 height += helpLines(line).size() * 9 + 2;
             }
         }
+        if (cinematic) {
+            height += 16; // Rewards ribbon
+        }
         height += CardText.height(this.font, joinRewards(card.rewards()), wrapWidth()) + 2;
         if (card.status() != ProjectMenuStatus.COMPLETE || hasHelp(card)
                 || (card.buildArea() && !card.instanceKey().isEmpty())) {
@@ -214,11 +251,6 @@ public class ProjectMenuScreen extends McaQuestsScreen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Vanilla's own pattern since 1.21, the one AbstractContainerScreen uses: the background
-        // pass runs the full-screen blur and the menu dim, and then everything this screen draws
-        // behind its widgets. Screen.render calls it before it draws the widgets, so the z-order is
-        // 1.20.1's again -- background, panel, content, widgets, tooltips -- with exactly one
-        // background pass a frame.
         super.renderBackground(graphics, mouseX, mouseY, partialTick);
         renderPanel(graphics);
 
@@ -237,70 +269,109 @@ public class ProjectMenuScreen extends McaQuestsScreen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Scrolled widgets must be moved onto their rows before super.render draws them; the panel
-        // and the content go in renderBackground above, which super.render calls first.
-        applyScrolledVisibility();
+        if (!cards.isEmpty()) {
+            applyScrolledVisibility();
+        }
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
     private void renderCard(GuiGraphics graphics, ProjectCard card, int top, int mouseX, int mouseY) {
+        boolean cinematic = GuiTheme.isCinematic();
         boolean done = card.status() == ProjectMenuStatus.COMPLETE;
         int width = contentWidth();
         int height = cardHeight(card);
         boolean hovered = hoveringInWell(contentLeft(), top, width, height, mouseX, mouseY);
-        Panel.card(graphics, contentLeft(), top, width, height,
-                done ? Panel.CardStyle.READY
-                        : hovered ? Panel.CardStyle.HOVERED : Panel.CardStyle.RESTING);
+        float alpha = cinematicAlpha();
+
+        if (cinematic) {
+            CinematicPrimitives.drawParchmentCard(graphics, contentLeft(), top, width, height,
+                    false, done, alpha);
+        } else {
+            Panel.card(graphics, contentLeft(), top, width, height,
+                    done ? Panel.CardStyle.READY
+                            : hovered ? Panel.CardStyle.HOVERED : Panel.CardStyle.RESTING);
+        }
 
         int left = contentLeft() + CARD_PAD;
         int y = top + CARD_PAD;
-        Panel.icon(graphics, done ? GuiTextures.ICON_OBJ_DONE : GuiTextures.ICON_PROJECT, left - 1, y - 4);
+        if (cinematic) {
+            CinematicNineSlice.blitIcon(graphics,
+                    done ? CinematicTextures.Icon.READY_STAR : CinematicTextures.Icon.PROJECT,
+                    left, y - 2, 14, alpha);
+        } else {
+            Panel.icon(graphics, done ? GuiTextures.ICON_OBJ_DONE : GuiTextures.ICON_PROJECT, left - 1, y - 4);
+        }
         y = CardText.draw(graphics, this.font, card.title(), left + 16, y, titleWidth(),
-                done ? Palette.READY : Palette.TITLE) + 2;
+                done ? uiReadyColor() : uiTitleColor()) + 2;
+        if (cinematic) {
+            CinematicPrimitives.drawQuestDivider(graphics, left, y + 1, wrapWidth(), alpha);
+            y += 6;
+        }
         graphics.drawString(this.font, Component.empty().append(card.scopeLabel())
-                .append(Component.literal("  ")).append(card.sponsorLabel()), left, y, Palette.SUBTITLE, false);
+                .append(Component.literal("  ")).append(card.sponsorLabel()), left, y, uiSubtitleColor(), false);
         y += 10;
-        graphics.drawString(this.font, card.phaseLabel(), left, y, Palette.SUBTITLE, false);
+        graphics.drawString(this.font, card.phaseLabel(), left, y, uiSubtitleColor(), false);
         y += 10;
         for (FormattedCharSequence line : this.font.split(card.dialogue(), wrapWidth())) {
-            graphics.drawString(this.font, line, left, y, Palette.DIALOGUE, false);
+            graphics.drawString(this.font, line, left, y, uiDialogueColor(), false);
             y += 10;
         }
+        if (cinematic) {
+            CinematicPrimitives.drawSectionRibbon(graphics, this.font, left, y, wrapWidth(),
+                    CinematicTextures.Icon.OBJECTIVES,
+                    Component.translatable("mcaquests.status.objectives"), alpha);
+            y += 16;
+        }
         for (ProjectObjectiveLine line : card.objectives()) {
-            Panel.iconScaled(graphics,
-                    line.sharedCurrent() >= line.required()
-                            ? GuiTextures.ICON_OBJ_DONE : GuiTextures.ICON_OBJ_PENDING,
-                    left + ObjectiveGlyphs.GLYPH_X, y + ObjectiveGlyphs.GLYPH_Y,
-                    ObjectiveGlyphs.GLYPH_SCALE);
+            if (cinematic) {
+                CinematicNineSlice.blitIcon(graphics,
+                        line.sharedCurrent() >= line.required()
+                                ? CinematicTextures.Icon.BOX_CHECKED : CinematicTextures.Icon.BOX_EMPTY,
+                        left, y, 8, alpha);
+            } else {
+                Panel.iconScaled(graphics,
+                        line.sharedCurrent() >= line.required()
+                                ? GuiTextures.ICON_OBJ_DONE : GuiTextures.ICON_OBJ_PENDING,
+                        left + ObjectiveGlyphs.GLYPH_X, y + ObjectiveGlyphs.GLYPH_Y,
+                        ObjectiveGlyphs.GLYPH_SCALE);
+            }
             y = CardText.drawBulleted(graphics, this.font, BULLET, objectiveLabel(line), left, y,
-                    wrapWidth(), Palette.OBJECTIVE);
-            Panel.contributionBar(graphics, left + 4, y, wrapWidth() - 8,
-                    line.sharedCurrent(), line.yourContribution(), line.required());
+                    wrapWidth(), cinematic ? CinematicPalette.PARCHMENT_INK : Palette.OBJECTIVE);
+            if (cinematic) {
+                CinematicPrimitives.drawContributionBar(graphics, left + 4, y, wrapWidth() - 8,
+                        line.sharedCurrent(), line.yourContribution(), line.required(), alpha);
+            } else {
+                Panel.contributionBar(graphics, left + 4, y, wrapWidth() - 8,
+                        line.sharedCurrent(), line.yourContribution(), line.required());
+            }
             y += Panel.barHeight() + 2;
             if (line.yourContribution() > 0) {
                 graphics.drawString(this.font,
                         Component.translatable("mcaquests.label.project.you", line.yourContribution()),
-                        left + 8, y, Palette.CONTRIBUTION, false);
+                        left + 8, y, cinematic ? CinematicPalette.PARCHMENT_INFO : Palette.CONTRIBUTION, false);
                 y += 9;
             }
             if (showsHelp(card)) {
                 for (FormattedCharSequence help : helpLines(line)) {
-                    graphics.drawString(this.font, help, left + 12, y, Palette.SUBTITLE, false);
+                    graphics.drawString(this.font, help, left + 12, y, uiSubtitleColor(), false);
                     y += 9;
                 }
                 y += 2;
             }
         }
-        CardText.draw(graphics, this.font, joinRewards(card.rewards()), left, y, wrapWidth(),
-                Palette.REWARD);
+        if (cinematic) {
+            CinematicPrimitives.drawSectionRibbon(graphics, this.font, left, y, wrapWidth(),
+                    CinematicTextures.Icon.REWARDS_GIFT,
+                    Component.translatable("mcaquests.status.rewards"), alpha);
+            y += 16;
+        }
+        CardText.draw(graphics, this.font, joinRewards(card.rewards()), left, y, wrapWidth(), uiRewardColor());
     }
 
-    /** Built once so the height calculation and the draw wrap identical text. */
     private static Component objectiveLabel(ProjectObjectiveLine line) {
         MutableComponent label = Component.empty().append(line.label()).append(Component.literal("  "))
                 .append(Component.translatable("mcaquests.label.project.shared",
                         line.sharedCurrent(), line.required()));
-        // A state other than plain progress is said in words and a glyph, never by colour alone.
         if (line.status() == ProjectObjectiveStatus.BLOCKED || line.status() == ProjectObjectiveStatus.UNAVAILABLE
                 || line.status() == ProjectObjectiveStatus.UNOBSERVED) {
             label.append(Component.literal("  " + line.status().glyph() + " ")).append(line.status().label());

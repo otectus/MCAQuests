@@ -4,6 +4,12 @@ import dev.otectus.mcaquests.client.gui.GuiTextures;
 import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicGeometry;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
 import dev.otectus.mcaquests.network.CardObjective;
 import dev.otectus.mcaquests.network.QuestAbandonC2SPacket;
 import dev.otectus.mcaquests.network.QuestCard;
@@ -11,106 +17,197 @@ import dev.otectus.mcaquests.network.QuestDecisionC2SPacket;
 import dev.otectus.mcaquests.network.QuestDeliverC2SPacket;
 import dev.otectus.mcaquests.network.QuestMenuDataS2CPacket;
 import dev.otectus.mcaquests.network.QuestTurnInC2SPacket;
+import dev.otectus.mcaquests.network.VillagerMenuContext;
 import dev.otectus.mcaquests.quest.QuestMenuStatus;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
- * Conversation / offer screen (spec sections 8, 9, 21). Renders the villager header plus the quest
- * cards: up to {@code offersPerVillager} offers (each Accept/Decline), or the single active quest
- * (Complete/Abandon). Every button just sends a C2S packet; the server replies with fresh data,
- * reopening this screen in the new state.
- *
- * <p>This is the screen the texture pass was built against, and it stays a modal of its own rather
- * than joining the log and journal's tabbed window: it is a conversation with one villager, not a
- * page of a book you leaf through.
- *
- * <p>The header shows the villager themselves, rendered live and turning to follow the cursor. The
- * entity is found by UUID among the loaded entities rather than being sent in the packet — the
- * villager you are talking to is by definition standing in front of you, so the client already has
- * them, and the menu did not need to grow a field to say so.
+ * Villager quest interaction screen supporting the immersive CINEMATIC RPG layout (default) and the
+ * legacy CLASSIC parchment/inventory layout fallback.
  */
 public class QuestMenuScreen extends McaQuestsScreen {
 
-    /** The objective marker, shared by the height calculation and the draw so the indents match. */
-    /**
-     * The gutter every objective line is indented by. Blank space with a glyph drawn into it — either
-     * the item the objective is about, when it has one, or its state. On an offer every objective is
-     * pending, so the item is the more useful of the two; the state glyph takes over once the quest is
-     * in progress and the card is showing what is left to do.
-     */
     private static final String BULLET = ObjectiveGlyphs.GUTTER;
-    /** Inset from a card's frame to its text. Matches the card sprite's nine-slice border. */
-    private static final int CARD_PAD = 5;
-    /** Gap between cards. */
-    private static final int CARD_GAP = 4;
-    /** The button strip under a card: a 20px row plus the padding above it. */
+    private static final int CARD_PAD = 6;
+    private static final int CARD_GAP = 5;
     private static final int BUTTON_STRIP = 24;
-    /** The greeting line under the villager header, when there is one. */
     private static final int GREETING_H = 11;
-    /** An 18x18 slot plus the gap after it, for the reward icon row. */
     private static final int SLOT_PITCH = 20;
-    /** Portrait box. Tall enough for a villager at {@link #PORTRAIT_SCALE} without cropping the hat. */
     private static final int PORTRAIT_W = 34;
     private static final int PORTRAIT_H = 42;
     private static final int PORTRAIT_SCALE = 20;
 
+    private static final int CINEMATIC_PORTRAIT_SIZE = 44;
+
     private QuestMenuDataS2CPacket data;
-    /** Card tops in content space (0 = first card), turned into screen y through {@link #view}. */
+    @Nullable
+    private final Screen returnParent;
+
     private final List<Integer> cardTops = new ArrayList<>();
-    /** The competing obligations of an ambiguous delivery, or empty when there is no question to ask. */
     private List<Choice> chooser = List.of();
     private int chooserTop;
 
-    /** Resolved once on open; null when the villager is not a loaded living entity on this client. */
+    private int selectedCardIndex;
     @Nullable
     private LivingEntity portrait;
     private boolean portraitResolved;
 
     public QuestMenuScreen(QuestMenuDataS2CPacket data) {
-        super(Component.translatable("mcaquests.screen.quests.title"));
-        this.data = data;
+        this(data, null);
     }
 
-    java.util.UUID villagerUuid() {
+    public QuestMenuScreen(QuestMenuDataS2CPacket data, @Nullable Screen returnParent) {
+        super(Component.translatable("mcaquests.screen.quests.title"));
+        this.data = data;
+        this.returnParent = returnParent;
+    }
+
+    public UUID villagerUuid() {
         return data.villagerUuid();
     }
 
-    /** Keep the current scroll position when a decision refreshes this conversation. */
+    @Nullable
+    Screen returnParent() {
+        return returnParent;
+    }
+
     void refresh(QuestMenuDataS2CPacket updated) {
         this.data = updated;
+        if (selectedCardIndex >= updated.cards().size()) {
+            selectedCardIndex = Math.max(0, updated.cards().size() - 1);
+        }
         rebuildWidgets();
     }
 
+    @Override
+    protected Component displayWindowTitle() {
+        return Component.translatable("mcaquests.gui.cinematic.title");
+    }
+
+    @Override
+    protected CinematicTextures.Icon titlePlaqueIcon() {
+        return CinematicTextures.Icon.SCROLL_CREST;
+    }
+
+    @Override
+    protected List<CinematicPrimitives.KeyHint> keyHints() {
+        List<CinematicPrimitives.KeyHint> hints = new ArrayList<>();
+        hints.add(new CinematicPrimitives.KeyHint(
+                Component.translatable("mcaquests.gui.cinematic.hint.key.esc").getString(),
+                Component.translatable(canReturnToConversation()
+                        ? "mcaquests.gui.cinematic.hint.conversation"
+                        : "mcaquests.gui.cinematic.hint.back")));
+        QuestCard active = selectedCinematicCard();
+        if (active != null && (active.state() == QuestMenuStatus.OFFER || active.state() == QuestMenuStatus.READY)) {
+            hints.add(new CinematicPrimitives.KeyHint(
+                    Component.translatable("mcaquests.gui.cinematic.hint.key.enter").getString(),
+                    Component.translatable(active.state() == QuestMenuStatus.OFFER
+                            ? "mcaquests.gui.cinematic.hint.accept"
+                            : "mcaquests.gui.cinematic.hint.complete")));
+        }
+        if (view.maxScroll() > 0) {
+            hints.add(new CinematicPrimitives.KeyHint(
+                    Component.translatable("mcaquests.gui.cinematic.hint.key.scroll").getString(),
+                    Component.translatable("mcaquests.gui.cinematic.hint.scroll")));
+        }
+        return hints;
+    }
+
+    @Override
+    protected int preferredModalBodyHeight() {
+        if (!GuiTheme.isCinematic()) {
+            return 0;
+        }
+        int h = 16;
+        if (!chooser.isEmpty()) {
+            h += chooserHeight() + 8;
+        }
+        QuestCard active = selectedCinematicCard();
+        if (active == null) {
+            return 56;
+        }
+        if (data.cards().size() > 1) {
+            h += 24;
+        }
+        int bodyW = CinematicGeometry.estimateModalBodyWidth(this.width, this.height, GuiTheme.scaleFactor());
+        h += measureCinematicSheet(active, Math.max(120, bodyW - 16)) + 12;
+        return h;
+    }
 
     @Override
     protected int extraHeaderHeight() {
-        return PORTRAIT_H + 6 + (hasGreeting() ? GREETING_H : 0) + noticeHeight();
+        if (!GuiTheme.isCinematic()) {
+            return PORTRAIT_H + 6 + (hasGreeting() ? GREETING_H : 0) + noticeHeight();
+        }
+        int headerH = cinematicHeaderBoxHeight();
+        int speechH = cinematicSpeechHeight();
+        int noticeH = hasNotice() ? noticeLines().size() * 10 + 6 : 0;
+        return headerH + (speechH > 0 ? speechH + 7 : 4) + noticeH;
     }
 
-    /**
-     * The result of whatever the player last did, in the header rather than in the scrolled content.
-     *
-     * <p>In the header because it must be readable wherever the cards happen to be scrolled to: a
-     * refusal the player cannot see is the failure this whole area of the mod exists to fix, and the
-     * chat stream is behind the screen.
-     */
+    private int cinematicHeaderBoxHeight() {
+        return hasContextPills() ? 66 : 54;
+    }
+
+    private boolean hasContextPills() {
+        VillagerMenuContext ctx = data.context();
+        return !ctx.relationship().getString().isEmpty()
+                || !ctx.settlement().getString().isEmpty()
+                || !ctx.standing().getString().isEmpty()
+                || !ctx.badges().isEmpty();
+    }
+
+    private int cinematicSpeechHeight() {
+        Component speech = cinematicSpeechText();
+        if (speech.getString().isEmpty()) {
+            return 0;
+        }
+        int ribbonW = Math.max(80, estimatedModalInnerWidth() - 12);
+        return Math.max(18, this.font.split(speech, ribbonW).size() * 10 + 6);
+    }
+
+    private int estimatedModalInnerWidth() {
+        CinematicGeometry.ModalLayout layout = cinematicLayout();
+        if (layout != null) {
+            return layout.window().width() - CinematicGeometry.FRAME_BORDER * 2;
+        }
+        return Math.max(180, Math.min(400, (int) (this.width * 0.68F)) - 20);
+    }
+
+    private Component cinematicSpeechText() {
+        if (hasGreeting()) {
+            return data.greeting();
+        }
+        QuestCard active = selectedCinematicCard();
+        if (active != null && active.state() == QuestMenuStatus.NO_QUESTS && !active.dialogue().getString().isEmpty()) {
+            return active.dialogue();
+        }
+        return Component.empty();
+    }
+
     private int noticeHeight() {
         return hasNotice() ? noticeLines().size() * 10 + 2 : 0;
     }
@@ -120,40 +217,319 @@ public class QuestMenuScreen extends McaQuestsScreen {
     }
 
     private List<FormattedCharSequence> noticeLines() {
-        return this.font.split(data.notice(), Math.max(1, contentWidth()));
+        int avail = Math.max(40, contentWidth());
+        return this.font.split(data.notice(), avail);
     }
 
-    /** A villager with nothing to say costs the header nothing. */
     private boolean hasGreeting() {
         return !data.greeting().getString().isEmpty();
     }
 
-    /** Text wraps to the card's interior, inside its frame. */
     private int wrapWidth() {
         return Math.max(1, contentWidth() - CARD_PAD * 2);
     }
 
-    /**
-     * The title's own width, which stops short of the difficulty pips rather than running under them.
-     *
-     * <p>The pips are drawn in the card's top-right corner, over the first line of the title; a quest
-     * with a long name and a difficulty had the two overlapping. Quests that declare no difficulty get
-     * the whole width, so nothing is narrowed for a badge that is not there.
-     */
     private int titleWidth(QuestCard card) {
-        return Math.max(1, wrapWidth() - (difficultyPips(card.difficulty()) != null ? 20 : 0));
+        return Math.max(1, wrapWidth() - (difficultyPips(card.difficulty()) != null ? 22 : 0) - 24);
+    }
+
+    @Nullable
+    private QuestCard selectedCinematicCard() {
+        if (data.cards().isEmpty()) {
+            return null;
+        }
+        int idx = Math.max(0, Math.min(data.cards().size() - 1, selectedCardIndex));
+        return data.cards().get(idx);
+    }
+
+    private boolean canReturnToConversation() {
+        return returnParent != null
+                && GuiTheme.returnToConversation()
+                && ConversationsUiBridge.isVillagerLive(data.villagerUuid());
     }
 
     @Override
     protected void init() {
+        chooser = buildChooser();
         super.init();
         cardTops.clear();
 
-        // Cards are laid out in their own space starting at 0 and clipped into the well, so any
-        // number of offers (offersPerVillager allows up to 10) stays inside the panel instead of
-        // running past the bottom and over the footer buttons.
+        if (GuiTheme.isCinematic()) {
+            initCinematic();
+            return;
+        }
+        initClassic();
+    }
+
+    private void initCinematic() {
         int y = 0;
-        chooser = buildChooser();
+        chooserTop = y;
+        if (!chooser.isEmpty()) {
+            addChooserButtonsCinematic(y);
+            y += chooserHeight() + 6;
+        }
+        QuestCard active = selectedCinematicCard();
+        if (active != null) {
+            if (data.cards().size() > 1) {
+                addOfferTabsCinematic(y);
+                y += 22;
+            }
+            int contentW = Math.max(40, contentWidth() - 16);
+            y += layoutCinematicSheet(active, y, contentW, true);
+        }
+        view.setContentHeight(Math.max(0, y));
+        buildCinematicFooter(active);
+    }
+
+    private void addOfferTabsCinematic(int contentY) {
+        int count = data.cards().size();
+        int availW = Math.max(60, contentWidth() - 8);
+        int gap = 4;
+        int eachW = Math.max(36, Math.min(176, (availW - (count - 1) * gap) / count));
+        int x = contentLeft() + 4;
+        for (int i = 0; i < count; i++) {
+            final int idx = i;
+            QuestCard card = data.cards().get(i);
+            boolean selected = idx == selectedCardIndex;
+            boolean ready = card.state() == QuestMenuStatus.READY;
+            Component label = Component.literal((i + 1) + ". ").append(card.title());
+            CinematicButton btn = CinematicButton.create(label, b -> {
+                selectedCardIndex = idx;
+                rebuildWidgets();
+            }).variant(selected ? CinematicButton.Variant.PRIMARY_CYAN
+                    : CinematicButton.Variant.COMPACT_CHIP)
+                    .icon(ready ? CinematicTextures.Icon.READY_STAR : CinematicTextures.Icon.SCROLL_CREST)
+                    .bounds(x, view.screenY(contentY), eachW, 18)
+                    .tooltip(card.title())
+                    .build();
+            addScrolledWidget(btn, contentY, 18);
+            x += eachW + gap;
+        }
+    }
+
+    private void addChooserButtonsCinematic(int top) {
+        int firstRow = top + CARD_PAD + this.font.split(chooserTitle(), wrapWidth()).size() * 10;
+        for (int i = 0; i < chooser.size(); i += 2) {
+            List<Choice> rowChoices = new ArrayList<>();
+            rowChoices.add(chooser.get(i));
+            if (i + 1 < chooser.size()) {
+                rowChoices.add(chooser.get(i + 1));
+            }
+            int gap = 6;
+            int maxTotal = Math.max(40, contentWidth() - 12);
+            int each = Math.min(130, (maxTotal - (rowChoices.size() - 1) * gap) / rowChoices.size());
+            int total = rowChoices.size() * each + (rowChoices.size() - 1) * gap;
+            int x = centerX() - total / 2;
+            int rowY = firstRow + (i / 2) * 24;
+            for (Choice c : rowChoices) {
+                CinematicButton btn = CinematicButton.create(c.card().title(),
+                                b -> sendDeliver(c.card(), c.objectiveIndex(), false))
+                        .variant(CinematicButton.Variant.PRIMARY_CYAN)
+                        .icon(CinematicTextures.Icon.CHECK)
+                        .bounds(x, view.screenY(rowY), each, 20)
+                        .tooltip(Component.translatable("mcaquests.tooltip.delivery_choose",
+                                c.objective().deliverableNow(),
+                                c.objective().icon().getHoverName(), c.card().title()))
+                        .build();
+                addScrolledWidget(btn, rowY, 20);
+                x += each + gap;
+            }
+        }
+    }
+
+    private void buildCinematicFooter(@Nullable QuestCard card) {
+        CinematicGeometry.ModalLayout layout = cinematicLayout();
+        if (layout == null) {
+            return;
+        }
+        int barX = layout.footerBar().x();
+        int barW = layout.footerBar().width();
+        int barY = layout.footerBar().y();
+        int btnH = 22;
+
+        List<FooterSpec> actions = new ArrayList<>();
+        if (card != null) {
+            ResourceLocation questId = card.questId();
+            switch (card.state()) {
+                case OFFER -> {
+                    actions.add(new FooterSpec(
+                            Component.translatable("mcaquests.button.accept"),
+                            Component.translatable("mcaquests.tooltip.accept"),
+                            CinematicButton.Variant.PRIMARY_CYAN, CinematicTextures.Icon.CHECK, null,
+                            () -> PacketDistributor.sendToServer(
+                                    new QuestDecisionC2SPacket(data.villagerUuid(), questId, true))));
+                    actions.add(new FooterSpec(
+                            Component.translatable("mcaquests.gui.cinematic.decline"),
+                            Component.translatable("mcaquests.tooltip.decline"),
+                            CinematicButton.Variant.SECONDARY_BRONZE, CinematicTextures.Icon.CROSS, null,
+                            () -> PacketDistributor.sendToServer(
+                                    new QuestDecisionC2SPacket(data.villagerUuid(), questId, false))));
+                }
+                case READY -> {
+                    actions.add(new FooterSpec(
+                            Component.translatable("mcaquests.button.complete"),
+                            Component.translatable("mcaquests.tooltip.complete"),
+                            CinematicButton.Variant.PRIMARY_CYAN, CinematicTextures.Icon.CHECK, null,
+                            () -> PacketDistributor.sendToServer(
+                                    new QuestTurnInC2SPacket(data.villagerUuid(), questId))));
+                    if (askable(card)) {
+                        actions.add(new FooterSpec(
+                                Component.translatable("mcaquests.button.ask"),
+                                Component.translatable("mcaquests.tooltip.ask"),
+                                CinematicButton.Variant.SECONDARY_BRONZE, CinematicTextures.Icon.ASK, null,
+                                () -> openAskScreen(card)));
+                    }
+                    actions.add(abandonSpec(card));
+                }
+                case IN_PROGRESS -> {
+                    List<Integer> deliveries = deliveryActions(card);
+                    if (card.deliverCompletes() && !deliveries.isEmpty()) {
+                        int objIdx = deliveries.get(0);
+                        actions.add(new FooterSpec(
+                                Component.translatable("mcaquests.button.deliver_complete"),
+                                Component.translatable("mcaquests.tooltip.deliver_complete", data.villagerName()),
+                                CinematicButton.Variant.PRIMARY_CYAN, CinematicTextures.Icon.CHECK, null,
+                                () -> sendDeliver(card, objIdx, true)));
+                    }
+                    if (askable(card)) {
+                        actions.add(new FooterSpec(
+                                Component.translatable("mcaquests.button.ask"),
+                                Component.translatable("mcaquests.tooltip.ask"),
+                                CinematicButton.Variant.SECONDARY_BRONZE, CinematicTextures.Icon.ASK, null,
+                                () -> openAskScreen(card)));
+                    }
+                    actions.add(abandonSpec(card));
+                }
+                default -> {
+                }
+            }
+        }
+
+        if (ClientProjectData.hasMenuFor(data.villagerUuid())) {
+            actions.add(new FooterSpec(
+                    Component.translatable("mcaquests.button.project.view"),
+                    Component.translatable("mcaquests.tooltip.project.view"),
+                    CinematicButton.Variant.SECONDARY_BRONZE, CinematicTextures.Icon.PROJECT, null,
+                    () -> QuestClientHandlers.openProjectMenu(data.villagerUuid())));
+        }
+
+        if (actions.isEmpty() || actions.size() == 1 && !canReturnToConversation()) {
+            Component backLabel = Component.translatable(canReturnToConversation()
+                    ? "mcaquests.gui.cinematic.back_to_talk" : "mcaquests.button.back");
+            actions.add(new FooterSpec(backLabel, null,
+                    CinematicButton.Variant.SECONDARY_BRONZE, CinematicTextures.Icon.CROSS, null,
+                    this::onClose));
+        } else if (actions.size() <= 2) {
+            Component backLabel = Component.translatable(canReturnToConversation()
+                    ? "mcaquests.gui.cinematic.back_to_talk" : "mcaquests.button.back");
+            actions.add(new FooterSpec(backLabel, null,
+                    CinematicButton.Variant.SECONDARY_BRONZE, CinematicTextures.Icon.CROSS, null,
+                    this::onClose));
+        }
+
+        int gap = 6;
+        int count = actions.size();
+        int maxAvail = Math.max(44, barW - (count - 1) * gap);
+        int[] widths = new int[count];
+        int sumDesired = 0;
+        for (int i = 0; i < count; i++) {
+            FooterSpec spec = actions.get(i);
+            int iconW = spec.icon() != null ? 16 : 0;
+            int desired = Math.max(56, Math.min(168, this.font.width(spec.label()) + iconW + 16));
+            widths[i] = desired;
+            sumDesired += desired;
+        }
+        if (sumDesired > maxAvail) {
+            int minBtn = Math.min(44, maxAvail / count);
+            int excess = sumDesired - maxAvail;
+            int shrinkable = 0;
+            for (int w : widths) {
+                shrinkable += Math.max(0, w - minBtn);
+            }
+            int remaining = excess;
+            for (int i = 0; i < count; i++) {
+                int slack = Math.max(0, widths[i] - minBtn);
+                int take = (shrinkable > 0 && remaining > 0)
+                        ? Math.min(slack, (int) Math.round((double) excess * slack / shrinkable))
+                        : 0;
+                widths[i] -= take;
+                remaining -= take;
+            }
+            for (int i = 0; i < count && remaining > 0; i++) {
+                int canTake = Math.max(0, widths[i] - minBtn);
+                int take = Math.min(canTake, remaining);
+                widths[i] -= take;
+                remaining -= take;
+            }
+        }
+        int totalW = (count - 1) * gap;
+        for (int w : widths) {
+            totalW += w;
+        }
+        int x = barX + Math.max(0, (barW - totalW) / 2);
+        for (int i = 0; i < count; i++) {
+            FooterSpec spec = actions.get(i);
+            int w = widths[i];
+            CinematicButton.Builder b = CinematicButton.create(spec.label(), btn -> spec.action().run())
+                    .variant(spec.variant())
+                    .icon(spec.icon())
+                    .tooltip(spec.tooltip())
+                    .bounds(x, barY, w, btnH);
+            if (spec.armedConfirmLabel() != null) {
+                b.requireConfirm(spec.armedConfirmLabel());
+            }
+            addRenderableWidget(b.build());
+            x += w + gap;
+        }
+    }
+
+    private FooterSpec abandonSpec(QuestCard card) {
+        ResourceLocation questId = card.questId();
+        int deposited = depositedUnits(card);
+        Component tooltip = deposited > 0
+                ? Component.translatable("mcaquests.tooltip.abandon.deposited", deposited)
+                : Component.translatable("mcaquests.tooltip.abandon");
+        return new FooterSpec(
+                Component.translatable("mcaquests.button.abandon"),
+                tooltip,
+                CinematicButton.Variant.SECONDARY_BRONZE,
+                CinematicTextures.Icon.CROSS,
+                Component.translatable("mcaquests.gui.cinematic.hint.confirm"),
+                () -> PacketDistributor.sendToServer(new QuestAbandonC2SPacket(data.villagerUuid(), questId)));
+    }
+
+    private record FooterSpec(
+            Component label,
+            @Nullable Component tooltip,
+            CinematicButton.Variant variant,
+            @Nullable CinematicTextures.Icon icon,
+            @Nullable Component armedConfirmLabel,
+            Runnable action) {
+    }
+
+    private void openAskScreen(QuestCard card) {
+        if (this.minecraft == null) {
+            return;
+        }
+        String instanceKey = card.instance().map(UUID::toString)
+                .or(() -> ClientQuestData.active().stream()
+                        .filter(entry -> entry.questId().equals(card.questId())
+                                && entry.villagerUuid().equals(data.villagerUuid()))
+                        .map(dev.otectus.mcaquests.quest.QuestLogEntry::instanceKey)
+                        .findFirst())
+                .orElseGet(() -> card.questId() + "@" + data.villagerUuid());
+        QuestAskScreen askScreen = new QuestAskScreen(this, data.villagerUuid(), instanceKey, card.title());
+        if (returnParent != null) {
+            ConversationsUiBridge.registerChildScreen(askScreen, data.villagerUuid());
+        }
+        this.minecraft.setScreen(askScreen);
+        if (this.minecraft.screen != askScreen) {
+            ConversationsUiBridge.unregisterChildScreen(askScreen);
+        }
+    }
+
+    private void initClassic() {
+        int y = 0;
         chooserTop = y;
         if (!chooser.isEmpty()) {
             addChooserButtons(y);
@@ -189,26 +565,71 @@ public class QuestMenuScreen extends McaQuestsScreen {
         }
     }
 
-    /**
-     * One obligation competing for the same item as another, as the chooser offers it.
-     *
-     * <p>{@code cardIndex}/{@code objectiveIndex} are how the choice is sent: the chooser is a
-     * shortcut to a card's own Deliver action, never a second way of deciding what a click means.
-     */
+    @Override
+    public void tick() {
+        super.tick();
+        if (GuiTheme.isCinematic()) {
+            for (GuiEventListener child : this.children()) {
+                if (child instanceof CinematicButton btn) {
+                    btn.tickArmTimeout();
+                }
+            }
+        }
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (GuiTheme.isCinematic()) {
+            if (data.cards().size() > 1 && !hasFocusedTextInput()) {
+                if (keyCode == GLFW.GLFW_KEY_LEFT) {
+                    selectedCardIndex = (selectedCardIndex - 1 + data.cards().size()) % data.cards().size();
+                    rebuildWidgets();
+                    return true;
+                }
+                if (keyCode == GLFW.GLFW_KEY_RIGHT) {
+                    selectedCardIndex = (selectedCardIndex + 1) % data.cards().size();
+                    rebuildWidgets();
+                    return true;
+                }
+            }
+            if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && getFocused() == null) {
+                QuestCard active = selectedCinematicCard();
+                if (active != null) {
+                    if (active.state() == QuestMenuStatus.OFFER) {
+                        PacketDistributor.sendToServer(
+                                new QuestDecisionC2SPacket(data.villagerUuid(), active.questId(), true));
+                        return true;
+                    }
+                    if (active.state() == QuestMenuStatus.READY) {
+                        PacketDistributor.sendToServer(
+                                new QuestTurnInC2SPacket(data.villagerUuid(), active.questId()));
+                        return true;
+                    }
+                }
+            }
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public void onClose() {
+        ConversationsUiBridge.unregisterChildScreen(this);
+        if (this.minecraft != null && canReturnToConversation()) {
+            Screen target = returnParent;
+            this.minecraft.setScreen(target);
+            ConversationsUiBridge.reclaimDialogueScreen(target, data.villagerUuid());
+            return;
+        }
+        if (returnParent != null) {
+            ConversationsUiBridge.closeParkedConversation(returnParent);
+        }
+        ConversationsUiBridge.clearReturnScreen();
+        super.onClose();
+    }
+
     private record Choice(int cardIndex, int objectiveIndex, QuestCard card, CardObjective objective) {
     }
 
-    /**
-     * The competing obligations when more than one quest wants the same item from this villager.
-     *
-     * <p>This is the menu's half of the ambiguity rule. A Gift gesture carries no quest context, so
-     * when two obligations want the crossbow in the player's hand the server refuses to guess and says
-     * so; the answer has to be given somewhere, and this is it — the same items, named quest by quest,
-     * paid with one click and without the item having been taken first.
-     *
-     * <p>Empty in the ordinary case, which is one obligation per item: a chooser that appeared when
-     * there was nothing to choose would be a permanent extra row on every delivery card.
-     */
     private List<Choice> buildChooser() {
         Map<net.minecraft.world.item.Item, List<Choice>> byItem = new LinkedHashMap<>();
         for (int c = 0; c < data.cards().size(); c++) {
@@ -231,7 +652,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
         return List.of();
     }
 
-    /** Header line plus one row of buttons per pair of competing obligations. */
     private int chooserHeight() {
         if (chooser.isEmpty()) {
             return 0;
@@ -257,7 +677,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
         }
     }
 
-    /** A chooser entry: the quest's own title, paying that quest's obligation and no other. */
     private McaButton.Builder choiceButton(Choice choice) {
         return McaButton.create(choice.card().title(), b -> sendDeliver(choice.card(),
                         choice.objectiveIndex(), false))
@@ -266,21 +685,103 @@ public class QuestMenuScreen extends McaQuestsScreen {
                         choice.objective().icon().getHoverName(), choice.card().title()));
     }
 
-    /**
-     * Must agree exactly with {@link #renderCard}: the buttons are positioned from this, so a line
-     * that wraps to three rows and is counted as one puts the Accept button on top of the text.
-     */
+    private int measureCinematicSheet(QuestCard card, int width) {
+        return layoutCinematicSheet(card, 0, width, false);
+    }
+
+    private int layoutCinematicSheet(QuestCard card, int startY, int width, boolean placeWidgets) {
+        int y = startY + 6;
+        int titleColW = Math.max(40, width - 34 - (difficultyPips(card.difficulty()) != null ? 20 : 0));
+        int titleH = CardText.height(this.font, card.title(), titleColW);
+        y += Math.max(20, titleH) + 3;
+        if (hasChainLabel(card)) {
+            y += 12;
+        }
+        y += 8; // gold divider
+        if (!card.dialogue().getString().isEmpty()
+                && (data.greeting().getString().isEmpty() || !card.dialogue().getString().equals(data.greeting().getString()))) {
+            y += CardText.height(this.font, card.dialogue(), width) + 6;
+        }
+        if (!card.objectives().isEmpty()) {
+            y += 18; // Objectives ribbon
+            final int btnW = 88;
+            for (int i = 0; i < card.objectives().size(); i++) {
+                CardObjective objective = card.objectives().get(i);
+                int rowW = objective.delivery().hasAction()
+                        ? Math.max(40, width - 30 - (btnW + 6))
+                        : Math.max(40, width - 30);
+                int textH = CardText.height(this.font, objectiveText(objective), rowW);
+                int minRowH = objective.delivery().hasAction() ? 20 : 14;
+                int rowH = Math.max(minRowH, textH) + 3;
+                if (placeWidgets && objective.delivery().hasAction()) {
+                    addInlineDeliverButton(card, i, startY, y, width, btnW);
+                }
+                y += rowH;
+                if (showsBar(objective)) {
+                    y += 10;
+                }
+                if (objective.delivery().isDelivery()) {
+                    y += CardText.height(this.font, deliveryLine(objective), Math.max(40, width - 30)) + 2;
+                }
+                if (i + 1 < card.objectives().size()) {
+                    y += 4;
+                }
+            }
+            y += 4;
+        }
+        java.util.Optional<Component> hint = giftHint(card);
+        if (hint.isPresent()) {
+            y += CardText.height(this.font, hint.get(), width) + 4;
+        }
+        if (!card.rewards().isEmpty() || !card.rewardIcons().isEmpty()) {
+            y += 18; // Rewards ribbon
+            if (!card.rewardIcons().isEmpty()) {
+                int perRow = Math.max(1, width / SLOT_PITCH);
+                int rows = (card.rewardIcons().size() + perRow - 1) / perRow;
+                y += rows * SLOT_PITCH + 2;
+            }
+            if (!card.rewards().isEmpty()) {
+                y += CardText.height(this.font, joinRewards(card.rewards()), Math.max(40, width - 18)) + 4;
+            }
+        }
+        return y - startY;
+    }
+
+    private void addInlineDeliverButton(QuestCard card, int objectiveIndex, int sheetTop, int contentY, int width, int btnW) {
+        CardObjective objective = card.objectives().get(objectiveIndex);
+        boolean proof = objective.delivery().proof();
+        int units = objective.deliverableNow();
+        Component label = proof
+                ? Component.translatable("mcaquests.button.show_items")
+                : Component.translatable("mcaquests.button.deliver", units);
+        Component tooltip = (!objective.delivery().actionable() || units <= 0)
+                ? (objective.hasReason() ? objective.reason() : Component.translatable("mcaquests.tooltip.deliver.nothing"))
+                : (proof ? Component.translatable("mcaquests.tooltip.show_items", data.villagerName())
+                : Component.translatable("mcaquests.tooltip.deliver", units,
+                        objective.icon().isEmpty() ? objective.text() : objective.icon().getHoverName(),
+                        data.villagerName()));
+        int btnX = contentLeft() + 8 + Math.max(40, width - btnW);
+        CinematicButton btn = CinematicButton.create(label, b -> sendDeliver(card, objectiveIndex, false))
+                .variant(objective.delivery().actionable() && units > 0
+                        ? CinematicButton.Variant.PRIMARY_CYAN : CinematicButton.Variant.SECONDARY_BRONZE)
+                .icon(CinematicTextures.Icon.CHECK)
+                .active(objective.delivery().actionable() && units > 0)
+                .tooltip(tooltip)
+                .bounds(btnX, view.screenY(contentY - 1), btnW, 18)
+                .build();
+        addScrolledWidget(btn, contentY - 1, 18);
+    }
+
     private int cardHeight(QuestCard card) {
         int height = CARD_PAD * 2;
         height += CardText.height(this.font, card.title(), titleWidth(card)) + 2;
         if (hasChainLabel(card)) {
-            height += 10; // arc / "Part 2 of 4" line
+            height += 10;
         }
         height += dialogueLineCount(card) * 10;
         for (CardObjective objective : card.objectives()) {
             height += CardText.heightBulleted(this.font, BULLET, objectiveText(objective), wrapWidth());
             height += showsBar(objective) ? Panel.barHeight() + 2 : 0;
-            // "Delivered: 1 / 2   Available: 0", wrapped and measured like every other card line.
             height += objective.delivery().isDelivery()
                     ? CardText.height(this.font, deliveryLine(objective), deliveryWidth()) : 0;
         }
@@ -293,31 +794,15 @@ public class QuestMenuScreen extends McaQuestsScreen {
         return height;
     }
 
-    /**
-     * How many 20px rows of buttons this card carries.
-     *
-     * <p><b>Per card, not per screen.</b> The menu used to choose its buttons from one global status,
-     * so a villager holding a finished quest and an unfinished one drew Complete on both — the second
-     * card offering to hand in a quest that was not done. Each card now says what it is.
-     *
-     * <p>{@code NO_QUESTS} keeps its zero: an informational card — the villager explaining why they
-     * have nothing — would otherwise reserve an empty band under a line of text.
-     *
-     * <p>Must agree exactly with {@link #addCardButtons}, which is why the two sit together: delivery
-     * actions go two to a row, and an in-progress card always has one final row for Abandon (with
-     * Deliver &amp; complete beside it when the server says that would finish the quest here).
-     */
     private static int buttonRowCount(QuestCard card) {
         return switch (card.state()) {
             case OFFER -> 1;
-            // READY and IN_PROGRESS carry one more row on top: Ask about this quest (1.9.0).
             case READY -> askable(card) ? 2 : 1;
             case IN_PROGRESS -> (deliveryActions(card).size() + 1) / 2 + 1 + (askable(card) ? 1 : 0);
             case NO_QUESTS, BLOCKED -> 0;
         };
     }
 
-    /** The objective indices on this card that carry a delivery action, enabled or explained. */
     private static List<Integer> deliveryActions(QuestCard card) {
         List<Integer> indices = new ArrayList<>();
         for (int i = 0; i < card.objectives().size(); i++) {
@@ -328,14 +813,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
         return indices;
     }
 
-    /**
-     * The "or gift it to them" line for this card, when Gift can actually pay one of its obligations.
-     *
-     * <p>One line per card rather than per objective: it is the same sentence about the same villager,
-     * and a card with three deliveries does not need it three times. Absent entirely when the bridge is
-     * unavailable — an installation whose MCA shape the hook could not attach to must not be told to
-     * use a route that would hand the quest item over as an ordinary present.
-     */
     private java.util.Optional<Component> giftHint(QuestCard card) {
         for (CardObjective objective : card.objectives()) {
             if (objective.giftCapable() && objective.delivery().actionable()) {
@@ -347,19 +824,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
         return java.util.Optional.empty();
     }
 
-    /**
-     * An objective's line with its counts appended.
-     *
-     * <p>The server used to append these itself; sending them as numbers is what lets the bar exist,
-     * and the text puts them back for players who would rather read "3/24" than estimate it.
-     */
-    /**
-     * The item this objective is about, or the state it is in, in the line's gutter.
-     *
-     * <p>{@code CardObjective} has carried an {@code ItemStack} since 1.5.0 and no screen ever drew it.
-     * Eight pixels is small for an item, but a stack of wheat is recognisable at that size and it
-     * answers "what is this asking for" before the sentence is read.
-     */
     private void objectiveGlyph(GuiGraphics graphics, CardObjective objective, int left, int y) {
         int x = left + ObjectiveGlyphs.GLYPH_X;
         int top = y + ObjectiveGlyphs.GLYPH_Y;
@@ -377,27 +841,21 @@ public class QuestMenuScreen extends McaQuestsScreen {
 
     private static Component objectiveText(CardObjective objective) {
         if (objective.unavailable() || objective.required() <= 0 || objective.delivery().isDelivery()) {
-            // A delivery says it properly on its own line below: "(2/2)" beside a player who is merely
-            // carrying two crossbows read as "handed over", which is the misreport this feature exists
-            // to end.
             return objective.text();
         }
         return objective.text().copy()
                 .append(Component.literal("  (" + objective.current() + "/" + objective.required() + ")"));
     }
 
-    /** The delivery line is indented under its objective, so it wraps to a narrower column. */
     private int deliveryWidth() {
         return Math.max(1, wrapWidth() - 8);
     }
 
-    /** What has changed hands and what the player is carrying, as two separate facts. */
     private static Component deliveryLine(CardObjective objective) {
         return Component.translatable("mcaquests.delivery.line", objective.delivered(),
                 objective.required(), objective.available());
     }
 
-    /** A bar is worth drawing only for an objective that is counted and can actually advance. */
     private static boolean showsBar(CardObjective objective) {
         return !objective.unavailable() && objective.required() > 1;
     }
@@ -410,12 +868,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
         return !card.chainLabel().getString().isEmpty();
     }
 
-    /**
-     * The buttons under one card, from that card's own state.
-     *
-     * <p>{@code cardBottom} is the content-space bottom of the card; rows are laid out upwards from it
-     * so the count here and the space {@link #buttonRowCount} reserved cannot drift apart.
-     */
     private void addCardButtons(QuestCard card, int cardBottom) {
         ResourceLocation questId = card.questId();
         int rows = buttonRowCount(card);
@@ -465,19 +917,10 @@ public class QuestMenuScreen extends McaQuestsScreen {
         }
     }
 
-    /** The content-space y of row {@code index} in a strip of {@code rows} at the foot of a card. */
     private static int rowY(int cardBottom, int rows, int index) {
         return cardBottom - CARD_PAD - (rows - index) * BUTTON_STRIP + (BUTTON_STRIP - 20);
     }
 
-    /**
-     * Hand this obligation's goods over, or say why that cannot be done here.
-     *
-     * <p>A disabled control always carries its sentence: the server sends the reason with the card, so
-     * "Visit Rowan to deliver these items" is a tooltip rather than an unexplained grey button. The
-     * quantity on the label is the server's own {@code min(available, outstanding)} — the client never
-     * decides how much a click is worth, it only shows what it was told and asks for that much.
-     */
     private McaButton.Builder deliverButton(QuestCard card, int objectiveIndex) {
         CardObjective objective = card.objectives().get(objectiveIndex);
         boolean proof = objective.delivery().proof();
@@ -502,45 +945,24 @@ public class QuestMenuScreen extends McaQuestsScreen {
         return objective.delivery().actionable() && units > 0 ? builder : disabled(builder);
     }
 
-    /** Hand the last of it over and finish the quest, in one validated server-side step. */
     private McaButton.Builder deliverAndCompleteButton(QuestCard card, int objectiveIndex) {
         return McaButton.create(Component.translatable("mcaquests.button.deliver_complete"),
                         b -> sendDeliver(card, objectiveIndex, true))
                 .tooltip(Component.translatable("mcaquests.tooltip.deliver_complete", data.villagerName()));
     }
 
-    /**
-     * The one place a delivery is asked for.
-     *
-     * <p>Carries the card's own copy identity and the obligation's delivered count as the revision it
-     * was drawn at, so a click made against a screen that has since moved on is refused by the server
-     * rather than re-interpreted against numbers the player never saw.
-     */
     private void sendDeliver(QuestCard card, int objectiveIndex, boolean thenComplete) {
         CardObjective objective = card.objectives().get(objectiveIndex);
         PacketDistributor.sendToServer(QuestDeliverC2SPacket.all(data.villagerUuid(), card.instance(),
                 card.questId(), objectiveIndex, objective.delivered(), thenComplete));
     }
 
-    /**
-     * Abandon, with the warning that abandoning is not a refund.
-     *
-     * <p>Goods already handed over are in a villager's inventory or were consumed outright, and the
-     * quest going away does not bring them back. The count comes from the card's own ledger figures, so
-     * the tooltip says how much is at stake rather than warning vaguely on every quest; a proof
-     * objective is excluded because nothing was ever taken for it.
-     */
-    /** Whether this card is one of the player's own accepted quests, which a villager can be asked about. */
     private static boolean askable(QuestCard card) {
         return card.state() == QuestMenuStatus.IN_PROGRESS || card.state() == QuestMenuStatus.READY;
     }
 
-    /**
-     * Ask this villager about the quest (1.9.0): where to go, what is needed, how, why something did not
-     * count, who can help, what next. The answer comes back on this screen, in the villager's voice.
-     */
     private McaButton.Builder askButton(QuestCard card) {
-        String instanceKey = card.instance().map(java.util.UUID::toString)
+        String instanceKey = card.instance().map(UUID::toString)
                 .or(() -> ClientQuestData.active().stream()
                         .filter(entry -> entry.questId().equals(card.questId())
                                 && entry.villagerUuid().equals(data.villagerUuid()))
@@ -565,7 +987,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
                 .tooltip(tooltip);
     }
 
-    /** Units this quest has actually been paid, which is the only part abandoning cannot give back. */
     private static int depositedUnits(QuestCard card) {
         int total = 0;
         for (CardObjective objective : card.objectives()) {
@@ -581,17 +1002,14 @@ public class QuestMenuScreen extends McaQuestsScreen {
                 .tooltip(Component.translatable(tooltipKey));
     }
 
-    /** Marks a builder's button inactive once built. Its tooltip still shows, which is the point. */
     private static McaButton.Builder disabled(McaButton.Builder builder) {
         return builder.active(false);
     }
 
-    /** {@code contentY} is a card-space y; {@link #render} maps it to the screen as the view scrolls. */
     private void addRow(int contentY, McaButton.Builder... builders) {
         addRow(contentY, 90, builders);
     }
 
-    /** As above, with a wider button — "Deliver &amp; complete" does not fit the standard 90px. */
     private void addRow(int contentY, int width, McaButton.Builder... builders) {
         if (builders.length == 0) {
             return;
@@ -610,15 +1028,27 @@ public class QuestMenuScreen extends McaQuestsScreen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Vanilla's own pattern since 1.21, the one AbstractContainerScreen uses: the background
-        // pass runs the full-screen blur and the menu dim, and then everything this screen draws
-        // behind its widgets. Screen.render calls it before it draws the widgets, so the z-order is
-        // 1.20.1's again -- background, panel, content, widgets, tooltips -- with exactly one
-        // background pass a frame.
         super.renderBackground(graphics, mouseX, mouseY, partialTick);
         renderPanel(graphics);
-        renderVillagerHeader(graphics, mouseX, mouseY);
+        if (GuiTheme.isCinematic()) {
+            renderCinematicHeader(graphics, mouseX, mouseY, partialTick);
+            if (data.cards().isEmpty()) {
+                renderEmptyState(graphics, Component.translatable("mcaquests.status.no_quests"));
+            } else {
+                beginContentClip(graphics);
+                renderChooser(graphics);
+                QuestCard active = selectedCinematicCard();
+                if (active != null) {
+                    int startY = (chooser.isEmpty() ? 0 : chooserHeight() + 6) + (data.cards().size() > 1 ? 22 : 0);
+                    renderCinematicSheet(graphics, active, view.screenY(startY), mouseX, mouseY, partialTick);
+                }
+                endContentClip(graphics);
+                renderScrollbar(graphics, mouseX, mouseY);
+            }
+            return;
+        }
 
+        renderVillagerHeader(graphics, mouseX, mouseY);
         if (data.cards().isEmpty()) {
             renderEmptyState(graphics, Component.translatable("mcaquests.status.no_quests"));
         } else {
@@ -626,8 +1056,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
             renderChooser(graphics);
             for (int i = 0; i < data.cards().size(); i++) {
                 QuestCard card = data.cards().get(i);
-                // Per card, not per screen: a villager holding one finished quest and one unfinished
-                // one used to draw both in the ready style, and both with a Complete button.
                 renderCard(graphics, card, view.screenY(cardTops.get(i)),
                         card.state() == QuestMenuStatus.READY, mouseX, mouseY);
             }
@@ -636,26 +1064,352 @@ public class QuestMenuScreen extends McaQuestsScreen {
         }
     }
 
-    /** The chooser's own frame and question; its buttons are ordinary scrolled widgets. */
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        if (!data.cards().isEmpty()) {
+            applyScrolledVisibility();
+        }
+        super.render(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private void renderCinematicHeader(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        float alpha = cinematicAlpha(partialTick);
+        int boxX = wellLeft();
+        int boxY = headerBandBottom();
+        int boxW = wellRight() - wellLeft();
+        int boxH = cinematicHeaderBoxHeight();
+
+        CinematicPrimitives.drawHeaderBox(graphics, boxX, boxY, boxW, boxH, alpha);
+        int portraitX = boxX + 6;
+        int portraitY = boxY + (boxH - CINEMATIC_PORTRAIT_SIZE) / 2;
+        CinematicPrimitives.drawVillagerPortrait(graphics, portraitX, portraitY, CINEMATIC_PORTRAIT_SIZE,
+                resolvePortrait(), mouseX, mouseY, alpha);
+
+        boolean showCrest = boxW >= 260;
+        if (showCrest) {
+            CinematicPrimitives.drawCrest(graphics, data.context().crestKind(),
+                    boxX + boxW - 58, boxY + (boxH - 34) / 2, alpha);
+        }
+
+        int textX = portraitX + CINEMATIC_PORTRAIT_SIZE + 9;
+        int textMaxX = boxX + boxW - (showCrest ? 62 : 6);
+        int textW = Math.max(40, textMaxX - textX);
+
+        drawFirstLine(graphics, data.villagerName(), textX, boxY + 5, textW,
+                CinematicPalette.withAlpha(CinematicPalette.SPEAKER_GOLD, alpha));
+
+        CinematicNineSlice.blitIcon(graphics, CinematicTextures.Icon.PROFESSION, textX, boxY + 16, 10, alpha);
+        drawFirstLine(graphics, Component.translatable("mcaquests.label.profession", data.profession()),
+                textX + 13, boxY + 17, Math.max(20, textW - 13),
+                CinematicPalette.withAlpha(CinematicPalette.TEXT_PRIMARY, alpha));
+
+        CinematicNineSlice.blitIcon(graphics, CinematicTextures.Icon.HEART, textX, boxY + 27, 10, alpha);
+        Component hearts = Component.translatable("mcaquests.label.hearts", data.hearts());
+        drawFirstLine(graphics, hearts, textX + 13, boxY + 28, Math.max(20, textW - 13),
+                CinematicPalette.withAlpha(CinematicPalette.TEXT_PRIMARY, alpha));
+        if (inRect(textX, boxY + 26, Math.min(textW, 20 + this.font.width(hearts)), 12, mouseX, mouseY)) {
+            tooltip(Component.translatable("mcaquests.tooltip.hearts"));
+        }
+
+        if (hasContextPills()) {
+            renderContextPills(graphics, textX, boxY + 42, Math.max(40, boxX + boxW - 6 - textX),
+                    mouseX, mouseY, alpha);
+        }
+
+        int cursorY = boxY + boxH + 6;
+        Component speech = cinematicSpeechText();
+        if (!speech.getString().isEmpty()) {
+            int speechW = boxW;
+            int speechTextW = Math.max(40, speechW - 14);
+            List<FormattedCharSequence> speechLines = this.font.split(
+                    speech.copy().withStyle(ChatFormatting.ITALIC), speechTextW);
+            int speechH = Math.max(18, speechLines.size() * 10 + 6);
+            CinematicPrimitives.drawSpeechRibbon(graphics, boxX, cursorY, speechW, speechH,
+                    portraitX + CINEMATIC_PORTRAIT_SIZE / 2 - 6, alpha);
+            int sy = cursorY + 4;
+            int ink = CinematicPalette.withAlpha(CinematicPalette.PARCHMENT_DIALOGUE, alpha);
+            for (FormattedCharSequence line : speechLines) {
+                graphics.drawString(this.font, line, boxX + 8, sy, ink, false);
+                sy += 10;
+            }
+            cursorY += speechH + 3;
+        }
+        if (hasNotice()) {
+            int col = CinematicPalette.withAlpha(CinematicPalette.GOLD_BRIGHT, alpha);
+            for (FormattedCharSequence line : noticeLines()) {
+                graphics.drawString(this.font, line, boxX + 4, cursorY, col, true);
+                cursorY += 10;
+            }
+        }
+    }
+
+    private void renderContextPills(GuiGraphics graphics, int x, int y, int maxW,
+                                    int mouseX, int mouseY, float alpha) {
+        VillagerMenuContext ctx = data.context();
+        List<Pill> pills = new ArrayList<>();
+        if (!ctx.relationship().getString().isEmpty()) {
+            pills.add(new Pill(ctx.relationship(), CinematicPalette.BADGE_GOLD_BG,
+                    CinematicPalette.GOLD_MID, CinematicPalette.SPEAKER_GOLD));
+        }
+        if (!ctx.settlement().getString().isEmpty()) {
+            pills.add(new Pill(ctx.settlement(), CinematicPalette.CYAN_BADGE_BG,
+                    CinematicPalette.BRONZE_MID, CinematicPalette.TEXT_PRIMARY));
+        }
+        if (!ctx.standing().getString().isEmpty()) {
+            pills.add(new Pill(ctx.standing(), CinematicPalette.BADGE_READY_BG,
+                    CinematicPalette.GOLD_MID, CinematicPalette.GOLD_BRIGHT));
+        }
+        for (Component badge : ctx.badges()) {
+            String lower = badge.getString().toLowerCase(Locale.ROOT);
+            boolean warn = lower.contains("crisis") || lower.contains("wanted") || lower.contains("outlaw")
+                    || lower.contains("buscad") || lower.contains("procurad") || lower.contains("通缉");
+            pills.add(new Pill(badge,
+                    warn ? CinematicPalette.BADGE_CRIMSON_BG : CinematicPalette.PANEL_INSET,
+                    warn ? CinematicPalette.DANGER_CRIMSON : CinematicPalette.BRONZE_MID,
+                    warn ? CinematicPalette.GOLD_BRIGHT : CinematicPalette.TEXT_PRIMARY));
+        }
+        int curX = x;
+        int limit = x + maxW;
+        List<Component> overflow = new ArrayList<>();
+        for (Pill pill : pills) {
+            Component text = capitalizeLeading(pill.text());
+            int pw = this.font.width(text) + 8;
+            if (curX + pw > limit) {
+                overflow.add(text);
+                continue;
+            }
+            CinematicPrimitives.drawBadgePill(graphics, this.font, curX, y, text,
+                    pill.bg(), pill.border(), pill.fg(), alpha);
+            curX += pw + 4;
+        }
+        if (!overflow.isEmpty() && inRect(x, y, maxW, 12, mouseX, mouseY)) {
+            tooltip(overflow);
+        }
+    }
+
+    private static Component capitalizeLeading(Component text) {
+        String raw = text.getString();
+        if (raw.isEmpty()) {
+            return text;
+        }
+        int cp = raw.codePointAt(0);
+        if (!Character.isLowerCase(cp)) {
+            return text;
+        }
+        String updated = new StringBuilder(raw.length())
+                .appendCodePoint(Character.toUpperCase(cp))
+                .append(raw, Character.charCount(cp), raw.length())
+                .toString();
+        return Component.literal(updated).withStyle(text.getStyle());
+    }
+
+    private record Pill(Component text, int bg, int border, int fg) {
+    }
+
+    private void renderCinematicSheet(GuiGraphics graphics, QuestCard card, int top,
+                                      int mouseX, int mouseY, float partialTick) {
+        float alpha = cinematicAlpha(partialTick);
+        int left = contentLeft() + 8;
+        int width = Math.max(40, contentWidth() - 16);
+        int y = top + 6;
+        boolean ready = card.state() == QuestMenuStatus.READY;
+
+        ItemStack titleIconStack = firstRelevantStack(card);
+        CinematicTextures.Icon fallbackIcon = ready ? CinematicTextures.Icon.READY_STAR
+                : CinematicTextures.Icon.SCROLL_CREST;
+        CinematicPrimitives.drawItemOrIcon(graphics, titleIconStack, fallbackIcon, left, y - 1, 20, alpha);
+
+        int titleX = left + 25;
+        int titleColW = Math.max(40, width - 25 - (difficultyPips(card.difficulty()) != null ? 20 : 0));
+        int nextY = CardText.draw(graphics, this.font, card.title(), titleX, y + 3, titleColW,
+                ready ? CinematicPalette.PARCHMENT_READY : CinematicPalette.PARCHMENT_INK);
+        renderCinematicDifficulty(graphics, card, left + width - 16, y + 1, mouseX, mouseY, alpha);
+        y = Math.max(y + 20, nextY) + 3;
+
+        if (hasChainLabel(card)) {
+            CinematicNineSlice.blitIcon(graphics, CinematicTextures.Icon.CHAIN, left + 2, y - 1, 10, alpha);
+            CardText.draw(graphics, this.font, card.chainLabel(), left + 15, y, Math.max(40, width - 15),
+                    CinematicPalette.PARCHMENT_INK_MUTED);
+            y += 12;
+        }
+
+        CinematicPrimitives.drawQuestDivider(graphics, left, y + 1, width, alpha);
+        y += 8;
+
+        if (!card.dialogue().getString().isEmpty()
+                && (data.greeting().getString().isEmpty() || !card.dialogue().getString().equals(data.greeting().getString()))) {
+            y = CardText.draw(graphics, this.font, card.dialogue(), left, y, width,
+                    CinematicPalette.PARCHMENT_DIALOGUE) + 6;
+        }
+
+        if (!card.objectives().isEmpty()) {
+            CinematicPrimitives.drawSectionRibbon(graphics, this.font, left, y, width,
+                    CinematicTextures.Icon.OBJECTIVES, Component.translatable("mcaquests.status.objectives"), alpha);
+            y += 18;
+
+            final int btnW = 88;
+            for (int i = 0; i < card.objectives().size(); i++) {
+                CardObjective objective = card.objectives().get(i);
+                CinematicTextures.Icon boxIcon = switch (objective.state()) {
+                    case DONE -> CinematicTextures.Icon.BOX_CHECKED;
+                    case LOST -> CinematicTextures.Icon.BOX_FAILED;
+                    case UNAVAILABLE -> CinematicTextures.Icon.PAUSED;
+                    case PENDING -> CinematicTextures.Icon.BOX_EMPTY;
+                };
+                int textX = left + 30;
+                boolean hasBtn = objective.delivery().hasAction();
+                int rowW = hasBtn ? Math.max(40, width - 30 - (btnW + 6)) : Math.max(40, width - 30);
+                Component objLabel = objectiveText(objective);
+                int textH = CardText.height(this.font, objLabel, rowW);
+                int rowOffset = (hasBtn && textH <= 10) ? 4 : 1;
+
+                CinematicNineSlice.blitIcon(graphics, boxIcon, left + 2, y + rowOffset, 10, alpha);
+
+                CinematicTextures.Icon semantic = inferObjectiveIcon(objective);
+                CinematicPrimitives.drawItemOrIcon(graphics, objective.icon(), semantic, left + 15, y + rowOffset - 1, 12, alpha);
+
+                int rowColor = switch (objective.state()) {
+                    case DONE -> CinematicPalette.PARCHMENT_READY;
+                    case LOST -> CinematicPalette.PARCHMENT_URGENT;
+                    case UNAVAILABLE -> CinematicPalette.PARCHMENT_INK_MUTED;
+                    case PENDING -> CinematicPalette.PARCHMENT_INK;
+                };
+                CardText.draw(graphics, this.font, objLabel, textX, y + rowOffset, rowW, rowColor);
+                int minRowH = hasBtn ? 20 : 14;
+                y += Math.max(minRowH, textH) + 3;
+
+                if (showsBar(objective)) {
+                    CinematicPrimitives.drawProgressBar(graphics, textX, y, Math.max(24, width - 30),
+                            objective.current(), objective.required(), CinematicTextures.BAR_EMERALD, alpha);
+                    y += 10;
+                }
+                if (objective.delivery().isDelivery()) {
+                    y = CardText.draw(graphics, this.font, deliveryLine(objective), textX, y,
+                            Math.max(40, width - 30),
+                            objective.state() == CardObjective.State.DONE
+                                    ? CinematicPalette.PARCHMENT_READY : CinematicPalette.PARCHMENT_INK_MUTED) + 2;
+                }
+                if (i + 1 < card.objectives().size()) {
+                    y += 4;
+                }
+            }
+            y += 4;
+        }
+
+        java.util.Optional<Component> hint = giftHint(card);
+        if (hint.isPresent()) {
+            y = CardText.draw(graphics, this.font, hint.get(), left, y, width, CinematicPalette.PARCHMENT_INK_MUTED) + 4;
+        }
+
+        if (!card.rewards().isEmpty() || !card.rewardIcons().isEmpty()) {
+            CinematicPrimitives.drawSectionRibbon(graphics, this.font, left, y, width,
+                    CinematicTextures.Icon.REWARDS_GIFT,
+                    Component.translatable("mcaquests.status.rewards"), alpha);
+            y += 18;
+            if (!card.rewardIcons().isEmpty()) {
+                int perRow = Math.max(1, width / SLOT_PITCH);
+                for (int i = 0; i < card.rewardIcons().size(); i++) {
+                    int col = i % perRow;
+                    int row = i / perRow;
+                    int sx = left + 2 + col * SLOT_PITCH;
+                    int sy = y + row * SLOT_PITCH;
+                    ItemStack stack = card.rewardIcons().get(i);
+                    CinematicPrimitives.drawItemSlot(graphics, stack, sx, sy, alpha);
+                    if (hoveringInWell(sx, sy, 18, 18, mouseX, mouseY)) {
+                        itemTooltip(stack);
+                    }
+                }
+                int rows = (card.rewardIcons().size() + perRow - 1) / perRow;
+                y += rows * SLOT_PITCH + 2;
+            }
+            if (!card.rewards().isEmpty()) {
+                CinematicNineSlice.blitIcon(graphics, CinematicTextures.Icon.XP_STAR, left + 2, y - 1, 12, alpha);
+                CardText.draw(graphics, this.font, joinRewards(card.rewards()),
+                        left + 17, y + 1, Math.max(40, width - 17), CinematicPalette.PARCHMENT_REWARD);
+            }
+        }
+    }
+
+    private void renderCinematicDifficulty(GuiGraphics graphics, QuestCard card, int x, int y,
+                                           int mouseX, int mouseY, float alpha) {
+        if (card.difficulty() == null || card.difficulty().isBlank()) {
+            return;
+        }
+        CinematicTextures.Icon icon = switch (card.difficulty()) {
+            case "easy" -> CinematicTextures.Icon.DIFF_EASY;
+            case "medium" -> CinematicTextures.Icon.DIFF_MEDIUM;
+            case "hard" -> CinematicTextures.Icon.DIFF_HARD;
+            default -> null;
+        };
+        if (icon == null) {
+            return;
+        }
+        CinematicNineSlice.blitIcon(graphics, icon, x, y, 16, alpha);
+        if (hoveringInWell(x, y, 16, 16, mouseX, mouseY)) {
+            tooltip(Component.translatable("mcaquests.tooltip.difficulty." + card.difficulty()));
+        }
+    }
+
+    private static ItemStack firstRelevantStack(QuestCard card) {
+        for (CardObjective obj : card.objectives()) {
+            if (!obj.icon().isEmpty()) {
+                return obj.icon();
+            }
+        }
+        if (!card.rewardIcons().isEmpty()) {
+            return card.rewardIcons().get(0);
+        }
+        return ItemStack.EMPTY;
+    }
+
+    static CinematicTextures.Icon inferObjectiveIcon(CardObjective objective) {
+        if (objective.delivery().isDelivery()) {
+            return CinematicTextures.Icon.OBJ_GATHER;
+        }
+        if (objective.text().getContents() instanceof TranslatableContents tc) {
+            String key = tc.getKey().toLowerCase(Locale.ROOT);
+            if (key.contains("kill") || key.contains("slay") || key.contains("hunt") || key.contains("defeat")) {
+                return CinematicTextures.Icon.OBJ_COMBAT;
+            }
+            if (key.contains("talk") || key.contains("speak") || key.contains("ask") || key.contains("chat")) {
+                return CinematicTextures.Icon.OBJ_TALK;
+            }
+            if (key.contains("visit") || key.contains("explore") || key.contains("discover") || key.contains("locate")) {
+                return CinematicTextures.Icon.OBJ_EXPLORE;
+            }
+            if (key.contains("escort") || key.contains("accompany")) {
+                return CinematicTextures.Icon.OBJ_ESCORT;
+            }
+            if (key.contains("craft") || key.contains("brew") || key.contains("forge") || key.contains("smelt")) {
+                return CinematicTextures.Icon.OBJ_CRAFT;
+            }
+            if (key.contains("defend") || key.contains("guard") || key.contains("protect")) {
+                return CinematicTextures.Icon.OBJ_DEFEND;
+            }
+            if (key.contains("time") || key.contains("survive") || key.contains("wait")) {
+                return CinematicTextures.Icon.OBJ_TIME;
+            }
+        }
+        return CinematicTextures.Icon.OBJECTIVES;
+    }
+
     private void renderChooser(GuiGraphics graphics) {
         if (chooser.isEmpty()) {
             return;
         }
         int top = view.screenY(chooserTop);
+        if (GuiTheme.isCinematic()) {
+            CinematicPrimitives.drawParchmentCard(graphics, contentLeft(), top, contentWidth(), chooserHeight(),
+                    false, true, cinematicAlpha());
+            CardText.draw(graphics, this.font, chooserTitle(), contentLeft() + CARD_PAD, top + CARD_PAD,
+                    wrapWidth(), CinematicPalette.PARCHMENT_READY);
+            return;
+        }
         Panel.card(graphics, contentLeft(), top, contentWidth(), chooserHeight(), Panel.CardStyle.READY);
         CardText.draw(graphics, this.font, chooserTitle(), contentLeft() + CARD_PAD, top + CARD_PAD,
                 wrapWidth(), Palette.READY);
     }
 
-    @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Scrolled widgets must be moved onto their rows before super.render draws them; the panel
-        // and the content go in renderBackground above, which super.render calls first.
-        applyScrolledVisibility();
-        super.render(graphics, mouseX, mouseY, partialTick);
-    }
-
-    /** Portrait, name, profession and hearts, between the title band and the cards. */
     private void renderVillagerHeader(GuiGraphics graphics, int mouseX, int mouseY) {
         int top = headerBandBottom() + 3;
         int boxX = contentLeft();
@@ -664,9 +1418,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
 
         int textLeft = boxX + PORTRAIT_W + 8;
         int textWidth = Math.max(1, contentRight() - textLeft);
-        // A long name or a long Portuguese profession label is truncated to the first wrapped line
-        // rather than running out over the frame; the header is outside the well and so is not
-        // clipped for us.
         drawFirstLine(graphics, data.villagerName(), textLeft, top + 4, textWidth, Palette.TITLE);
         drawFirstLine(graphics, Component.translatable("mcaquests.label.profession", data.profession()),
                 textLeft, top + 16, textWidth, Palette.SUBTITLE);
@@ -680,15 +1431,11 @@ public class QuestMenuScreen extends McaQuestsScreen {
 
         int below = top + PORTRAIT_H + 2;
         if (hasGreeting()) {
-            // Spoken, so it is styled as speech: the same colour the offers below it use, italic to
-            // separate what the villager says from what the mod reports about them.
             drawFirstLine(graphics, data.greeting().copy().withStyle(ChatFormatting.ITALIC),
                     contentLeft(), below, contentWidth(), Palette.DIALOGUE);
             below += GREETING_H;
         }
         if (hasNotice()) {
-            // What just happened, above the fold and outside the scrolled content, so it is readable
-            // wherever the cards have been scrolled to.
             for (FormattedCharSequence line : noticeLines()) {
                 graphics.drawString(this.font, line, contentLeft(), below, Palette.HEADING, false);
                 below += 10;
@@ -703,13 +1450,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
         }
     }
 
-    /**
-     * The villager, live, turning to follow the cursor.
-     *
-     * <p>Scissored to its box: the renderer does not clip, and a villager's hat would otherwise draw
-     * up over the title band. Silently draws nothing when the entity cannot be found — the menu is
-     * still perfectly usable without a face, and a missing villager must never take the screen down.
-     */
     private void renderPortrait(GuiGraphics graphics, int x, int y, int mouseX, int mouseY) {
         LivingEntity entity = resolvePortrait();
         if (entity == null) {
@@ -720,10 +1460,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
         int anchorX = x + PORTRAIT_W / 2;
         int anchorY = y + PORTRAIT_H - 3;
         graphics.enableScissor(x + 1, y + 1, x + PORTRAIT_W - 1, y + PORTRAIT_H - 1);
-        // 1.21 takes a box rather than an anchor and centres the entity in it, and it takes the look
-        // angles rather than the mouse offsets that used to be turned into them. The box is centred
-        // on the old anchor and is deliberately larger than the portrait, because the method scissors
-        // to it too and the scissor stack intersects -- so the clip above is still the one that bites.
         float angleX = (float) Math.atan(((float) anchorX - mouseX) / 40.0F);
         float angleY = (float) Math.atan(((float) (anchorY - PORTRAIT_H / 2) - mouseY) / 40.0F);
         InventoryScreen.renderEntityInInventoryFollowsAngle(graphics,
@@ -784,8 +1520,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
                 y += Panel.barHeight() + 2;
             }
             if (objective.delivery().isDelivery()) {
-                // Three facts on one line, and none of them inferred from the others: what has changed
-                // hands, what the obligation asks for, and what the player is actually carrying.
                 y = CardText.draw(graphics, this.font, deliveryLine(objective), left + 8, y,
                         deliveryWidth(),
                         objective.state() == CardObjective.State.DONE ? Palette.REWARD : Palette.SUBTITLE);
@@ -800,13 +1534,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
         renderRewardIcons(graphics, card, left, y, mouseX, mouseY);
     }
 
-    /**
-     * The declared difficulty, as pips in the card's top-right corner.
-     *
-     * <p>Every quest has been able to declare {@code easy}/{@code medium}/{@code hard} since
-     * difficulty existed; it set the currency reward and was shown to nobody. Quests that declare
-     * none get no badge, rather than being presented as easy.
-     */
     private void renderDifficulty(GuiGraphics graphics, QuestCard card, int top, int mouseX, int mouseY) {
         GuiTextures.Sprite pips = difficultyPips(card.difficulty());
         if (pips == null) {
@@ -819,13 +1546,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
         }
     }
 
-    /**
-     * The rewards as real item icons, in vanilla slots, with vanilla's own tooltips.
-     *
-     * <p>The reward text was always there; a row of slots is what turns "is that an emerald or a
-     * diamond, and how many" into a glance. Rewards with nothing to show -- hearts, reputation, a
-     * title -- contribute no slot and are read from the line above, which every reward still has.
-     */
     private void renderRewardIcons(GuiGraphics graphics, QuestCard card, int left, int y,
                                    int mouseX, int mouseY) {
         List<ItemStack> icons = card.rewardIcons();

@@ -12,6 +12,7 @@ import dev.otectus.mcaquests.quest.condition.composite.NotCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.AdvancementCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.AgeGroupCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.ApprenticeshipCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.AudienceStandingCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.BiomeCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalAllegianceCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalInterregnumCondition;
@@ -29,6 +30,8 @@ import dev.otectus.mcaquests.quest.condition.leaf.GiverDistanceFromVillageCondit
 import dev.otectus.mcaquests.quest.condition.leaf.HasHomeCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.HealthBelowCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.HeartsCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.InstitutionalServiceAvailableCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.KingdomStandingCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.KnowledgeFlagCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadAvailableCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadBuildingCondition;
@@ -40,6 +43,7 @@ import dev.otectus.mcaquests.quest.condition.leaf.InfectedCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.IsFamilyMemberCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.IsPlayerSpouseCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.ItemHeldCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.MobCompatCharacterCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.MoodCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.NpcMotivationCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.PersonalityCondition;
@@ -56,6 +60,7 @@ import dev.otectus.mcaquests.quest.condition.leaf.RelatedVillagerStatusCondition
 import dev.otectus.mcaquests.quest.condition.leaf.RelationshipStateCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.ReputationTierCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TimeCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.VerbUnlockedCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.VillageMemberCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.VillageReputationCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.WeatherCondition;
@@ -182,6 +187,10 @@ public final class ConditionTypes {
     // v0.7.0 — named reputation tier gate over the same per-village reputation.
     public static final QuestConditionType<ReputationTierCondition> REPUTATION_TIER = register("reputation_tier", ReputationTierCondition.CODEC);
 
+    // 2.0.0 — Six-audience standing gate (Runecraft §08).
+    public static final QuestConditionType<AudienceStandingCondition> AUDIENCE_STANDING =
+            register("audience_standing", AudienceStandingCondition.CODEC);
+
     // Distance gate for lead-style escorts and "out after dark" content (pair with time:NIGHT via any_of).
     public static final QuestConditionType<GiverDistanceFromVillageCondition> GIVER_DISTANCE_FROM_VILLAGE =
             register("giver_distance_from_village", GiverDistanceFromVillageCondition.CODEC);
@@ -222,6 +231,23 @@ public final class ConditionTypes {
     public static final QuestConditionType<CapitalInterregnumCondition> CAPITAL_INTERREGNUM =
             register("capital_interregnum", CapitalInterregnumCondition.CODEC);
 
+    /**
+     * Required tripwire for institutional definitions. Its unknown type makes pre-protocol providers
+     * quarantine the whole quest instead of treating its paid content as an ordinary native quest.
+     */
+    public static final QuestConditionType<InstitutionalServiceAvailableCondition>
+            INSTITUTIONAL_SERVICE_AVAILABLE = register("institutional_service_available",
+            InstitutionalServiceAvailableCondition.CODEC);
+
+    /**
+     * {@code mcakingdoms:standing}, read under MCA: Kingdoms' namespace. Files may still name it
+     * {@code ultima_kingdoms:standing}, its id before Kingdoms' 0.1.1 rename; that spelling is accepted
+     * for one release and written back as the new one.
+     */
+    public static final QuestConditionType<KingdomStandingCondition> KINGDOM_STANDING = alias(
+            register(ResourceLocation.fromNamespaceAndPath("mcakingdoms", "standing"), KingdomStandingCondition.CODEC),
+            ResourceLocation.fromNamespaceAndPath("ultima_kingdoms", "standing"));
+
     // 2.0.0 — Emergent narrative, history, profession recognition, and NPC motivation conditions.
     public static final QuestConditionType<CircumstanceActiveCondition> CIRCUMSTANCE_ACTIVE =
             register("circumstance_active", CircumstanceActiveCondition.CODEC);
@@ -235,6 +261,10 @@ public final class ConditionTypes {
             register("apprenticeship", ApprenticeshipCondition.CODEC);
     public static final QuestConditionType<NpcMotivationCondition> NPC_MOTIVATION =
             register("npc_motivation", NpcMotivationCondition.CODEC);
+    public static final QuestConditionType<MobCompatCharacterCondition> MOBCOMPAT_CHARACTER =
+            register("mobcompat_character", MobCompatCharacterCondition.CODEC);
+    public static final QuestConditionType<VerbUnlockedCondition> VERB_UNLOCKED =
+            register("verb_unlocked", VerbUnlockedCondition.CODEC);
 
     public static final Codec<QuestConditionType<?>> TYPE_CODEC = ResourceLocation.CODEC.flatXmap(
             id -> {
@@ -318,6 +348,15 @@ public final class ConditionTypes {
 
     public static <T extends QuestCondition> QuestConditionType<T> register(String path, MapCodec<T> codec) {
         return register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, path), codec);
+    }
+
+    /** Decodes {@code alias} as {@code type}. Encoding always writes the type's own id. */
+    private static <T extends QuestCondition> QuestConditionType<T> alias(QuestConditionType<T> type,
+                                                                        ResourceLocation alias) {
+        if (BY_ID.putIfAbsent(alias, type) != null) {
+            throw new IllegalArgumentException("Duplicate condition type id: " + alias);
+        }
+        return type;
     }
 
     public static boolean exists(ResourceLocation id) {

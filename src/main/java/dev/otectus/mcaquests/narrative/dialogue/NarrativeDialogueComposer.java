@@ -2,9 +2,16 @@ package dev.otectus.mcaquests.narrative.dialogue;
 
 import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.api.QuestDialogueHooks;
+import dev.otectus.mcaquests.api.narrative.NarrativeApi;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.narrative.circumstance.Circumstance;
 import dev.otectus.mcaquests.narrative.circumstance.CircumstanceSavedData;
+import dev.otectus.mcaquests.narrative.epistemic.EpistemicFact;
+import dev.otectus.mcaquests.narrative.epistemic.EpistemicLedgerSavedData;
+import dev.otectus.mcaquests.narrative.epistemic.EpistemicTier;
+import dev.otectus.mcaquests.narrative.npc.NpcMemoryEntry;
+import dev.otectus.mcaquests.narrative.npc.NpcNarrativeProfile;
+import dev.otectus.mcaquests.narrative.npc.NpcProfileSavedData;
 import dev.otectus.mcaquests.quest.QuestDefinition;
 import dev.otectus.mcaquests.state.QuestCapabilities;
 import net.minecraft.network.chat.Component;
@@ -17,15 +24,49 @@ import net.minecraft.world.entity.Entity;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
 
 /**
- * Composes structured, knowledge-bounded, role-differentiated narrative dialogue from world
- * circumstances and datapack dialogue templates without external AI dependencies.
+ * Composes structured, knowledge-bounded, role-differentiated narrative dialogue from epistemic facts,
+ * active promises, NPC motivations, world circumstances, and datapack dialogue templates (Runecraft §06).
+ *
+ * <p>Follows the strict 6-step priority order with per-speaker cooldowns:
+ * Urgent interaction -> Applicable promise -> Recent shared event -> Ambition -> Known public development -> Ordinary greeting.
  */
 public final class NarrativeDialogueComposer {
 
+    public enum DialoguePrioritySlot {
+        URGENT_INTERACTION,
+        APPLICABLE_PROMISE,
+        RECENT_SHARED_EVENT,
+        NPC_AMBITION,
+        KNOWN_PUBLIC_DEVELOPMENT,
+        ORDINARY_GREETING
+    }
+
+    public record PrioritizedLine(DialoguePrioritySlot slot, Component line, @Nullable EpistemicTier epistemicTier) {
+    }
+
+    private static final java.util.Set<String> KNOWN_ROLES = java.util.Set.of(
+            "guard", "artisan", "producer", "merchant", "clergy", "scholar", "resident");
+    private static final java.util.Set<String> KNOWN_MOTIVATION_GOALS = java.util.Set.of(
+            "seek_apprenticeship",
+            "find_steady_trade",
+            "craft_masterwork_and_train",
+            "secure_harvest_surplus",
+            "tend_community_faith",
+            "protect_settlement_roads",
+            "expand_venture",
+            "host_community_gathering",
+            "seek_reassurance"
+    );
+    private static final long DEFAULT_SPEAKER_COOLDOWN_TICKS = 400L;
+    private static final Map<String, Long> SPEAKER_COOLDOWN_UNTIL = new LinkedHashMap<>();
     private static boolean bootstrapped;
 
     private NarrativeDialogueComposer() {
@@ -38,6 +79,78 @@ public final class NarrativeDialogueComposer {
         bootstrapped = true;
         QuestDialogueHooks.addResolver(McaQuests.MOD_ID + ":narrative_context",
                 NarrativeDialogueComposer::resolveQuestHookLine);
+        NarrativeApi.wireInternalHooks(null, null, null, NarrativeDialogueComposer::onConversationTopic);
+    }
+
+    /** Handles external conversation topics pushed by MCA: Conversations 2.0.0. */
+    public static void onConversationTopic(ServerPlayer player, UUID npcUuid, String topicKey) {
+        if (player == null || npcUuid == null || topicKey == null || topicKey.isBlank() || player.getServer() == null) {
+            return;
+        }
+        MinecraftServer server = player.getServer();
+        long now = server.overworld().getGameTime();
+        NpcNarrativeProfile profile = NpcProfileSavedData.get(server).getOrCreate(npcUuid);
+        profile.recordMemory(new NpcMemoryEntry(now, player.getUUID(), "topic:" + topicKey, 1,
+                "mcaquests.dialogue.topic." + topicKey));
+        NpcProfileSavedData.get(server).markDirty();
+    }
+
+    /**
+     * Resolves a speaker's highest-priority contextual line strictly from what they plausibly know
+     * ({@link EpistemicLedgerSavedData}), their promises/ambitions, and per-speaker cooldowns.
+     */
+    public static PrioritizedLine composePrioritized(
+            @Nullable MinecraftServer server,
+            UUID npcUuid,
+            String npcName,
+            String settlementId,
+            @Nullable UUID playerUuid,
+            boolean hasUrgentInteraction,
+            @Nullable String urgentLineKey,
+            @Nullable String activePromiseKey,
+            long nowTick) {
+        if (hasUrgentInteraction && urgentLineKey != null && !urgentLineKey.isBlank()) {
+            return new PrioritizedLine(DialoguePrioritySlot.URGENT_INTERACTION,
+                    Component.translatable(urgentLineKey, npcName), EpistemicTier.DIRECT_WITNESS);
+        }
+        String cooldownKey = npcUuid + "|" + (playerUuid == null ? "global" : playerUuid);
+        Long cdUntil = SPEAKER_COOLDOWN_UNTIL.get(cooldownKey);
+        if (cdUntil != null && nowTick < cdUntil) {
+            return new PrioritizedLine(DialoguePrioritySlot.ORDINARY_GREETING,
+                    Component.translatable("mcaquests.dialogue.narrative.ordinary_greeting", npcName), null);
+        }
+        SPEAKER_COOLDOWN_UNTIL.put(cooldownKey, nowTick + DEFAULT_SPEAKER_COOLDOWN_TICKS);
+
+        if (activePromiseKey != null && !activePromiseKey.isBlank()) {
+            return new PrioritizedLine(DialoguePrioritySlot.APPLICABLE_PROMISE,
+                    Component.translatable(activePromiseKey, npcName), EpistemicTier.DIRECT_WITNESS);
+        }
+
+        if (server != null) {
+            List<EpistemicFact> known = EpistemicLedgerSavedData.get(server)
+                    .queryKnownBySpeaker(npcUuid, settlementId, nowTick);
+            for (EpistemicFact fact : known) {
+                if (fact.tier() == EpistemicTier.DIRECT_WITNESS || fact.tier() == EpistemicTier.ATTRIBUTED_RUMOR) {
+                    return new PrioritizedLine(DialoguePrioritySlot.RECENT_SHARED_EVENT,
+                            fact.renderSafeAttributionComponent(), fact.tier());
+                }
+            }
+            Optional<NpcNarrativeProfile> profOpt = NpcProfileSavedData.get(server).get(npcUuid);
+            if (profOpt.isPresent() && !profOpt.get().motivations().isEmpty()) {
+                var goal = profOpt.get().motivations().get(0);
+                String goalKey = KNOWN_MOTIVATION_GOALS.contains(goal.goalKey()) ? goal.goalKey() : "generic";
+                return new PrioritizedLine(DialoguePrioritySlot.NPC_AMBITION,
+                        Component.translatable("mcaquests.npc.motivation." + goalKey), null);
+            }
+            for (EpistemicFact fact : known) {
+                if (fact.tier() == EpistemicTier.PUBLIC_OUTCOME) {
+                    return new PrioritizedLine(DialoguePrioritySlot.KNOWN_PUBLIC_DEVELOPMENT,
+                            fact.renderSafeAttributionComponent(), EpistemicTier.PUBLIC_OUTCOME);
+                }
+            }
+        }
+        return new PrioritizedLine(DialoguePrioritySlot.ORDINARY_GREETING,
+                Component.translatable("mcaquests.dialogue.narrative.ordinary_greeting", npcName), null);
     }
 
     /**
@@ -76,7 +189,8 @@ public final class NarrativeDialogueComposer {
         }
 
         // Deterministic role-differentiated translatable fallback.
-        String fallbackKey = "mcaquests.dialogue.narrative.role." + ctx.speakerRole() + "." + category;
+        String role = KNOWN_ROLES.contains(ctx.speakerRole()) ? ctx.speakerRole() : "resident";
+        String fallbackKey = "mcaquests.dialogue.narrative.role." + role + "." + category;
         core = Component.translatable(
                 fallbackKey,
                 ctx.settlementName().isBlank() ? Component.translatable("mcaquests.ui.unknown_settlement") : ctx.settlementName(),
@@ -161,5 +275,9 @@ public final class NarrativeDialogueComposer {
                 McaCompat.getHearts(player, villager),
                 priorHistory);
         return compose(ctx);
+    }
+
+    public static void clearCooldownsForTest() {
+        SPEAKER_COOLDOWN_UNTIL.clear();
     }
 }

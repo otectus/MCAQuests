@@ -202,4 +202,33 @@ class QuestCardCodecTest {
         assertFalse(CardObjective.offered(Component.literal("Deliver Wheat"), 24, ItemStack.EMPTY)
                 .satisfied(), "an untouched offer is not satisfied");
     }
+
+    @Test
+    @DisplayName("protocol 23 QuestMenuDataS2CPacket round-trips VillagerMenuContext")
+    void menuPacketWithContextRoundTrips() {
+        VillagerMenuContext ctx = new VillagerMenuContext(
+                Component.literal("Spouse"),
+                Component.literal("Oakstead"),
+                Component.literal("Honored (160)"),
+                List.of(Component.literal("Active Crisis"), Component.literal("Master Baker (Lv. 3)")),
+                "townstead");
+        QuestMenuDataS2CPacket packet = QuestMenuDataS2CPacket.cards(
+                java.util.UUID.fromString("00000000-0000-0000-0000-000000000042"),
+                Component.literal("Gela"),
+                Component.literal("Baker"),
+                8,
+                Component.literal("Good morning."),
+                dev.otectus.mcaquests.quest.QuestMenuStatus.OFFER,
+                List.of(card(List.of(), List.of(new ItemStack(Items.BREAD, 2)), "easy")),
+                ctx);
+        RegistryFriendlyByteBuf buf = buffer();
+        QuestMenuDataS2CPacket.STREAM_CODEC.encode(buf, packet);
+        QuestMenuDataS2CPacket decoded = QuestMenuDataS2CPacket.STREAM_CODEC.decode(buf);
+        assertEquals(0, buf.readableBytes());
+        assertEquals("Spouse", decoded.context().relationship().getString());
+        assertEquals("Oakstead", decoded.context().settlement().getString());
+        assertEquals("Honored (160)", decoded.context().standing().getString());
+        assertEquals(2, decoded.context().badges().size());
+        assertEquals("townstead", decoded.context().crestKind());
+    }
 }

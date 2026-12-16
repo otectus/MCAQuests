@@ -34,10 +34,19 @@ public final class TestConfig {
         if (loaded) {
             return;
         }
-        CommentedConfig config = CommentedConfig.inMemory();
+        resetCommonDefaults();
+    }
+
+    /** Attaches {@code config} (after spec correction) as the active COMMON config for tests. */
+    public static synchronized void applyCommonConfig(CommentedConfig config) {
         McaQuestsConfig.COMMON_SPEC.correct(config);
         McaQuestsConfig.COMMON_SPEC.acceptConfig(loadedConfig(config));
         loaded = true;
+    }
+
+    /** Replaces the active COMMON config with a fresh default-corrected in-memory config. */
+    public static synchronized void resetCommonDefaults() {
+        applyCommonConfig(CommentedConfig.inMemory());
     }
 
     /**

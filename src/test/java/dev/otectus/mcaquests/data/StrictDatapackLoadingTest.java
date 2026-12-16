@@ -32,6 +32,7 @@ class StrictDatapackLoadingTest {
     void reset() {
         McaQuestsConfig.COMMON.strictJsonValidation.set(false);
         QuestRegistry.replaceAll(Map.of(), List.of(), List.of());
+        UnavailableContent.clearForTest();
     }
 
     @Test
@@ -65,6 +66,18 @@ class StrictDatapackLoadingTest {
         assertTrue(QuestRegistry.isQuarantined(ID));
         assertTrue(QuestRegistry.isQuarantined(FILE));
         assertFalse(QuestRegistry.lastErrors().isEmpty());
+    }
+
+    /** Institutional commissions needing absent MCA: Kingdoms are held in UnavailableContent without failing strict load. */
+    @Test
+    void institutionalCommissionsAreLeftOutWithoutAnError() {
+        McaQuestsConfig.COMMON.strictJsonValidation.set(true);
+        var input = JsonParser.parseString("{" + BASE + ",\"institutional_commission\":true,"
+                + "\"conditions\":{\"type\":\"mcaquests:institutional_service_available\"}}");
+        new QuestDataLoader().apply(Map.of(FILE, input), null, null);
+        assertFalse(QuestRegistry.contains(ID));
+        assertTrue(UnavailableContent.contains(UnavailableContent.Kind.QUEST, ID));
+        assertTrue(QuestRegistry.lastErrors().isEmpty());
     }
 
     @Test

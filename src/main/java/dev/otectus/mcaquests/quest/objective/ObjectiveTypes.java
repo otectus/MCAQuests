@@ -166,6 +166,25 @@ public final class ObjectiveTypes {
             register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "negotiate_agreement"),
                     NegotiateAgreementObjective.CODEC);
 
+    // 2.0.0 Runecraft Alignment — 4D Commissions & Physical Site Installations
+    public static final QuestObjectiveType<CraftCommissionObjective> CRAFT_COMMISSION =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "craft_commission"),
+                    CraftCommissionObjective.CODEC);
+    public static final QuestObjectiveType<InstallAtSiteObjective> INSTALL_AT_SITE =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "install_at_site"),
+                    InstallAtSiteObjective.CODEC);
+    public static final QuestObjectiveType<dev.otectus.mcaquests.narrative.fieldwork.FieldworkStudyObjective> FIELDWORK_STUDY =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "fieldwork_study"),
+                    dev.otectus.mcaquests.narrative.fieldwork.FieldworkStudyObjective.CODEC);
+
+    // MCA: Mob Compatibility 0.4.0 — Surrender & Redemption objectives.
+    public static final QuestObjectiveType<SurrenderMobObjective> SURRENDER_MOB =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "surrender_mob"),
+                    SurrenderMobObjective.CODEC);
+    public static final QuestObjectiveType<RedeemCharacterObjective> REDEEM_CHARACTER =
+            register(ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "redeem_character"),
+                    RedeemCharacterObjective.CODEC);
+
     /** Maps a type id to/from its registry entry, failing parsing on an unknown id. */
     public static final Codec<QuestObjectiveType<?>> TYPE_CODEC = ResourceLocation.CODEC.flatXmap(
             id -> {

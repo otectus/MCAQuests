@@ -32,13 +32,29 @@ public record QuestMenuDataS2CPacket(UUID villagerUuid,
                                      Component greeting,
                                      QuestMenuStatus status,
                                      List<QuestCard> cards,
-                                     Component notice) implements CustomPacketPayload {
+                                     Component notice,
+                                     VillagerMenuContext context) implements CustomPacketPayload {
 
     public static final Type<QuestMenuDataS2CPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "quest_menu_data"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, QuestMenuDataS2CPacket> STREAM_CODEC =
             CustomPacketPayload.codec(QuestMenuDataS2CPacket::encode, QuestMenuDataS2CPacket::decode);
+
+    public QuestMenuDataS2CPacket {
+        context = context == null ? VillagerMenuContext.EMPTY : context;
+    }
+
+    public QuestMenuDataS2CPacket(UUID villagerUuid,
+                                  Component villagerName,
+                                  Component profession,
+                                  int hearts,
+                                  Component greeting,
+                                  QuestMenuStatus status,
+                                  List<QuestCard> cards,
+                                  Component notice) {
+        this(villagerUuid, villagerName, profession, hearts, greeting, status, cards, notice, VillagerMenuContext.EMPTY);
+    }
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
@@ -47,26 +63,43 @@ public record QuestMenuDataS2CPacket(UUID villagerUuid,
 
     public static QuestMenuDataS2CPacket noQuest(UUID villager, Component name, Component profession, int hearts,
                                                  QuestMenuStatus status) {
+        return noQuest(villager, name, profession, hearts, status, VillagerMenuContext.EMPTY);
+    }
+
+    public static QuestMenuDataS2CPacket noQuest(UUID villager, Component name, Component profession, int hearts,
+                                                 QuestMenuStatus status, VillagerMenuContext context) {
         return new QuestMenuDataS2CPacket(villager, name, profession, hearts, Component.empty(), status,
-                List.of(), Component.empty());
+                List.of(), Component.empty(), context);
     }
 
     public static QuestMenuDataS2CPacket cards(UUID villager, Component name, Component profession, int hearts,
                                                QuestMenuStatus status, List<QuestCard> cards) {
-        return cards(villager, name, profession, hearts, Component.empty(), status, cards);
+        return cards(villager, name, profession, hearts, Component.empty(), status, cards, VillagerMenuContext.EMPTY);
+    }
+
+    public static QuestMenuDataS2CPacket cards(UUID villager, Component name, Component profession, int hearts,
+                                               QuestMenuStatus status, List<QuestCard> cards,
+                                               VillagerMenuContext context) {
+        return cards(villager, name, profession, hearts, Component.empty(), status, cards, context);
     }
 
     public static QuestMenuDataS2CPacket cards(UUID villager, Component name, Component profession, int hearts,
                                                Component greeting, QuestMenuStatus status,
                                                List<QuestCard> cards) {
+        return cards(villager, name, profession, hearts, greeting, status, cards, VillagerMenuContext.EMPTY);
+    }
+
+    public static QuestMenuDataS2CPacket cards(UUID villager, Component name, Component profession, int hearts,
+                                               Component greeting, QuestMenuStatus status,
+                                               List<QuestCard> cards, VillagerMenuContext context) {
         return new QuestMenuDataS2CPacket(villager, name, profession, hearts, greeting, status, cards,
-                Component.empty());
+                Component.empty(), context);
     }
 
     /** The same screen with a result line on it, for a click that had something to report. */
     public QuestMenuDataS2CPacket withNotice(Component line) {
         return new QuestMenuDataS2CPacket(villagerUuid, villagerName, profession, hearts, greeting, status,
-                cards, line == null ? Component.empty() : line);
+                cards, line == null ? Component.empty() : line, context);
     }
 
     public void encode(RegistryFriendlyByteBuf buf) {
@@ -78,6 +111,7 @@ public record QuestMenuDataS2CPacket(UUID villagerUuid,
         buf.writeEnum(this.status);
         buf.writeCollection(this.cards, (b, v) -> QuestCard.encode((RegistryFriendlyByteBuf) b, v));
         NetComponents.write(buf, this.notice);
+        VillagerMenuContext.encode(buf, this.context);
     }
 
     public static QuestMenuDataS2CPacket decode(RegistryFriendlyByteBuf buf) {
@@ -89,6 +123,7 @@ public record QuestMenuDataS2CPacket(UUID villagerUuid,
                 NetComponents.read(buf),
                 buf.readEnum(QuestMenuStatus.class),
                 PacketCollections.readList(buf, b -> QuestCard.decode((RegistryFriendlyByteBuf) b)),
-                NetComponents.read(buf));
+                NetComponents.read(buf),
+                VillagerMenuContext.decode(buf));
     }
 }

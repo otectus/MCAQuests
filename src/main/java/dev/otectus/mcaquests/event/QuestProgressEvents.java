@@ -9,6 +9,7 @@ import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.network.FtbqEditorIdsSync;
 import dev.otectus.mcaquests.project.ProjectManager;
 import dev.otectus.mcaquests.quest.FailureSpec;
+import dev.otectus.mcaquests.quest.kingdom.KingdomQuestLifecycle;
 import dev.otectus.mcaquests.quest.QuestDefinition;
 import dev.otectus.mcaquests.quest.CapitalsQuestRequirements;
 import dev.otectus.mcaquests.quest.QuestManager;
@@ -27,6 +28,7 @@ import dev.otectus.mcaquests.quest.objective.EnterStructureObjective;
 import dev.otectus.mcaquests.quest.objective.EscortEntityObjective;
 import dev.otectus.mcaquests.quest.objective.FishItemObjective;
 import dev.otectus.mcaquests.quest.objective.HealEntityObjective;
+import dev.otectus.mcaquests.quest.objective.InstallAtSiteObjective;
 import dev.otectus.mcaquests.quest.objective.InteractBlockObjective;
 import dev.otectus.mcaquests.quest.objective.KillEntityObjective;
 import dev.otectus.mcaquests.quest.objective.ObjectiveProgress;
@@ -120,11 +122,22 @@ public final class QuestProgressEvents {
     }
 
     @SubscribeEvent
+    public static void onBoardLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && player.getServer() != null) {
+            long day = dev.otectus.mcaquests.narrative.simulation.BusinessClockSavedData.get(player.getServer()).currentBusinessDay();
+            QuestCapabilities.get(player).ifPresent(data -> data.setLastSeenBusinessDay(day));
+        }
+    }
+
+    @SubscribeEvent
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             // Before the log is synced, so a quest whose giver died while this player was offline is
             // already gone from it rather than appearing for a moment and then vanishing.
+            dev.otectus.mcaquests.narrative.economy.SpotDeliveryBridge.recoverOnLogin(player);
             reconcileDeadGivers(player);
+            dev.otectus.mcaquests.quest.guide.GuideProgressEvaluator.evaluateRetroactive(player);
+            dev.otectus.mcaquests.compat.runic.RunicRacesCompat.syncPlayerHeritage(player);
             QuestManager.reconcilePlayerProfessionsOnLogin(player);
             SituationManager.reconcileFailedCopies(player);
             if (player.getServer() != null) {
@@ -145,6 +158,19 @@ public final class QuestProgressEvents {
             }
             QuestManager.syncLog(player);
             dev.otectus.mcaquests.narrative.WorldAffairsSync.sendTo(player);
+            if (player.getServer() != null) {
+                var retSummary = dev.otectus.mcaquests.narrative.history.ReturnSummaryService
+                        .evaluateOnLogin(player.getServer(), player);
+                if (!retSummary.items().isEmpty()) {
+                    var lines = retSummary.items().stream()
+                            .map(dev.otectus.mcaquests.narrative.history.ReturnSummaryService.ReturnSummaryItem::line)
+                            .toList();
+                    net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                            new dev.otectus.mcaquests.network.S2CReturnSummaryPacket(
+                                    retSummary.absenceDays(), retSummary.currentBusinessDay(), lines));
+                }
+            }
+            dev.otectus.mcaquests.quest.JournalService.markDirty(player.getUUID());
             // Task M5.1: FTB editor known-ids sync (no-op unless FTB Quests is loaded + syncFtbqEditorIds).
             FtbqEditorIdsSync.maybeSend(player);
         }
@@ -235,19 +261,37 @@ public final class QuestProgressEvents {
             LivingEntity dead = event.getEntity();
             ServerLevel level = (ServerLevel) player.level();
             forActiveObjectives(player, KillEntityObjective.class,
-                    (objective, progress) -> {
-                        if (objective.matches(dead)) {
-                            progress.add(1);
+                    (objective, active, progress) -> {
+                        if (objective.creditKill(progress, dead) && active.graphState() != null) {
+                            QuestDefinitions.resolve(active.questId()).ifPresent(base ->
+                                    QuestCapabilities.get(player).ifPresent(data ->
+                                            dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.evaluateState(
+                                                    player, data, active, active.resolve(base))));
                         }
                     });
             forActiveObjectives(player, DefendVillagerObjective.class,
-                    (objective, active, progress) -> objective.onKill(player, active, progress, dead, level));
+                    (objective, active, progress) -> {
+                        int before = progress.count();
+                        objective.onKill(player, active, progress, dead, level);
+                        if (progress.count() > before && active.graphState() != null) {
+                            QuestDefinitions.resolve(active.questId()).ifPresent(base ->
+                                    QuestCapabilities.get(player).ifPresent(data ->
+                                            dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.evaluateState(
+                                                    player, data, active, active.resolve(base))));
+                        }
+                    });
             QuestWorkFeedback feedback = new QuestWorkFeedback(true);
             boolean[] counted = {false};
             forActiveObjectives(player, DefendLocationObjective.class, null, (objective, active, index, progress) -> {
                 WorkOutcome outcome = objective.credit(player, active, progress, dead);
                 if (outcome.credited()) {
                     counted[0] = true;
+                    if (active.graphState() != null) {
+                        QuestDefinitions.resolve(active.questId()).ifPresent(base ->
+                                QuestCapabilities.get(player).ifPresent(data ->
+                                        dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.evaluateState(
+                                                player, data, active, active.resolve(base))));
+                    }
                 } else {
                     feedback.offer(player, active, index, objective, outcome);
                 }
@@ -367,6 +411,8 @@ public final class QuestProgressEvents {
             return;
         }
         BlockState state = level.getBlockState(pos);
+        forActiveObjectives(player, dev.otectus.mcaquests.narrative.fieldwork.FieldworkStudyObjective.class,
+                (objective, active, progress) -> objective.studyAt(player, active, progress, pos, state));
         forActiveObjectives(player, InteractBlockObjective.class,
                 (objective, progress) -> {
                     if (objective.matches(state)) {
@@ -613,6 +659,7 @@ public final class QuestProgressEvents {
             // one happen, and a player who has just walked through a portal should not spend a second
             // in the Nether with the overworld's waypoints on their map.
             GuidanceService.markDirty(player);
+            dev.otectus.mcaquests.quest.JournalService.markDirty(player.getUUID());
         }
     }
 
@@ -630,6 +677,7 @@ public final class QuestProgressEvents {
             QuestManager.forgetLogDigest(player.getUUID());
             GuidanceService.forget(player.getUUID());
             GuidanceService.markDirty(player);
+            dev.otectus.mcaquests.quest.JournalService.markDirty(player.getUUID());
         }
     }
 
@@ -977,7 +1025,12 @@ public final class QuestProgressEvents {
                     }
                 }
                 QuestDefinitions.resolve(active.questId()).ifPresentOrElse(base -> {
-                    if (jailed || QuestManager.isSuspended(player, active.resolve(base), active)) {
+                    QuestDefinition def = active.resolve(base);
+                    if (jailed
+                            || KingdomQuestLifecycle.activeStatus(def, active, player,
+                                    QuestManager.resolveGiverForLifecycle(player, active))
+                            == KingdomQuestLifecycle.ActiveStatus.WAIT
+                            || QuestManager.isSuspended(player, def, active)) {
                         active.addSuspendedTicks(POLL_INTERVAL_TICKS);
                     }
                 }, () -> {
@@ -1017,6 +1070,18 @@ public final class QuestProgressEvents {
             for (ActiveQuest active : data.active()) {
                 QuestDefinitions.resolve(active.questId()).ifPresent(base -> {
                     QuestDefinition def = active.resolve(base);
+                    KingdomQuestLifecycle.ActiveStatus lifecycle = KingdomQuestLifecycle.activeStatus(
+                            def, active, player, QuestManager.resolveGiverForLifecycle(player, active));
+                    if (lifecycle == KingdomQuestLifecycle.ActiveStatus.FAIL_KINGDOM
+                            || lifecycle == KingdomQuestLifecycle.ActiveStatus.FAIL_CIVIC) {
+                        boolean civic = lifecycle == KingdomQuestLifecycle.ActiveStatus.FAIL_CIVIC;
+                        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                                KingdomQuestLifecycle.failureReason(def, civic)));
+                        toFail.add(new FailedTrigger(active, def, civic
+                                ? QuestFailedEvent.Reason.CIVIC_BUILDING_LOST
+                                : QuestFailedEvent.Reason.KINGDOM_CHANGED));
+                        return;
+                    }
                     def.failure().ifPresent(failure -> {
                         if (QuestManager.isComplete(player, def, active)) {
                             return; // ready to turn in — never failed by a time/weather trigger
@@ -1192,6 +1257,20 @@ public final class QuestProgressEvents {
                     },
                     (objective, active, index, reason) -> {
                         // A paused quest counts nothing; say so for the material it is waiting on.
+                        if (objective.block().matches(state) && active.progress(index).count() < objective.count()) {
+                            feedback.offer(player, active, index, objective, WorkOutcome.refused(reason));
+                        }
+                    });
+            forActiveObjectives(player, InstallAtSiteObjective.class, instances,
+                    (objective, active, index, progress) -> {
+                        WorkOutcome outcome = objective.credit(player, active, progress, state, pos, dimension);
+                        if (outcome.credited()) {
+                            advanced = true;
+                        } else {
+                            feedback.offer(player, active, index, objective, outcome);
+                        }
+                    },
+                    (objective, active, index, reason) -> {
                         if (objective.block().matches(state) && active.progress(index).count() < objective.count()) {
                             feedback.offer(player, active, index, objective, WorkOutcome.refused(reason));
                         }
@@ -1617,8 +1696,14 @@ public final class QuestProgressEvents {
                         paused = dev.otectus.mcaquests.quest.objective.WorkOutcome.Reason.DEFINITION_CHANGED;
                     }
                     List<QuestObjective> objectives = def.objectives();
+                    Set<Integer> activeIndices = active.graphState() != null
+                            ? dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.activeObjectiveIndices(def, active)
+                            : null;
                     boolean professionChecked = !checkProfession;
                     for (int i = 0; i < objectives.size(); i++) {
+                        if (activeIndices != null && !activeIndices.contains(i)) {
+                            continue;
+                        }
                         QuestObjective objective = objectives.get(i);
                         if (!type.isInstance(objective)) {
                             continue;

@@ -88,7 +88,7 @@ Built-in quest heart rewards are balanced by difficulty (**4 / 8 / 14** hearts f
   - `VANILLA` — Emeralds (`minecraft:emerald`)
   - `NUMISMATICS` — Create: Numismatics coins (`numismatics:spur` by default)
   - `NUMISMATIC_OVERHAUL` — Numismatic Overhaul Reforged / Reforged Again coins (`numismaticoverhaul:silver_coin` by default)
-  - `CUSTOM` — Any item ID in `customCurrencyItem`
+  - `CUSTOM` — Any item ID in `customCurrencyItem`, optionally overridden per difficulty via `easyCurrencyItem`, `mediumCurrencyItem`, and `hardCurrencyItem` (blank tiers inherit `customCurrencyItem`)
 - **Large reward queue:** Immediate item/currency payouts insert up to `16` stacks per tick; any remainder is safely queued on the player and inserted automatically as inventory space opens (surviving logout, respawn, and temporarily missing modded item IDs).
 
 ---

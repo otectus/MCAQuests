@@ -1,5 +1,6 @@
 package dev.otectus.mcaquests.network;
 
+import dev.otectus.mcaquests.api.ExternalMapPoint;
 import dev.otectus.mcaquests.project.ProjectLogEntry;
 import dev.otectus.mcaquests.quest.QuestLogEntry;
 import dev.otectus.mcaquests.quest.QuestMenuStatus;
@@ -285,6 +286,16 @@ class PayloadRoundTripTest {
         assertEquals(2, decoded.cards().size());
         assertQuestCard(packet.cards().get(0), decoded.cards().get(0), "card 0");
         assertQuestCard(packet.cards().get(1), decoded.cards().get(1), "card 1");
+        assertEquals(VillagerMenuContext.EMPTY, decoded.context());
+
+        VillagerMenuContext rich = new VillagerMenuContext(
+                styled("Spouse"), styled("Oakstead"), styled("Honored (160)"),
+                List.of(styled("Active Crisis"), styled("Master Baker (Lv. 3)")), "townstead");
+        QuestMenuDataS2CPacket withContext = QuestMenuDataS2CPacket.cards(VILLAGER, styled("Anna"), styled("Farmer"),
+                7, styled("A word with you?"), QuestMenuStatus.READY, List.of(questCard()), rich);
+        QuestMenuDataS2CPacket decodedRich = roundTrip(QuestMenuDataS2CPacket.STREAM_CODEC, withContext);
+        assertEquals(rich, decodedRich.context());
+        assertQuestCard(withContext.cards().get(0), decodedRich.cards().get(0), "rich card 0");
     }
 
     @Test
@@ -352,10 +363,12 @@ class PayloadRoundTripTest {
     }
 
     @Test
-    @DisplayName("JournalSyncS2CPacket round-trips all three lists and the Reputation flag")
+    @DisplayName("JournalSyncS2CPacket round-trips all lists, outcomes, and the Reputation flag")
     void journalSync() {
         JournalSyncS2CPacket packet = new JournalSyncS2CPacket(List.of(styled("Hero")),
-                List.of(villageEntry()), List.of(new JournalArchiveEntry(styled("Repair the Well"), 4)), true);
+                List.of(villageEntry()), List.of(new JournalArchiveEntry(styled("Repair the Well"), 4)), true,
+                List.of(new JournalOutcomeEntry(ResourceLocation.fromNamespaceAndPath("mcaquests", "patrol"),
+                        styled("Night Patrol"), dev.otectus.mcaquests.state.QuestHistory.Outcome.FAILED, 2)));
         assertEquals(packet, roundTrip(JournalSyncS2CPacket.STREAM_CODEC, packet));
     }
 
@@ -501,6 +514,38 @@ class PayloadRoundTripTest {
         assertEquals(OTHER_VILLAGER, decodedAffairs.opportunities().get(0).opportunityId());
     }
 
+    @Test
+    @DisplayName("protocol 23 payloads round-trip cleanly (ExternalMapPoints, OpenNoticeBoard, ReturnSummary)")
+    void protocol23Payloads() {
+        ExternalMapPoint point = new ExternalMapPoint("site-1", Level.OVERWORLD, new BlockPos(12, 64, -8),
+                "Outpost", ExternalMapPoint.Kind.SITE, true, false);
+        ExternalMapPointsS2CPacket mapPoints = new ExternalMapPointsS2CPacket("mcakingdoms", List.of(point));
+        assertEquals(mapPoints, roundTrip(ExternalMapPointsS2CPacket.STREAM_CODEC, mapPoints));
+
+        S2COpenNoticeBoardPacket.NoticeEntry entry = new S2COpenNoticeBoardPacket.NoticeEntry(
+                "order-1", "16x Wheat", 16, 4, "Oakvale Granary", "Bram", 24L, 5L,
+                true, true, 12L, "Receipt #1");
+        S2COpenNoticeBoardPacket board = new S2COpenNoticeBoardPacket(
+                "Oakvale", "LIVE", 12L, "Town Board", List.of(entry), List.of(styled("Verified at dawn")));
+        S2COpenNoticeBoardPacket decodedBoard = roundTrip(S2COpenNoticeBoardPacket.STREAM_CODEC, board);
+        assertEquals(board.settlementName(), decodedBoard.settlementName());
+        assertEquals(board.boardMode(), decodedBoard.boardMode());
+        assertEquals(board.observedBusinessDay(), decodedBoard.observedBusinessDay());
+        assertEquals(board.plaqueText(), decodedBoard.plaqueText());
+        assertEquals(board.entries(), decodedBoard.entries());
+        assertEquals(board.corrections().size(), decodedBoard.corrections().size());
+        assertEquals(board.corrections().get(0).getString(), decodedBoard.corrections().get(0).getString());
+
+        S2CReturnSummaryPacket summary = new S2CReturnSummaryPacket(
+                3L, 19L, List.of(styled("Granary filled"), styled("Bridge repaired")));
+        S2CReturnSummaryPacket decodedSummary = roundTrip(S2CReturnSummaryPacket.STREAM_CODEC, summary);
+        assertEquals(summary.absenceDays(), decodedSummary.absenceDays());
+        assertEquals(summary.currentBusinessDay(), decodedSummary.currentBusinessDay());
+        assertEquals(summary.lines().size(), decodedSummary.lines().size());
+        assertEquals(summary.lines().get(0).getString(), decodedSummary.lines().get(0).getString());
+        assertEquals(summary.lines().get(1).getString(), decodedSummary.lines().get(1).getString());
+    }
+
     // ---------------------------------------------------------------- empty collections
 
     @Test
@@ -542,6 +587,16 @@ class PayloadRoundTripTest {
                 Component.empty(), 0, Component.empty(), QuestMenuStatus.OFFER, List.of(bare),
                 Component.empty());
         assertQuestCard(bare, roundTrip(QuestMenuDataS2CPacket.STREAM_CODEC, bareMenu).cards().get(0), "bare card");
+
+        assertTrue(roundTrip(ExternalMapPointsS2CPacket.STREAM_CODEC,
+                new ExternalMapPointsS2CPacket("mcakingdoms", List.of())).points().isEmpty());
+        S2COpenNoticeBoardPacket emptyBoard = roundTrip(S2COpenNoticeBoardPacket.STREAM_CODEC,
+                new S2COpenNoticeBoardPacket("Oakvale", "LIVE", 1L, "", List.of(), List.of()));
+        assertTrue(emptyBoard.entries().isEmpty());
+        assertTrue(emptyBoard.corrections().isEmpty());
+        S2CReturnSummaryPacket emptySummary = roundTrip(S2CReturnSummaryPacket.STREAM_CODEC,
+                new S2CReturnSummaryPacket(0L, 1L, List.of()));
+        assertTrue(emptySummary.lines().isEmpty());
     }
 
     // ---------------------------------------------------------------- maximum collections

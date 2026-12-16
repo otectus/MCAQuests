@@ -4,26 +4,24 @@ Every difference between this port and the Forge 1.20.1 tree at `../../MCAQuests
 family rule is that this tree mirrors every change made there; anything that does not is listed here as
 **pending** (owed, not yet ported), **not ported** (a recorded decision), or a **loader adaptation** (the
 same behaviour, built the way 1.21.1 and NeoForge require). Compiled from a file-level comparison of
-both working trees through `1.9.3` (updated 2026-12-09).
+both working trees through `2.0.2` (updated 2026-12-16).
 
 ## Numbers
 
 | | Forge 1.20.1 | This port |
 |---|---|---|
-| `mod_version` | `2.0.0` | `2.0.0` |
-| Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"22"` | `"22"` |
+| `mod_version` | `2.0.2` | `2.0.2` |
+| Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"22"` (channel with `40` packet registrations) | `"23"` (`40` `CustomPacketPayload` codecs: `18` C2S, `22` S2C) |
 | Townstead API pin (`townstead_api_commit`) | `32499d7` (`0.8.1` `api.v1`) | `32499d7` (`0.8.1` `api.v1`, verified on `0.8.1+1.21.1`) |
 | MCA range | `[7.6,8)` | `[7.7,8)` (verified through `7.8.2+1.21.1`, 5-version probe fleet) |
 | FTB Quests pin / range | `2001.21.x` | `2101.1.41` (`[2101.1.37,)`, boolean `Reward#claim`) |
 | Vendored sibling APIs | `mcareputation 0.6.6`, `mcacrime 0.9.7` | `mcareputation 0.6.6`, `mcacrime 0.9.7` (`libs/api/`, checksum-verified) |
-| Shipped locales | 4 (`4,357` keys each) | 4 (`4,339` keys each; differs only by the 18 Forge-only MCA: Kingdoms keys) |
+| Bundled quests (`quests/` excl. `external/contract.json`) | `282` | `282` |
+| Shipped locales | 4 (`5,469` keys each) | 4 (`5,469` keys each — 100% key parity with Forge) |
 
 ## Features the port does not have
 
-| Feature | Forge sources | Status |
-|---|---|---|
-| MCA: Kingdoms (formerly Ultima Kingdoms) integration: kingdom quest lifecycles and gates, faction-standing rewards, institutional commissions, civic-building bindings and the kingdom standing condition | `compat/KingdomIntegration`, `quest/kingdom/*`, `quest/InstitutionalCommissionBridge`, `quest/condition/InstitutionalServiceAvailableCondition`, `quest/condition/KingdomStandingCondition`, `quest/reward/FactionStandingReward`, `state/CivicBuildingBinding`, `state/KingdomBindingSnapshot`, `assets/.../kingdom_lifecycle.schema.json` | **Not ported.** Ultima Kingdoms is Forge-only. |
-| External map points published by another mod (MCA: Kingdoms') | `api/ExternalMapPoint`, `network/ExternalMapPointsS2CPacket` | **Not ported**, for the same reason. |
+**None.** As of the `2.0.2` full-parity update, every Forge `1.20.1` gameplay system, Runecraft Living Economy & Civic module, Notice Board block/screen, Return Summary, audio cue, MCA: Kingdoms integration (`compat/KingdomIntegration`, `quest/kingdom/*`, `InstitutionalCommissionBridge`, `FactionStandingReward`, `ExternalMapPoint` / `ExternalMapPointsS2CPacket`), datapack definition (`282` quests), and translation key (`5,469` keys across 4 locales) is implemented using native NeoForge `1.21.1` mechanisms. Only loader-specific implementation classes differ (`QuestAttachments` vs capabilities, `BountyStackCashInMixin` vs `BountyDataCashInMixin`, `CustomPacketPayload` vs `SimpleChannel`, singular datapack directories).
 
 ## Loader adaptations (same behaviour, different mechanism)
 
@@ -216,6 +214,15 @@ All non-Kingdoms `2.0.0` emergent storytelling systems, datapack formats, Runecr
 | Emergent narrative core (`narrative/**`, `api/narrative/*`, `api/integration/*`, `api/event/*`) | Mirrored cleanly: 7 `*SavedData` stores use `SavedData.Factory` + `HolderLookup.Provider`; `NarrativeDirector` uses `ServerTickEvent.Post` & NeoForge `ServerLifecycleHooks`; `WorldAffairsSync` sends via `PacketDistributor.sendToPlayer`; `NarrativeApi`, `IntegrationContracts` (13 SPIs), and `apiReadModel` closure match Forge |
 | `ItemQualityRegistry` & craft provenance | Adapted to `1.21.1` `DataComponents`: reads `DataComponents.CUSTOM_NAME`, `DataComponents.CUSTOM_DATA` (`CustomData#copyTag` for `runicskills.*`, `rpg_lore`, and legacy `immersive_*`), plus reflective `BuiltInRegistries.DATA_COMPONENT_TYPE` lookup for `immersive_smithing:quality` & `immersive_smithing:makers_mark` |
 | Objectives, Conditions, Rewards & Core Engine | Ported all 18 new dispatched codecs as `MapCodec`s (`RecordCodecBuilder.mapCodec`): 4 objectives (`profession_commission`, `investigate_clue`, `social_activity`, `negotiate_agreement` + `BuiltinGuides`), 6 conditions, 8 rewards; merged `PlayerQuestData` (`SCHEMA_VERSION = 2`, `isEmpty()`, `copyFrom()`, `computeLogDigest`), `ActiveQuest`, `PendingHeartsData`, `PendingItemRewards`, `QuestHistory`, `QuestDefinition.narrativeMeta` (appended after `guidance`), `JournalService` cross-dimension aggregation, `ProjectManager.syncRelevantProjects`, `QuestManager` (`acceptOpportunity`, `syncLogIfDirty`, `QuestWithdrawnEvent`), `QuestProgressEvents`, and `[narrative]` config section (`ModConfigSpec`, root `[narrative]`) |
-| Ecosystem & sibling event bridges | Ported `ReflectiveEvents` (`NeoForge.EVENT_BUS.addListener`), `FutureIntegrationContracts`, `MobCompatBridge`, `ImmersiveCraftingCompat`, `RunicSkillsCompat`, `RunicClassesCompat`, `RunicRacesCompat`, `RunicGodsCompat`, `RpgLoreCompat`; omitted Forge-only `KingdomNarrativeBridge`, `KingdomIntegration`, `KingdomCompatProvider`; bridged `MCAReputation 0.6.6` & `MCACrime 0.9.7` events and Townstead Roots SPI |
-| Protocol `"22"` & 4-Tab Client UI | Upgraded `QuestNetwork.PROTOCOL_VERSION` to `"22"` (`37` `CustomPacketPayload` channels: `18` C2S + `19` S2C using `NetComponents` & `PacketRequests.allow`); ported `OpportunitiesScreen`, `ChronicleScreen` (1.21.1 `renderBackground` panel/content + `render` widgets-only pattern), `NarrativeToast`, `ClientWorldAffairsData`, `McaQuestsClientApi` 2.0 views, and choice UI in `QuestDetailScreen`/`QuestLogScreen` |
-| Content, Schemas, Locales & Docs | Mirrored `circumstances/` (`24`), `narrative_dialogue/` (`6`), `profession_categories/` (`16`), `story_archetypes/` (`24`), `schemas/` (`7`), `datapack_samples/11..12` (`pack_format: 48`), all `4,339` synced translation keys across 4 locales (exact 18 Kingdoms delta), and 2.0.0 docs (`docs/PORT_PARITY.md` updated) |
+| Ecosystem & sibling event bridges | Ported `ReflectiveEvents` (`NeoForge.EVENT_BUS.addListener`), `FutureIntegrationContracts`, `MobCompatBridge`, `ImmersiveCraftingCompat`, `RunicSkillsCompat`, `RunicClassesCompat`, `RunicRacesCompat`, `RunicGodsCompat`, `RpgLoreCompat`; initially omitted Forge-only Kingdoms classes (later added in 2.0.2 full parity); bridged `MCAReputation 0.6.6` & `MCACrime 0.9.7` events and Townstead Roots SPI |
+| Protocol `"22"` & 4-Tab Client UI | Upgraded `QuestNetwork.PROTOCOL_VERSION` to `"22"` (`37` `CustomPacketPayload` channels initially; later bumped to `"23"` / `40` channels in 2.0.2 full parity); ported `OpportunitiesScreen`, `ChronicleScreen` (1.21.1 `renderBackground` panel/content pattern), `NarrativeToast`, `ClientWorldAffairsData`, `McaQuestsClientApi` 2.0 views, and choice UI in `QuestDetailScreen`/`QuestLogScreen` |
+| Content, Schemas, Locales & Docs | Mirrored `circumstances/` (`24`), `narrative_dialogue/` (`6`), `profession_categories/` (`16`), `story_archetypes/` (`24`), `schemas/` (`7`), `datapack_samples/11..12` (`pack_format: 48`), all `5,469` translation keys across 4 locales (`282` quests in `2.0.2`) |
+
+## 2.0.2 Full Parity Update
+
+Achieved 100% feature, API, content, localization, UI, and test parity between Forge `1.20.1` and NeoForge `1.21.1`:
+
+- **Runecraft Living Economy, Civic Modules & Notice Board**: Ported `block/NoticeBoardBlock`, `NoticeBoardBlockEntity`, `client/NoticeBoardScreen`, `client/ReturnSummaryScreen`, `narrative/economy/*`, `narrative/civic/*`, `narrative/epistemic/*`, `narrative/justice/*`, `narrative/fieldwork/*`, `narrative/simulation/*`, `narrative/succession/*`, `narrative/traditions/*`, `narrative/guild/*`, `narrative/commerce/*`, `sounds.json`, `ModSounds`, `QuestAudio`, Notice Board blockstate/models/texture, and singular `1.21.1` `recipe/notice_board.json` & `loot_table/blocks/notice_board.json`.
+- **MCA: Kingdoms & External Map Points**: Ported `compat/KingdomIntegration`, `compat/KingdomCompatProvider`, `compat/KingdomNarrativeBridge`, `quest/kingdom/*`, `quest/InstitutionalCommissionBridge`, `quest/condition/KingdomStandingCondition`, `quest/condition/InstitutionalServiceAvailableCondition`, `quest/reward/FactionStandingReward`, `state/KingdomBindingSnapshot`, `state/CivicBuildingBinding`, `api/ExternalMapPoint`, `network/ExternalMapPointsS2CPacket`, `kingdom_lifecycle.schema.json`, and `build.gradle` `apiReadModel` closure.
+- **Networking (`PROTOCOL_VERSION = "23"`)**: Added `ExternalMapPointsS2CPacket`, `S2COpenNoticeBoardPacket`, and `S2CReturnSummaryPacket` (`CustomPacketPayload` + `StreamCodec<RegistryFriendlyByteBuf, ...>` using `NetComponents`) to `QuestNetwork` (`40` payloads total: `18` C2S + `22` S2C) and `ClientPayloadHandlers`.
+- **Data, Locales & Tests**: Mirrored all `282` bundled quests, `5,469` identical locale keys across all 4 languages, `mobcompat_quests` updates, updated cinematic textures, and ported all 18 remaining Forge tests (`LivelihoodsVerbsAndFieldworkTest` adapted to immutable `DataComponents.CUSTOM_DATA` / `CustomData.update`).

@@ -193,6 +193,9 @@ public final class McaCompat {
      * player's manual STAY/MOVE choice is left untouched. <b>Server side only.</b>
      */
     public static void setQuestGiverFollow(ServerPlayer player, Entity villager, boolean follow) {
+        if (dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge.isOutlaw(villager)) {
+            return;
+        }
         try {
             if (follow) {
                 McaHandles.setFollow(villager, player);

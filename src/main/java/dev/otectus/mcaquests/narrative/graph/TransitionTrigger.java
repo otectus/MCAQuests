@@ -6,6 +6,7 @@ package dev.otectus.mcaquests.narrative.graph;
 public enum TransitionTrigger {
     ALL_REQUIRED_COMPLETE("all_required_complete"),
     ANY_OBJECTIVE_COMPLETE("any_objective_complete"),
+    OBJECTIVE_COMPLETE("objective_complete"),
     PLAYER_CHOICE("player_choice"),
     CIRCUMSTANCE_CHANGED("circumstance_changed"),
     TIME_ELAPSED("time_elapsed"),

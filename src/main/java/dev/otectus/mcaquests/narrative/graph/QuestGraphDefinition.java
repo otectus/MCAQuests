@@ -102,6 +102,11 @@ public record QuestGraphDefinition(
         if (!sawTerminal[0]) {
             errors.add("no terminal node reachable from entry node '" + entryNodeId + "'");
         }
+        for (String nodeId : byId.keySet()) {
+            if (!state.containsKey(nodeId)) {
+                errors.add("unreachable graph branch node '" + nodeId + "' from entry node '" + entryNodeId + "'");
+            }
+        }
         return errors;
     }
 

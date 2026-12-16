@@ -91,20 +91,21 @@ public final class WorldHistorySavedData extends SavedData {
     }
 
     /**
-     * Compacts oldest minor/notable entries into {@link SettlementEraSummary} until under {@code cap},
-     * preserving epoch entries as long as possible.
+     * Three-tier retention compaction (Runecraft §14):
+     * Pass 1 compacts {@link RetentionTier#KEEP_BRIEFLY}, Pass 2 compacts
+     * {@link RetentionTier#CONDENSED_LOCAL}, and Pass 3 compacts {@link RetentionTier#LANDMARK} only if
+     * still above {@code cap}. Absorbed records roll up into {@link SettlementEraSummary}.
      */
     public synchronized int compact(int cap) {
         if (records.size() <= cap) {
             return 0;
         }
         int compacted = 0;
-        // First evict oldest non-epoch records
-        for (int pass = 0; pass < 2 && records.size() > cap; pass++) {
-            int maxLevel = pass == 0 ? HistorySignificance.NOTABLE.level() : HistorySignificance.EPOCH.level();
+        RetentionTier[] order = {RetentionTier.KEEP_BRIEFLY, RetentionTier.CONDENSED_LOCAL, RetentionTier.LANDMARK};
+        for (RetentionTier tierToEvict : order) {
             for (int i = 0; i < records.size() && records.size() > cap; ) {
                 HistoricalRecord r = records.get(i);
-                if (r.significance().level() <= maxLevel) {
+                if (r.retentionTier() == tierToEvict) {
                     if (r.settlementId().isPresent()) {
                         SettlementKey key = new SettlementKey(r.dimension(), r.settlementId().getAsInt());
                         summaries.computeIfAbsent(key, k -> new SettlementEraSummary(k.dimension(), k.settlementId()))

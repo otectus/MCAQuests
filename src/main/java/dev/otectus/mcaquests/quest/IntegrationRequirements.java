@@ -3,6 +3,7 @@ package dev.otectus.mcaquests.quest;
 import dev.otectus.mcaquests.compat.CompatProvider;
 import dev.otectus.mcaquests.compat.CompatRegistry;
 import dev.otectus.mcaquests.compat.CompatStatus;
+import dev.otectus.mcaquests.compat.KingdomIntegration;
 import dev.otectus.mcaquests.compat.TownsteadBridge;
 import dev.otectus.mcaquests.compat.TownsteadCapability;
 import dev.otectus.mcaquests.compat.capitals.CapitalsBridge;
@@ -23,6 +24,8 @@ import dev.otectus.mcaquests.quest.condition.leaf.CapitalPresentCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalRelationCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CapitalRoleCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.CompatCapabilityCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.InstitutionalServiceAvailableCondition;
+import dev.otectus.mcaquests.quest.condition.leaf.KingdomStandingCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadAvailableCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadBuildingCondition;
 import dev.otectus.mcaquests.quest.condition.leaf.TownsteadProfessionTrackCondition;
@@ -42,11 +45,15 @@ import dev.otectus.mcaquests.quest.objective.VillagerTargeted;
 import dev.otectus.mcaquests.quest.reward.CapitalChronicleReward;
 import dev.otectus.mcaquests.quest.reward.CapitalTitleReward;
 import dev.otectus.mcaquests.quest.reward.CapitalVillagerTitleReward;
+import dev.otectus.mcaquests.quest.reward.FactionStandingReward;
 import dev.otectus.mcaquests.quest.reward.QuestReward;
 import dev.otectus.mcaquests.quest.situation.SituationDefinition;
 import dev.otectus.mcaquests.quest.situation.SituationIds;
 import dev.otectus.mcaquests.quest.situation.trigger.CapitalInterregnumTrigger;
 import dev.otectus.mcaquests.quest.situation.trigger.CapitalWarTrigger;
+import dev.otectus.mcaquests.quest.kingdom.KingdomGateSpec;
+import dev.otectus.mcaquests.quest.kingdom.KingdomLifecycleMode;
+import dev.otectus.mcaquests.quest.kingdom.KingdomLifecycleSpec;
 import dev.otectus.mcaquests.quest.target.LocationAnchor;
 import dev.otectus.mcaquests.quest.target.VillagerTarget;
 import net.minecraft.network.chat.Component;
@@ -63,8 +70,8 @@ import java.util.TreeSet;
  * What a definition cannot be played without, and whether this installation has it.
  *
  * <p>One contract for every optional integration whose content ships in this jar or in a datapack:
- * <b>a definition that needs Townstead or MCA Capitals is not loaded as playable content unless that
- * mod is installed and the capabilities the definition reads are bound.</b> The loaders ask this class
+ * <b>a definition that needs Townstead, MCA Capitals or MCA: Kingdoms is not loaded as playable
+ * content unless that mod is installed and the capabilities the definition reads are bound.</b> The loaders ask this class
  * before registering a quest, project or situation; a definition it rejects becomes an inert
  * {@code UnavailableContent} descriptor instead, so a record a player already accepted can say why it
  * is paused while nothing new of the kind is offered.
@@ -89,6 +96,11 @@ import java.util.TreeSet;
  *   <li>Townstead <em>rewards</em> are optional side effects: a Townstead reward that cannot apply is
  *       skipped and the quest completes regardless, so it never makes a core quest unavailable. Capitals
  *       rewards were declared required in 1.6.0 and stay so.</li>
+ *   <li>MCA: Kingdoms: a faction-standing reward is required, because turn-in refuses to complete
+ *       until it is durably applied. A {@code kingdom_lifecycle} needs Kingdoms unless it is an
+ *       {@code offer_only} gate with {@code when_unknown: allow} and no standing clause; a civic
+ *       building binding needs Kingdoms' Townstead facade; an institutional commission needs its service.
+ *       A kingdom-standing condition under {@code not} is an absent-mod gate, as for Townstead.</li>
  * </ul>
  *
  * <p>Several integrations combine with AND. Content that needs both mods needs both; content needing
@@ -102,7 +114,8 @@ public final class IntegrationRequirements {
     /** The optional integrations whose content is gated here, by their real loader id. */
     public enum Integration {
         TOWNSTEAD("townstead", "Townstead"),
-        CAPITALS("mcacapitals", "MCA Capitals");
+        CAPITALS("mcacapitals", "MCA Capitals"),
+        KINGDOMS(KingdomIntegration.MOD_ID, "MCA: Kingdoms");
 
         private final String modId;
         private final String displayName;
@@ -127,7 +140,8 @@ public final class IntegrationRequirements {
                     return Optional.of(integration);
                 }
             }
-            return Optional.empty();
+            // MCA: Kingdoms registered as Ultima Kingdoms before 0.1.1; packs may still name that id.
+            return KingdomIntegration.LEGACY_MOD_ID.equals(modId) ? Optional.of(KINGDOMS) : Optional.empty();
         }
     }
 
@@ -173,6 +187,7 @@ public final class IntegrationRequirements {
                     CompatStatus status = CapitalsCompat.bridge().status();
                     yield status == CompatStatus.FULL || status == CompatStatus.PARTIAL;
                 }
+                case KINGDOMS -> KingdomIntegration.available();
             };
         }
 
@@ -185,6 +200,7 @@ public final class IntegrationRequirements {
                     CapitalsBridge bridge = CapitalsCompat.bridge();
                     yield capitalsCapability(capability).map(bridge::has).orElse(false);
                 }
+                case KINGDOMS -> KingdomIntegration.has(capability.toLowerCase(Locale.ROOT));
             };
         }
     };
@@ -321,6 +337,7 @@ public final class IntegrationRequirements {
                     case "iceandfire" -> "Ice & Fire";
                     case "bountiful" -> "Bountiful";
                     case "mcacrime" -> "MCA: Crime";
+                    case "mcamobcompat" -> "MCA: Mob Compatibility";
                     default -> provider.get().id();
                 };
                 return Optional.of(new Unavailable(null, Set.of(compat.capability()), label));
@@ -450,11 +467,34 @@ public final class IntegrationRequirements {
         for (QuestReward reward : def.rewards()) {
             rewardRequirements(reward, out);
         }
+        def.kingdomLifecycle().ifPresent(lifecycle -> lifecycleRequirements(lifecycle, out));
+        if (def.institutionalCommission()) {
+            out.add(kingdoms(KingdomIntegration.INSTITUTIONS));
+        }
         // Every capital capability implies the registry, exactly as 1.6.0 derived it.
         if (out.stream().anyMatch(r -> r.integration() == Integration.CAPITALS)) {
             out.add(new Requirement(Integration.CAPITALS, CapitalsCapability.REGISTRY.id()));
         }
         return out;
+    }
+
+    /**
+     * What a {@code kingdom_lifecycle} cannot work without. Only an offer-time inline gate that authored
+     * {@code when_unknown: allow} and asks nothing about standing is playable without Kingdoms
+     * ({@link KingdomGateSpec#allowsWhenUnavailable}): every other shape names a Kingdoms gate, captures a
+     * binding at acceptance, reads faction standing or binds a civic building, and none of those has an
+     * answer on an installation without the mod.
+     */
+    private static void lifecycleRequirements(KingdomLifecycleSpec lifecycle, List<Requirement> out) {
+        lifecycle.civicBuilding().ifPresent(ignored -> out.add(kingdoms(KingdomIntegration.CIVIC_BUILDINGS)));
+        lifecycle.gate().ifPresent(gate -> {
+            if (gate.standing().isPresent()) {
+                out.add(kingdoms(KingdomIntegration.FACTIONS));
+            }
+            if (lifecycle.mode() != KingdomLifecycleMode.OFFER_ONLY || !gate.allowsWhenUnavailable()) {
+                out.add(kingdoms(KingdomIntegration.GATING));
+            }
+        });
     }
 
     private static Set<String> questCapabilities(QuestDefinition def, Integration integration) {
@@ -491,6 +531,7 @@ public final class IntegrationRequirements {
             out.add(capitals(CapitalsCapability.VILLAGER_TITLES));
             target(title.villager(), out);
         }
+        if (reward instanceof FactionStandingReward) out.add(kingdoms(KingdomIntegration.FACTIONS));
     }
 
     private static void anchor(LocationAnchor anchor, List<Requirement> out) {
@@ -605,9 +646,14 @@ public final class IntegrationRequirements {
         return new Requirement(Integration.CAPITALS, capability.id());
     }
 
+    private static Requirement kingdoms(String capability) {
+        return new Requirement(Integration.KINGDOMS, capability);
+    }
+
     private static boolean requirementsMet(List<Requirement> requirements, Availability availability) {
         for (Requirement requirement : requirements) {
-            if (requirement.integration() == Integration.TOWNSTEAD && !availability.usable(Integration.TOWNSTEAD)) {
+            if ((requirement.integration() == Integration.TOWNSTEAD || requirement.integration() == Integration.KINGDOMS)
+                    && !availability.usable(requirement.integration())) {
                 return false;
             }
             if (requirement.capability() != null
@@ -657,6 +703,15 @@ public final class IntegrationRequirements {
         if (isTownsteadLeaf(condition)) {
             return negated || availability.usable(Integration.TOWNSTEAD);
         }
+        // Kingdoms: a standing or institutional gate needs the mod; under `not` it is an absent-mod gate.
+        if (condition instanceof KingdomStandingCondition) {
+            return negated || (availability.usable(Integration.KINGDOMS)
+                    && availability.has(Integration.KINGDOMS, KingdomIntegration.FACTIONS));
+        }
+        if (condition instanceof InstitutionalServiceAvailableCondition) {
+            return negated || (availability.usable(Integration.KINGDOMS)
+                    && availability.has(Integration.KINGDOMS, KingdomIntegration.INSTITUTIONS));
+        }
         // Capitals: the 1.6.0 rules, unchanged — a court gate needs the court whichever way it points.
         if (condition instanceof CapitalPresentCondition) return capital(availability, CapitalsCapability.REGISTRY);
         if (condition instanceof CapitalRoleCondition role) {
@@ -695,6 +750,9 @@ public final class IntegrationRequirements {
         } else if (condition instanceof CompatCapabilityCondition compat && compat.present() != negated
                 && Integration.byModId(compat.provider()).filter(i -> i == integration).isPresent()) {
             out.add(normalise(integration, compat.capability()));
+        } else if (integration == Integration.KINGDOMS && !negated) {
+            if (condition instanceof KingdomStandingCondition) out.add(KingdomIntegration.FACTIONS);
+            if (condition instanceof InstitutionalServiceAvailableCondition) out.add(KingdomIntegration.INSTITUTIONS);
         } else if (integration == Integration.TOWNSTEAD && !negated) {
             if (condition instanceof dev.otectus.mcaquests.quest.condition.leaf.TownsteadFactionCondition
                     || condition instanceof dev.otectus.mcaquests.quest.condition.leaf.TownsteadAuthorityCondition) {
@@ -732,7 +790,7 @@ public final class IntegrationRequirements {
     /** Capability ids as the provider spells them: Townstead lowercased names, Capitals dotted ids. */
     private static String normalise(Integration integration, String capability) {
         return switch (integration) {
-            case TOWNSTEAD -> capability.toLowerCase(Locale.ROOT);
+            case TOWNSTEAD, KINGDOMS -> capability.toLowerCase(Locale.ROOT);
             case CAPITALS -> capitalsCapability(capability).map(CapitalsCapability::id).orElse(capability);
         };
     }
@@ -755,24 +813,41 @@ public final class IntegrationRequirements {
         return Optional.empty();
     }
 
-    /** Test seam: an availability built from explicit sets. */
+    /** Test seam: an availability built from explicit sets, with MCA: Kingdoms absent. */
     public static Availability availabilityOf(boolean townstead, Set<TownsteadCapability> townsteadCapabilities,
                                               Set<CapitalsCapability> capitalsCapabilities) {
+        return availabilityOf(townstead, townsteadCapabilities, capitalsCapabilities, Set.of());
+    }
+
+    /**
+     * Test seam: an availability built from explicit sets. Kingdoms is usable when any of its capabilities
+     * ({@link KingdomIntegration#GATING} and the rest) is listed.
+     */
+    public static Availability availabilityOf(boolean townstead, Set<TownsteadCapability> townsteadCapabilities,
+                                              Set<CapitalsCapability> capitalsCapabilities,
+                                              Set<String> kingdomsCapabilities) {
         Set<TownsteadCapability> ts = townsteadCapabilities.isEmpty()
                 ? EnumSet.noneOf(TownsteadCapability.class) : EnumSet.copyOf(townsteadCapabilities);
         Set<CapitalsCapability> cs = capitalsCapabilities.isEmpty()
                 ? EnumSet.noneOf(CapitalsCapability.class) : EnumSet.copyOf(capitalsCapabilities);
+        Set<String> ks = Set.copyOf(kingdomsCapabilities);
         return new Availability() {
             @Override
             public boolean usable(Integration integration) {
-                return integration == Integration.TOWNSTEAD ? townstead : !cs.isEmpty();
+                return switch (integration) {
+                    case TOWNSTEAD -> townstead;
+                    case CAPITALS -> !cs.isEmpty();
+                    case KINGDOMS -> !ks.isEmpty();
+                };
             }
 
             @Override
             public boolean has(Integration integration, String capability) {
-                return integration == Integration.TOWNSTEAD
-                        ? townstead && townsteadCapability(capability).map(ts::contains).orElse(false)
-                        : capitalsCapability(capability).map(cs::contains).orElse(false);
+                return switch (integration) {
+                    case TOWNSTEAD -> townstead && townsteadCapability(capability).map(ts::contains).orElse(false);
+                    case CAPITALS -> capitalsCapability(capability).map(cs::contains).orElse(false);
+                    case KINGDOMS -> ks.contains(capability.toLowerCase(Locale.ROOT));
+                };
             }
         };
     }
