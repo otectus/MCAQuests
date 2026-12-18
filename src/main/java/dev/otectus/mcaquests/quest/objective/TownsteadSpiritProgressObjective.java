@@ -123,6 +123,29 @@ public record TownsteadSpiritProgressObjective(Optional<String> spirit, Optional
     }
 
     @Override
+    public Optional<Component> unofferableReason(QuestContext context) {
+        dev.otectus.mcaquests.compat.TownsteadBridge bridge = dev.otectus.mcaquests.compat.TownsteadBridge.Holder.get();
+        if (!bridge.isAvailable()) {
+            return Optional.of(Component.translatable("mcaquests.objective.townstead.unavailable"));
+        }
+        if (!bridge.has(TownsteadCapability.READ_SPIRIT)) {
+            return Optional.of(Component.translatable("mcaquests.objective.townstead.capability_missing"));
+        }
+        Optional<dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.Blocker> blocker = featureBlocker();
+        if (blocker.isPresent()) {
+            return Optional.of(blocker.get().reason());
+        }
+        OptionalInt village = McaCompat.getHomeVillageId(context.villager());
+        if (village.isEmpty()) {
+            return Optional.of(Component.translatable("mcaquests.unofferable.no_home_village"));
+        }
+        if (context.mca().townstead().spirit(context.level(), village.getAsInt()).isEmpty()) {
+            return Optional.of(Component.translatable("mcaquests.unofferable.townstead_census_unreadable"));
+        }
+        return Optional.empty();
+    }
+
+    @Override
     public void freezeBaseline(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                                ServerLevel level) {
         if (pointsDelta.isEmpty()) {
@@ -142,13 +165,12 @@ public record TownsteadSpiritProgressObjective(Optional<String> spirit, Optional
             return false;
         }
         if (pointsDelta.isPresent() && !TownsteadBaseline.isFrozen(progress)) {
-            freezeBaseline(player, quest, progress, level);
             return false;
         }
 
         int reached;
         if (targetTier.isPresent()) {
-            reached = view.tier();
+            reached = effectiveTier(view);
         } else {
             OptionalDouble baseline = TownsteadBaseline.number(progress);
             reached = baseline.isEmpty() ? 0 : (int) Math.max(0, points(view) - baseline.getAsDouble());
@@ -164,8 +186,30 @@ public record TownsteadSpiritProgressObjective(Optional<String> spirit, Optional
         return spirit.map(view::pointsFor).orElseGet(view::total);
     }
 
+    private int effectiveTier(TownsteadSpiritView view) {
+        if (spirit.isEmpty()) {
+            return view.tier();
+        }
+        String target = spirit.get();
+        if (view.pointsFor(target) <= 0) {
+            return 0;
+        }
+        if (target.equalsIgnoreCase(view.primaryId()) || target.equalsIgnoreCase(view.secondaryId())) {
+            return view.tier();
+        }
+        return 0;
+    }
+
     @Nullable
     private TownsteadSpiritView read(ActiveQuest active, ServerLevel level) {
+        Optional<TownsteadVillageRef> bound = TownsteadVillageRef.accepted(active);
+        if (bound.isPresent()) {
+            TownsteadVillageRef ref = bound.get();
+            ServerLevel villageLevel = ref.dimension().equals(level.dimension().location())
+                    ? level : ref.level(level.getServer());
+            return villageLevel == null ? null
+                    : new TownsteadEvaluation().spirit(villageLevel, ref.villageId()).orElse(null);
+        }
         Entity giver = level.getEntity(active.villagerUuid());
         if (giver == null) {
             return null;
@@ -184,7 +228,7 @@ public record TownsteadSpiritProgressObjective(Optional<String> spirit, Optional
         OptionalInt village = McaCompat.getHomeVillageId(context.villager());
         return village.isPresent() && context.mca().townstead()
                 .spirit(context.level(), village.getAsInt())
-                .map(view -> view.tier() >= targetTier.getAsInt())
+                .map(view -> effectiveTier(view) >= targetTier.getAsInt())
                 .orElse(false);
     }
 

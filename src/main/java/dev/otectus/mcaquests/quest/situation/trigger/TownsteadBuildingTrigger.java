@@ -47,6 +47,9 @@ public record TownsteadBuildingTrigger(Optional<String> buildingType, int minimu
             return false;
         }
         return buildingType.isEmpty()
-                || signal.signalContext().map(c -> c.matchesString(buildingType.get())).orElse(false);
+                || signal.signalContext()
+                        .map(c -> dev.otectus.mcaquests.compat.TownsteadBuildings.matchesSelector(
+                                c.stringValue(), c.stringValue(), signal.magnitude(), buildingType.get()))
+                        .orElse(false);
     }
 }

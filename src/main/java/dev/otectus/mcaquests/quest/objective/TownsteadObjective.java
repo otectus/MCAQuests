@@ -132,10 +132,25 @@ public interface TownsteadObjective extends QuestObjective {
         return homeVillage(active, level);
     }
 
-    /** The giver's home village centre, named, as something to draw. */
+    /** The contracted settlement's centre, named, falling back to the giver's home village on pre-1.5.1 quests. */
     private static Optional<GuidanceTarget> homeVillage(ActiveQuest active, ServerLevel level) {
         /* Wide, because a village is a place you arrive in rather than stand on. */
         final int arriveRadius = 24;
+        Optional<TownsteadVillageRef> bound = TownsteadVillageRef.accepted(active);
+        if (bound.isPresent()) {
+            TownsteadVillageRef ref = bound.get();
+            ServerLevel villageLevel = ref.dimension().equals(level.dimension().location())
+                    ? level : ref.level(level.getServer());
+            if (villageLevel == null) {
+                return Optional.empty();
+            }
+            Component name = McaCompat.villageName(villageLevel, ref.villageId())
+                    .<Component>map(Component::literal)
+                    .orElseGet(() -> Component.translatable("mcaquests.anchor.village"));
+            return McaCompat.villageCenter(villageLevel, ref.villageId())
+                    .map(centre -> GuidanceTarget.ofPos(centre, villageLevel,
+                            GuidanceKind.VILLAGE, name, arriveRadius, false));
+        }
         Entity giver = level.getEntity(active.villagerUuid());
         if (giver == null) {
             return Optional.empty();

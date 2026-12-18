@@ -260,9 +260,10 @@ public record TownsteadScheduleStreakObjective(TownsteadTarget target, String ac
         }
         boolean covered = sampled > 0L && (double) extra.getLong(K_MATCHED) / sampled >= minimumCoverage;
         if (!covered) {
-            if (resetOnMiss && progress.count() > 0) {
+            if (resetOnMiss && (progress.count() > 0 || extra.contains(K_CREDITED))) {
                 progress.setCount(0);
                 extra.putInt(K_STREAK, 0);
+                extra.remove(K_CREDITED);
                 return true;
             }
             return false;

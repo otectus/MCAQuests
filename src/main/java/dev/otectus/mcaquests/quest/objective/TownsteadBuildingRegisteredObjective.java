@@ -66,13 +66,23 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
         implements PollingObjective, TownsteadObjective {
 
     /** {@code progress.extra()} sub-tag: building id -> the tier it was at when the quest was accepted. */
-    private static final String K_PRE_EXISTING = "townstead_buildings_at_accept";
+    public static final String K_PRE_EXISTING = "townstead_buildings_at_accept";
     /** {@code progress.extra()}: the counting rule; 2 counts complete buildings only (1.8.2). Absent: every registered one. */
-    static final String K_RULE = "townstead_building_rule";
+    public static final String K_RULE = "townstead_building_rule";
+    /** {@code progress.extra()}: schema version for acceptance baseline snapshots (2 excludes incomplete/undersized). */
+    public static final String K_BASELINE_SCHEMA = "townstead_baseline_schema";
+    /** {@code progress.extra()}: diagnostic baseline snapshot entries recorded at acceptance. */
+    public static final String K_BASELINE_ENTRIES = "townstead_baseline_entries";
+    /** {@code progress.extra()}: explicitly operator-accepted building ids via audited QuestRepair. */
+    public static final String K_REPAIR_ACCEPTED = "townstead_repair_accepted_buildings";
+    /** {@code progress.extra()}: cached status signature from the last poll for dirty-sync at 0/1. */
+    public static final String K_LAST_STATUS = "townstead_last_status";
     /** {@code progress.extra()}: the village bound for a copy accepted before its village was recorded (1.8.2). */
-    static final String K_VILLAGE = "townstead_building_village";
-    static final String K_VILLAGE_DIMENSION = "townstead_building_village_dimension";
-    static final int RULE_COMPLETE_ONLY = 2;
+    public static final String K_VILLAGE = "townstead_building_village";
+    public static final String K_VILLAGE_DIMENSION = "townstead_building_village_dimension";
+    public static final int RULE_REGISTRATION_ONLY = 1;
+    public static final int RULE_COMPLETE_ONLY = 2;
+    public static final int BASELINE_SCHEMA_CURRENT = 2;
 
     public static final MapCodec<TownsteadBuildingRegisteredObjective> CODEC = RecordCodecBuilder.mapCodec(
             instance -> instance.group(
@@ -133,20 +143,43 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
         if (isSatisfied(player, progress) || !townsteadReady()) {
             return Optional.empty();
         }
-        /* A building is a place you arrive at, not a block you stand on. */
-        final int arriveRadius = 12;
-        Optional<TownsteadVillageRef> village = boundVillage(player, active, progress);
-        ServerLevel villageLevel = village.map(v -> v.level(player.getServer())).orElse(null);
-        if (villageLevel == null) {
-            return TownsteadObjective.super.guidance(player, active, progress, level);
+        TownsteadBuildingAssessment assessment = TownsteadBuildingAssessment.assess(this, player, active, progress);
+        if (assessment.village().isEmpty() || player.getServer() == null) {
+            return Optional.empty();
         }
-        return qualifyingIgnoringLevel(player, village.get()).orElse(List.of()).stream()
-                .min(Comparator.comparingDouble(b -> b.center().distSqr(player.blockPosition())))
-                .map(building -> dev.otectus.mcaquests.quest.guidance.GuidanceTarget.ofPos(
-                        building.center(), villageLevel,
-                        dev.otectus.mcaquests.quest.guidance.GuidanceKind.STRUCTURE,
-                        TownsteadNames.building(buildingType), arriveRadius, false))
-                .or(() -> TownsteadObjective.super.guidance(player, active, progress, level));
+        TownsteadVillageRef village = assessment.village().get();
+        ServerLevel villageLevel = village.level(player.getServer());
+        if (villageLevel == null) {
+            return Optional.empty();
+        }
+        if (assessment.primaryTarget().isPresent()) {
+            TownsteadVillageBuilding target = assessment.primaryTarget().get();
+            Component label = switch (assessment.targetReason()) {
+                case REPAIR -> Component.translatable("mcaquests.guidance.townstead.repair_site",
+                        TownsteadNames.building(buildingType));
+                case UNLOADED -> Component.translatable("mcaquests.guidance.townstead.unloaded_site",
+                        TownsteadNames.building(buildingType));
+                case UPGRADE, EXISTING_UPGRADEABLE -> Component.translatable("mcaquests.guidance.townstead.upgrade_site",
+                        TownsteadNames.building(buildingType));
+                case NONE -> TownsteadNames.building(buildingType);
+            };
+            return Optional.of(dev.otectus.mcaquests.quest.guidance.GuidanceTarget.ofPos(
+                    target.center(), villageLevel,
+                    dev.otectus.mcaquests.quest.guidance.GuidanceKind.STRUCTURE,
+                    label, 12, false));
+        }
+        Optional<net.minecraft.core.BlockPos> villageCenter =
+                McaCompat.villageCenter(villageLevel, village.villageId());
+        if (villageCenter.isEmpty()) {
+            return Optional.empty();
+        }
+        Component villageLabel = assessment.villageName().isBlank()
+                ? Component.translatable("mcaquests.anchor.village")
+                : Component.literal(assessment.villageName());
+        return Optional.of(dev.otectus.mcaquests.quest.guidance.GuidanceTarget.ofPos(
+                villageCenter.get(), villageLevel,
+                dev.otectus.mcaquests.quest.guidance.GuidanceKind.VILLAGE,
+                villageLabel, 24, false));
     }
 
     @Override
@@ -165,6 +198,57 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
     }
 
     @Override
+    public Optional<Component> unofferableReason(QuestContext context) {
+        dev.otectus.mcaquests.compat.TownsteadBridge bridge = dev.otectus.mcaquests.compat.TownsteadBridge.Holder.get();
+        if (!bridge.isAvailable()) {
+            return Optional.of(Component.translatable("mcaquests.objective.townstead.unavailable"));
+        }
+        if (!bridge.has(TownsteadCapability.READ_BUILDING)) {
+            return Optional.of(Component.translatable("mcaquests.objective.townstead.capability_missing"));
+        }
+        Optional<dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.Blocker> blocker = featureBlocker();
+        if (blocker.isPresent()) {
+            return Optional.of(blocker.get().reason());
+        }
+        OptionalInt village = McaCompat.getHomeVillageId(context.villager());
+        if (village.isEmpty()) {
+            return Optional.of(Component.translatable("mcaquests.unofferable.no_home_village"));
+        }
+        if (!context.mca().townstead().evaluateVillageBuildings(context.level(), village.getAsInt()).readable()) {
+            return Optional.of(Component.translatable("mcaquests.unofferable.townstead_census_unreadable"));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Re-validates at acceptance before any side effects occur, enforcing a strict giver home village
+     * (never falling back to a nearby village for vagrant/homeless givers) and a readable census.
+     */
+    public Optional<Component> canAccept(ServerPlayer player, @javax.annotation.Nullable Entity villager,
+                                         ServerLevel targetLevel, OptionalInt frozenVillageId) {
+        dev.otectus.mcaquests.compat.TownsteadBridge bridge = dev.otectus.mcaquests.compat.TownsteadBridge.Holder.get();
+        if (!bridge.isAvailable()) {
+            return Optional.of(Component.translatable("mcaquests.objective.townstead.unavailable"));
+        }
+        if (!bridge.has(TownsteadCapability.READ_BUILDING)) {
+            return Optional.of(Component.translatable("mcaquests.objective.townstead.capability_missing"));
+        }
+        Optional<dev.otectus.mcaquests.compat.TownsteadFeatureAvailability.Blocker> blocker = featureBlocker();
+        if (blocker.isPresent()) {
+            return Optional.of(blocker.get().reason());
+        }
+        OptionalInt resolved = villager != null ? McaCompat.getHomeVillageId(villager) : frozenVillageId;
+        if (resolved.isEmpty()) {
+            return Optional.of(Component.translatable("mcaquests.unofferable.no_home_village"));
+        }
+        if (targetLevel == null || !new TownsteadEvaluation().evaluateVillageBuildings(
+                targetLevel, resolved.getAsInt()).readable()) {
+            return Optional.of(Component.translatable("mcaquests.unofferable.townstead_census_unreadable"));
+        }
+        return Optional.empty();
+    }
+
+    @Override
     public void freezeBaseline(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                                ServerLevel level) {
         // A fresh acceptance -- nothing snapshotted, nothing counted -- is held to the 1.8.2 rule.
@@ -174,21 +258,59 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
         if (!requireNewOrUpgraded || progress.extra().contains(K_PRE_EXISTING)) {
             return;
         }
-        Optional<TownsteadVillageRef> village = boundVillage(player, active, progress);
-        Optional<List<TownsteadVillageBuilding>> buildings = village.flatMap(v -> qualifyingIgnoringLevel(player, v));
-        if (buildings.isEmpty()) {
-            return; // the village could not be read: snapshot on the first poll that can, never "none existed"
+        Optional<TownsteadVillageRef> villageOpt =
+                TownsteadBuildingAssessment.resolveVillage(player.getServer(), active, progress, true);
+        if (villageOpt.isEmpty()) {
+            return;
         }
+        TownsteadVillageRef village = villageOpt.get();
+        progress.extra().putInt(K_VILLAGE, village.villageId());
+        progress.extra().putString(K_VILLAGE_DIMENSION, village.dimension().toString());
+        ServerLevel villageLevel = level != null && village.dimension().equals(level.dimension().location())
+                ? level : (player.getServer() == null ? null : village.level(player.getServer()));
+        TownsteadEvaluation evaluation = new TownsteadEvaluation();
+        TownsteadEvaluation.VillageBuildingReport report = villageLevel != null
+                ? evaluation.evaluateVillageBuildings(villageLevel, village.villageId())
+                : evaluation.evaluateVillageBuildings(player.getServer(), village.dimension(), village.villageId());
+        if (!report.readable()) {
+            return; // unreadable census: do not capture an empty or guessed baseline
+        }
+        boolean completeOnly = !progress.extra().contains(K_RULE)
+                ? progress.count() == 0
+                : progress.extra().getInt(K_RULE) >= RULE_COMPLETE_ONLY;
+
         CompoundTag existing = new CompoundTag();
-        for (TownsteadVillageBuilding building : buildings.get()) {
-            existing.putInt(String.valueOf(building.id()), building.level());
+        CompoundTag entries = new CompoundTag();
+        for (TownsteadVillageBuilding building : report.buildings()) {
+            if (!building.matches(buildingType)) {
+                continue;
+            }
+            boolean meetsTier = building.level() >= minimumLevel;
+            boolean meetsSize = minimumSize.isEmpty() || building.size() >= minimumSize.getAsInt();
+            boolean completeEnough = !completeOnly || building.completeOrUnknown();
+            boolean qualified = meetsTier && meetsSize && completeEnough;
+            String idKey = String.valueOf(building.id());
+            if (qualified) {
+                existing.putInt(idKey, building.level());
+            }
+            CompoundTag detail = new CompoundTag();
+            detail.putString("type", building.type());
+            detail.putInt("level", building.level());
+            detail.putInt("size", building.size());
+            detail.putBoolean("complete", completeEnough);
+            detail.putBoolean("qualified", qualified);
+            detail.putString("source", building.evidenceSource().name());
+            entries.put(idKey, detail);
         }
-        // Written even when empty: its presence is what records that the snapshot was taken, so a
-        // village that had no docks at accept time is not re-snapshotted after one is built.
+        // Written even when empty: its presence records that a readable baseline was captured.
+        progress.extra().putInt(K_BASELINE_SCHEMA, BASELINE_SCHEMA_CURRENT);
         progress.extra().put(K_PRE_EXISTING, existing);
+        progress.extra().put(K_BASELINE_ENTRIES, entries);
+        progress.extra().putString(K_LAST_STATUS,
+                TownsteadBuildingAssessment.assess(this, player, active, progress).statusSignature());
     }
 
-    /** Pauses, with the reason, while the village this copy is about cannot be named or read (1.8.2). */
+    /** Pauses, with the reason, while the village this copy is about cannot be named (1.8.2). */
     @Override
     public Optional<Component> unavailableReason(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                                                  ServerLevel level) {
@@ -196,7 +318,7 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
         if (base.isPresent()) {
             return base;
         }
-        if (boundVillage(player, active, progress).isEmpty()) {
+        if (TownsteadBuildingAssessment.resolveVillage(player.getServer(), active, progress, false).isEmpty()) {
             return Optional.of(Component.translatable("mcaquests.objective.townstead.building_village_unknown"));
         }
         return Optional.empty();
@@ -204,48 +326,31 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
 
     @Override
     public boolean poll(ServerPlayer player, ActiveQuest quest, ObjectiveProgress progress) {
-        ServerLevel level = (ServerLevel) player.level();
-        Optional<TownsteadVillageRef> village = boundVillage(player, quest, progress);
-        if (village.isEmpty()) {
+        if (!townsteadReady()) {
             return false;
         }
-        if (requireNewOrUpgraded && !progress.extra().contains(K_PRE_EXISTING)) {
-            freezeBaseline(player, quest, progress, level);
-            return false;
-        }
-        Optional<List<TownsteadVillageBuilding>> buildings = qualifyingIgnoringLevel(player, village.get());
-        if (buildings.isEmpty()) {
-            return false; // unreadable: the count stays where it was rather than dropping to zero
-        }
-        CompoundTag existing = progress.extra().getCompound(K_PRE_EXISTING);
-        boolean completeOnly = progress.extra().getInt(K_RULE) >= RULE_COMPLETE_ONLY;
+        TownsteadBuildingAssessment assessment = TownsteadBuildingAssessment.assessAndBindLegacy(
+                this, player, quest, progress, new TownsteadEvaluation());
+        boolean changed = false;
 
-        int qualifying = 0;
-        for (TownsteadVillageBuilding building : buildings.get()) {
-            if (building.level() < minimumLevel) {
-                continue;
-            }
-            if (minimumSize.isPresent() && building.size() < minimumSize.getAsInt()) {
-                continue;
-            }
-            if (completeOnly && !building.completeOrUnknown()) {
-                continue; // registered but missing blocks its type requires
-            }
-            if (requireNewOrUpgraded) {
-                String key = String.valueOf(building.id());
-                // New building, or one that has risen above the tier it was at when we started.
-                if (existing.contains(key) && building.level() <= existing.getInt(key)) {
-                    continue;
-                }
-            }
-            qualifying++;
+        int nextCount = Math.min(count, Math.max(progress.count(), assessment.qualifyingCount()));
+        if (assessment.status() != TownsteadBuildingAssessment.Status.CENSUS_UNAVAILABLE
+                && assessment.status() != TownsteadBuildingAssessment.Status.VILLAGE_UNKNOWN
+                && assessment.status() != TownsteadBuildingAssessment.Status.CAPABILITY_MISSING
+                && nextCount > progress.count()) {
+            progress.setCount(nextCount);
+            changed = true;
         }
 
-        if (qualifying <= progress.count()) {
-            return false;
+        String nextStatus = assessment.statusSignature();
+        String prevStatus = progress.extra().getString(K_LAST_STATUS);
+        if (!nextStatus.equals(prevStatus)) {
+            progress.extra().putString(K_LAST_STATUS, nextStatus);
+            if (!prevStatus.isEmpty()) {
+                changed = true;
+            }
         }
-        progress.setCount(Math.min(count, qualifying));
-        return true;
+        return changed;
     }
 
     /**
@@ -254,34 +359,7 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
      * giver is loaded in the acceptance world -- bound once, logged, never followed again.
      */
     Optional<TownsteadVillageRef> boundVillage(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress) {
-        if (active.villageId().isPresent()) {
-            return Optional.of(new TownsteadVillageRef(active.dimension(), active.villageId().getAsInt()));
-        }
-        CompoundTag extra = progress.extra();
-        if (extra.contains(K_VILLAGE)) {
-            net.minecraft.resources.ResourceLocation dimension =
-                    net.minecraft.resources.ResourceLocation.tryParse(extra.getString(K_VILLAGE_DIMENSION));
-            return dimension == null ? Optional.empty() : Optional.of(new TownsteadVillageRef(dimension, extra.getInt(K_VILLAGE)));
-        }
-        TownsteadVillageRef acceptance = new TownsteadVillageRef(active.dimension(), -1);
-        ServerLevel level = acceptance.level(player.getServer());
-        Entity giver = level == null ? null : level.getEntity(active.villagerUuid());
-        OptionalInt home = giver == null ? OptionalInt.empty() : McaCompat.getHomeVillageId(giver);
-        if (home.isEmpty()) {
-            return Optional.empty();
-        }
-        extra.putInt(K_VILLAGE, home.getAsInt());
-        extra.putString(K_VILLAGE_DIMENSION, active.dimension().toString());
-        dev.otectus.mcaquests.McaQuests.LOGGER.info("[MCA: Quests] A townstead_building_registered objective of '{}' "
-                + "accepted before its village was recorded is now bound to village {} in {}, the giver's home today.",
-                active.questId(), home.getAsInt(), active.dimension());
-        return Optional.of(new TownsteadVillageRef(active.dimension(), home.getAsInt()));
-    }
-
-    /** Every building of the wanted family in the bound village, before tier and size filtering. */
-    private Optional<List<TownsteadVillageBuilding>> qualifyingIgnoringLevel(ServerPlayer player, TownsteadVillageRef village) {
-        return new TownsteadEvaluation().villageBuildings(player.getServer(), village.dimension(), village.villageId())
-                .map(all -> all.stream().filter(building -> building.matches(buildingType)).toList());
+        return TownsteadBuildingAssessment.resolveVillage(player.getServer(), active, progress, true);
     }
 
     @Override
@@ -293,12 +371,17 @@ public record TownsteadBuildingRegisteredObjective(String buildingType, int mini
         if (village.isEmpty()) {
             return false;
         }
-        // Judged by the rule a copy accepted now would be held to: complete buildings only.
-        return context.mca().townstead().villageBuildings(context.player().getServer(),
-                        context.villager().level().dimension().location(), village.getAsInt())
-                .map(all -> all.stream().filter(b -> b.matches(buildingType) && b.level() >= minimumLevel
-                        && (minimumSize.isEmpty() || b.size() >= minimumSize.getAsInt()) && b.completeOrUnknown()).count())
-                .orElse(0L) >= count;
+        TownsteadEvaluation.VillageBuildingReport report =
+                context.mca().townstead().evaluateVillageBuildings(context.level(), village.getAsInt());
+        if (!report.readable()) {
+            return false;
+        }
+        long matching = report.buildings().stream()
+                .filter(b -> b.matches(buildingType) && b.level() >= minimumLevel
+                        && (minimumSize.isEmpty() || b.size() >= minimumSize.getAsInt())
+                        && b.completeOrUnknown())
+                .count();
+        return matching >= count;
     }
 
     @Override

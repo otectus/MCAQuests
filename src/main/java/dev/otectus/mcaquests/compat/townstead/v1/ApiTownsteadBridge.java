@@ -114,6 +114,9 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
     /** Members that raised a {@link LinkageError}, for the log and the status command. */
     private static final Set<String> DRIFTED = ConcurrentHashMap.newKeySet();
 
+    /** Members that raised a {@link RuntimeException}; logged once without permanent capability drift. */
+    private static final Set<String> RUNTIME_WARNED = ConcurrentHashMap.newKeySet();
+
     /** Every write this mod makes is attributed to this source, so a server can refuse it in Townstead's config. */
     public static final ResourceLocation SOURCE = ResourceLocation.fromNamespaceAndPath("mcaquests", "quests");
 
@@ -237,12 +240,19 @@ public final class ApiTownsteadBridge implements TownsteadBridge {
         } catch (LinkageError drift) {
             reportDrift(member, drift);
             return fallback;
+        } catch (RuntimeException runtimeError) {
+            if (RUNTIME_WARNED.add(member)) {
+                McaQuests.LOGGER.warn("[MCA: Quests] Townstead's api.v1 raised {} at {}; returning fallback without marking drift.",
+                        runtimeError.toString(), member, runtimeError);
+            }
+            return fallback;
         }
     }
 
     /** Test seam: forget recorded drift so one test's fault does not show in another's status. */
     static void resetDriftForTest() {
         DRIFTED.clear();
+        RUNTIME_WARNED.clear();
     }
 
     static void reportDrift(String member, LinkageError drift) {

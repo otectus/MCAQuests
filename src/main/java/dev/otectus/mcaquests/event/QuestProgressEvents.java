@@ -763,6 +763,12 @@ public final class QuestProgressEvents {
                         progress.add(1);
                     }
                 });
+        if (pos != null) {
+            forActiveObjectives(player, BuildNearLocationObjective.class,
+                    (objective, progress) -> BuildNearLocationObjective.forgetPending(progress, dimension, pos));
+            forActiveObjectives(player, InstallAtSiteObjective.class,
+                    (objective, progress) -> BuildNearLocationObjective.forgetPending(progress, dimension, pos));
+        }
     }
 
     @SubscribeEvent
@@ -842,6 +848,14 @@ public final class QuestProgressEvents {
                         structure.poll(player, progress, level);
                     } else if (objective instanceof ReachLocationObjective reach) {
                         reach.poll(player, active, progress, level);
+                    } else if (objective instanceof BuildNearLocationObjective build) {
+                        if (progress.count() < build.count() && BuildNearLocationObjective.hasPending(progress)) {
+                            build.reconcilePending(player, active, progress);
+                        }
+                    } else if (objective instanceof InstallAtSiteObjective install) {
+                        if (progress.count() < install.count() && BuildNearLocationObjective.hasPending(progress)) {
+                            install.reconcilePending(player, active, progress);
+                        }
                     } else if (objective instanceof PollingObjective polling) {
                         if (objective instanceof TownsteadObjective && !townsteadDue) {
                             continue;

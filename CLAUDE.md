@@ -91,7 +91,7 @@ data/       datapack loaders and validators (quests, tiers, titles, situations, 
 event/      NeoForge event handlers
 mixin/      two client mixins plus mixin/compat/ (one common, plugin-gated Bountiful mixin), mixin/mapatlases/ (three client, plugin-gated Map Atlases mixins covering 6.7.3 & 7.0.1) and mixin/mca/ (eight common, plugin-gated classes: the MCA Gift hand-in and dialogue hooks, one variant per MCA package root); client-importing code outside client/, along with compat/mapatlases/client/
 narrative/  2.0.0 emergent narrative engine (circumstances, event bus, director, opportunities, branching quest graphs, NPC motivations & autonomy, world history, dialogue composer, item quality & economy guard)
-network/    packets via NeoForge PayloadRegistrar (37 payloads, protocol 22)
+network/    packets via NeoForge PayloadRegistrar (40 payloads, protocol 23)
 profession/ villager profession matching
 project/    village Project domain model
 quest/      quest domain model - definitions, offers, chains, turn-in, journal; quest/village/ holds VillageProximity, the escort-from-village detection service; quest/guidance/ is the Wayfinder engine (GuidancePlanner, ObjectiveGuides + BuiltinGuides/TownsteadGuides, GuidanceService, AutoFocus, Portals routes, ActionLens, QuestHints, GuidanceMeta datapack block)
@@ -109,7 +109,7 @@ state/      persisted player and world data (data attachments + SavedData); stat
 
 ## Conventions
 
-- This mod registers no blocks, items or entities, so there is no `DeferredRegister` anywhere. Almost all "registration" here is optional-mod binding, not NeoForge registries.
+- This mod registers physical `mcaquests:notice_board` (`ModBlocks`, `BlockEntityType`, `BlockItem`) and 3 `ModSounds` (`hand_in_settled`, `notice_amended`, `significant_gathering`) on the MOD bus via `DeferredRegister`; almost all other ecosystem integrations bind via optional-mod bridges, reflection, or SPIs.
 - `@EventBusSubscriber` with no `bus=` (FORGE) is the default; MOD bus appears only where mod setup needs it (client/QuestClientSetup.java:24). Events are `net.neoforged.neoforge.event.**` not `net.minecraftforge.event.**`.
 - No access transformer. Cross-mod access goes through reflection/MethodHandles instead.
 - Config is `ModConfigSpec` in `McaQuestsConfig.java`, split into `COMMON_SPEC` (server-safe) and `CLIENT_SPEC`. Every key is documented in `CONFIG.md`.
@@ -123,10 +123,10 @@ state/      persisted player and world data (data attachments + SavedData); stat
 
 ## Networking
 
-All packets implement `CustomPacketPayload` with `StreamCodec` (NeoForge 21.1 idiom). The network channel is versioned at protocol 22 — clients and servers of different protocol versions cannot join.
+All packets implement `CustomPacketPayload` with `StreamCodec` (NeoForge 21.1 idiom). The network channel is versioned at protocol 23 — clients and servers of different protocol versions cannot join.
 
 - Wire data: Components use `ComponentSerialization.TRUSTED_STREAM_CODEC`; ItemStacks use `ItemStack.OPTIONAL_STREAM_CODEC`.
-- Registration: 37 payloads via `PayloadRegistrar.versioned(PROTOCOL_VERSION)` (network/QuestNetwork.java:95).
+- Registration: 40 payloads via `PayloadRegistrar.versioned(PROTOCOL_VERSION)` (network/QuestNetwork.java).
 - C2S payloads (client → server): checked with `if (!(ctx.player() instanceof ServerPlayer sp)) return;`, then existing body, no `enqueueWork`.
 - S2C payloads (server → client): routed through `ClientPayloadHandlers` static methods to avoid DistExecutor overhead.
 

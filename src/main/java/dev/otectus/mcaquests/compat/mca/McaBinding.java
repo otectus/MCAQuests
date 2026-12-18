@@ -305,6 +305,10 @@ public final class McaBinding {
     public static final Member BUILDING_GET_SIZE = optionalVirtual(C_BUILDING, "getSize", int.class, 0);
     public static final Member BUILDING_GET_FLOOR_CELLS = optionalVirtual(C_BUILDING, "getFloorCells", Object.class, 0);
     public static final Member BUILDING_GET_CENTER = virtual(C_BUILDING, "getCenter", Object.class, 0);
+    public static final Member BUILDING_GET_POS0 = optionalVirtual(C_BUILDING, "getPos0", Object.class, 0);
+    public static final Member BUILDING_GET_POS1 = optionalVirtual(C_BUILDING, "getPos1", Object.class, 0);
+    public static final Member BUILDING_GET_BLOCK_COUNT = optionalVirtual(C_BUILDING, "getBlockCount", int.class, 0);
+    public static final Member BUILDING_GET_BLOCKS = optionalVirtual(C_BUILDING, "getBlocks", Object.class, 0);
 
     // Build-area geometry and building completeness (1.7.0). All optional: each only sharpens what a
     // player is shown, and every caller has an honest fallback when a future MCA drops one.

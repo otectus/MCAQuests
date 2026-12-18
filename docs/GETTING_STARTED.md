@@ -12,8 +12,8 @@ MCA: Quests is maintained across four version/loader targets. Check the target y
 
 | Target | Mod Version | Loader Requirement | Java | MCA Reborn Requirement | Protocol | Notes |
 |---|---|---|---|---|---|---|
-| **1.20.1 Forge** | `2.0.2` | Forge `47.x` (`47.4.10+`) | Java 17 | `[7.6, 8)` | `"22"` | `2.0.2` release (Wayfinder, Emergent Narrative, 4-tab Quest Book, Runecraft Living Economy/Civic & Notice Board, Cinematic Quest UI theme, MCA: Mob Compatibility `0.4.2`, plus built-in MCA: Kingdoms bridge) |
-| **1.21.1 NeoForge** | `2.0.2` | NeoForge `21.1.0–21.1.x` (`21.1.268`) | Java 21 | `[7.7, 8)` (verified `7.8.2`) | `"22"` | `2.0.2` parity (Wayfinder, Emergent Narrative, 4-tab Quest Book, Cinematic Quest UI theme, MCA: Mob Compatibility `0.4.2`, Townstead `0.7.x`/`0.8.1` `api.v1`, `ExternalContractApi`, Numismatic `4.0.0`/`2.0.1` purse bridge, Runecraft/Immersive bridges, FTBQ `2101.1.37+`, Reputation `0.6.6+`, Crime `0.9.7+`); omits Forge-only built-in MCA: Kingdoms bridge; auto-migrates `ForgeCaps` player saves |
+| **1.20.1 Forge** | `2.0.2` | Forge `47.x` (`47.4.10+`) | Java 17 | `[7.6, 8)` | `"23"` | `2.0.2` release (Wayfinder, Emergent Narrative, 4-tab Quest Book, Runecraft Living Economy/Civic & Notice Board, Cinematic Quest UI theme, MCA: Mob Compatibility `0.4.2`, plus built-in MCA: Kingdoms bridge) |
+| **1.21.1 NeoForge** | `2.0.2` | NeoForge `21.1.0–21.1.x` (`21.1.268`) | Java 21 | `[7.7, 8)` (verified `7.8.2`) | `"23"` | `2.0.2` parity (Wayfinder, Emergent Narrative, 4-tab Quest Book, Runecraft Living Economy/Civic & Notice Board, Cinematic Quest UI theme, MCA: Mob Compatibility `0.4.2`, Townstead `0.7.x`/`0.8.1` `api.v1`, `ExternalContractApi`, Numismatic `4.0.0`/`2.0.1` purse bridge, Runecraft/Immersive bridges, FTBQ `2101.1.37+`, Reputation `0.7.2`, Crime `1.0.1`, plus built-in MCA: Kingdoms bridge); auto-migrates `ForgeCaps` player saves |
 | **1.20.1 Fabric** | `1.3.0` | Fabric Loader `0.16.14+` & Fabric API `0.92.0+` | Java 17 | `7.7.1-alpha.2` (`>=7.7.1-alpha.2 <7.8.0`) | `9` | Pre-Wayfinder feature set (1.3.0); supports FTB Quests & Create: Numismatics; see [Ports & Migration](PORTS_AND_MIGRATION.md) |
 | **26.2 Fabric** | `1.6.4` | Fabric Loader `0.19.5+` & Fabric API `0.160.0+` | Java 25 | `>=8.1.11` | `17` | Requires Forge Config API Port (`26.2.1+`); core + MCA: Reputation + JourneyMap/Xaero; see [Ports & Migration](PORTS_AND_MIGRATION.md) |
 
@@ -21,7 +21,7 @@ MCA: Quests is maintained across four version/loader targets. Check the target y
 
 ## Dependencies
 
-MCA: Quests registers no blocks, items, or entities on its own and does nothing without **MCA Reborn**. Both the client and the server must install MCA: Quests with matching network protocol versions.
+MCA: Quests registers the **`mcaquests:notice_board`** block, item, block entity, and crafting recipe for local settlement logistics, adds **no new entities**, and requires **MCA Reborn** to run. Both the client and the server must install MCA: Quests with matching network protocol versions.
 
 | Mod | Requirement | Side | Notes |
 |---|---|---|---|
@@ -36,7 +36,7 @@ MCA: Quests registers no blocks, items, or entities on its own and does nothing 
 | **MCA: Reputation** | Optional (`0.2+`, verified `0.6.6+`) | Client & Server | Canonical village standing, incidents, villager opinion, and public profiles |
 | **MCA: Crime** | Optional (`0.9.7+`) | Client & Server | Wanted refusals, jail clock pause, arrest/crime narrative events, and `crime_status` condition (Forge & NeoForge) |
 | **MCA: Conversations** | Optional (`2.0.2` / `[0.8,)`) | Client & Server | Voiced personality quest dialogue, topic objectives, Cinematic header shortcut, and narrative conversation hooks |
-| **MCA: Kingdoms** | Optional | Client & Server | **Built-in bridge is `1.20.1` Forge only** (`mcakingdoms:*` gates, faction standing, institutional commissions, `KingdomNarrativeBridge`) |
+| **MCA: Kingdoms** | Optional | Client & Server | Built-in bridge on both `1.20.1` Forge and `1.21.1` NeoForge (`mcakingdoms:*` gates, faction standing, institutional commissions, `KingdomNarrativeBridge`) |
 | **Create: Numismatics / Numismatic Overhaul** | Optional (`4.0.0` / `2.0.1` on `1.21.1`) | Client & Server | Pay `mcaquests:currency` rewards in coins by setting `currencyProvider`; Numismatic purse debiting included |
 | **JourneyMap** | Optional (`6.0.0+`) | **Client only** | Map-only automatic quest waypoints and persistent pins |
 | **Xaero's Minimap** | Optional (`26.0.0+`) | **Client only** | Automatic quest waypoints and session pins (active dimension only) |
@@ -74,6 +74,8 @@ Open **Options → Controls → Key Binds** and scroll to the **MCA: Quests** ca
 ---
 
 ## Your first 10 minutes
+
+![Cinematic villager quest card offering A Fire That Stays with objectives and emerald rewards](/screenshots/docs/mca-quests/cinematic-quest-dialogue-card.webp "Redesigned 2.0 quest dialogue card integrated with MCA Conversations framing.")
 
 1. **Find an adult MCA villager.** Walk up to any adult villager (farmers, guards, librarians, or even jobless villagers) and **normal right-click** them to open MCA's interaction menu.
    - Do **not** sneak-right-click: sneak-right-click is MCA's own trade/inventory shortcut and is intentionally left untouched.

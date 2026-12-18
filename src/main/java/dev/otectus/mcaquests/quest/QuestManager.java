@@ -439,6 +439,8 @@ public final class QuestManager {
                     if (hint.isPresent()) {
                         dialogue = Component.empty().append(dialogue).append("\n").append(hint.get());
                     }
+                } else if (!complete) {
+                    dialogue = appendBuildingAssessmentDialogue(player, def, active, dialogue);
                 }
                 activeCards.add(buildCard(player, villager, def, resolver, active, state, dialogue));
             }
@@ -558,6 +560,17 @@ public final class QuestManager {
             } catch (Throwable ignored) {
             }
         });
+        if (KingdomIntegration.available()) {
+            Optional<dev.otectus.mcaquests.state.KingdomBindingSnapshot> kingdom =
+                    KingdomIntegration.capture("menu", Optional.empty(), player, villager);
+            if (kingdom.isPresent()) {
+                badges.add(Component.translatable("mcaquests.gui.cinematic.badge.kingdom",
+                        DisplayNames.name(kingdom.get().kingdomId())));
+                if ("default".equals(crestKind)) {
+                    crestKind = "kingdom";
+                }
+            }
+        }
         if (McaQuestsConfig.COMMON.townsteadEnabled.get() && TownsteadBridge.Holder.get().isAvailable()) {
             TownsteadEvaluation eval = new TownsteadEvaluation();
             Optional<TownsteadVillagerView> viewOpt = eval.villager(villager);
@@ -571,17 +584,6 @@ public final class QuestManager {
             }
         }
         MobCompatBridge.badge(villager).ifPresent(badges::add);
-        if (KingdomIntegration.available()) {
-            Optional<dev.otectus.mcaquests.state.KingdomBindingSnapshot> kingdom =
-                    KingdomIntegration.capture("menu", Optional.empty(), player, villager);
-            if (kingdom.isPresent()) {
-                badges.add(Component.translatable("mcaquests.gui.cinematic.badge.kingdom",
-                        DisplayNames.name(kingdom.get().kingdomId())));
-                if ("default".equals(crestKind)) {
-                    crestKind = "kingdom";
-                }
-            }
-        }
         if ("default".equals(crestKind)) {
             Optional<String> mobCrest = MobCompatBridge.crestKind(villager);
             if (mobCrest.isPresent()) {
@@ -990,6 +992,17 @@ public final class QuestManager {
                 .map(community -> OptionalInt.of(community.villageId()))
                 .orElseGet(OptionalInt::empty);
 
+        ServerLevel acceptLevel = villager.level() instanceof ServerLevel villagerWorld
+                ? villagerWorld : (ServerLevel) player.level();
+        Optional<Component> preAcceptBlock = preAcceptFailure(player, villager, acceptLevel, OptionalInt.empty(), accepted);
+        if (preAcceptBlock.isPresent()) {
+            if (McaQuestsConfig.COMMON.questChatMessages.get()) {
+                player.sendSystemMessage(formatSpokenChatLine(McaCompat.getVillagerDisplayName(villager),
+                        Component.translatable("mcaquests.message.target_gone", preAcceptBlock.get())));
+            }
+            return false;
+        }
+
         // This is the last authorization read before acceptance. The offer may have been open while a
         // service suspension, restitution requirement, or contract cancellation changed in Kingdoms.
         if (institutionalBinding != null) {
@@ -1298,6 +1311,9 @@ public final class QuestManager {
         }
         if (objective instanceof dev.otectus.mcaquests.quest.objective.TameAnimalObjective tame) {
             return tame.near().stream().toList();
+        }
+        if (objective instanceof dev.otectus.mcaquests.quest.objective.InstallAtSiteObjective install) {
+            return List.of(install.location());
         }
         return List.of();
     }
@@ -2839,8 +2855,9 @@ public final class QuestManager {
     /**
      * The reason nothing about this quest can count right now, whatever its objectives say (1.9.0).
      *
-     * <p>The whole-quest gates, apart from any one objective's availability: a definition edited under
-     * an accepted copy, a hand-over held for an operator, and a capital the quest needs. Progress
+     * <p>The whole-quest gates, apart from any one objective's availability: a commission whose terms
+     * or issuer changed, a definition edited under an accepted copy, a hand-over held for an operator,
+     * a capital the quest needs, and a kingdom or civic condition that is not currently met. Progress
      * dispatch and {@link #isComplete} already refused a quest in any of these states; guidance did
      * not ask, so a paused quest could still be drawn as a place to go and do work that would not be
      * counted.
@@ -3240,6 +3257,48 @@ public final class QuestManager {
         syncLog(player);
     }
 
+    /** Re-evaluates ready state and syncs quest log without auto-completing SELF_COMPLETE quests or paying rewards. */
+    public static void syncProgressWithoutCompleting(ServerPlayer player) {
+        PlayerQuestData data = QuestCapabilities.get(player).orElse(null);
+        if (data == null) {
+            return;
+        }
+        checkReadyTransitions(player);
+        syncLog(player);
+    }
+
+    private static Optional<Component> preAcceptFailure(ServerPlayer player, @javax.annotation.Nullable Entity villager,
+                                                        ServerLevel targetLevel, OptionalInt strictVillageId,
+                                                        QuestDefinition def) {
+        for (QuestObjective objective : def.objectives()) {
+            if (objective instanceof dev.otectus.mcaquests.quest.objective.TownsteadBuildingRegisteredObjective building) {
+                Optional<Component> reason = building.canAccept(player, villager, targetLevel, strictVillageId);
+                if (reason.isPresent()) {
+                    return reason;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Component appendBuildingAssessmentDialogue(ServerPlayer player, QuestDefinition def,
+                                                            ActiveQuest active, Component dialogue) {
+        List<QuestObjective> objectives = def.objectives();
+        Component out = dialogue;
+        for (int i = 0; i < objectives.size(); i++) {
+            if (objectives.get(i) instanceof dev.otectus.mcaquests.quest.objective.TownsteadBuildingRegisteredObjective building
+                    && !building.isSatisfied(player, active.progress(i))) {
+                Optional<Component> explanation = dev.otectus.mcaquests.quest.objective.TownsteadBuildingAssessment
+                        .assess(building, player, active, active.progress(i))
+                        .explanation(building);
+                if (explanation.isPresent()) {
+                    out = Component.empty().append(out).append("\n").append(explanation.get());
+                }
+            }
+        }
+        return out;
+    }
+
     static List<QuestDefinition> eligibleOffers(ServerPlayer player, Entity villager, PlayerQuestData data) {
         // One pass object for the whole sweep: the giver's profession, age, hearts and MCA snapshot are
         // read once and reused by every filter across every candidate quest (Phase 1 section 3).
@@ -3290,6 +3349,15 @@ public final class QuestManager {
             return false;
         }
         QuestDefinition def = defOpt.get();
+        ServerLevel oppLevel = server.getLevel(ResourceKey.create(Registries.DIMENSION, opp.dimension()));
+        Optional<Component> preAcceptBlock = preAcceptFailure(player, null, oppLevel, opp.settlementId(), def);
+        if (preAcceptBlock.isPresent()) {
+            if (McaQuestsConfig.COMMON.questChatMessages.get()) {
+                player.sendSystemMessage(Component.translatable("mcaquests.message.offer_gone",
+                        def.title(PlaceholderResolver.forPlayer(player))));
+            }
+            return false;
+        }
         var claim = dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
                 .tryClaim(server, opportunityId, player.getUUID(), null, opp.revision());
         if (!claim.accepted()) {
@@ -3308,6 +3376,9 @@ public final class QuestManager {
         dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialize(active, def, now);
         QuestDrift.capture(active, def);
         freezeRandomizedRewards(player, def, active);
+        if (oppLevel != null) {
+            freezeTownsteadBaselines(player, def, active, oppLevel);
+        }
         data.add(active);
         dev.otectus.mcaquests.quest.guide.GuideProgressEvaluator.evaluateRetroactive(player, active);
         syncLog(player);

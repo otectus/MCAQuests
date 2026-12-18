@@ -29,7 +29,7 @@ All write/publish methods validate `server.isSameThread()`. Query methods return
 
 ## 2. Service Provider Contracts (`dev.otectus.mcaquests.api.integration.*`)
 
-Companion mods register adapters idempotently across **13 SPI interfaces** (`14` files in `api/integration/`) through static methods on `IntegrationContracts` (replacing any earlier registration with matching provider ID):
+Companion mods register adapters idempotently across **16 SPI interfaces** (`IntegrationContracts`) through static methods on `IntegrationContracts` (replacing any earlier registration with matching provider ID):
 
 | SPI Interface | Registration Method | Contract Summary & Consumers |
 | :--- | :--- | :--- |
@@ -45,7 +45,10 @@ Companion mods register adapters idempotently across **13 SPI interfaces** (`14`
 | `CulturalTraditionProvider` | `registerTraditionProvider` | Supplies regional customs, ceremonies, festivals, and seasonal obligations (future `MCA: Traditions`). |
 | `WorldChronicleProvider` | `registerChronicleProvider` | Receives historically significant records from `WorldHistoryService` (Townstead Chronicles today; future `Runic Chronicles`). |
 | `PackRulesProvider` | `registerPackRulesProvider` | Supplies dynamic archetype filters, weight multipliers, and reward scaling for modpack rules (future `Runecraft Core`). |
-| `ItemQualityAdapter` | `registerItemQualityAdapter` | Inspects item craftsmanship quality score, grade, condition, and maker provenance (`ImmersiveCraftingCompat`, `RpgLoreCompat`, `RunicSkillsCompat`, future `Lorecraft`). |
+| `ItemQualityAdapter` | `registerItemQualityAdapter` | Inspects basic item craftsmanship quality score, grade, condition, and maker provenance. |
+| `EconomyMarketContract` | `registerEconomyMarketContract` | Supplies live `MarketQuantities` (`usableStock`, `protectedReserve`, `incomingCommittedSupply`, `outgoingCommittedDemand`) for order sizing and scarcity checks. |
+| `ItemProvenanceContract` | `registerProvenanceContract` | Full 4D item inspection (grade, `faulty`, finish, hide traits, cut style, binding tier, maker's mark, 3-line inscription, `artifactUuid`, `reproduction`). |
+| `BlockPermissionContract` | `registerBlockPermissionContract` | Negotiates land-claim & structural block placement permissions (`BlockPermissionGuard`), degrading gracefully to virtual chronicle entries on protected land. |
 
 ---
 

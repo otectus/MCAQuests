@@ -962,16 +962,7 @@ public class QuestMenuScreen extends McaQuestsScreen {
     }
 
     private McaButton.Builder askButton(QuestCard card) {
-        String instanceKey = card.instance().map(UUID::toString)
-                .or(() -> ClientQuestData.active().stream()
-                        .filter(entry -> entry.questId().equals(card.questId())
-                                && entry.villagerUuid().equals(data.villagerUuid()))
-                        .map(dev.otectus.mcaquests.quest.QuestLogEntry::instanceKey)
-                        .findFirst())
-                .orElseGet(() -> card.questId() + "@" + data.villagerUuid());
-        return McaButton.create(Component.translatable("mcaquests.button.ask"),
-                        b -> this.minecraft.setScreen(new QuestAskScreen(this, data.villagerUuid(), instanceKey,
-                                card.title())))
+        return McaButton.create(Component.translatable("mcaquests.button.ask"), b -> openAskScreen(card))
                 .tooltip(Component.translatable("mcaquests.tooltip.ask"));
     }
 

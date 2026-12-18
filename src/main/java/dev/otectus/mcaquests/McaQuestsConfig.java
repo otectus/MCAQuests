@@ -1034,6 +1034,11 @@ public final class McaQuestsConfig {
         public final ModConfigSpec.BooleanValue narrateGuidance;
         public final ModConfigSpec.BooleanValue showQuestItemTooltips;
         public final ModConfigSpec.EnumValue<NarrativeNotificationMode> narrativeNotificationsMode;
+        public final ModConfigSpec.BooleanValue quietMode;
+        public final ModConfigSpec.DoubleValue handInSoundVolume;
+        public final ModConfigSpec.DoubleValue noticeSoundVolume;
+        public final ModConfigSpec.DoubleValue gatheringSoundVolume;
+        public final ModConfigSpec.BooleanValue highContrastCommitmentBadges;
         public final ModConfigSpec.EnumValue<GuiStyle> guiStyle;
         public final ModConfigSpec.IntValue guiBackdropOpacity;
         public final ModConfigSpec.EnumValue<UiMotionMode> guiMotionMode;
@@ -1042,11 +1047,6 @@ public final class McaQuestsConfig {
         public final ModConfigSpec.BooleanValue guiCinematicToasts;
         public final ModConfigSpec.BooleanValue guiCinematicHud;
         public final ModConfigSpec.BooleanValue guiReturnToConversation;
-        public final ModConfigSpec.BooleanValue quietMode;
-        public final ModConfigSpec.DoubleValue handInSoundVolume;
-        public final ModConfigSpec.DoubleValue noticeSoundVolume;
-        public final ModConfigSpec.DoubleValue gatheringSoundVolume;
-        public final ModConfigSpec.BooleanValue highContrastCommitmentBadges;
 
         /** How subtle world-affairs & emergent story notifications appear on the client. */
         public enum NarrativeNotificationMode {
@@ -1214,19 +1214,6 @@ public final class McaQuestsConfig {
                     "and kills in. 0 turns the outline off; the area is still described in chat.")
                     .defineInRange("showBuildAreaSeconds", 60, 0, 600);
 
-            quietMode = b.comment(
-                    "Mute non-essential UI sound cues while preserving visual subtitles and high-visibility cues.")
-                    .define("quietMode", false);
-            handInSoundVolume = b.comment("Volume scale for the hand_in_settled audio cue.")
-                    .defineInRange("handInSoundVolume", 1.0, 0.0, 1.0);
-            noticeSoundVolume = b.comment("Volume scale for the notice_amended audio cue.")
-                    .defineInRange("noticeSoundVolume", 1.0, 0.0, 1.0);
-            gatheringSoundVolume = b.comment("Volume scale for the significant_gathering audio cue.")
-                    .defineInRange("gatheringSoundVolume", 1.0, 0.0, 1.0);
-            highContrastCommitmentBadges = b.comment(
-                    "Use text-and-border high-contrast commitment badges without relying on color or texture overrides.")
-                    .define("highContrastCommitmentBadges", false);
-
             b.push("tracking");
             trackerPreset = b.comment(
                     "How much the quest tracker says (1.9.0). HELPFUL shows the followed or recommended task",
@@ -1301,6 +1288,48 @@ public final class McaQuestsConfig {
                     "How emergent narrative & choice outcome toasts appear on the client:",
                     "ALL, IMPORTANT_ONLY (default), or OFF.")
                     .defineEnum("narrativeNotificationsMode", NarrativeNotificationMode.IMPORTANT_ONLY);
+            quietMode = b.comment(
+                    "Mute non-essential UI sound cues while preserving visual subtitles and high-visibility cues.")
+                    .define("quietMode", false);
+            handInSoundVolume = b.comment("Volume scale for the hand_in_settled audio cue.")
+                    .defineInRange("handInSoundVolume", 1.0, 0.0, 1.0);
+            noticeSoundVolume = b.comment("Volume scale for the notice_amended audio cue.")
+                    .defineInRange("noticeSoundVolume", 1.0, 0.0, 1.0);
+            gatheringSoundVolume = b.comment("Volume scale for the significant_gathering audio cue.")
+                    .defineInRange("gatheringSoundVolume", 1.0, 0.0, 1.0);
+            highContrastCommitmentBadges = b.comment(
+                    "Use text-and-border high-contrast commitment badges without relying on color or texture overrides.")
+                    .define("highContrastCommitmentBadges", false);
+
+            b.push("gui");
+            guiStyle = b.comment(
+                    "Visual style for MCA: Quests screens: CINEMATIC (medieval-fantasy dark umber, gold, and parchment",
+                    "matching MCA: Conversations, default) or CLASSIC (legacy vanilla container-grey chrome).")
+                    .defineEnum("guiStyle", GuiStyle.CINEMATIC);
+            guiBackdropOpacity = b.comment(
+                    "World backdrop dimming percentage behind CINEMATIC quest screens (0 = transparent, 100 = nearly opaque).")
+                    .defineInRange("guiBackdropOpacity", 35, 0, 100);
+            guiMotionMode = b.comment(
+                    "UI transition style for CINEMATIC screens: FULL (smooth fade + gentle settle), REDUCED (short fade only),",
+                    "or OFF (instant). Automatically degrades to REDUCED when questMarkerReducedMotion is true.")
+                    .defineEnum("guiMotionMode", UiMotionMode.FULL);
+            guiShowKeyHints = b.comment(
+                    "Show the bottom keycap navigation hints strip on CINEMATIC quest screens.")
+                    .define("guiShowKeyHints", true);
+            guiScaleFactor = b.comment(
+                    "Size multiplier for CINEMATIC quest screens relative to the adaptive layout baseline (0.8 to 1.35).")
+                    .defineInRange("guiScaleFactor", 1.0D, 0.8D, 1.35D);
+            guiCinematicToasts = b.comment(
+                    "Style quest, project, tier, situation, and narrative toasts with the CINEMATIC dark-gold plate.")
+                    .define("guiCinematicToasts", true);
+            guiCinematicHud = b.comment(
+                    "Style the active quest tracker HUD, Action Lens, and Build Area banner with CINEMATIC plates and colors.")
+                    .define("guiCinematicHud", true);
+            guiReturnToConversation = b.comment(
+                    "When opening a villager's quest menu from MCA's interaction / MCA: Conversations dialogue screen,",
+                    "closing the quest screen returns directly to that conversation instead of dropping to the world.")
+                    .define("guiReturnToConversation", true);
+            b.pop();
 
             // NeoForge's builder splits a dotted path into one level per segment, so this pushes two.
             b.push("marker.edge");
@@ -1345,36 +1374,6 @@ public final class McaQuestsConfig {
                     "milliseconds. Ignored entirely in every other mode, which casts none at all.")
                     .defineInRange("occlusionSampleMs", 50, 25, 1000);
             b.pop(2);
-
-            b.push("gui");
-            guiStyle = b.comment(
-                    "Visual style for MCA: Quests screens: CINEMATIC (medieval-fantasy dark umber, gold, and parchment",
-                    "matching MCA: Conversations, default) or CLASSIC (legacy vanilla container-grey chrome).")
-                    .defineEnum("guiStyle", GuiStyle.CINEMATIC);
-            guiBackdropOpacity = b.comment(
-                    "World backdrop dimming percentage behind CINEMATIC quest screens (0 = transparent, 100 = nearly opaque).")
-                    .defineInRange("guiBackdropOpacity", 35, 0, 100);
-            guiMotionMode = b.comment(
-                    "UI transition style for CINEMATIC screens: FULL (smooth fade + gentle settle), REDUCED (short fade only),",
-                    "or OFF (instant). Automatically degrades to REDUCED when questMarkerReducedMotion is true.")
-                    .defineEnum("guiMotionMode", UiMotionMode.FULL);
-            guiShowKeyHints = b.comment(
-                    "Show the bottom keycap navigation hints strip on CINEMATIC quest screens.")
-                    .define("guiShowKeyHints", true);
-            guiScaleFactor = b.comment(
-                    "Size multiplier for CINEMATIC quest screens relative to the adaptive layout baseline (0.8 to 1.35).")
-                    .defineInRange("guiScaleFactor", 1.0D, 0.8D, 1.35D);
-            guiCinematicToasts = b.comment(
-                    "Style quest, project, tier, situation, and narrative toasts with the CINEMATIC dark-gold plate.")
-                    .define("guiCinematicToasts", true);
-            guiCinematicHud = b.comment(
-                    "Style the active quest tracker HUD, Action Lens, and Build Area banner with CINEMATIC plates and colors.")
-                    .define("guiCinematicHud", true);
-            guiReturnToConversation = b.comment(
-                    "When opening a villager's quest menu from MCA's interaction / MCA: Conversations dialogue screen,",
-                    "closing the quest screen returns directly to that conversation instead of dropping to the world.")
-                    .define("guiReturnToConversation", true);
-            b.pop();
 
             b.pop();
         }

@@ -11,17 +11,17 @@ both working trees through `2.0.2` (updated 2026-12-16).
 | | Forge 1.20.1 | This port |
 |---|---|---|
 | `mod_version` | `2.0.2` | `2.0.2` |
-| Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"22"` (channel with `40` packet registrations) | `"23"` (`40` `CustomPacketPayload` codecs: `18` C2S, `22` S2C) |
-| Townstead API pin (`townstead_api_commit`) | `32499d7` (`0.8.1` `api.v1`) | `32499d7` (`0.8.1` `api.v1`, verified on `0.8.1+1.21.1`) |
+| Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"23"` (channel with `40` packet registrations) | `"23"` (`40` `CustomPacketPayload` codecs: `18` C2S, `22` S2C) |
+| Townstead API pin (`townstead_api_commit`) | `c0c1634` (`0.8.0+1.20.1` `api.v1`) | `32499d7` (`0.8.1` `api.v1`, verified on `0.8.1+1.21.1`) |
 | MCA range | `[7.6,8)` | `[7.7,8)` (verified through `7.8.2+1.21.1`, 5-version probe fleet) |
-| FTB Quests pin / range | `2001.21.x` | `2101.1.41` (`[2101.1.37,)`, boolean `Reward#claim`) |
-| Vendored sibling APIs | `mcareputation 0.6.6`, `mcacrime 0.9.7` | `mcareputation 0.6.6`, `mcacrime 0.9.7` (`libs/api/`, checksum-verified) |
+| FTB Quests pin / range | `2001.4.22` (`[2001.4,)`) | `2101.1.41` (`[2101.1.37,)`, boolean `Reward#claim`) |
+| Vendored sibling APIs | `mcareputation 0.6.1`, `mcacrime 0.7.5` | `mcareputation 0.6.6`, `mcacrime 0.9.7` (`libs/api/`, checksum-verified) |
 | Bundled quests (`quests/` excl. `external/contract.json`) | `282` | `282` |
-| Shipped locales | 4 (`5,469` keys each) | 4 (`5,469` keys each — 100% key parity with Forge) |
+| Shipped locales | 4 (`5,513` keys each) | 4 (`5,513` keys each — 100% key and value parity with Forge) |
 
 ## Features the port does not have
 
-**None.** As of the `2.0.2` full-parity update, every Forge `1.20.1` gameplay system, Runecraft Living Economy & Civic module, Notice Board block/screen, Return Summary, audio cue, MCA: Kingdoms integration (`compat/KingdomIntegration`, `quest/kingdom/*`, `InstitutionalCommissionBridge`, `FactionStandingReward`, `ExternalMapPoint` / `ExternalMapPointsS2CPacket`), datapack definition (`282` quests), and translation key (`5,469` keys across 4 locales) is implemented using native NeoForge `1.21.1` mechanisms. Only loader-specific implementation classes differ (`QuestAttachments` vs capabilities, `BountyStackCashInMixin` vs `BountyDataCashInMixin`, `CustomPacketPayload` vs `SimpleChannel`, singular datapack directories).
+**None.** As of the `2.0.2` full-parity update, every Forge `1.20.1` gameplay system, Runecraft Living Economy & Civic module, Notice Board block/screen, Return Summary, audio cue, MCA: Kingdoms integration (`compat/KingdomIntegration`, `quest/kingdom/*`, `InstitutionalCommissionBridge`, `FactionStandingReward`, `ExternalMapPoint` / `ExternalMapPointsS2CPacket`), Townstead building/situation/lifecycle hardening (`TownsteadEvaluation`, `LegacySyntheticBuildingVerifier`, `TriStateCondition`, `TownsteadBuildingAssessment`), datapack definition (`282` quests), and translation key (`5,513` keys across 4 locales) is implemented using native NeoForge `1.21.1` mechanisms. Only loader-specific implementation classes differ (`QuestAttachments` vs capabilities, `BountyStackCashInMixin` vs `BountyDataCashInMixin`, `CustomPacketPayload` vs `SimpleChannel`, singular datapack directories).
 
 ## Loader adaptations (same behaviour, different mechanism)
 
@@ -225,4 +225,4 @@ Achieved 100% feature, API, content, localization, UI, and test parity between F
 - **Runecraft Living Economy, Civic Modules & Notice Board**: Ported `block/NoticeBoardBlock`, `NoticeBoardBlockEntity`, `client/NoticeBoardScreen`, `client/ReturnSummaryScreen`, `narrative/economy/*`, `narrative/civic/*`, `narrative/epistemic/*`, `narrative/justice/*`, `narrative/fieldwork/*`, `narrative/simulation/*`, `narrative/succession/*`, `narrative/traditions/*`, `narrative/guild/*`, `narrative/commerce/*`, `sounds.json`, `ModSounds`, `QuestAudio`, Notice Board blockstate/models/texture, and singular `1.21.1` `recipe/notice_board.json` & `loot_table/blocks/notice_board.json`.
 - **MCA: Kingdoms & External Map Points**: Ported `compat/KingdomIntegration`, `compat/KingdomCompatProvider`, `compat/KingdomNarrativeBridge`, `quest/kingdom/*`, `quest/InstitutionalCommissionBridge`, `quest/condition/KingdomStandingCondition`, `quest/condition/InstitutionalServiceAvailableCondition`, `quest/reward/FactionStandingReward`, `state/KingdomBindingSnapshot`, `state/CivicBuildingBinding`, `api/ExternalMapPoint`, `network/ExternalMapPointsS2CPacket`, `kingdom_lifecycle.schema.json`, and `build.gradle` `apiReadModel` closure.
 - **Networking (`PROTOCOL_VERSION = "23"`)**: Added `ExternalMapPointsS2CPacket`, `S2COpenNoticeBoardPacket`, and `S2CReturnSummaryPacket` (`CustomPacketPayload` + `StreamCodec<RegistryFriendlyByteBuf, ...>` using `NetComponents`) to `QuestNetwork` (`40` payloads total: `18` C2S + `22` S2C) and `ClientPayloadHandlers`.
-- **Data, Locales & Tests**: Mirrored all `282` bundled quests, `5,469` identical locale keys across all 4 languages, `mobcompat_quests` updates, updated cinematic textures, and ported all 18 remaining Forge tests (`LivelihoodsVerbsAndFieldworkTest` adapted to immutable `DataComponents.CUSTOM_DATA` / `CustomData.update`).
+- **Data, Locales & Tests**: Mirrored all `282` bundled quests, `5,513` identical locale keys across all 4 languages, `mobcompat_quests` updates, updated cinematic textures, Townstead building/situation/lifecycle hardening (`LegacySyntheticBuildingVerifier`, `TriStateCondition`, `TownsteadBuildingAssessment`, 4 new Townstead regression test suites, and `/mcaquests compat townstead buildings` + `/mcaquests repair ... accept-building`), and all 18 remaining Forge audit tests (`LivelihoodsVerbsAndFieldworkTest` adapted to immutable `DataComponents.CUSTOM_DATA` / `CustomData.update`).

@@ -552,7 +552,7 @@ Map quest/project/situation milestones into Townstead Chronicle records:
 
 Bundled quests use shared tag groups you can extend cleanly with `"replace": false`:
 - Entity tags: `mcaquests:common_undead`, plus `mcaquests:iceandfire_dread` when Ice and Fire is loaded (`tags/entity_types/` on `1.20.1`; `tags/entity_type/` on `1.21.1+`)
-- Item tags: `mcaquests:harbor_catch` (includes optional Tide fish entries), `mcaquests:pottery_sherds` (`tags/items/` on `1.20.1`; `tags/item/` on `1.21.1+`)
+- **Item tags:** `mcaquests:harbor_catch` (includes optional Tide fish entries), `mcaquests:pottery_sherds`, `mcaquests:approved_staple_rations` (`tags/items/` on `1.20.1`; `tags/item/` on `1.21.1+`)
 - Block tags: `mcaquests:ordinary_torches` (includes optional Hardcore Torches entries), `mcaquests:route_portals` (`tags/blocks/` on `1.20.1`; `tags/block/` on `1.21.1+`)
 - Structure tags: `mcaquests:worldgen/structure/ocean_ruins`, `trail_ruins`, `villages` (includes optional Runecraft/modded village structures) (`tags/worldgen/structure/`)
 
@@ -560,9 +560,9 @@ Bundled quests use shared tag groups you can extend cleanly with `"replace": fal
 
 ## External Contracts & Ecosystem Notes (`1.9.1` / `1.9.2`)
 
-- **External contracts (`ExternalContractApi`, contract version `1`, `1.20.1` Forge & `1.21.1` NeoForge `1.9.2`)**: Third-party mods (such as MCA: Kingdoms `0.4.0` realm jobs on `1.20.1` Forge) can file frozen, instance-bound delivery contracts using the reserved `mcaquests:external/contract` placeholder and non-paying `mcaquests:external_reward` display lines. Each hand-over records a persistent `DeliveryReceipt` (`DELIVERY_BUTTON`, `DELIVERY_GIFT`, `TURN_IN_DELIVERY`) released only after the player save persists it, completion writes an `external:<consumer>|<binding>` receipt, and `adoptConsumer(player, from, to)` migrates legacy consumer receipts.
-- **Currency & Purse Compatibility**: `mcaquests:currency` supports `VANILLA`, `NUMISMATICS`, `NUMISMATIC_OVERHAUL`, and `CUSTOM`. On `1.20.1` Forge and `1.21.1` NeoForge (`1.9.2`), `NumismaticPurseBridge` also reads and debits Numismatic Overhaul's player purse seamlessly during coin deliveries (`item_delivery`, `deliver_to_villager`, `obtain_item`, `donate_item`) alongside physical stacks.
-- **Modpack Compatibility Bridges (`1.9.2`)**: Reflective listeners for **RightClickHarvest** (`AfterHarvest`) and **TreeChop** (`BeforeFellEvent`) credit `break_block` objectives cleanly alongside vanilla block breaking. `compat_capability` checks support `mca`, `townstead`, `iceandfire`, `bountiful`, `mcacapitals`, `ftbquests`, `mcakingdoms` *(1.20.1 Forge)*, and `mcacrime`.
+- **External contracts (`ExternalContractApi`, contract version `1`, `1.20.1` Forge & `1.21.1` NeoForge):** Third-party mods (such as MCA: Kingdoms `0.4.0+` realm jobs) can file frozen, instance-bound delivery contracts using the reserved `mcaquests:external/contract` placeholder and non-paying `mcaquests:external_reward` display lines. Each hand-over records a persistent `DeliveryReceipt` (`DELIVERY_BUTTON`, `DELIVERY_GIFT`, `TURN_IN_DELIVERY`) released only after the player save persists it, completion writes an `external:<consumer>|<binding>` receipt, and `adoptConsumer(player, from, to)` migrates legacy consumer receipts.
+- **Currency & Purse Compatibility:** `mcaquests:currency` supports `VANILLA`, `NUMISMATICS`, `NUMISMATIC_OVERHAUL`, and `CUSTOM`. On `1.20.1` Forge and `1.21.1` NeoForge, `NumismaticPurseBridge` also reads and debits Numismatic Overhaul's player purse seamlessly during coin deliveries (`item_delivery`, `deliver_to_villager`, `obtain_item`, `donate_item`) alongside physical stacks.
+- **Modpack Compatibility Bridges:** Reflective listeners for **RightClickHarvest** (`AfterHarvest`) and **TreeChop** (`BeforeFellEvent`) credit `break_block` objectives cleanly alongside vanilla block breaking. `compat_capability` checks support `mca`, `townstead`, `iceandfire`, `bountiful`, `mcacapitals`, `ftbquests`, `mcakingdoms`, `mcacrime`, and `mcamobcompat`.
 
 ---
 
@@ -570,42 +570,42 @@ Bundled quests use shared tag groups you can extend cleanly with `"replace": fal
 
 All IDs below belong to the `mcaquests:` namespace unless an explicit namespace prefix is shown.
 
-### Quest Objective Types (`47`)
+### Quest Objective Types (`52`)
 
 | Category | Type IDs |
 | :--- | :--- |
-| **Inventory, Crafting & Gathering** | `mcaquests:obtain_item`, `mcaquests:craft_item`, `mcaquests:fish_item`, `mcaquests:profession_commission` *(2.0.0)* |
+| **Inventory, Crafting & Gathering** | `mcaquests:obtain_item`, `mcaquests:craft_item`, `mcaquests:fish_item`, `mcaquests:profession_commission` *(2.0.0)*, `mcaquests:craft_commission` *(2.0.2)* |
 | **Villager Delivery & Social** | `mcaquests:item_delivery`, `mcaquests:deliver_to_villager`, `mcaquests:talk_to_profession`, `mcaquests:trade_with_villager`, `mcaquests:social_activity` *(2.0.0)*, `mcaquests:negotiate_agreement` *(2.0.0)* |
-| **World, Building & Interaction** | `mcaquests:break_block`, `mcaquests:place_block`, `mcaquests:interact_block`, `mcaquests:use_item`, `mcaquests:build_near_location`, `mcaquests:sleep_or_rest` |
-| **Exploration & Location** | `mcaquests:visit_biome`, `mcaquests:visit_dimension`, `mcaquests:enter_structure`, `mcaquests:reach_location`, `mcaquests:find_missing_relative`, `mcaquests:investigate_clue` *(2.0.0)* |
-| **Combat, Escort & Care** | `mcaquests:kill_entity`, `mcaquests:escort_entity`, `mcaquests:protect_entity`, `mcaquests:defend_villager`, `mcaquests:defend_location`, `mcaquests:heal_entity`, `mcaquests:cure_villager`, `mcaquests:breed_animals`, `mcaquests:tame_animal` |
+| **World, Building & Interaction** | `mcaquests:break_block`, `mcaquests:place_block`, `mcaquests:interact_block`, `mcaquests:use_item`, `mcaquests:build_near_location`, `mcaquests:install_at_site` *(2.0.2)*, `mcaquests:sleep_or_rest` |
+| **Exploration & Location** | `mcaquests:visit_biome`, `mcaquests:visit_dimension`, `mcaquests:enter_structure`, `mcaquests:reach_location`, `mcaquests:find_missing_relative`, `mcaquests:investigate_clue` *(2.0.0)*, `mcaquests:fieldwork_study` *(2.0.2)* |
+| **Combat, Escort & Care** | `mcaquests:kill_entity`, `mcaquests:escort_entity`, `mcaquests:protect_entity`, `mcaquests:defend_villager`, `mcaquests:defend_location`, `mcaquests:heal_entity`, `mcaquests:cure_villager`, `mcaquests:breed_animals`, `mcaquests:tame_animal`, `mcaquests:surrender_mob` *(2.0.2)*, `mcaquests:redeem_character` *(2.0.2)* |
 | **Bountiful & FTB Quests** | `mcaquests:bountiful_bounties`, `mcaquests:ftbq_complete_quest` |
 | **Townstead Bridges** | `mcaquests:townstead_state`, `mcaquests:townstead_change`, `mcaquests:townstead_profession_progress`, `mcaquests:townstead_building_registered`, `mcaquests:townstead_spirit_progress`, `mcaquests:townstead_healthy_residents`, `mcaquests:townstead_schedule_streak`, `mcaquests:townstead_work_completed`, `mcaquests:townstead_order_configured`, `mcaquests:townstead_stock`, `mcaquests:townstead_need_band`, `mcaquests:townstead_hangout_visit`, `mcaquests:townstead_villager_conversation`, `mcaquests:townstead_player_career` |
 
 > [!WARNING]
 > Do **not** use `townstead_village_storage` — it is not a registered or implemented objective or delivery destination type.
 
-### Condition Types (`59` + `3` Combinators on `1.20.1` Forge; `57` + `3` on `1.21.1` NeoForge)
+### Condition Types (`62` Canonical + `1` Legacy Alias = `63`, Plus `3` Boolean Combinators on `1.20.1` Forge & `1.21.1` NeoForge)
 
 | Category | Type IDs |
 | :--- | :--- |
 | **Boolean Combinators** | `all_of`, `any_of`, `not` |
 | **MCA Villager & Kin** | `mcaquests:hearts`, `mcaquests:profession`, `mcaquests:is_player_spouse`, `mcaquests:relationship_state`, `mcaquests:is_family_member`, `mcaquests:age_group`, `mcaquests:personality`, `mcaquests:mood`, `mcaquests:village_member`, `mcaquests:has_home`, `mcaquests:health_below`, `mcaquests:infected`, `mcaquests:related_villager_status`, `mcaquests:giver_distance_from_village`, `mcaquests:giver_distance_from_any_village`, `mcaquests:npc_motivation` *(2.0.0)* |
-| **Player, World & Progression** | `mcaquests:biome`, `mcaquests:dimension`, `mcaquests:time`, `mcaquests:weather`, `mcaquests:item_held`, `mcaquests:advancement`, `mcaquests:player_level`, `mcaquests:random_chance`, `mcaquests:quest_completed`, `mcaquests:quest_not_completed`, `mcaquests:quest_failed`, `mcaquests:quest_abandoned`, `mcaquests:quest_declined`, `mcaquests:village_reputation`, `mcaquests:reputation_tier`, `mcaquests:compat_capability` |
-| **Emergent Narrative (`2.0.0`)** | `mcaquests:circumstance_active`, `mcaquests:world_history`, `mcaquests:knowledge_flag`, `mcaquests:profession_recognition`, `mcaquests:apprenticeship` |
+| **Player, World & Progression** | `mcaquests:biome`, `mcaquests:dimension`, `mcaquests:time`, `mcaquests:weather`, `mcaquests:item_held`, `mcaquests:advancement`, `mcaquests:player_level`, `mcaquests:random_chance`, `mcaquests:quest_completed`, `mcaquests:quest_not_completed`, `mcaquests:quest_failed`, `mcaquests:quest_abandoned`, `mcaquests:quest_declined`, `mcaquests:village_reputation`, `mcaquests:reputation_tier`, `mcaquests:audience_standing` *(2.0.2)*, `mcaquests:compat_capability` |
+| **Emergent Narrative (`2.0.0+`)** | `mcaquests:circumstance_active`, `mcaquests:world_history`, `mcaquests:knowledge_flag`, `mcaquests:profession_recognition`, `mcaquests:apprenticeship`, `mcaquests:verb_unlocked` *(2.0.2)* |
 | **Townstead** | `mcaquests:townstead_available`, `mcaquests:townstead_value`, `mcaquests:townstead_building`, `mcaquests:townstead_spirit`, `mcaquests:townstead_skill`, `mcaquests:townstead_profession_track`, `mcaquests:townstead_faction`, `mcaquests:townstead_authority` |
-| **MCA Capitals** | `mcaquests:institutional_service_available` *(1.20.1 Forge only)*, `mcaquests:capital_present`, `mcaquests:capital_role`, `mcaquests:capital_allegiance`, `mcaquests:capital_relation`, `mcaquests:capital_interregnum` |
-| **MCA Ecosystem & FTB Quests** | `mcareputation:has_incident`, `mcareputation:villager_opinion`, `mcareputation:profile`, `mcakingdoms:standing` *(alias `ultima_kingdoms:standing`, `1.20.1` Forge only)*, `mcaquests:crime_status`, `mcaquests:ftbq_quest_completed`, `mcaquests:ftbq_chapter_completed`, `mcaquests:ftbq_task_completed` |
+| **MCA Capitals** | `mcaquests:institutional_service_available`, `mcaquests:capital_present`, `mcaquests:capital_role`, `mcaquests:capital_allegiance`, `mcaquests:capital_relation`, `mcaquests:capital_interregnum` |
+| **MCA Ecosystem & FTB Quests** | `mcareputation:has_incident`, `mcareputation:villager_opinion`, `mcareputation:profile`, `mcakingdoms:standing` *(legacy alias `ultima_kingdoms:standing`)*, `mcaquests:crime_status`, `mcaquests:mobcompat_character` *(2.0.1)*, `mcaquests:ftbq_quest_completed`, `mcaquests:ftbq_chapter_completed`, `mcaquests:ftbq_task_completed` |
 
-### Reward Types (`35` on `1.20.1` Forge; `34` on `1.21.1` NeoForge)
+### Reward Types (`36` Canonical + `1` Legacy Alias = `37` on `1.20.1` Forge & `1.21.1` NeoForge)
 
 | Category | Type IDs |
 | :--- | :--- |
 | **Core & Project Payouts** | `mcaquests:item`, `mcaquests:item_pool`, `mcaquests:xp`, `mcaquests:xp_levels`, `mcaquests:hearts`, `mcaquests:hearts_with_sponsor`, `mcaquests:hearts_with_participants`, `mcaquests:effect`, `mcaquests:loot_table`, `mcaquests:command`, `mcaquests:external_reward`, `mcaquests:currency`, `mcaquests:village_reputation`, `mcaquests:unlock`, `mcaquests:grant_title` |
-| **Emergent Narrative (`2.0.0`)** | `mcaquests:professional_recognition`, `mcaquests:narrative_consequence`, `mcaquests:knowledge_unlock`, `mcaquests:apprenticeship_grant`, `mcaquests:social_invitation`, `mcaquests:trade_agreement`, `mcaquests:skill_training`, `mcaquests:divine_favor` |
+| **Emergent Narrative (`2.0.0+`)** | `mcaquests:professional_recognition`, `mcaquests:narrative_consequence`, `mcaquests:knowledge_unlock`, `mcaquests:apprenticeship_grant`, `mcaquests:social_invitation`, `mcaquests:trade_agreement`, `mcaquests:skill_training`, `mcaquests:divine_favor`, `mcaquests:audience_standing` *(2.0.2)* |
 | **Townstead** | `mcaquests:townstead_needs`, `mcaquests:townstead_profession_xp`, `mcaquests:townstead_skill`, `mcaquests:townstead_reaction`, `mcaquests:townstead_player_career_xp` |
 | **MCA Capitals** | `mcaquests:capital_title`, `mcaquests:capital_chronicle`, `mcaquests:capital_villager_title` |
-| **Ecosystem & FTB Quests** | `mcareputation:resolve_incident`, `mcareputation:record_incident`, `mcakingdoms:faction_standing` *(alias `ultima_kingdoms:faction_standing`, `1.20.1` Forge only)*, `mcaquests:ftbq_progress` |
+| **Ecosystem & FTB Quests** | `mcareputation:resolve_incident`, `mcareputation:record_incident`, `mcakingdoms:faction_standing` *(legacy alias `ultima_kingdoms:faction_standing`)*, `mcaquests:ftbq_progress` |
 
 ### Village Project Objective Types (`10`)
 
@@ -628,6 +628,6 @@ All IDs below belong to the `mcaquests:` namespace unless an explicit namespace 
 4. Study `datapack_samples/11_emergent_shortage_arc` (emergent shortage circumstance, multi-approach archetype, branching DAG + delayed consequences) and `datapack_samples/12_artisan_commissions` (non-combat craftsmanship quality commissions) for copy-pasteable 2.0.0 patterns.
 5. Remember existing worlds preserve in-progress quest copies per player: if you change objectives or graphs on a live server, use `/mcaquests quest rebase <player> <id>`, `/mcaquests repair narrative`, or `/mcaquests project instance <id> <n> rebase` to migrate active copies cleanly.
 > [!NOTE]
-> **Bundled 2.0.0 content counts:** `276` quest JSON files (`275` playable quests + the `external/contract.json` placeholder), `22` projects, `25` situations, `9` titles, `24` circumstances, `24` story archetypes, `16` profession categories, `6` narrative dialogue templates, `7` draft-2020-12 schemas, and `12` worked sample packs (`01`–`12` in `datapack_samples/`).
+> **Bundled `2.0.2` content counts:** `283` JSON files under `quests/` (`276` quest JSONs — `275` playable + `external/contract.json` — plus `7` template JSONs), `22` projects, `25` situations, `9` titles, `24` circumstances, `24` story archetypes, `16` profession categories, `6` narrative dialogue templates, `7` draft-2020-12 schemas, and `12` worked sample packs (`01`–`12` in `datapack_samples/`).
 
 6. See [Architecture (2.0.0)](ARCHITECTURE_2_0.md), [Circumstances & Narrative](CIRCUMSTANCES_AND_NARRATIVE.md), and [Events & Consequences](EVENT_AND_CONSEQUENCE_CONTRACTS.md) for the full `2.0.0` lifecycle, director weighting, and consequence specification.

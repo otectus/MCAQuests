@@ -110,9 +110,10 @@ final class ApiTownsteadEvents {
             subscribe(events, VillagerLifeStageChangedEvent.class, e -> onLifeStage(api, e));
             subscribe(events, VillageSpiritChangedEvent.class, e -> onSpiritChanged(e));
             subscribe(events, BuildingEstablishedEvent.class,
-                    e -> onBuilding(e.level(), e.village().villageId(), e.family(), e.tier()));
+                    e -> onBuilding(e.level(), e.village().villageId(), e.buildingId(), e.family(), e.tier()));
             subscribe(events, BuildingUpgradedEvent.class,
-                    e -> onBuilding(e.level(), e.village().villageId(), ApiTownsteadBridge.family(e.typeAfter()), e.tierAfter()));
+                    e -> onBuilding(e.level(), e.village().villageId(), e.buildingId(),
+                            ApiTownsteadBridge.family(e.typeAfter()), e.tierAfter()));
             subscribe(events, CalendarRolloverEvent.class, e -> onCalendar(e));
             subscribe(events, DialogueOpenedEvent.class, e -> onDialogueOpened(e));
         } catch (Throwable t) {
@@ -372,7 +373,7 @@ final class ApiTownsteadEvents {
         });
     }
 
-    private static void onBuilding(ServerLevel level, int villageId, String family, int tier) {
+    private static void onBuilding(ServerLevel level, int villageId, int buildingId, String family, int tier) {
         if (level == null || level.getServer() == null) {
             return;
         }
@@ -383,12 +384,17 @@ final class ApiTownsteadEvents {
                     "townstead", true, level.dimension().location(),
                     OptionalInt.of(villageId), List.of(), List.of(),
                     java.util.Map.of("building_family", family == null ? "" : family, "tier", String.valueOf(tier)),
-                    "ts_build:" + villageId + ":" + family + ":" + tier);
+                    "ts_build:" + villageId + ":" + buildingId + ":" + family + ":" + tier);
             if (!open(SituationSignalType.TOWNSTEAD_BUILDING, TownsteadCapability.READ_BUILDING)) {
                 return;
             }
+            TownsteadEvaluation.VillageBuildingReport report =
+                    new TownsteadEvaluation().evaluateVillageBuildings(level, villageId);
+            Optional<List<dev.otectus.mcaquests.compat.TownsteadVillageBuilding>> snapshot =
+                    report.readable() ? Optional.of(report.buildings()) : Optional.empty();
             OptionalInt signature = TownsteadSituationDetector.currentRegisterSignature(level, villageId);
-            signals(level.getServer()).building(level, villageId, signature, family == null ? "" : family, tier);
+            signals(level.getServer()).buildingChange(level, villageId, OptionalInt.of(buildingId),
+                    family == null ? "" : family, tier, snapshot, signature);
         });
     }
 
@@ -486,8 +492,12 @@ final class ApiTownsteadEvents {
                 return;
             }
             int villageId = e.village().villageId();
+            TownsteadEvaluation.VillageBuildingReport report =
+                    new TownsteadEvaluation().evaluateVillageBuildings(level, villageId);
+            Optional<List<dev.otectus.mcaquests.compat.TownsteadVillageBuilding>> snapshot =
+                    report.readable() ? Optional.of(report.buildings()) : Optional.empty();
             OptionalInt signature = TownsteadSituationDetector.currentRegisterSignature(level, villageId);
-            signals(level.getServer()).buildingRemoved(level, villageId, signature);
+            signals(level.getServer()).buildingRemoved(level, villageId, snapshot, signature);
         });
     }
 

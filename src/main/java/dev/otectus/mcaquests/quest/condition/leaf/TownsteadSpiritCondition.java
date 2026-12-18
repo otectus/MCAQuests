@@ -10,6 +10,7 @@ import dev.otectus.mcaquests.quest.condition.ConditionTypes;
 import dev.otectus.mcaquests.quest.condition.QuestCondition;
 import dev.otectus.mcaquests.quest.condition.QuestConditionType;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
+import dev.otectus.mcaquests.quest.condition.TriStateCondition;
 import net.minecraft.network.chat.Component;
 
 import java.util.Locale;
@@ -40,7 +41,7 @@ import java.util.OptionalInt;
 public record TownsteadSpiritCondition(Optional<String> spirit, OptionalInt minimumPoints,
                                        OptionalInt minimumTier, Optional<String> classification,
                                        Optional<String> primary,
-                                       Optional<Double> minimumShare) implements QuestCondition {
+                                       Optional<Double> minimumShare) implements QuestCondition, TriStateCondition {
 
     public static final MapCodec<TownsteadSpiritCondition> CODEC = RecordCodecBuilder.mapCodec(
             instance -> instance.group(
@@ -74,33 +75,43 @@ public record TownsteadSpiritCondition(Optional<String> spirit, OptionalInt mini
     }
 
     @Override
-    public boolean test(QuestContext context) {
+    public Outcome evaluateOutcome(QuestContext context) {
+        if (!dev.otectus.mcaquests.compat.TownsteadBridge.Holder.get()
+                .has(dev.otectus.mcaquests.compat.TownsteadCapability.READ_SPIRIT)) {
+            return Outcome.UNKNOWN;
+        }
         OptionalInt village = McaCompat.getHomeVillageId(context.villager());
         if (village.isEmpty()) {
-            return false;
+            return Outcome.UNKNOWN;
         }
         Optional<TownsteadSpiritView> reading =
                 context.mca().townstead().spirit(context.level(), village.getAsInt());
         if (reading.isEmpty()) {
-            return false;
+            return Outcome.UNKNOWN;
         }
         TownsteadSpiritView view = reading.get();
         if (minimumTier.isPresent() && view.tier() < minimumTier.getAsInt()) {
-            return false;
+            return Outcome.FALSE;
         }
         if (classification.isPresent() && !equalsIgnoreCase(classification.get(), view.classification())) {
-            return false;
+            return Outcome.FALSE;
         }
         if (primary.isPresent() && !equalsIgnoreCase(primary.get(), view.primaryId())) {
-            return false;
+            return Outcome.FALSE;
         }
         if (minimumPoints.isPresent()) {
             int points = spirit.map(view::pointsFor).orElseGet(view::total);
             if (points < minimumPoints.getAsInt()) {
-                return false;
+                return Outcome.FALSE;
             }
         }
-        return minimumShare.isEmpty() || spirit.map(view::shareOf).orElse(1.0D) >= minimumShare.get();
+        return (minimumShare.isEmpty() || spirit.map(view::shareOf).orElse(1.0D) >= minimumShare.get())
+                ? Outcome.TRUE : Outcome.FALSE;
+    }
+
+    @Override
+    public boolean test(QuestContext context) {
+        return evaluateOutcome(context) == Outcome.TRUE;
     }
 
     private static boolean equalsIgnoreCase(String a, String b) {

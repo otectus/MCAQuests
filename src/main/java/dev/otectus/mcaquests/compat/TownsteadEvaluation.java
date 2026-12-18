@@ -6,9 +6,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +37,7 @@ public final class TownsteadEvaluation {
     private final Map<UUID, Optional<TownsteadVillagerView>> villagers = new HashMap<>();
     private final Map<Integer, Optional<TownsteadSpiritView>> spirits = new HashMap<>();
     private final Map<Long, Optional<TownsteadBuildingView>> buildings = new HashMap<>();
-    private final Map<Integer, List<TownsteadVillageBuilding>> villageBuildings = new HashMap<>();
+    private final Map<String, VillageBuildingReport> buildingReports = new HashMap<>();
     private final Map<ResourceLocation, Optional<TownsteadRootView>> roots = new HashMap<>();
     private final Map<ResourceLocation, Optional<TownsteadGeneView>> genes = new HashMap<>();
     private final Map<String, TownsteadProfessionTrackView> tracks = new HashMap<>();
@@ -96,105 +98,182 @@ public final class TownsteadEvaluation {
     }
 
     /**
-     * Every building registered to a village, memoised for the pass. Reads MCA's registry through
-     * {@code McaHandles} rather than Townstead, because MCA owns buildings and Townstead only adds type
-     * ids to them — so this works identically for a vanilla-MCA library and a Townstead dock.
+     * Authoritative per-dimension, per-village building evaluation shared across offers, acceptance, polling,
+     * project census, anchors, and guidance. Distinguishes readable empty villages from unreadable ones,
+     * preserves negative synthetic IDs while dropping broken handle entries, and applies bounded legacy
+     * 0.7.x synthetic verification when MCA's block-list decoder rejects compound coordinates or hits the 8-cap.
      */
-    public List<TownsteadVillageBuilding> buildingsIn(@Nullable ServerLevel level, int villageId) {
-        if (level == null || villageId < 0) {
-            return List.of();
+    public record VillageBuildingReport(boolean readable, String unreadableReason,
+                                        List<TownsteadVillageBuilding> buildings) {
+        public VillageBuildingReport {
+            unreadableReason = unreadableReason == null ? "" : unreadableReason;
+            buildings = buildings == null ? List.of() : List.copyOf(buildings);
         }
-        return villageBuildings.computeIfAbsent(villageId, id -> {
-            Object village = McaHandles.village(level, id);
-            if (village == null) {
-                return List.of();
-            }
-            List<TownsteadVillageBuilding> out = new ArrayList<>();
-            for (Object building : McaHandles.villageBuildings(village)) {
-                String type = McaHandles.buildingType(building);
-                if (type.isEmpty()) {
-                    continue;
-                }
-                out.add(new TownsteadVillageBuilding(
-                        McaHandles.buildingId(building),
-                        type,
-                        McaHandles.buildingSize(building),
-                        McaHandles.buildingCenter(building).orElse(BlockPos.ZERO)));
-            }
-            return List.copyOf(out);
+
+        public static VillageBuildingReport unreadable(String reason) {
+            return new VillageBuildingReport(false,
+                    (reason == null || reason.isBlank()) ? "unreadable" : reason, List.of());
+        }
+    }
+
+    /**
+     * Evaluates all buildings in {@code villageId} within {@code level}'s dimension, memoised per pass.
+     */
+    public VillageBuildingReport evaluateVillageBuildings(@Nullable ServerLevel level, int villageId) {
+        if (level == null || villageId < 0) {
+            return VillageBuildingReport.unreadable(level == null ? "level_null" : "invalid_village_id");
+        }
+        MinecraftServer server = level.getServer();
+        ResourceLocation dimension = level.dimension().location();
+        if (dimension == null) {
+            return VillageBuildingReport.unreadable("dimension_null");
+        }
+        return buildingReports.computeIfAbsent(dimension + "/" + villageId,
+                key -> readVillageBuildings(server, level, dimension, villageId));
+    }
+
+    /**
+     * Evaluates all buildings in {@code villageId} within {@code dimension}, memoised per pass.
+     */
+    public VillageBuildingReport evaluateVillageBuildings(@Nullable MinecraftServer server,
+                                                        @Nullable ResourceLocation dimension, int villageId) {
+        if (server == null || dimension == null || villageId < 0) {
+            return VillageBuildingReport.unreadable(villageId < 0 ? "invalid_village_id" : "server_or_dimension_null");
+        }
+        return buildingReports.computeIfAbsent(dimension + "/" + villageId, key -> {
+            ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.DIMENSION, dimension));
+            return readVillageBuildings(server, level, dimension, villageId);
         });
     }
 
-    private final Map<String, Optional<List<TownsteadVillageBuilding>>> scopedBuildings = new HashMap<>();
+    private VillageBuildingReport readVillageBuildings(@Nullable MinecraftServer server, @Nullable ServerLevel level,
+                                                       ResourceLocation dimension, int villageId) {
+        if (server != null) {
+            Optional<List<TownsteadVillageBuilding>> typed = bridge().villageBuildings(server, dimension, villageId);
+            if (typed.isPresent()) {
+                return new VillageBuildingReport(true, "", typed.get());
+            }
+        }
+        if (level == null) {
+            return VillageBuildingReport.unreadable("dimension_unloaded");
+        }
+        Object village = McaHandles.village(level, villageId);
+        if (village == null) {
+            return VillageBuildingReport.unreadable("village_not_found");
+        }
+        List<TownsteadVillageBuilding> out = new ArrayList<>();
+        for (Object building : McaHandles.villageBuildings(village)) {
+            String type = McaHandles.buildingType(building);
+            if (type.isEmpty()) {
+                continue;
+            }
+            OptionalInt idOpt = McaHandles.buildingIdOpt(building);
+            if (idOpt.isEmpty()) {
+                continue;
+            }
+            int id = idOpt.getAsInt();
+            Optional<BlockPos> center = McaHandles.buildingCenter(building);
+            Optional<Boolean> rawComplete = McaHandles.buildingComplete(building);
+            TownsteadVillageBuilding.Completeness completeness;
+            TownsteadVillageBuilding.EvidenceSource source = TownsteadVillageBuilding.EvidenceSource.MCA_REGISTRY;
+            String reason;
+
+            if (rawComplete.isEmpty()) {
+                completeness = TownsteadVillageBuilding.Completeness.UNKNOWN;
+                reason = "mca_completeness_unknown";
+            } else if (rawComplete.get()) {
+                completeness = TownsteadVillageBuilding.Completeness.COMPLETE;
+                reason = "mca_complete";
+            } else {
+                Optional<BoundingBox> bounds = McaHandles.buildingBounds(building);
+                OptionalInt blockCount = McaHandles.buildingBlockCount(building);
+                boolean hasPerBlockCap = hasPerBlockCap(building);
+                TownsteadBridge.LegacyVerification legacy = bridge().verifyLegacySyntheticBuilding(
+                        level, villageId, village, building, id, type, bounds, center, blockCount, hasPerBlockCap);
+                switch (legacy.status()) {
+                    case VERIFIED -> {
+                        completeness = TownsteadVillageBuilding.Completeness.VERIFIED_LEGACY_SYNTHETIC;
+                        source = TownsteadVillageBuilding.EvidenceSource.MCA_LEGACY_SYNTHETIC_VERIFIED;
+                        reason = legacy.reason();
+                    }
+                    case UNLOADED_CHUNKS, REJECTED, UNAVAILABLE -> {
+                        completeness = TownsteadVillageBuilding.Completeness.INCOMPLETE;
+                        reason = legacy.reason();
+                    }
+                    case NOT_APPLICABLE -> {
+                        completeness = TownsteadVillageBuilding.Completeness.INCOMPLETE;
+                        reason = "mca_incomplete";
+                    }
+                    default -> {
+                        completeness = TownsteadVillageBuilding.Completeness.INCOMPLETE;
+                        reason = "mca_incomplete";
+                    }
+                }
+            }
+            out.add(new TownsteadVillageBuilding(
+                    id,
+                    type,
+                    TownsteadBuildings.normalise(type),
+                    TownsteadBuildingView.levelOf(type),
+                    McaHandles.buildingSize(building),
+                    center,
+                    rawComplete,
+                    completeness,
+                    source,
+                    reason));
+        }
+        return new VillageBuildingReport(true, "", List.copyOf(out));
+    }
+
+    private static boolean hasPerBlockCap(Object building) {
+        Optional<Map<?, ?>> blocks = McaHandles.buildingBlocks(building);
+        if (blocks.isEmpty()) {
+            return false;
+        }
+        for (Object value : blocks.get().values()) {
+            if (value instanceof Collection<?> positions && positions.size() >= 8) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Every building registered to a village in {@code level}, memoised for the pass. */
+    public List<TownsteadVillageBuilding> buildingsIn(@Nullable ServerLevel level, int villageId) {
+        return evaluateVillageBuildings(level, villageId).buildings();
+    }
 
     /**
-     * Every registered building of one village, with its completeness, keyed by world and village id together
-     * (1.8.2): a village id is only unique within its world. Townstead's own view of the village when its API can
-     * give one -- the building family it recognises and MCA's completeness flag -- and otherwise MCA's registry,
-     * read only when that world is loaded. Empty means the village could not be read, which is never the same
-     * answer as "it has no buildings".
+     * Every registered building of one village, keyed by dimension and village id together. Empty means
+     * the village could not be read, which is never the same answer as "it has no buildings".
      */
     public Optional<List<TownsteadVillageBuilding>> villageBuildings(@Nullable MinecraftServer server,
                                                                      @Nullable ResourceLocation dimension, int villageId) {
-        if (server == null || dimension == null || villageId < 0) {
-            return Optional.empty();
-        }
-        return scopedBuildings.computeIfAbsent(dimension + "/" + villageId, key -> {
-            Optional<List<TownsteadVillageBuilding>> typed = bridge().villageBuildings(server, dimension, villageId);
-            if (typed.isPresent()) {
-                return typed;
-            }
-            ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(
-                    net.minecraft.core.registries.Registries.DIMENSION, dimension));
-            Object village = level == null ? null : McaHandles.village(level, villageId);
-            if (village == null) {
-                return Optional.empty();
-            }
-            List<TownsteadVillageBuilding> out = new ArrayList<>();
-            for (Object building : McaHandles.villageBuildings(village)) {
-                String type = McaHandles.buildingType(building);
-                if (!type.isEmpty()) {
-                    out.add(new TownsteadVillageBuilding(McaHandles.buildingId(building), type,
-                            McaHandles.buildingSize(building), McaHandles.buildingCenter(building).orElse(BlockPos.ZERO),
-                            McaHandles.buildingComplete(building)));
-                }
-            }
-            return Optional.of(List.copyOf(out));
-        });
+        VillageBuildingReport report = evaluateVillageBuildings(server, dimension, villageId);
+        return report.readable() ? Optional.of(report.buildings()) : Optional.empty();
     }
 
     /**
      * What a village has of one building type, told apart the way a player needs it told apart (1.7.0):
      * complete buildings, registered-but-incomplete ones, and whether the village could be read at all.
      * An unreadable village is {@code readable == false}, never a confident zero.
-     *
-     * @param complete   registered buildings of the type (or any tier of it) at {@code minimumLevel} or
-     *                   above that MCA considers complete — the ones Townstead's spirit counts too
-     * @param incomplete the same, registered but missing blocks MCA's type requires
      */
     public record BuildingCensus(boolean readable, int complete, int incomplete) {
         public static final BuildingCensus UNREADABLE = new BuildingCensus(false, 0, 0);
     }
 
     public BuildingCensus buildingCensus(@Nullable ServerLevel level, int villageId, String type, int minimumLevel) {
-        if (level == null || villageId < 0) {
-            return BuildingCensus.UNREADABLE;
-        }
-        // Since 1.8.2 the census reads Townstead's own view of the village when its API offers one -- the type
-        // Townstead recognises a building as, with MCA's completeness -- and MCA's registry otherwise. Keyed by
-        // the level's world as well as the id, like every village read.
-        Optional<List<TownsteadVillageBuilding>> buildings =
-                villageBuildings(level.getServer(), level.dimension().location(), villageId);
-        if (buildings.isEmpty()) {
+        VillageBuildingReport report = evaluateVillageBuildings(level, villageId);
+        if (!report.readable()) {
             return BuildingCensus.UNREADABLE;
         }
         int complete = 0;
         int incomplete = 0;
-        for (TownsteadVillageBuilding view : buildings.get()) {
+        for (TownsteadVillageBuilding view : report.buildings()) {
             if (!view.matches(type) || view.level() < minimumLevel) {
                 continue;
             }
-            // An MCA without the completeness read counts every registered building, as before 1.7.0.
             if (view.completeOrUnknown()) {
                 complete++;
             } else {
@@ -204,7 +283,7 @@ public final class TownsteadEvaluation {
         return new BuildingCensus(true, complete, incomplete);
     }
 
-    /** How many buildings of a type (or of any tier of it) the village has. */
+    /** How many buildings of a type (or of any tier of it) the village has, regardless of completeness. */
     public int countBuildings(@Nullable ServerLevel level, int villageId, String type, int minimumLevel) {
         int count = 0;
         for (TownsteadVillageBuilding building : buildingsIn(level, villageId)) {

@@ -107,15 +107,23 @@ public record TownsteadBuildingProjectObjective(String buildingType, int minimum
         }
         TownsteadEvaluation.BuildingCensus seen = census.read(level, village.getAsInt(), buildingType, minimumLevel);
         CompoundTag extra = progress.extra();
+        boolean hadReadable = extra.contains(K_READABLE);
+        boolean wasReadable = extra.getBoolean(K_READABLE);
+        int wasComplete = extra.getInt(K_COMPLETE);
+        int wasIncomplete = extra.getInt(K_INCOMPLETE);
+
         extra.putBoolean(K_READABLE, seen.readable());
         if (!seen.readable()) {
-            return false; // unknown is not zero: keep what was last seen
+            return hadReadable && wasReadable; // dirty once on transition into unreadable; keep count unchanged
         }
         extra.putInt(K_COMPLETE, seen.complete());
         extra.putInt(K_INCOMPLETE, seen.incomplete());
         int next = Math.min(count, seen.complete());
+        boolean explanationChanged = (hadReadable && !wasReadable)
+                || wasIncomplete != seen.incomplete()
+                || ((wasIncomplete > 0 || seen.incomplete() > 0) && wasComplete != seen.complete());
         if (next == progress.count()) {
-            return false;
+            return explanationChanged;
         }
         // Live state, deliberately not a high-water mark: a demolished dock is no longer a dock.
         progress.setCount(next);

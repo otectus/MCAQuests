@@ -164,41 +164,47 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         return java.util.Collections.unmodifiableMap(questOutcomes);
     }
 
-    /** Runecraft §08 six-audience standing ledger keyed by audience[:scope]. */
-    public int audienceStanding(String key) {
-        return key == null ? 0 : audienceStanding.getOrDefault(key, 0);
+    /** Six-audience standing scores keyed by audience serialized id (or audience + ":" + scope). */
+    public int audienceStanding(String audienceKey) {
+        return audienceKey == null ? 0 : audienceStanding.getOrDefault(audienceKey, 0);
     }
 
-    public int addAudienceStanding(String key, int delta) {
-        if (key == null || key.isBlank() || delta == 0) {
-            return audienceStanding(key);
+    public int addAudienceStanding(String audienceKey, int delta) {
+        if (audienceKey == null || audienceKey.isBlank() || delta == 0) {
+            return audienceStanding(audienceKey);
         }
-        if (audienceStanding.size() >= 256 && !audienceStanding.containsKey(key)) {
+        if (audienceStanding.size() >= 256 && !audienceStanding.containsKey(audienceKey)) {
             return 0;
         }
-        int next = Math.max(-1000, Math.min(10000, audienceStanding(key) + delta));
-        audienceStanding.put(key, next);
+        int next = Math.max(-1000, Math.min(10000, audienceStanding(audienceKey) + delta));
+        audienceStanding.put(audienceKey, next);
         return next;
     }
 
-    public java.util.Map<String, Integer> allAudienceStandings() {
+    public void setAudienceStanding(String audienceKey, int value) {
+        if (audienceKey != null && !audienceKey.isBlank() && (audienceStanding.size() < 256 || audienceStanding.containsKey(audienceKey))) {
+            audienceStanding.put(audienceKey, Math.max(-1000, Math.min(10000, value)));
+        }
+    }
+
+    public java.util.Map<String, Integer> allAudienceStanding() {
         return java.util.Collections.unmodifiableMap(audienceStanding);
     }
 
-    /** Runecraft §11 gated discipline interaction verbs unlocked via learning/mentorship. */
+    /** Actionable interaction verbs unlocked across the 7 Runecraft disciplines. */
+    public java.util.Set<String> unlockedVerbs() {
+        return java.util.Collections.unmodifiableSet(unlockedVerbs);
+    }
+
     public boolean hasUnlockedVerb(String verbId) {
         return verbId != null && unlockedVerbs.contains(verbId);
     }
 
     public boolean unlockVerb(String verbId) {
-        if (verbId != null && !verbId.isBlank() && unlockedVerbs.size() < 256) {
+        if (verbId != null && !verbId.isBlank() && unlockedVerbs.size() < 128) {
             return unlockedVerbs.add(verbId.trim());
         }
         return false;
-    }
-
-    public java.util.Set<String> unlockedVerbs() {
-        return java.util.Collections.unmodifiableSet(unlockedVerbs);
     }
 
     /** Social invitation filter preferences (Runecraft §06, T16: zero punishment). */
@@ -206,13 +212,14 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         return java.util.Collections.unmodifiableSet(mutedInvitationCategories);
     }
 
-    public void muteInvitationCategory(String category, boolean muted) {
-        if (category == null || category.isBlank()) return;
-        if (muted && mutedInvitationCategories.size() < 64) {
-            mutedInvitationCategories.add(category.trim());
-        } else {
-            mutedInvitationCategories.remove(category.trim());
+    public boolean muteInvitationCategory(String category, boolean muted) {
+        if (category == null || category.isBlank()) {
+            return false;
         }
+        if (muted) {
+            return mutedInvitationCategories.size() < 64 && mutedInvitationCategories.add(category.trim());
+        }
+        return mutedInvitationCategories.remove(category.trim());
     }
 
     public long invitationQuietUntilDay() {
@@ -564,7 +571,11 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
                         || objective instanceof dev.otectus.mcaquests.quest.objective.ProtectEntityObjective
                         || objective instanceof dev.otectus.mcaquests.quest.objective.CureVillagerObjective
                         || objective instanceof dev.otectus.mcaquests.quest.objective.EnterStructureObjective
-                        || objective instanceof dev.otectus.mcaquests.quest.objective.ReachLocationObjective) {
+                        || objective instanceof dev.otectus.mcaquests.quest.objective.ReachLocationObjective
+                        || (objective instanceof dev.otectus.mcaquests.quest.objective.BuildNearLocationObjective build
+                                && build.location().type() == dev.otectus.mcaquests.quest.target.LocationAnchor.Type.TOWNSTEAD_BUILDING)
+                        || (objective instanceof dev.otectus.mcaquests.quest.objective.InstallAtSiteObjective install
+                                && install.location().type() == dev.otectus.mcaquests.quest.target.LocationAnchor.Type.TOWNSTEAD_BUILDING)) {
                     found = true;
                     break;
                 }
@@ -616,6 +627,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
                 if (p.targetUuid() != null) {
                     h = 31L * h + p.targetUuid().hashCode();
                 }
+                h = 31L * h + p.extra().getString(
+                        dev.otectus.mcaquests.quest.objective.TownsteadBuildingRegisteredObjective.K_LAST_STATUS).hashCode();
+                h = 31L * h + p.extra().getLongArray("build_pending_at").length;
             }
         }
         return h;

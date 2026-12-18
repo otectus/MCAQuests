@@ -140,7 +140,7 @@ public final class TownsteadEventCredit {
         return QuestCapabilities.get(player).map(data -> {
             for (ActiveQuest active : data.active()) {
                 Optional<List<QuestObjective>> objectives = QuestDefinitions.resolve(active.questId())
-                        .map(def -> def.objectives());
+                        .map(def -> active.resolve(def).objectives());
                 if (objectives.isPresent()
                         && objectives.get().stream().anyMatch(o -> o instanceof TownsteadEventObjective)) {
                     return true;
@@ -154,7 +154,9 @@ public final class TownsteadEventCredit {
     private static boolean watches(ServerPlayer player, UUID villager) {
         return QuestCapabilities.get(player).map(data -> {
             for (ActiveQuest active : data.active()) {
-                var def = QuestDefinitions.resolve(active.questId()).orElse(null);
+                var def = QuestDefinitions.resolve(active.questId())
+                        .map(active::resolve)
+                        .orElse(null);
                 if (def == null) {
                     continue;
                 }

@@ -190,6 +190,9 @@ public final class TownsteadFeatureAvailability {
      * @param needs   Townstead need ids whose switch the feature needs
      */
     public static Optional<Blocker> blocker(Collection<String> systems, Collection<String> needs) {
+        if ((systems == null || systems.isEmpty()) && (needs == null || needs.isEmpty())) {
+            return Optional.empty();
+        }
         if (!McaQuestsConfig.COMMON.townsteadEnabled.get()) {
             return Optional.empty();
         }

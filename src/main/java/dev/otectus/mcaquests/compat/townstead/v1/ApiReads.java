@@ -157,9 +157,28 @@ final class ApiReads {
         if (api.villages().village(server, id).isEmpty()) {
             return Optional.empty();
         }
+        List<BuildingSnapshot> snapshots = api.villages().buildings(server, id);
+        if (snapshots == null) {
+            return Optional.empty();
+        }
         List<TownsteadVillageBuilding> out = new ArrayList<>();
-        for (BuildingSnapshot b : api.villages().buildings(server, id)) {
-            out.add(new TownsteadVillageBuilding(b.id(), b.type(), b.size(), b.center(), Optional.of(b.complete())));
+        for (BuildingSnapshot b : snapshots) {
+            if (b == null || b.type() == null || b.type().isBlank()) {
+                continue;
+            }
+            boolean complete = b.complete();
+            out.add(new TownsteadVillageBuilding(
+                    b.id(),
+                    b.type(),
+                    b.family(),
+                    b.tier(),
+                    b.size(),
+                    Optional.ofNullable(b.center()),
+                    Optional.of(complete),
+                    complete ? TownsteadVillageBuilding.Completeness.COMPLETE
+                            : TownsteadVillageBuilding.Completeness.INCOMPLETE,
+                    TownsteadVillageBuilding.EvidenceSource.TOWNSTEAD_API_V1,
+                    complete ? "townstead_api_v1_complete" : "townstead_api_v1_incomplete"));
         }
         return Optional.of(List.copyOf(out));
     }

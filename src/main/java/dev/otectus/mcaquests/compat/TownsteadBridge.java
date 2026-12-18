@@ -33,6 +33,41 @@ public interface TownsteadBridge {
     /** How much of Townstead bound. {@link TownsteadStatus#ABSENT} when the mod is not installed. */
     TownsteadStatus status();
 
+    /** Outcome of verifying a legacy 0.7.x synthetic MCA building against live world/overlay evidence. */
+    record LegacyVerification(Status status, String reason) {
+        public enum Status {
+            NOT_APPLICABLE,
+            VERIFIED,
+            REJECTED,
+            UNLOADED_CHUNKS,
+            UNAVAILABLE
+        }
+
+        public static LegacyVerification notApplicable() {
+            return new LegacyVerification(Status.NOT_APPLICABLE, "");
+        }
+
+        public static LegacyVerification verified(String reason) {
+            return new LegacyVerification(Status.VERIFIED, reason);
+        }
+
+        public static LegacyVerification rejected(String reason) {
+            return new LegacyVerification(Status.REJECTED, reason);
+        }
+
+        public static LegacyVerification unloaded(String reason) {
+            return new LegacyVerification(Status.UNLOADED_CHUNKS, reason);
+        }
+
+        public static LegacyVerification unavailable(String reason) {
+            return new LegacyVerification(Status.UNAVAILABLE, reason);
+        }
+
+        public boolean isVerified() {
+            return status == Status.VERIFIED;
+        }
+    }
+
     /** The capabilities that bound. Empty when Townstead is absent. */
     Set<TownsteadCapability> capabilities();
 
@@ -48,6 +83,18 @@ public interface TownsteadBridge {
 
     /** Discards data-derived views on reload/world changes; reflection bindings remain valid. */
     default void invalidateDataCaches() {
+    }
+
+    /**
+     * Narrow, read-only legacy 0.7.x synthetic building verifier for cases where MCA's {@code blocks2}
+     * could not decode compound coordinates or hit the 8-positions-per-block-id cap. Never loads chunks.
+     */
+    default LegacyVerification verifyLegacySyntheticBuilding(
+            ServerLevel level, int villageId, Object mcaVillage, Object mcaBuilding,
+            int buildingId, String rawType,
+            Optional<net.minecraft.world.level.levelgen.structure.BoundingBox> mcaBounds,
+            Optional<BlockPos> mcaCenter, OptionalInt mcaBlockCount, boolean hasPerBlockCap) {
+        return LegacyVerification.notApplicable();
     }
 
     /**

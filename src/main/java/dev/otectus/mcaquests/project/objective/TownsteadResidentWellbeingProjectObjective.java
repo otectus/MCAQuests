@@ -140,15 +140,19 @@ public record TownsteadResidentWellbeingProjectObjective(int minimumObserved, do
             return false;
         }
         List<Entity> residents = McaCompat.loadedVillageResidents(level, village.getAsInt());
-        if (!enoughOfTheVillageIsLoaded(level, village.getAsInt(), residents.size())) {
+        java.util.Set<java.util.UUID> rollAll = McaCompat.villageResidentUuids(level, village.getAsInt());
+        if ((rollAll.isEmpty() && residents.isEmpty())
+                || !enoughOfTheVillageIsLoaded(residents.size(), rollAll.size())) {
             // Unloaded population: pause without resetting elapsed hold progress until reloaded.
             return false;
         }
-        java.util.Set<java.util.UUID> roll = lastKnownMaxAgeDays > 0
-                ? McaCompat.villageResidentUuids(level, village.getAsInt()) : java.util.Set.of();
+        java.util.Set<java.util.UUID> roll = lastKnownMaxAgeDays > 0 ? rollAll : java.util.Set.of();
         TownsteadResidentEvidence.Readings readings = TownsteadResidentEvidence.readings(level, village.getAsInt(),
                 residents, roll, lastKnownMaxAgeDays);
         int observed = readings.size();
+        if (observed == 0) {
+            return false;
+        }
         int well = 0;
         for (TownsteadNeedsView needs : readings.needs()) {
             if (isWell(needs)) {
@@ -175,11 +179,10 @@ public record TownsteadResidentWellbeingProjectObjective(int minimumObserved, do
      * An unreadable roll counts as satisfied: with no denominator there is nothing to compare, and
      * refusing to ever run would strand the phase.
      */
-    private boolean enoughOfTheVillageIsLoaded(ServerLevel level, int villageId, int loaded) {
+    private boolean enoughOfTheVillageIsLoaded(int loaded, int roll) {
         if (minimumLoadedFraction <= 0.0D) {
             return true;
         }
-        int roll = McaCompat.villageResidentUuids(level, villageId).size();
         return roll <= 0 || (double) loaded / roll >= minimumLoadedFraction;
     }
 

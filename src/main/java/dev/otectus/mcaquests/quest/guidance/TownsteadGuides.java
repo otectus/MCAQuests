@@ -75,9 +75,29 @@ final class TownsteadGuides {
                 counts.add(t("mcaquests.guide.townstead.counts.new_or_upgraded"));
             }
             counts.add(t("mcaquests.guide.townstead.counts.no_checklist"));
-            return new GuideProfile(GuideVerb.BUILD, ProgressUnit.BUILDINGS, ProgressKind.MAINTAINED,
+            return new GuideProfile(GuideVerb.BUILD, ProgressUnit.BUILDINGS, ProgressKind.ACCUMULATED,
                     t("mcaquests.guide.townstead.how.building", o.describe()), counts, true);
-        }, (context, o, guide) -> guide.role(TargetRole.SUCCESS_REGION));
+        }, (context, o, guide) -> {
+            guide.role(TargetRole.SUCCESS_REGION);
+            if (o.isSatisfied(context.player(), context.progress()) || !o.townsteadReady()) {
+                return;
+            }
+            dev.otectus.mcaquests.quest.objective.TownsteadBuildingAssessment assessment =
+                    dev.otectus.mcaquests.quest.objective.TownsteadBuildingAssessment.assess(
+                            o, context.player(), context.active(), context.progress());
+            switch (assessment.status()) {
+                case MISSING_REGISTRATION -> assessment.explanation(o).ifPresent(line ->
+                        guide.execution(ExecutionStatus.ACTIONABLE).supply(line));
+                case INCOMPLETE_UNVERIFIED, UNLOADED_CHUNKS, INSUFFICIENT_TIER,
+                        INSUFFICIENT_SIZE, PRE_EXISTING_UNCHANGED, WRONG_VILLAGE ->
+                        assessment.explanation(o).ifPresent(line ->
+                                guide.execution(ExecutionStatus.BLOCKED).blocker(line));
+                case CENSUS_UNAVAILABLE, BASELINE_MISSING ->
+                        assessment.explanation(o).ifPresent(line ->
+                                guide.execution(ExecutionStatus.UNAVAILABLE).blocker(line));
+                default -> assessment.explanation(o).ifPresent(guide::blocker);
+            }
+        });
 
         reg(ObjectiveTypes.TOWNSTEAD_SPIRIT_PROGRESS, o -> GuideProfile.at(GuideVerb.HELP,
                 o.pointsDelta().isPresent() ? ProgressUnit.POINTS : ProgressUnit.TIERS, ProgressKind.ACCUMULATED,

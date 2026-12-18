@@ -7,17 +7,27 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.otectus.mcaquests.quest.target.BlockTarget;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
+import dev.otectus.mcaquests.quest.target.FrozenLocation;
 import dev.otectus.mcaquests.quest.target.LocationAnchor;
 import dev.otectus.mcaquests.quest.target.ObjectiveArea;
 import dev.otectus.mcaquests.state.ActiveQuest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -120,15 +130,244 @@ public record BuildNearLocationObjective(BlockTarget block, LocationAnchor locat
      * credited position is added to the count — the count is never recomputed from the position set,
      * so a copy carried over from before 1.8.1 can only go up.
      */
+    static final String K_PENDING_AT = "build_pending_at";
+    static final String K_PENDING_IN = "build_pending_in";
+    static final String K_PENDING_DIMS = "build_pending_dims";
+    static final int MAX_PENDING = 64;
+
     public WorkOutcome credit(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                               BlockState placed, BlockPos pos, ResourceLocation dimension) {
         if (progress.count() >= count) {
+            clearPending(progress);
             return WorkOutcome.SATISFIED;
         }
         if (!block.matches(placed)) {
             return WorkOutcome.WRONG_MATERIAL;
         }
-        return judge(progress, location.binding(player, active), pos, dimension);
+        LocationAnchor.Binding binding = location.binding(player, active);
+        if (!binding.isBound() && location.type() == LocationAnchor.Type.TOWNSTEAD_BUILDING) {
+            if (!dimension.equals(active.dimension())) {
+                return WorkOutcome.refused(WorkOutcome.Reason.WRONG_DIMENSION);
+            }
+            rememberPending(progress, dimension, pos);
+            return WorkOutcome.refused(WorkOutcome.Reason.DESTINATION_PENDING);
+        }
+        WorkOutcome outcome = judge(progress, binding, pos, dimension);
+        if (binding.isBound() && hasPending(progress) && progress.count() < count) {
+            reconcilePending(player, active, progress);
+        }
+        return outcome;
+    }
+
+    /**
+     * Reconciles post-acceptance placements recorded while a {@code townstead_building} anchor was
+     * waiting for its structure to register, checking loaded chunks and current world blocks safely.
+     */
+    public boolean reconcilePending(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress) {
+        return reconcilePendingPlacements(player, active, progress, location, radius, block, count);
+    }
+
+    static boolean reconcilePendingPlacements(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+                                              LocationAnchor location, int radius, BlockTarget block, int count) {
+        if (!hasPending(progress)) {
+            return false;
+        }
+        if (progress.count() >= count) {
+            clearPending(progress);
+            return false;
+        }
+        LocationAnchor.Binding binding = location.binding(player, active);
+        if (!binding.isBound() || binding.location().isEmpty()) {
+            return false;
+        }
+        FrozenLocation bound = binding.location().get();
+        ServerLevel targetLevel = levelForDimension(player, bound.dimension());
+        if (targetLevel == null) {
+            return false;
+        }
+
+        CompoundTag extra = progress.extra();
+        List<String> dims = readDimensions(extra);
+        long[] at = extra.getLongArray(K_PENDING_AT);
+        int[] in = extra.getIntArray(K_PENDING_IN);
+        if (at.length != in.length || at.length == 0) {
+            clearPending(progress);
+            return false;
+        }
+
+        List<String> keptDims = new ArrayList<>();
+        List<Long> keptAt = new ArrayList<>();
+        List<Integer> keptIn = new ArrayList<>();
+        ObjectiveArea area = ObjectiveArea.of(location.type(), bound, radius);
+        boolean advanced = false;
+
+        for (int i = 0; i < at.length; i++) {
+            int dimIdx = in[i];
+            if (dimIdx < 0 || dimIdx >= dims.size()) {
+                continue;
+            }
+            String entryDim = dims.get(dimIdx);
+            if (!entryDim.equals(bound.dimension().toString())) {
+                continue;
+            }
+            BlockPos pos = BlockPos.of(at[i]);
+            if (!targetLevel.isLoaded(pos)) {
+                int kIdx = indexOfDim(keptDims, entryDim);
+                keptAt.add(at[i]);
+                keptIn.add(kIdx);
+                continue;
+            }
+            if (area.evaluateBlock(bound.dimension(), pos).verdict() != ObjectiveArea.Verdict.INSIDE) {
+                continue;
+            }
+            BlockState current = targetLevel.getBlockState(pos);
+            if (!block.matches(current)) {
+                continue;
+            }
+            if (progress.count() < count && progress.addVisited(bound.dimension(), pos)) {
+                progress.add(1);
+                advanced = true;
+            }
+        }
+
+        if (progress.count() >= count || keptAt.isEmpty()) {
+            clearPending(progress);
+        } else {
+            savePending(extra, keptDims, keptAt, keptIn);
+        }
+        return advanced;
+    }
+
+    public static boolean hasPending(ObjectiveProgress progress) {
+        return progress.extra().getLongArray(K_PENDING_AT).length > 0;
+    }
+
+    public static void rememberPending(ObjectiveProgress progress, ResourceLocation dimension, BlockPos pos) {
+        if (dimension == null || pos == null) {
+            return;
+        }
+        CompoundTag extra = progress.extra();
+        String dimStr = dimension.toString();
+        long key = pos.asLong();
+        List<String> dims = readDimensions(extra);
+        int dimIdx = indexOfDim(dims, dimStr);
+        long[] at = extra.getLongArray(K_PENDING_AT);
+        int[] in = extra.getIntArray(K_PENDING_IN);
+        if (at.length != in.length) {
+            at = new long[0];
+            in = new int[0];
+        }
+        for (int i = 0; i < at.length; i++) {
+            if (at[i] == key && in[i] == dimIdx) {
+                return;
+            }
+        }
+        int drop = Math.max(0, at.length + 1 - MAX_PENDING);
+        int keep = at.length - drop;
+        long[] nextAt = new long[keep + 1];
+        int[] nextIn = new int[keep + 1];
+        if (keep > 0) {
+            System.arraycopy(at, drop, nextAt, 0, keep);
+            System.arraycopy(in, drop, nextIn, 0, keep);
+        }
+        nextAt[keep] = key;
+        nextIn[keep] = dimIdx;
+        extra.putLongArray(K_PENDING_AT, nextAt);
+        extra.putIntArray(K_PENDING_IN, nextIn);
+        saveDimensions(extra, dims);
+    }
+
+    public static boolean forgetPending(ObjectiveProgress progress, ResourceLocation dimension, BlockPos pos) {
+        if (dimension == null || pos == null) {
+            return false;
+        }
+        CompoundTag extra = progress.extra();
+        List<String> dims = readDimensions(extra);
+        int dimIdx = dims.indexOf(dimension.toString());
+        if (dimIdx < 0) {
+            return false;
+        }
+        long key = pos.asLong();
+        long[] at = extra.getLongArray(K_PENDING_AT);
+        int[] in = extra.getIntArray(K_PENDING_IN);
+        if (at.length != in.length) {
+            clearPending(progress);
+            return false;
+        }
+        for (int i = 0; i < at.length; i++) {
+            if (at[i] == key && in[i] == dimIdx) {
+                if (at.length == 1) {
+                    clearPending(progress);
+                    return true;
+                }
+                long[] nextAt = new long[at.length - 1];
+                int[] nextIn = new int[in.length - 1];
+                System.arraycopy(at, 0, nextAt, 0, i);
+                System.arraycopy(at, i + 1, nextAt, i, at.length - i - 1);
+                System.arraycopy(in, 0, nextIn, 0, i);
+                System.arraycopy(in, i + 1, nextIn, i, in.length - i - 1);
+                extra.putLongArray(K_PENDING_AT, nextAt);
+                extra.putIntArray(K_PENDING_IN, nextIn);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void clearPending(ObjectiveProgress progress) {
+        CompoundTag extra = progress.extra();
+        extra.remove(K_PENDING_AT);
+        extra.remove(K_PENDING_IN);
+        extra.remove(K_PENDING_DIMS);
+    }
+
+    private static void savePending(CompoundTag extra, List<String> dims, List<Long> atList, List<Integer> inList) {
+        long[] at = new long[atList.size()];
+        int[] in = new int[inList.size()];
+        for (int i = 0; i < atList.size(); i++) {
+            at[i] = atList.get(i);
+            in[i] = inList.get(i);
+        }
+        extra.putLongArray(K_PENDING_AT, at);
+        extra.putIntArray(K_PENDING_IN, in);
+        saveDimensions(extra, dims);
+    }
+
+    private static List<String> readDimensions(CompoundTag extra) {
+        List<String> out = new ArrayList<>();
+        if (extra.contains(K_PENDING_DIMS, Tag.TAG_LIST)) {
+            ListTag list = extra.getList(K_PENDING_DIMS, Tag.TAG_STRING);
+            for (int i = 0; i < list.size(); i++) {
+                out.add(list.getString(i));
+            }
+        }
+        return out;
+    }
+
+    private static void saveDimensions(CompoundTag extra, List<String> dims) {
+        ListTag list = new ListTag();
+        for (String d : dims) {
+            list.add(StringTag.valueOf(d));
+        }
+        extra.put(K_PENDING_DIMS, list);
+    }
+
+    private static int indexOfDim(List<String> dims, String dim) {
+        int idx = dims.indexOf(dim);
+        if (idx >= 0) {
+            return idx;
+        }
+        dims.add(dim);
+        return dims.size() - 1;
+    }
+
+    @javax.annotation.Nullable
+    private static ServerLevel levelForDimension(ServerPlayer player, ResourceLocation dimension) {
+        if (player.level() instanceof ServerLevel sl && dimension.equals(sl.dimension().location())) {
+            return sl;
+        }
+        MinecraftServer server = player.getServer();
+        return server == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, dimension));
     }
 
     /**

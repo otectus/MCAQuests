@@ -81,6 +81,34 @@ public final class TownsteadBuildings {
         return !left.isEmpty() && left.equals(normalise(b));
     }
 
+    /**
+     * Matches a building candidate against a selector with canonical alias normalisation while preserving
+     * explicit tier suffixes ({@code dock_l1} matches tier 1 only; untiered {@code dock} matches any tier).
+     */
+    public static boolean matchesSelector(String candidateType, String candidateFamily, int candidateTier,
+                                          String wantedSelector) {
+        if (wantedSelector == null || wantedSelector.isBlank()) {
+            return false;
+        }
+        String wantedFamily = normalise(wantedSelector);
+        if (wantedFamily.isEmpty()) {
+            return false;
+        }
+        String resolvedCandidateFamily = (candidateFamily != null && !candidateFamily.isBlank())
+                ? normalise(candidateFamily) : normalise(candidateType);
+        if (!wantedFamily.equals(resolvedCandidateFamily)) {
+            return false;
+        }
+        java.util.OptionalInt explicitTier = TownsteadBuildingView.explicitLevel(wantedSelector.trim());
+        return explicitTier.isEmpty() || candidateTier == explicitTier.getAsInt();
+    }
+
+    /** Convenience overload deriving family and tier directly from {@code candidateType}. */
+    public static boolean matchesSelector(String candidateType, String wantedSelector) {
+        return matchesSelector(candidateType, normalise(candidateType), TownsteadBuildingView.levelOf(candidateType),
+                wantedSelector);
+    }
+
     /** True when this is a family the bundled content and validator recognise. */
     public static boolean isKnownFamily(String raw) {
         return KNOWN.contains(normalise(raw));

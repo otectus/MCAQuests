@@ -162,9 +162,31 @@ public record TownsteadHealthyResidentsObjective(int minimumObserved, double min
         // TownsteadObjectives.elapsedSincePoll; polls run every townsteadPollIntervalTicks.
         long elapsed = TownsteadObjectives.elapsedSincePoll(progress, level.getGameTime(),
                 McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get());
-        Entity giver = level.getEntity(quest.villagerUuid());
-        List<Entity> residents = TownsteadTargetResolver.residents(level, giver, level.getGameTime());
-        if (!enoughOfTheVillageIsLoaded(level, giver, residents)) {
+        ServerLevel villageLevel;
+        OptionalInt villageId;
+        Optional<TownsteadVillageRef> bound = TownsteadVillageRef.accepted(quest);
+        if (bound.isPresent()) {
+            TownsteadVillageRef ref = bound.get();
+            villageLevel = ref.dimension().equals(level.dimension().location())
+                    ? level : ref.level(level.getServer());
+            if (villageLevel == null) {
+                return false;
+            }
+            villageId = OptionalInt.of(ref.villageId());
+        } else {
+            villageLevel = level;
+            Entity giver = level.getEntity(quest.villagerUuid());
+            villageId = TownsteadResidentEvidence.villageOf(giver);
+        }
+        if (villageId.isEmpty()) {
+            // Unloaded legacy giver or missing village binding: unknown, not a failure.
+            return false;
+        }
+        int vid = villageId.getAsInt();
+        List<Entity> residents = TownsteadTargetResolver.residents(villageLevel, vid, level.getGameTime());
+        Set<java.util.UUID> rollAll = McaCompat.villageResidentUuids(villageLevel, vid);
+        if ((rollAll.isEmpty() && residents.isEmpty())
+                || !enoughOfTheVillageIsLoaded(villageLevel, vid, residents, rollAll.size())) {
             // Too little of the village visible to make a claim about it. Not a failure -- pause
             // without resetting elapsed progress until enough of the village loads again.
             return false;
@@ -172,12 +194,13 @@ public record TownsteadHealthyResidentsObjective(int minimumObserved, double min
 
         // Loaded residents are read live. With last_known_max_age_days set, Townstead's last-known
         // record of each unloaded resident on the roll is added when it is fresh enough.
-        OptionalInt villageId = TownsteadResidentEvidence.villageOf(giver);
-        Set<java.util.UUID> roll = villageId.isPresent() && lastKnownMaxAgeDays > 0
-                ? McaCompat.villageResidentUuids(level, villageId.getAsInt()) : Set.of();
-        TownsteadResidentEvidence.Readings readings = TownsteadResidentEvidence.readings(level,
-                villageId.orElse(-1), residents, roll, lastKnownMaxAgeDays);
+        Set<java.util.UUID> roll = lastKnownMaxAgeDays > 0 ? rollAll : Set.of();
+        TownsteadResidentEvidence.Readings readings = TownsteadResidentEvidence.readings(villageLevel,
+                vid, residents, roll, lastKnownMaxAgeDays);
         int observed = readings.size();
+        if (observed == 0) {
+            return false;
+        }
         if (observed < minimumObserved) {
             return resetIfRunning(progress);
         }
@@ -206,23 +229,18 @@ public record TownsteadHealthyResidentsObjective(int minimumObserved, double min
      * <p>An unreadable roll is treated as satisfied rather than as a permanent block: without MCA's
      * resident list there is no denominator, and refusing to ever run would strand the quest.
      */
-    private boolean enoughOfTheVillageIsLoaded(ServerLevel level, @Nullable Entity giver,
-                                               List<Entity> observed) {
-        if (minimumLoadedFraction <= 0.0D || giver == null) {
+    private boolean enoughOfTheVillageIsLoaded(ServerLevel level, int villageId,
+                                               List<Entity> observed, int roll) {
+        if (minimumLoadedFraction <= 0.0D) {
             return true;
         }
-        OptionalInt villageId = McaCompat.getHomeVillageId(giver);
-        if (villageId.isEmpty()) {
-            return true;
-        }
-        int roll = McaCompat.villageResidentUuids(level, villageId.getAsInt()).size();
         if (roll <= 0) {
             return true;
         }
         // The resident window is capped per pass, so compare against the true loaded count rather than
         // against the sample this pass happened to draw.
         int loaded = Math.max(observed.size(),
-                McaCompat.loadedVillageResidents(level, villageId.getAsInt()).size());
+                McaCompat.loadedVillageResidents(level, villageId).size());
         return (double) loaded / roll >= minimumLoadedFraction;
     }
 

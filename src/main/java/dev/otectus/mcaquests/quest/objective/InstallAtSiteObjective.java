@@ -121,6 +121,7 @@ public record InstallAtSiteObjective(
     public WorkOutcome credit(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
                               BlockState placed, BlockPos pos, ResourceLocation dimension) {
         if (progress.count() >= count) {
+            BuildNearLocationObjective.forgetPending(progress, dimension, pos);
             return WorkOutcome.SATISFIED;
         }
         if (!block.matches(placed)) {
@@ -128,6 +129,13 @@ public record InstallAtSiteObjective(
         }
         LocationAnchor.Binding binding = location.binding(player, active);
         if (!binding.isBound()) {
+            if (location.type() == LocationAnchor.Type.TOWNSTEAD_BUILDING) {
+                if (!dimension.equals(active.dimension())) {
+                    return WorkOutcome.refused(WorkOutcome.Reason.WRONG_DIMENSION);
+                }
+                BuildNearLocationObjective.rememberPending(progress, dimension, pos);
+                return WorkOutcome.refused(WorkOutcome.Reason.DESTINATION_PENDING);
+            }
             return WorkOutcome.refused(binding.status() == LocationAnchor.Binding.Status.PENDING
                     ? WorkOutcome.Reason.DESTINATION_PENDING : WorkOutcome.Reason.DESTINATION_UNAVAILABLE);
         }
@@ -147,6 +155,9 @@ public record InstallAtSiteObjective(
             return WorkOutcome.refused(WorkOutcome.Reason.ALREADY_COUNTED);
         }
         progress.add(1);
+        if (BuildNearLocationObjective.hasPending(progress) && progress.count() < count) {
+            reconcilePending(player, active, progress);
+        }
         if (progress.count() >= count && player != null && player.getServer() != null) {
             recordSiteMitigation(player.getServer(),
                     settlementId.isBlank() && active.villageId().isPresent()
@@ -155,6 +166,19 @@ public record InstallAtSiteObjective(
                     player.getServer().overworld().getGameTime());
         }
         return WorkOutcome.CREDITED;
+    }
+
+    public boolean reconcilePending(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress) {
+        boolean changed = BuildNearLocationObjective.reconcilePendingPlacements(
+                player, active, progress, location, radius, block, count);
+        if (changed && progress.count() >= count && player != null && player.getServer() != null) {
+            recordSiteMitigation(player.getServer(),
+                    settlementId.isBlank() && active.villageId().isPresent()
+                            ? active.dimension() + "|" + active.villageId().getAsInt() : settlementId,
+                    mitigatesCauseCategory,
+                    player.getServer().overworld().getGameTime());
+        }
+        return changed;
     }
 
     @Override
