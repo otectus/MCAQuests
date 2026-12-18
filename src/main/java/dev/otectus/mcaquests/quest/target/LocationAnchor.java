@@ -287,6 +287,7 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
             return switch (type) {
                 case HOME_VILLAGE -> bindHome(active, giver, accepted);
                 case NEAREST_VILLAGE -> bindNearest(active, giver, accepted, server);
+                case TOWNSTEAD_BUILDING -> bindTownsteadBuilding(player, active, giver, accepted);
                 default -> giver == null ? Binding.of(Binding.Status.UNBOUND)
                         : choose(player, giver, accepted).map(chosen -> {
                             active.freezeLocation(fingerprint(), chosen);
@@ -313,6 +314,7 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
         return switch (type) {
             case HOME_VILLAGE -> bindHome(active, giver, level);
             case NEAREST_VILLAGE -> bindNearest(active, giver, level, level.getServer());
+            case TOWNSTEAD_BUILDING -> bindTownsteadBuilding(player, active, giver, level);
             default -> choose(player, giver, level).map(chosen -> {
                 active.freezeLocation(fingerprint(), chosen);
                 return Binding.bound(chosen);
@@ -523,7 +525,40 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
         };
     }
 
-    private Optional<FrozenLocation> chooseBuilding(ServerPlayer player, @Nullable Entity giver,
+    private Binding bindTownsteadBuilding(@Nullable ServerPlayer player, ActiveQuest active,
+                                         @Nullable Entity giver, ServerLevel level) {
+        if (!TownsteadEvaluation.has(TownsteadCapability.READ_BUILDING)) {
+            return Binding.of(Binding.Status.UNAVAILABLE);
+        }
+        OptionalInt villageId = active.villageId();
+        if (villageId.isEmpty() && giver != null) {
+            villageId = McaCompat.getHomeVillageId(giver);
+        }
+        if (villageId.isEmpty()) {
+            return Binding.of(giver == null ? Binding.Status.UNBOUND : Binding.Status.UNAVAILABLE);
+        }
+        TownsteadEvaluation.VillageBuildingReport report =
+                new TownsteadEvaluation().evaluateVillageBuildings(level, villageId.getAsInt());
+        if (!report.readable()) {
+            return Binding.of(Binding.Status.UNAVAILABLE);
+        }
+        BlockPos from = (selection == Selection.NEAREST_TO_PLAYER_AT_ACCEPT || giver == null)
+                ? (player != null ? player.blockPosition() : BlockPos.ZERO)
+                : giver.blockPosition();
+        Optional<TownsteadVillageBuilding> best = selectBuildingCandidate(
+                report.buildings(), buildingType.orElse(""), effectiveMinimumLevel(), from);
+        if (best.isEmpty()) {
+            return Binding.of(Binding.Status.PENDING);
+        }
+        TownsteadVillageBuilding b = best.get();
+        FrozenLocation chosen = FrozenLocation.building(
+                b.center(), level.dimension().location(), villageId.getAsInt(),
+                b.id(), TownsteadBuildings.normalise(b.type()), b.level());
+        active.freezeLocation(fingerprint(), chosen);
+        return Binding.bound(chosen);
+    }
+
+    private Optional<FrozenLocation> chooseBuilding(@Nullable ServerPlayer player, @Nullable Entity giver,
                                                     ServerLevel level) {
         if (giver == null || !TownsteadEvaluation.has(TownsteadCapability.READ_BUILDING)) {
             return Optional.empty();
@@ -532,29 +567,47 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
         if (villageId.isEmpty()) {
             return Optional.empty();
         }
-        BlockPos from = selection == Selection.NEAREST_TO_PLAYER_AT_ACCEPT
+        TownsteadEvaluation.VillageBuildingReport report =
+                new TownsteadEvaluation().evaluateVillageBuildings(level, villageId.getAsInt());
+        if (!report.readable()) {
+            return Optional.empty();
+        }
+        BlockPos from = (selection == Selection.NEAREST_TO_PLAYER_AT_ACCEPT && player != null)
                 ? player.blockPosition() : giver.blockPosition();
-        String family = TownsteadBuildings.normalise(buildingType.orElse(""));
-        int minimum = effectiveMinimumLevel();
+        return selectBuildingCandidate(report.buildings(), buildingType.orElse(""), effectiveMinimumLevel(), from)
+                .map(b -> FrozenLocation.building(b.center(), level.dimension().location(), villageId.getAsInt(),
+                        b.id(), TownsteadBuildings.normalise(b.type()), b.level()));
+    }
 
+    private static Optional<TownsteadVillageBuilding> selectBuildingCandidate(
+            List<TownsteadVillageBuilding> buildings,
+            String wantedType,
+            int minimumLevel,
+            @javax.annotation.Nullable BlockPos from) {
+        BlockPos origin = from != null ? from : BlockPos.ZERO;
         TownsteadVillageBuilding best = null;
+        int bestTierScore = Integer.MAX_VALUE;
         double bestDistance = Double.MAX_VALUE;
-        for (TownsteadVillageBuilding candidate
-                : new TownsteadEvaluation().buildingsIn(level, villageId.getAsInt())) {
-            if (!TownsteadBuildings.sameFamily(candidate.type(), family) || candidate.level() < minimum) {
+        for (TownsteadVillageBuilding candidate : buildings) {
+            if (!candidate.matches(wantedType) || candidate.level() < minimumLevel || !candidate.hasCenter()) {
                 continue;
             }
-            double distance = candidate.center().distSqr(from);
-            // Strictly-nearer, then lower id: an equality tie must not depend on iteration order.
-            if (distance < bestDistance
-                    || (distance == bestDistance && best != null && candidate.id() < best.id())) {
+            int tierScore = switch (candidate.completeness()) {
+                case COMPLETE, VERIFIED_LEGACY_SYNTHETIC -> 0;
+                case UNKNOWN -> 1;
+                case INCOMPLETE -> 2;
+            };
+            double distance = candidate.center().distSqr(origin);
+            if (best == null
+                    || tierScore < bestTierScore
+                    || (tierScore == bestTierScore && distance < bestDistance)
+                    || (tierScore == bestTierScore && distance == bestDistance && candidate.id() < best.id())) {
                 best = candidate;
+                bestTierScore = tierScore;
                 bestDistance = distance;
             }
         }
-        return best == null ? Optional.empty()
-                : Optional.of(FrozenLocation.building(best.center(), level.dimension().location(),
-                        villageId.getAsInt(), best.id(), family, best.level()));
+        return Optional.ofNullable(best);
     }
 
     private Optional<FrozenLocation> chooseOtherVillage(ServerPlayer player, @Nullable Entity giver,

@@ -74,6 +74,7 @@ public final class ReflectiveTownsteadBridge implements TownsteadBridge {
     @Override
     public void invalidateDataCaches() {
         TownsteadHandles.invalidateDataCaches();
+        LegacySyntheticBuildingVerifier.invalidateCaches();
     }
 
     @Override
@@ -184,5 +185,16 @@ public final class ReflectiveTownsteadBridge implements TownsteadBridge {
     public TownsteadMutationResult dispatchTransition(ServerLevel level, LivingEntity villager,
                                                       ResourceLocation taskId, String phase) {
         return TownsteadHandles.dispatchTransition(level, villager, taskId, phase);
+    }
+
+    @Override
+    public LegacyVerification verifyLegacySyntheticBuilding(
+            ServerLevel level, int villageId, Object mcaVillage, Object mcaBuilding,
+            int buildingId, String rawType,
+            Optional<net.minecraft.world.level.levelgen.structure.BoundingBox> mcaBounds,
+            Optional<net.minecraft.core.BlockPos> mcaCenter, java.util.OptionalInt mcaBlockCount,
+            boolean hasPerBlockCap) {
+        return LegacySyntheticBuildingVerifier.verify(level, villageId, mcaVillage, mcaBuilding, buildingId,
+                rawType, mcaBounds, mcaCenter, mcaBlockCount, hasPerBlockCap);
     }
 }

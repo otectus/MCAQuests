@@ -9,6 +9,7 @@ import dev.otectus.mcaquests.quest.condition.ConditionTypes;
 import dev.otectus.mcaquests.quest.condition.QuestCondition;
 import dev.otectus.mcaquests.quest.condition.QuestConditionType;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
+import dev.otectus.mcaquests.quest.condition.TriStateCondition;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.ExtraCodecs;
 
@@ -35,7 +36,7 @@ import java.util.OptionalInt;
  * {@code dock_l1} through {@code dock_l3} and {@code minimum_level} picks the tier.
  */
 public record TownsteadBuildingCondition(String buildingType, int minimumLevel, int count,
-                                         OptionalInt minimumSize) implements QuestCondition {
+                                         OptionalInt minimumSize) implements QuestCondition, TriStateCondition {
 
     public static final Codec<TownsteadBuildingCondition> CODEC = RecordCodecBuilder.create(
             instance -> instance.group(
@@ -57,25 +58,38 @@ public record TownsteadBuildingCondition(String buildingType, int minimumLevel, 
     }
 
     @Override
-    public boolean test(QuestContext context) {
+    public Outcome evaluateOutcome(QuestContext context) {
+        if (!dev.otectus.mcaquests.compat.TownsteadBridge.Holder.get()
+                .has(dev.otectus.mcaquests.compat.TownsteadCapability.READ_BUILDING)) {
+            return Outcome.UNKNOWN;
+        }
         OptionalInt village = McaCompat.getHomeVillageId(context.villager());
         if (village.isEmpty()) {
-            return false;
+            return Outcome.UNKNOWN;
+        }
+        dev.otectus.mcaquests.compat.TownsteadEvaluation.VillageBuildingReport report =
+                context.mca().townstead().evaluateVillageBuildings(context.level(), village.getAsInt());
+        if (!report.readable()) {
+            return Outcome.UNKNOWN;
         }
         int matched = 0;
-        for (TownsteadVillageBuilding building
-                : context.mca().townstead().buildingsIn(context.level(), village.getAsInt())) {
-            if (!building.matches(buildingType) || building.level() < minimumLevel) {
+        for (TownsteadVillageBuilding building : report.buildings()) {
+            if (!building.matches(buildingType) || building.level() < minimumLevel || !building.completeOrUnknown()) {
                 continue;
             }
             if (minimumSize.isPresent() && building.size() < minimumSize.getAsInt()) {
                 continue;
             }
             if (++matched >= count) {
-                return true;
+                return Outcome.TRUE;
             }
         }
-        return false;
+        return Outcome.FALSE;
+    }
+
+    @Override
+    public boolean test(QuestContext context) {
+        return evaluateOutcome(context) == Outcome.TRUE;
     }
 
     @Override

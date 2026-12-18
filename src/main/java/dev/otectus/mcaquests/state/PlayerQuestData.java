@@ -197,6 +197,7 @@ public final class PlayerQuestData {
         return false;
     }
 
+    /** Social invitation filter preferences (Runecraft §06, T16: zero punishment). */
     public java.util.Set<String> mutedInvitationCategories() {
         return java.util.Collections.unmodifiableSet(mutedInvitationCategories);
     }
@@ -205,7 +206,10 @@ public final class PlayerQuestData {
         if (category == null || category.isBlank()) {
             return false;
         }
-        return muted ? mutedInvitationCategories.add(category.trim()) : mutedInvitationCategories.remove(category.trim());
+        if (muted) {
+            return mutedInvitationCategories.size() < 64 && mutedInvitationCategories.add(category.trim());
+        }
+        return mutedInvitationCategories.remove(category.trim());
     }
 
     public long invitationQuietUntilDay() {
@@ -563,7 +567,11 @@ public final class PlayerQuestData {
                         || objective instanceof dev.otectus.mcaquests.quest.objective.ProtectEntityObjective
                         || objective instanceof dev.otectus.mcaquests.quest.objective.CureVillagerObjective
                         || objective instanceof dev.otectus.mcaquests.quest.objective.EnterStructureObjective
-                        || objective instanceof dev.otectus.mcaquests.quest.objective.ReachLocationObjective) {
+                        || objective instanceof dev.otectus.mcaquests.quest.objective.ReachLocationObjective
+                        || (objective instanceof dev.otectus.mcaquests.quest.objective.BuildNearLocationObjective build
+                                && build.location().type() == dev.otectus.mcaquests.quest.target.LocationAnchor.Type.TOWNSTEAD_BUILDING)
+                        || (objective instanceof dev.otectus.mcaquests.quest.objective.InstallAtSiteObjective install
+                                && install.location().type() == dev.otectus.mcaquests.quest.target.LocationAnchor.Type.TOWNSTEAD_BUILDING)) {
                     found = true;
                     break;
                 }
@@ -615,6 +623,9 @@ public final class PlayerQuestData {
                 if (p.targetUuid() != null) {
                     h = 31L * h + p.targetUuid().hashCode();
                 }
+                h = 31L * h + p.extra().getString(
+                        dev.otectus.mcaquests.quest.objective.TownsteadBuildingRegisteredObjective.K_LAST_STATUS).hashCode();
+                h = 31L * h + p.extra().getLongArray("build_pending_at").length;
             }
         }
         return h;

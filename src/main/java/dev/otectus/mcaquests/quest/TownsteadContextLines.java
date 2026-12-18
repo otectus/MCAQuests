@@ -63,12 +63,8 @@ public final class TownsteadContextLines {
             return List.of();
         }
         Entity giver = level.getEntity(active.villagerUuid());
-        if (giver == null) {
-            return List.of(); // nothing to report about somebody who is not here
-        }
-
         TownsteadEvaluation evaluation = new TownsteadEvaluation();
-        TownsteadVillagerView view = evaluation.villager(giver).orElse(null);
+        TownsteadVillagerView view = giver == null ? null : evaluation.villager(giver).orElse(null);
         List<Component> lines = new ArrayList<>();
 
         if (view != null && relevant.contains(TownsteadCapability.READ_PROFESSION) && view.hasProfession()) {
@@ -96,18 +92,56 @@ public final class TownsteadContextLines {
                     TownsteadNames.activity(view.schedule().plannedActivity())));
         }
         if (relevant.contains(TownsteadCapability.READ_SPIRIT)) {
-            OptionalInt village = McaCompat.getHomeVillageId(giver);
-            if (village.isPresent()) {
-                evaluation.spirit(level, village.getAsInt()).ifPresent(spirit ->
+            OptionalInt boundVillage = active.villageId().isPresent()
+                    ? active.villageId()
+                    : (giver == null ? OptionalInt.empty() : McaCompat.getHomeVillageId(giver));
+            ServerLevel villageLevel = active.villageId().isPresent() && player.getServer() != null
+                    ? player.getServer().getLevel(net.minecraft.resources.ResourceKey.create(
+                            net.minecraft.core.registries.Registries.DIMENSION, active.dimension()))
+                    : level;
+            if (boundVillage.isPresent() && villageLevel != null) {
+                evaluation.spirit(villageLevel, boundVillage.getAsInt()).ifPresent(spirit ->
                         lines.add(Component.translatable("mcaquests.context.townstead.spirit",
                                 TownsteadNames.spirit(spirit.primaryId()), spirit.tier())));
             }
         }
         if (relevant.contains(TownsteadCapability.READ_BUILDING)) {
-            OptionalInt village = McaCompat.getHomeVillageId(giver);
-            if (village.isPresent()) {
-                lines.add(Component.translatable("mcaquests.context.townstead.buildings",
-                        evaluation.buildingsIn(level, village.getAsInt()).size()));
+            boolean reportedBuildingContext = false;
+            List<QuestObjective> objectives = def.objectives();
+            for (int i = 0; i < objectives.size(); i++) {
+                if (objectives.get(i) instanceof dev.otectus.mcaquests.quest.objective.TownsteadBuildingRegisteredObjective building
+                        && !building.isSatisfied(player, active.progress(i))) {
+                    dev.otectus.mcaquests.quest.objective.TownsteadBuildingAssessment assessment =
+                            dev.otectus.mcaquests.quest.objective.TownsteadBuildingAssessment.assess(
+                                    building, player.getServer(), level, player, active, active.progress(i), evaluation, false);
+                    if (!reportedBuildingContext && assessment.village().isPresent()) {
+                        var v = assessment.village().get();
+                        var report = (v.dimension().equals(level.dimension().location()))
+                                ? evaluation.evaluateVillageBuildings(level, v.villageId())
+                                : evaluation.evaluateVillageBuildings(player.getServer(), v.dimension(), v.villageId());
+                        if (report.readable()) {
+                            lines.add(Component.translatable("mcaquests.context.townstead.buildings",
+                                    report.buildings().size()));
+                            reportedBuildingContext = true;
+                        }
+                    }
+                    assessment.explanation(building).ifPresent(lines::add);
+                }
+            }
+            if (!reportedBuildingContext) {
+                OptionalInt village = active.villageId().isPresent()
+                        ? active.villageId()
+                        : (giver == null ? OptionalInt.empty() : McaCompat.getHomeVillageId(giver));
+                if (village.isPresent()) {
+                    var report = active.villageId().isPresent() && player.getServer() != null
+                            && !active.dimension().equals(level.dimension().location())
+                            ? evaluation.evaluateVillageBuildings(player.getServer(), active.dimension(), village.getAsInt())
+                            : evaluation.evaluateVillageBuildings(level, village.getAsInt());
+                    if (report.readable()) {
+                        lines.add(Component.translatable("mcaquests.context.townstead.buildings",
+                                report.buildings().size()));
+                    }
+                }
             }
             frozenBuilding(active).ifPresent(lines::add);
         }

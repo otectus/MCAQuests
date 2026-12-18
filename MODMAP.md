@@ -36,7 +36,7 @@ dev.otectus.mcaquests.client.gui                     7 files
 dev.otectus.mcaquests.client.gui.cinematic           11 files
 dev.otectus.mcaquests.client.map                     11 files
 dev.otectus.mcaquests.client.marker                  18 files
-dev.otectus.mcaquests.command                        8 files
+dev.otectus.mcaquests.command                        9 files
 dev.otectus.mcaquests.compat                         88 files
 dev.otectus.mcaquests.compat.bountiful               15 files
 dev.otectus.mcaquests.compat.capitals                10 files
@@ -54,7 +54,7 @@ dev.otectus.mcaquests.compat.mobcompat               5 files
 dev.otectus.mcaquests.compat.pack                    3 files
 dev.otectus.mcaquests.compat.reputation              5 files
 dev.otectus.mcaquests.compat.runic                   5 files
-dev.otectus.mcaquests.compat.townstead               3 files
+dev.otectus.mcaquests.compat.townstead               4 files
 dev.otectus.mcaquests.compat.townstead.v1            4 files
 dev.otectus.mcaquests.data                           36 files
 dev.otectus.mcaquests.event                          13 files
@@ -68,7 +68,7 @@ dev.otectus.mcaquests.narrative.civic                4 files
 dev.otectus.mcaquests.narrative.commerce             1 file
 dev.otectus.mcaquests.narrative.dialogue             5 files
 dev.otectus.mcaquests.narrative.director             6 files
-dev.otectus.mcaquests.narrative.economy              6 files
+dev.otectus.mcaquests.narrative.economy              7 files
 dev.otectus.mcaquests.narrative.epistemic            3 files
 dev.otectus.mcaquests.narrative.event                7 files
 dev.otectus.mcaquests.narrative.fieldwork            3 files
@@ -93,7 +93,7 @@ dev.otectus.mcaquests.project.objective              18 files
 dev.otectus.mcaquests.project.scope                  3 files
 dev.otectus.mcaquests.project.state                  7 files
 dev.otectus.mcaquests.quest                          33 files
-dev.otectus.mcaquests.quest.condition                6 files
+dev.otectus.mcaquests.quest.condition                7 files
 dev.otectus.mcaquests.quest.condition.composite      3 files
 dev.otectus.mcaquests.quest.condition.leaf           63 files
 dev.otectus.mcaquests.quest.delivery                 6 files
@@ -103,7 +103,7 @@ dev.otectus.mcaquests.quest.external                 1 file
 dev.otectus.mcaquests.quest.guidance                 25 files
 dev.otectus.mcaquests.quest.guide                    3 files
 dev.otectus.mcaquests.quest.kingdom                  5 files
-dev.otectus.mcaquests.quest.objective                69 files
+dev.otectus.mcaquests.quest.objective                70 files
 dev.otectus.mcaquests.quest.reputation               10 files
 dev.otectus.mcaquests.quest.reward                   44 files
 dev.otectus.mcaquests.quest.situation                22 files
@@ -194,9 +194,11 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
 ## Current focus
 
-2.0.2 (Forge `1.20.1`, Protocol `"22"`): Emergent Storytelling & Living World baseline (`CircumstanceManager`, `NarrativeEventBus`, staggered `NarrativeDirector`, dynamic `QuestOpportunity`, DAG `QuestGraphEngine`, `WorldHistoryService`, `NpcMotivationEngine`, `NpcAutonomyEngine`) expanded with MCA: Mob Compatibility `0.4.0+` deep integration (`MobCompatBridge`, `mobcompat_quests`), illustrated Cinematic Quest UI theme & sized MCA: Conversations `2.0.2` header integration, Runecraft Living Economy & Civic modules (`BusinessClockSavedData`, `RegionalSimulationEngine`, `OrderSettlementLedger`, `EpistemicLedgerSavedData`, `NoticeBoardBlock` + `S2COpenNoticeBoardPacket` / `S2CReturnSummaryPacket`), `EconomyMarketContract`/`ItemProvenanceContract`/`BlockPermissionContract` SPIs, `/mcaquests repair claims` & `/mcaquests debug economy|simulation`, and complete `5,469`-key 4-locale parity (`LocaleParityTest`, `CinematicPaletteContrastTest`).
+2.0.2 (Forge `1.20.1`, Protocol `"23"`): Emergent Storytelling & Living World baseline (`CircumstanceManager`, `NarrativeEventBus`, staggered `NarrativeDirector`, dynamic `QuestOpportunity`, DAG `QuestGraphEngine`, `WorldHistoryService`, `NpcMotivationEngine`, `NpcAutonomyEngine`) expanded with MCA: Mob Compatibility `0.4.0+` deep integration (`MobCompatBridge`, `mobcompat_quests`), illustrated Cinematic Quest UI theme & sized MCA: Conversations `2.0.2` header integration, Runecraft Living Economy & Civic modules (`BusinessClockSavedData`, `RegionalSimulationEngine`, `OrderSettlementLedger`, `EpistemicLedgerSavedData`, `NoticeBoardBlock` + `S2COpenNoticeBoardPacket` / `S2CReturnSummaryPacket`), `EconomyMarketContract`/`ItemProvenanceContract`/`BlockPermissionContract` SPIs, `/mcaquests repair claims` & `/mcaquests debug economy|simulation`, Townstead building/situation/lifecycle hardening (`LegacySyntheticBuildingVerifier`, `TriStateCondition`, `TownsteadBuildingAssessment`, `/mcaquests compat townstead buildings`, `/mcaquests repair ... accept-building`), and complete `5,513`-key 4-locale parity (`LocaleParityTest`, `CinematicPaletteContrastTest`).
 
 ## Roadmap
 

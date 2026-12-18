@@ -154,6 +154,10 @@ public final class McaHandles {
     private static final MethodHandle H_BUILDING_TYPE = R.handle(McaBinding.BUILDING_GET_TYPE);
     private static final MethodHandle H_BUILDING_SIZE = R.handle(McaBinding.BUILDING_GET_SIZE);
     private static final MethodHandle H_BUILDING_CENTER = R.handle(McaBinding.BUILDING_GET_CENTER);
+    private static final MethodHandle H_BUILDING_POS0 = R.handle(McaBinding.BUILDING_GET_POS0);
+    private static final MethodHandle H_BUILDING_POS1 = R.handle(McaBinding.BUILDING_GET_POS1);
+    private static final MethodHandle H_BUILDING_BLOCK_COUNT = R.handle(McaBinding.BUILDING_GET_BLOCK_COUNT);
+    private static final MethodHandle H_BUILDING_BLOCKS = R.handle(McaBinding.BUILDING_GET_BLOCKS);
     private static final MethodHandle H_VILLAGE_BOX = R.handle(McaBinding.VILLAGE_GET_BOX);
     private static final MethodHandle H_BUILDING_COMPLETE = R.handle(McaBinding.BUILDING_IS_COMPLETE);
     private static final MethodHandle H_BUILDING_TYPES = R.handle(McaBinding.BUILDING_TYPES_GET);
@@ -672,6 +676,25 @@ public final class McaHandles {
      * Townstead call. Empty when the village is unknown or the members did not bind.
      */
     public static List<Object> villageBuildings(Object village) {
+        if (village == null) {
+            return List.of();
+        }
+        // MCA implements Iterable<Building> on Village across 7.6..7.8, concatenating buildings and
+        // externalBuildings (7.8+), whereas getBuildings() omits externalBuildings on 7.8.x.
+        if (village instanceof Iterable<?> iterable) {
+            try {
+                List<Object> out = new ArrayList<>();
+                java.util.IdentityHashMap<Object, Boolean> seen = new java.util.IdentityHashMap<>();
+                for (Object building : iterable) {
+                    if (building != null && seen.put(building, Boolean.TRUE) == null) {
+                        out.add(building);
+                    }
+                }
+                return out;
+            } catch (Throwable t) {
+                return List.of();
+            }
+        }
         Object map = ref(H_VILLAGE_BUILDINGS, village);
         if (!(map instanceof Map<?, ?> buildings)) {
             return List.of();
@@ -709,19 +732,68 @@ public final class McaHandles {
     }
 
     public static int buildingId(Object building) {
+        return buildingIdOpt(building).orElse(-1);
+    }
+
+    /** Signed building id (preserving valid negative synthetic IDs), or empty when the handle failed. */
+    public static java.util.OptionalInt buildingIdOpt(Object building) {
         if (building == null || !R.has(McaBinding.BUILDING_GET_ID)) {
-            return -1;
+            return java.util.OptionalInt.empty();
         }
         try {
-            return (int) H_BUILDING_ID.invoke(building);
+            return java.util.OptionalInt.of((int) H_BUILDING_ID.invoke(building));
         } catch (Throwable t) {
-            return -1;
+            return java.util.OptionalInt.empty();
         }
     }
 
     public static Optional<BlockPos> buildingCenter(Object building) {
         Object pos = ref(H_BUILDING_CENTER, building);
         return pos instanceof BlockPos p ? Optional.of(p) : Optional.empty();
+    }
+
+    public static Optional<BlockPos> buildingPos0(Object building) {
+        if (building == null || !R.has(McaBinding.BUILDING_GET_POS0)) {
+            return Optional.empty();
+        }
+        Object pos = ref(H_BUILDING_POS0, building);
+        return pos instanceof BlockPos p ? Optional.of(p) : Optional.empty();
+    }
+
+    public static Optional<BlockPos> buildingPos1(Object building) {
+        if (building == null || !R.has(McaBinding.BUILDING_GET_POS1)) {
+            return Optional.empty();
+        }
+        Object pos = ref(H_BUILDING_POS1, building);
+        return pos instanceof BlockPos p ? Optional.of(p) : Optional.empty();
+    }
+
+    public static Optional<net.minecraft.world.level.levelgen.structure.BoundingBox> buildingBounds(Object building) {
+        Optional<BlockPos> pos0 = buildingPos0(building);
+        Optional<BlockPos> pos1 = buildingPos1(building);
+        if (pos0.isEmpty() || pos1.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(pos0.get(), pos1.get()));
+    }
+
+    public static java.util.OptionalInt buildingBlockCount(Object building) {
+        if (building == null || !R.has(McaBinding.BUILDING_GET_BLOCK_COUNT)) {
+            return java.util.OptionalInt.empty();
+        }
+        try {
+            return java.util.OptionalInt.of((int) H_BUILDING_BLOCK_COUNT.invoke(building));
+        } catch (Throwable t) {
+            return java.util.OptionalInt.empty();
+        }
+    }
+
+    public static Optional<Map<?, ?>> buildingBlocks(Object building) {
+        if (building == null || !R.has(McaBinding.BUILDING_GET_BLOCKS)) {
+            return Optional.empty();
+        }
+        Object raw = ref(H_BUILDING_BLOCKS, building);
+        return raw instanceof Map<?, ?> map ? Optional.of(map) : Optional.empty();
     }
 
     private static int intOf(MethodHandle handle, Object receiver) {

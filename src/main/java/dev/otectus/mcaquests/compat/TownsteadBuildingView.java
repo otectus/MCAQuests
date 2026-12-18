@@ -51,17 +51,28 @@ public record TownsteadBuildingView(
     }
 
     /**
+     * The explicit {@code _lN} tier encoded in a building type id, or empty when untiered.
+     */
+    public static java.util.OptionalInt explicitLevel(@Nullable String type) {
+        String digits = levelSuffix(type);
+        return digits == null ? java.util.OptionalInt.empty() : java.util.OptionalInt.of(Integer.parseInt(digits));
+    }
+
+    /**
      * The tier encoded in a building type id's {@code _lN} suffix, or {@code 1} when it has none.
      * Static so {@link TownsteadVillageBuilding} reads tiers by exactly the same rule -- two spellings
      * of "which dock is this" would eventually disagree.
      */
-    public static int levelOf(String type) {
+    public static int levelOf(@Nullable String type) {
         String digits = levelSuffix(type);
         return digits == null ? 1 : Integer.parseInt(digits);
     }
 
     /** The type id with any {@code _lN} suffix removed. See {@link #levelOf(String)}. */
-    public static String familyOf(String type) {
+    public static String familyOf(@Nullable String type) {
+        if (type == null) {
+            return "";
+        }
         String digits = levelSuffix(type);
         return digits == null ? type : type.substring(0, type.length() - digits.length() - 2);
     }
@@ -78,8 +89,11 @@ public record TownsteadBuildingView(
      * on a pathological id.
      */
     @Nullable
-    private static String levelSuffix(String type) {
-        int marker = type.lastIndexOf("_l");
+    private static String levelSuffix(@Nullable String type) {
+        if (type == null || type.isEmpty()) {
+            return null;
+        }
+        int marker = Math.max(type.lastIndexOf("_l"), type.lastIndexOf("_L"));
         if (marker <= 0) {
             return null;
         }
@@ -87,6 +101,6 @@ public record TownsteadBuildingView(
         if (suffix.isEmpty() || suffix.length() > 9 || !suffix.chars().allMatch(Character::isDigit)) {
             return null;
         }
-        return suffix;
+        return Integer.parseInt(suffix) > 0 ? suffix : null;
     }
 }

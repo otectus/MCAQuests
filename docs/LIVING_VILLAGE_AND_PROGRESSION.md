@@ -47,10 +47,14 @@ A **Village Project** is a shared, multi-stage community goal persisted in the w
 
 Every village tracks an independent **village reputation** score (managed by MCA: Quests' built-in store, or delegated to **MCA: Reputation** when installed).
 
+![MCA Quests Journal tab archiving completed, abandoned, and declined villager storylines](/screenshots/docs/mca-quests/progression-journal-tab.webp "Review past contract outcomes, titles, and community reputation milestones inside the Journal tab.")
+
 ### Default reputation tier ladder
 
 | Tier ID | Display Name | Minimum Reputation | Auto-Granted Title |
 |---|---|---|---|
+| `infamous` | **Infamous** | `-100` | — |
+| `distrusted` | **Distrusted** | `-25` | — |
 | `stranger` | **Stranger** | `0` | — |
 | `acquaintance` | **Acquaintance** | `25` | — |
 | `friend` | **Friend** | `75` | — |

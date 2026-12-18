@@ -97,7 +97,11 @@ public final class TownsteadTargetResolver {
         if (villageId.isEmpty()) {
             return List.of();
         }
-        List<Entity> all = McaCompat.loadedVillageResidents(level, villageId.getAsInt());
+        return residents(level, villageId.getAsInt(), rotation);
+    }
+
+    public static List<Entity> residents(ServerLevel level, int villageId, long rotation) {
+        List<Entity> all = McaCompat.loadedVillageResidents(level, villageId);
         int cap = McaQuestsConfig.COMMON.townsteadMaxVillagersPerPass.get();
         if (all.size() <= cap) {
             return all;

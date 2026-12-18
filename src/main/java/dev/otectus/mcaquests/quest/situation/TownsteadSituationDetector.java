@@ -261,44 +261,47 @@ public final class TownsteadSituationDetector {
         }
     }
 
-    private static void scanBuildings(MinecraftServer server, ServerLevel level, int villageId,
-                                      TownsteadSignalStateSavedData state, TownsteadEvaluation evaluation) {
-        List<TownsteadVillageBuilding> buildings = evaluation.buildingsIn(level, villageId);
-        if (buildings.isEmpty()) {
+    static void scanBuildings(MinecraftServer server, ServerLevel level, int villageId,
+                              TownsteadSignalStateSavedData state, TownsteadEvaluation evaluation) {
+        TownsteadEvaluation.VillageBuildingReport report = evaluation.evaluateVillageBuildings(level, villageId);
+        if (!report.readable()) {
             return;
         }
-        // One number for the whole village -- every building family and its tier folded together -- so a
-        // village of any size costs one stored reading rather than one per building.
+        List<TownsteadVillageBuilding> buildings = report.buildings();
         int signature = registerSignature(buildings);
-        TownsteadVillageBuilding newest = buildings.get(0);
-        for (TownsteadVillageBuilding building : buildings) {
-            if (building.id() > newest.id()) {
-                newest = building; // MCA hands out rising ids, so the highest is the most recent
-            }
-        }
-        if (state.observeChanged(TownsteadSignalKeys.village(level, villageId) + "|buildings", signature)) {
-            SituationManager.onSignal(server, TriggerSignal.townsteadBuilding(level, villageId,
-                    newest.family(), newest.level()));
+        String villageKey = TownsteadSignalKeys.village(level, villageId);
+        for (TownsteadSignalStateSavedData.BuildingDiff diff
+                : state.observeBuildingSnapshot(villageKey, buildings, signature)) {
+            SituationManager.onSignal(server, TriggerSignal.townsteadBuilding(
+                    level, villageId, diff.family(), diff.tier()));
             TownsteadCounters.signalFired();
         }
     }
 
     /**
-     * The register folded into one reading. Package-visible because the event path recomputes it
-     * from the same register, so an event and a scan agree on what "unchanged" means.
+     * Order-independent register fingerprint, sorted deterministically by signed building id, family,
+     * tier, and completeness. Package-visible for event/scan coordination and tests.
      */
     static int registerSignature(List<TownsteadVillageBuilding> buildings) {
-        int signature = 0;
-        for (TownsteadVillageBuilding building : buildings) {
-            signature = signature * 31 + building.family().hashCode() + building.level();
+        List<TownsteadVillageBuilding> sorted = new ArrayList<>(buildings);
+        sorted.sort(java.util.Comparator
+                .comparingInt(TownsteadVillageBuilding::id)
+                .thenComparing(TownsteadVillageBuilding::family)
+                .thenComparingInt(TownsteadVillageBuilding::level)
+                .thenComparing(TownsteadVillageBuilding::completeOrUnknown));
+        int signature = 1;
+        for (TownsteadVillageBuilding building : sorted) {
+            signature = signature * 31 + java.util.Objects.hash(
+                    building.id(), building.family(), building.level(), building.completeOrUnknown());
         }
         return signature;
     }
 
     /** The register signature for one village, or empty when the register could not be read. */
     public static OptionalInt currentRegisterSignature(ServerLevel level, int villageId) {
-        List<TownsteadVillageBuilding> buildings = new TownsteadEvaluation().buildingsIn(level, villageId);
-        return buildings.isEmpty() ? OptionalInt.empty() : OptionalInt.of(registerSignature(buildings));
+        TownsteadEvaluation.VillageBuildingReport report =
+                new TownsteadEvaluation().evaluateVillageBuildings(level, villageId);
+        return report.readable() ? OptionalInt.of(registerSignature(report.buildings())) : OptionalInt.empty();
     }
 
     // ------------------------------------------------------------------------------ transitions

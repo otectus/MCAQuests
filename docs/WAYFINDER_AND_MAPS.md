@@ -30,6 +30,8 @@ By default (`guidanceAutoAdvance = true`), when a task you are **Following** end
 
 Open the **Quest Log** via your keybind (`key.mcaquests.quest_log`). A top tab strip switches between **Quest Log** and **Journal**.
 
+![MCA Quests Quest Log screen listing active villager errands, descriptions, and item delivery objectives](/screenshots/docs/mca-quests/quest-log-screen.webp "Filter active, ready, and timed villager contracts alongside objective bars inside the Quest Log.")
+
 - Each active quest card shows its title, giver and village, chain label, difficulty, objective progress bars, destination line, and quick action buttons:
   - **Abandon** (confirm prompt; works even if the giver is dead or unloaded)
   - **Follow / Stop following** (pins or unpins Wayfinder focus)
@@ -83,6 +85,8 @@ Configure **Hold** vs **Toggle** behavior under `[client.inspection]` (`actionLe
 ## HUD Tracker, World Marker & Outlines
 
 ### HUD Quest & Project Tracker
+
+![Clean top-left MCA Quests HUD panel listing active objectives for Casimira, Francia, Delia, and Balasi](/screenshots/docs/mca-quests/quest-wayfinder-hud.webp "Pin live quest progress cleanly on your HUD while gathering resources across settlements.")
 
 - Toggled with **`J`** (`key.mcaquests.toggle_hud`).
 - **Three verbosity presets** (`trackerPreset`):

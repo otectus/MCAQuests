@@ -11,13 +11,23 @@ import dev.otectus.mcaquests.compat.TownsteadMutationResult;
 import dev.otectus.mcaquests.compat.TownsteadNeedLevelView;
 import dev.otectus.mcaquests.compat.TownsteadNeedsView;
 import dev.otectus.mcaquests.compat.TownsteadSettingsView;
+import dev.otectus.mcaquests.compat.TownsteadVillageBuilding;
 import dev.otectus.mcaquests.compat.TownsteadVillagerView;
+import dev.otectus.mcaquests.data.QuestRegistry;
 import dev.otectus.mcaquests.quest.IntegrationRequirements;
+import dev.otectus.mcaquests.quest.OfferFilters;
 import dev.otectus.mcaquests.quest.QuestDefinition;
+import dev.otectus.mcaquests.quest.QuestManager;
 import dev.otectus.mcaquests.quest.TownsteadCareers;
+import dev.otectus.mcaquests.quest.TownsteadContextLines;
 import dev.otectus.mcaquests.quest.TownsteadFeatureGates;
+import dev.otectus.mcaquests.quest.objective.TownsteadBuildingRegisteredObjective;
 import dev.otectus.mcaquests.quest.situation.QuestDefinitions;
 import dev.otectus.mcaquests.quest.townstead.TownsteadChroniclePolicy;
+import dev.otectus.mcaquests.state.ActiveQuest;
+import dev.otectus.mcaquests.state.OfferSession;
+import dev.otectus.mcaquests.state.PlayerQuestData;
+import dev.otectus.mcaquests.state.QuestCapabilities;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
@@ -29,11 +39,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
@@ -197,6 +210,9 @@ public final class TownsteadRuntimeFixture {
     private Entity resident;
     private OptionalInt home = OptionalInt.empty();
     private FakePlayer player;
+    private BlockPos villageFloor;
+    private BlockPos penFencePos;
+    private BlockPos penInteriorPos;
 
     /**
      * The 1.8.2 surface against whichever Townstead is installed: capability health against what the binding
@@ -319,6 +335,18 @@ public final class TownsteadRuntimeFixture {
                     .ifPresent(def -> report("182 apprentice's rank gate after reset=" + TownsteadFeatureGates.forQuest(def)
                             .map(b -> b.kind() + ":" + b.id()).orElse("none")));
         }
+        if (tick == 500) {
+            runBuildingLifecycleAcceptAndRegisterPen(level);
+        }
+        if (tick == 540) {
+            runBuildingLifecyclePollTurnInAndCompat(level);
+        }
+        if (tick == 580) {
+            breakPenFence(level);
+        }
+        if (tick == 630) {
+            verifyBrokenPenRejected(level);
+        }
     }
 
     private void runCaptured(CommandSourceStack source, String command) {
@@ -367,6 +395,7 @@ public final class TownsteadRuntimeFixture {
         try {
             BlockPos spawn = level.getSharedSpawnPos();
             BlockPos floor = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, spawn.offset(24, 0, 24)).below();
+            villageFloor = floor;
             for (int dx = -3; dx <= 3; dx++) {
                 for (int dz = -3; dz <= 3; dz++) {
                     for (int dy = 0; dy <= 4; dy++) {
@@ -403,13 +432,292 @@ public final class TownsteadRuntimeFixture {
             Object manager = managerType.getMethod("get", ServerLevel.class).invoke(null, level);
             Object built = managerType.getMethod("processBuilding", BlockPos.class).invoke(manager, door);
             Object residency = resident.getClass().getMethod("getResidency").invoke(resident);
-            residency.getClass().getMethod("seekHome").invoke(residency);
+            try {
+                residency.getClass().getMethod("seekHome").invoke(residency);
+            } catch (NoSuchMethodException modernMca) {
+                Method trySetHome = residency.getClass().getDeclaredMethod("trySetHome", ServerLevel.class, BlockPos.class);
+                trySetHome.setAccessible(true);
+                trySetHome.invoke(residency, level, bedFoot);
+                residency.getClass().getMethod("reconcileVillageMembership").invoke(residency);
+            }
+            ensureShepherd(resident);
             home = McaCompat.getHomeVillageId(resident);
             report("182 village built building=" + built + " home=" + home + " name="
                     + McaCompat.getHomeVillageName(resident));
         } catch (Throwable error) {
             report("182 village: FAIL " + error);
         }
+    }
+
+    private void runBuildingLifecycleAcceptAndRegisterPen(ServerLevel level) {
+        TownsteadVillageBuilding butcher = new TownsteadVillageBuilding(1, "butcher", 6, BlockPos.ZERO, Optional.of(true));
+        TownsteadVillageBuilding dock1 = new TownsteadVillageBuilding(2, "dock_l1", 12, BlockPos.ZERO, Optional.of(true));
+        report("202 alias butcher.matches(butcher_shop)=" + butcher.matches("butcher_shop")
+                + " butcher.matches(butcher)=" + butcher.matches("butcher")
+                + " dock_l1.matches(dock_l2)=" + dock1.matches("dock_l2"));
+        if (player == null) {
+            player = FakePlayerFactory.get(level, new GameProfile(UUID.fromString("7a7a7a7a-0000-4000-8000-000000182182"),
+                    "TS182"));
+        }
+        ResourceLocation firstFenceId = new ResourceLocation("mcaquests", "townstead_pasture_first_fence");
+        if (resident != null) {
+            ensureShepherd(resident);
+            player.moveTo(resident.getX() + 1.0D, resident.getY(), resident.getZ(), 0.0F, 0.0F);
+            QuestCapabilities.get(player).ifPresent(d -> {
+                QuestDefinitions.resolve(firstFenceId).ifPresent(def -> {
+                    OfferFilters.Result res = OfferFilters.explain(OfferFilters.Pass.of(player, resident, d), def);
+                    report("202 first_fence offerExplain(beforeAccept)="
+                            + (res.passes() ? "PASS" : String.valueOf(res.reason())));
+                });
+                d.offers().get(resident.getUUID()).redraw(
+                        List.of(new OfferSession.Slot(firstFenceId, null, null)),
+                        level.getGameTime(), QuestRegistry.generation(), 1L);
+            });
+            boolean accepted = QuestManager.accept(player, resident, firstFenceId);
+            String baselineInfo = QuestCapabilities.get(player)
+                    .flatMap(d -> d.find(firstFenceId, resident.getUUID()))
+                    .map(aq -> "rule=" + aq.progress(0).extra().getInt(TownsteadBuildingRegisteredObjective.K_RULE)
+                            + " schema=" + aq.progress(0).extra().getInt(TownsteadBuildingRegisteredObjective.K_BASELINE_SCHEMA)
+                            + " baselineEntries=" + aq.progress(0).extra().getList(
+                                    TownsteadBuildingRegisteredObjective.K_BASELINE_ENTRIES, 10).size()
+                            + " boundVillage=" + aq.progress(0).extra().getInt(TownsteadBuildingRegisteredObjective.K_VILLAGE))
+                    .orElse("not_active");
+            report("202 first_fence accepted=" + accepted + " home=" + home + " profession="
+                    + McaCompat.getProfessionId(resident).map(Object::toString).orElse("none") + " " + baselineInfo);
+        }
+        if (villageFloor != null) {
+            BlockPos penFloor = villageFloor.offset(10, 0, 0);
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    level.setBlockAndUpdate(penFloor.offset(dx, 0, dz), Blocks.OAK_PLANKS.defaultBlockState());
+                    for (int dy = 1; dy <= 3; dy++) {
+                        level.setBlockAndUpdate(penFloor.offset(dx, dy, dz), Blocks.AIR.defaultBlockState());
+                    }
+                    if (Math.abs(dx) == 2 || Math.abs(dz) == 2) {
+                        BlockState border = (dx == 0 && dz == 2)
+                                ? Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.SOUTH)
+                                : Blocks.OAK_FENCE.defaultBlockState();
+                        level.setBlockAndUpdate(penFloor.offset(dx, 1, dz), border);
+                    }
+                }
+            }
+            BlockPos hayPos = penFloor.offset(0, 1, 0);
+            level.setBlockAndUpdate(hayPos, Blocks.HAY_BLOCK.defaultBlockState());
+            penFencePos = penFloor.offset(2, 1, 0);
+            penInteriorPos = penFloor.offset(1, 1, 1);
+            registerPenReflective(level, hayPos, penInteriorPos);
+        }
+    }
+
+    private void runBuildingLifecyclePollTurnInAndCompat(ServerLevel level) {
+        if (home.isEmpty()) {
+            report("202 lifecycle skipped: no home village");
+            return;
+        }
+        int villageId = home.getAsInt();
+        report("202 rawMcaBuildings=" + describeRawMcaBuildings(level, penInteriorPos != null ? penInteriorPos : BlockPos.ZERO));
+        TownsteadEvaluation.VillageBuildingReport evalReport = new TownsteadEvaluation().evaluateVillageBuildings(level, villageId);
+        report("202 eval readable=" + evalReport.readable() + " reason=" + evalReport.unreadableReason()
+                + " buildings=" + evalReport.buildings().stream().map(b -> b.type() + "->" + b.family()
+                + "#" + b.id() + " L" + b.level() + " size=" + b.size()
+                + " rawComplete=" + b.complete().map(String::valueOf).orElse("?")
+                + " status=" + b.completeness() + " src=" + b.evidenceSource()
+                + " why=" + b.evidenceReason()).toList());
+
+        ResourceLocation firstFenceId = new ResourceLocation("mcaquests", "townstead_pasture_first_fence");
+        ResourceLocation lambingId = new ResourceLocation("mcaquests", "townstead_pasture_lambing_day");
+        if (player != null && resident != null) {
+            ensureShepherd(resident);
+            Optional<QuestDefinition> firstDefOpt = QuestDefinitions.resolve(firstFenceId);
+            Optional<PlayerQuestData> dataOpt = QuestCapabilities.get(player);
+            if (firstDefOpt.isPresent() && dataOpt.isPresent()) {
+                PlayerQuestData data = dataOpt.get();
+                Optional<ActiveQuest> aqOpt = data.find(firstFenceId, resident.getUUID());
+                if (aqOpt.isPresent() && firstDefOpt.get().objectives().get(0) instanceof TownsteadBuildingRegisteredObjective obj) {
+                    ActiveQuest aq = aqOpt.get();
+                    boolean changed = obj.poll(player, aq, aq.progress(0));
+                    List<Component> lines = TownsteadContextLines.forQuest(player, firstDefOpt.get(), aq);
+                    report("202 poll changed=" + changed + " count=" + aq.progress(0).count()
+                            + " satisfied=" + obj.isSatisfied(player, aq.progress(0))
+                            + " lastStatus=" + aq.progress(0).extra().getString(TownsteadBuildingRegisteredObjective.K_LAST_STATUS)
+                            + " lines=" + lines.stream().map(Component::getString).toList());
+                } else {
+                    report("202 poll skipped: activeQuestPresent=" + aqOpt.isPresent());
+                }
+                boolean turnIn1 = QuestManager.turnIn(player, resident, firstFenceId);
+                boolean turnIn2 = QuestManager.turnIn(player, resident, firstFenceId);
+                int completions = data.history().completionCount(firstFenceId);
+                String lambingOffer = QuestDefinitions.resolve(lambingId)
+                        .map(def -> {
+                            OfferFilters.Result res = OfferFilters.explain(OfferFilters.Pass.of(player, resident, data), def);
+                            return res.passes() ? "PASS" : String.valueOf(res.reason());
+                        })
+                        .orElse("missing_def");
+                report("202 turnIn1=" + turnIn1 + " turnIn2=" + turnIn2
+                        + " completions=" + completions + " lambingOfferAfterTurnIn=" + lambingOffer);
+            }
+        }
+        Entity beside = resident != null ? resident : villager;
+        runCaptured(capturingSource(level, beside), "mcaquests compat townstead buildings " + villageId);
+    }
+
+    private void breakPenFence(ServerLevel level) {
+        if (penFencePos == null) {
+            return;
+        }
+        level.setBlockAndUpdate(penFencePos, Blocks.AIR.defaultBlockState());
+        try {
+            Class<?> rec = Class.forName("com.aetherianartificer.townstead.recognition.OptionalBuildingRecognition");
+            Optional<?> village = findMcaVillage(level, penInteriorPos != null ? penInteriorPos : penFencePos);
+            if (village.isPresent()) {
+                Object res = rec.getMethod("recheckVillage", ServerLevel.class, village.get().getClass())
+                        .invoke(null, level, village.get());
+                report("202 broke fence at " + penFencePos + "; 0.8.x recheckVillage=" + res);
+                return;
+            }
+        } catch (ClassNotFoundException ignored) {
+        } catch (Throwable t) {
+            report("202 broke fence at " + penFencePos + "; recheckVillage failed=" + t);
+            return;
+        }
+        report("202 broke fence at " + penFencePos + " (waiting >20 ticks for legacy cache expiry)");
+    }
+
+    private void verifyBrokenPenRejected(ServerLevel level) {
+        if (home.isEmpty()) {
+            return;
+        }
+        TownsteadEvaluation.VillageBuildingReport evalReport =
+                new TownsteadEvaluation().evaluateVillageBuildings(level, home.getAsInt());
+        report("202 after fence break readable=" + evalReport.readable() + " buildings=" + evalReport.buildings().stream()
+                .map(b -> b.type() + "#" + b.id() + " status=" + b.completeness()
+                        + " src=" + b.evidenceSource() + " why=" + b.evidenceReason()).toList());
+    }
+
+    private void registerPenReflective(ServerLevel level, BlockPos hayPos, BlockPos interiorPos) {
+        try {
+            Class<?> scanner = Class.forName("com.aetherianartificer.townstead.enclosure.EnclosureScanner");
+            Object enclosure = scanner.getMethod("scan", ServerLevel.class, BlockPos.class).invoke(null, level, interiorPos);
+            if (enclosure == null) {
+                report("202 0.7.x EnclosureScanner returned null at " + interiorPos);
+                return;
+            }
+            Class<?> classifier = Class.forName("com.aetherianartificer.townstead.enclosure.EnclosureClassifier");
+            Object spec = classifier.getMethod("classify", enclosure.getClass()).invoke(null, enclosure);
+            Class<?> sync = Class.forName("com.aetherianartificer.townstead.enclosure.EnclosureBuildingSync");
+            Object synced = sync.getMethod("sync", ServerLevel.class, enclosure.getClass(), String.class)
+                    .invoke(null, level, enclosure, "pen");
+            report("202 0.7.x EnclosureBuildingSync.sync(pen) spec=" + spec + " synced=" + synced);
+            return;
+        } catch (ClassNotFoundException ignored) {
+        } catch (Throwable t) {
+            report("202 0.7.x pen registration failed: " + unwrap(t));
+            return;
+        }
+        try {
+            Class<?> rec = Class.forName("com.aetherianartificer.townstead.recognition.OptionalBuildingRecognition");
+            Optional<?> candidate = (Optional<?>) rec.getMethod("findType", ServerLevel.class, BlockPos.class, String.class)
+                    .invoke(null, level, hayPos, "pen");
+            if (candidate.isEmpty()) {
+                candidate = (Optional<?>) rec.getMethod("findType", ServerLevel.class, BlockPos.class, String.class)
+                        .invoke(null, level, interiorPos, "pen");
+            }
+            if (candidate.isEmpty()) {
+                candidate = (Optional<?>) rec.getMethod("find", ServerLevel.class, BlockPos.class)
+                        .invoke(null, level, hayPos);
+            }
+            if (candidate.isEmpty()) {
+                report("202 0.8.x OptionalBuildingRecognition found no pen candidate at " + hayPos);
+                return;
+            }
+            Object reg = rec.getMethod("register", ServerLevel.class, candidate.get().getClass())
+                    .invoke(null, level, candidate.get());
+            report("202 0.8.x OptionalBuildingRecognition.register(pen)=" + reg);
+        } catch (ClassNotFoundException absent) {
+            report("202 townstead absent (neither EnclosureBuildingSync nor OptionalBuildingRecognition)");
+        } catch (Throwable t) {
+            report("202 0.8.x pen registration failed: " + unwrap(t));
+        }
+    }
+
+    private Optional<?> findMcaVillage(ServerLevel level, BlockPos near) {
+        if (resident == null) {
+            return Optional.empty();
+        }
+        try {
+            String root = resident.getClass().getName().substring(0, resident.getClass().getName().indexOf(".entity."));
+            Class<?> managerType = Class.forName(root + ".server.world.data.VillageManager", true,
+                    resident.getClass().getClassLoader());
+            Object manager = managerType.getMethod("get", ServerLevel.class).invoke(null, level);
+            return (Optional<?>) managerType.getMethod("findNearestVillage", BlockPos.class, int.class)
+                    .invoke(manager, near, 128);
+        } catch (Throwable ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private String describeRawMcaBuildings(ServerLevel level, BlockPos near) {
+        try {
+            Optional<?> villageOpt = findMcaVillage(level, near);
+            if (villageOpt.isEmpty()) {
+                return "no_village";
+            }
+            Map<?, ?> raw = (Map<?, ?>) villageOpt.get().getClass().getMethod("getBuildings").invoke(villageOpt.get());
+            List<String> out = new java.util.ArrayList<>();
+            for (Object b : raw.values()) {
+                String type = String.valueOf(b.getClass().getMethod("getType").invoke(b));
+                int id = (Integer) b.getClass().getMethod("getId").invoke(b);
+                boolean complete = (Boolean) b.getClass().getMethod("isComplete").invoke(b);
+                Map<?, ?> blocks = (Map<?, ?>) b.getClass().getMethod("getBlocks").invoke(b);
+                int decodedBlocks = blocks.values().stream()
+                        .filter(List.class::isInstance)
+                        .mapToInt(v -> ((List<?>) v).size())
+                        .sum();
+                out.add(type + "#" + id + "(complete=" + complete + ",decodedBlocks=" + decodedBlocks + ")");
+            }
+            return out.toString();
+        } catch (Throwable t) {
+            return "error:" + unwrap(t);
+        }
+    }
+
+    private static void ensureShepherd(Entity entity) {
+        if (entity == null) {
+            return;
+        }
+        try {
+            String clsName = entity.getClass().getName();
+            int entityIdx = clsName.indexOf(".entity.");
+            if (entityIdx > 0) {
+                String root = clsName.substring(0, entityIdx);
+                @SuppressWarnings({"rawtypes", "unchecked"})
+                Class<? extends Enum> ageEnum = (Class<? extends Enum>) Class.forName(
+                        root + ".entity.ai.relationship.AgeState", true, entity.getClass().getClassLoader());
+                @SuppressWarnings("unchecked")
+                Object adult = Enum.valueOf(ageEnum, "ADULT");
+                entity.getClass().getMethod("setAgeState", ageEnum).invoke(entity, adult);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (entity instanceof Villager v) {
+            v.setAge(0);
+        }
+        try {
+            entity.getClass().getMethod("setProfession", VillagerProfession.class)
+                    .invoke(entity, VillagerProfession.SHEPHERD);
+        } catch (Throwable ignored) {
+        }
+        if (entity instanceof Villager v && v.getVillagerData().getProfession() != VillagerProfession.SHEPHERD) {
+            v.setVillagerData(v.getVillagerData().setProfession(VillagerProfession.SHEPHERD));
+        }
+    }
+
+    private static String unwrap(Throwable t) {
+        Throwable cur = t;
+        while (cur.getCause() != null && cur instanceof java.lang.reflect.InvocationTargetException) {
+            cur = cur.getCause();
+        }
+        return cur.getClass().getSimpleName() + ":" + cur.getMessage();
     }
 
     /**

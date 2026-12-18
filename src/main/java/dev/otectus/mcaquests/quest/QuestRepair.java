@@ -21,6 +21,8 @@ import dev.otectus.mcaquests.quest.objective.QuestObjective;
 import dev.otectus.mcaquests.quest.objective.ReachLocationObjective;
 import dev.otectus.mcaquests.quest.objective.TalkToProfessionObjective;
 import dev.otectus.mcaquests.quest.objective.TameAnimalObjective;
+import dev.otectus.mcaquests.quest.objective.TownsteadBuildingAssessment;
+import dev.otectus.mcaquests.quest.objective.TownsteadBuildingRegisteredObjective;
 import dev.otectus.mcaquests.quest.objective.TradeWithVillagerObjective;
 import dev.otectus.mcaquests.quest.situation.QuestDefinitions;
 import dev.otectus.mcaquests.quest.target.FrozenLocation;
@@ -32,6 +34,7 @@ import dev.otectus.mcaquests.state.PlayerQuestData;
 import dev.otectus.mcaquests.state.QuestCapabilities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -82,7 +85,7 @@ public final class QuestRepair {
     /** How long a preview stays good for a confirm. */
     static final long PREVIEW_TTL_MILLIS = 5L * 60L * 1000L;
 
-    private record Preview(String token, long at) {
+    private record Preview(String token, String extraDigest, long at) {
     }
 
     private static final Map<String, Preview> PREVIEWS = new HashMap<>();
@@ -218,6 +221,60 @@ public final class QuestRepair {
         for (LocationAnchor anchor : QuestManager.acceptedAnchors(objective)) {
             describeBinding(player, active, index, objective, anchor, out);
         }
+        if (objective instanceof TownsteadBuildingRegisteredObjective building) {
+            inspectTownsteadBuilding(player, active, progress, building, out);
+        }
+    }
+
+    private static void inspectTownsteadBuilding(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+                                                 TownsteadBuildingRegisteredObjective building, List<Component> out) {
+        dev.otectus.mcaquests.compat.TownsteadBridge bridge =
+                dev.otectus.mcaquests.compat.TownsteadBridge.Holder.get();
+        TownsteadBuildingAssessment assessment = TownsteadBuildingAssessment.assess(building, player, active, progress);
+        out.add(Component.literal("      townstead bridge: status=" + bridge.status()
+                + ", version='" + bridge.detectedVersion() + "'"
+                + bridge.variant().map(v -> ", variant=" + v).orElse("")));
+        out.add(Component.literal("      bound village: " + assessment.village()
+                .map(v -> v.dimension() + " #" + v.villageId()
+                        + (assessment.villageName().isBlank() ? "" : " (" + assessment.villageName() + ")"))
+                .orElse("(unbound)")));
+        CompoundTag extra = progress.extra();
+        boolean hasBaseline = extra.contains(TownsteadBuildingRegisteredObjective.K_PRE_EXISTING);
+        CompoundTag preExisting = extra.getCompound(TownsteadBuildingRegisteredObjective.K_PRE_EXISTING);
+        CompoundTag repairAccepted = extra.getCompound(TownsteadBuildingRegisteredObjective.K_REPAIR_ACCEPTED);
+        out.add(Component.literal("      baseline: present=" + hasBaseline
+                + ", schema=" + assessment.baselineSchema()
+                + ", rule=" + (assessment.completeOnlyRule() ? "complete_only(2)" : "registration_only(1)")
+                + ", pre_existing_ids=" + preExisting.getAllKeys()
+                + ", repair_accepted_ids=" + repairAccepted.getAllKeys()));
+        out.add(Component.literal("      assessment: status=" + assessment.status()
+                + (assessment.unreadableReason().isBlank() ? "" : " (" + assessment.unreadableReason() + ")")
+                + ", qualifying=" + assessment.qualifyingCount()
+                + ", target_reason=" + assessment.targetReason()
+                + (assessment.wrongVillageId().isPresent()
+                        ? ", nearby_matching_village=#" + assessment.wrongVillageId().getAsInt() : "")));
+        String lastStatus = extra.getString(TownsteadBuildingRegisteredObjective.K_LAST_STATUS);
+        if (!lastStatus.isBlank()) {
+            out.add(Component.literal("      last_poll: " + lastStatus));
+        }
+        List<TownsteadBuildingAssessment.Candidate> candidates = assessment.candidates();
+        int shown = Math.min(8, candidates.size());
+        out.add(Component.literal("      candidates (" + candidates.size()
+                + (candidates.size() > shown ? ", showing first " + shown : "") + "):"));
+        for (int i = 0; i < shown; i++) {
+            TownsteadBuildingAssessment.Candidate c = candidates.get(i);
+            dev.otectus.mcaquests.compat.TownsteadVillageBuilding b = c.building();
+            out.add(Component.literal("        #" + b.id()
+                    + " type=" + b.type()
+                    + " family=" + b.family()
+                    + " tier=" + b.level()
+                    + " size=" + b.size()
+                    + " rawComplete=" + b.rawComplete().map(String::valueOf).orElse("unknown")
+                    + " completeness=" + b.completeness()
+                    + " source=" + b.evidenceSource()
+                    + " reason=" + b.evidenceReason()
+                    + " verdict=" + c.verdict()));
+        }
     }
 
     private static void describeBinding(ServerPlayer player, ActiveQuest active, int index, QuestObjective objective,
@@ -286,9 +343,13 @@ public final class QuestRepair {
         if (!plan.possible()) {
             return out;
         }
-        PREVIEWS.put(previewKey(operator, active, operation), new Preview(token(active), System.currentTimeMillis()));
-        out.add(Component.literal("  Nothing has changed yet. Within five minutes, append 'confirm' (and optionally a "
-                + "reason) to apply exactly this."));
+        String previewToken = token(active);
+        String extraDigest = operationDigest(player, active, operation);
+        PREVIEWS.put(previewKey(operator, active, operation),
+                new Preview(previewToken, extraDigest, System.currentTimeMillis()));
+        String shortToken = previewToken.substring(0, Math.min(8, previewToken.length()));
+        out.add(Component.literal("  Token " + shortToken + ". Nothing has changed yet. Within five minutes, "
+                + "append 'confirm' (and optionally a reason) to apply exactly this."));
         return out;
     }
 
@@ -299,8 +360,9 @@ public final class QuestRepair {
         if (preview == null || System.currentTimeMillis() - preview.at() > PREVIEW_TTL_MILLIS) {
             return Component.literal("Refused: preview this exact repair first (it is good for five minutes).");
         }
-        if (!preview.token().equals(token(active))) {
-            return Component.literal("Refused: the copy changed since the preview. Preview it again.");
+        if (!preview.token().equals(token(active))
+                || !preview.extraDigest().equals(operationDigest(player, active, operation))) {
+            return Component.literal("Refused: the copy or target building changed since the preview. Preview it again.");
         }
         Plan plan = plan(operatorPlayer, player, active, operation);
         if (!plan.possible()) {
@@ -310,9 +372,12 @@ public final class QuestRepair {
         String line = Instant.now() + " " + operator + " " + operation.signature() + ": " + plan.description()
                 + (reason.isBlank() ? "" : " — reason: " + reason);
         active.recordRepair(line);
-        McaQuests.LOGGER.info("[MCA: Quests] Repaired {}'s copy {} of '{}': {}", player.getScoreboardName(),
+        String playerName = player.getGameProfile() != null ? player.getScoreboardName() : String.valueOf(player.getUUID());
+        McaQuests.LOGGER.info("[MCA: Quests] Repaired {}'s copy {} of '{}': {}", playerName,
                 active.instance(), active.questId(), line);
-        QuestManager.settleProgress(player);
+        if (player.connection != null) {
+            QuestManager.syncProgressWithoutCompleting(player);
+        }
         return Component.literal("Applied: " + plan.description());
     }
 
@@ -339,6 +404,7 @@ public final class QuestRepair {
             case "rebind" -> planRebind(operatorPlayer, player, active, objective, operation);
             case "legacy-dimension" -> planLegacyDimension(player, progress, operation);
             case "credit" -> planCredit(player, objective, progress, operation);
+            case "accept-building" -> planAcceptBuilding(player, active, objective, progress, operation);
             default -> Plan.refuse("unknown operation '" + operation.name() + "'.");
         };
     }
@@ -436,6 +502,82 @@ public final class QuestRepair {
         return new Plan(true, "objective " + operation.objective() + " count " + progress.count() + " -> "
                 + (progress.count() + amount) + "; nothing is completed or rewarded by this, the player still "
                 + "turns the quest in", () -> progress.add(amount));
+    }
+
+    private static Plan planAcceptBuilding(ServerPlayer player, ActiveQuest active, QuestObjective objective,
+                                           ObjectiveProgress progress, Operation operation) {
+        if (!(objective instanceof TownsteadBuildingRegisteredObjective building)) {
+            return Plan.refuse("objective " + operation.objective() + " is not a townstead_building_registered objective.");
+        }
+        if (!building.requireNewOrUpgraded()) {
+            return Plan.refuse("objective " + operation.objective() + " does not exclude pre-existing buildings; wait for normal polling.");
+        }
+        int buildingId;
+        try {
+            buildingId = Integer.parseInt(operation.argument());
+        } catch (NumberFormatException notANumber) {
+            return Plan.refuse("accept-building takes a whole building id (negative synthetic ids allowed).");
+        }
+        TownsteadBuildingAssessment assessment = TownsteadBuildingAssessment.assess(building, player, active, progress);
+        if (assessment.status() == TownsteadBuildingAssessment.Status.CAPABILITY_MISSING
+                || assessment.status() == TownsteadBuildingAssessment.Status.VILLAGE_UNKNOWN
+                || assessment.status() == TownsteadBuildingAssessment.Status.CENSUS_UNAVAILABLE) {
+            return Plan.refuse("bound village census is unavailable (" + assessment.status() + ": "
+                    + assessment.unreadableReason() + ").");
+        }
+        TownsteadBuildingAssessment.Candidate matched = assessment.candidates().stream()
+                .filter(c -> c.building().id() == buildingId)
+                .findFirst()
+                .orElse(null);
+        if (matched == null) {
+            return Plan.refuse("building #" + buildingId + " is not a registered '" + building.buildingType()
+                    + "' candidate in the quest's bound village.");
+        }
+        if (matched.verdict() != TownsteadBuildingAssessment.Verdict.BLOCKED_BASELINE_MISSING
+                && matched.verdict() != TownsteadBuildingAssessment.Verdict.PRE_EXISTING_UNCHANGED) {
+            return Plan.refuse("building #" + buildingId + " has verdict " + matched.verdict()
+                    + " (" + matched.building().evidenceReason() + ") and cannot be accepted manually "
+                    + "(only verified eligible buildings blocked by baseline exclusion or missing baseline apply).");
+        }
+        dev.otectus.mcaquests.compat.TownsteadVillageBuilding b = matched.building();
+        String description = "accept verified building #" + buildingId + " (" + b.type() + ", tier " + b.level()
+                + ", source " + b.evidenceSource() + ") toward objective " + operation.objective()
+                + " while preserving pre-existing baseline; nothing is auto-completed or rewarded and no other players are affected";
+        return new Plan(true, description, () -> {
+            CompoundTag repairAccepted = progress.extra().getCompound(TownsteadBuildingRegisteredObjective.K_REPAIR_ACCEPTED);
+            repairAccepted.putInt(String.valueOf(buildingId), b.level());
+            progress.extra().put(TownsteadBuildingRegisteredObjective.K_REPAIR_ACCEPTED, repairAccepted);
+            building.poll(player, active, progress);
+        });
+    }
+
+    private static String operationDigest(ServerPlayer player, ActiveQuest active, Operation operation) {
+        if (!"accept-building".equals(operation.name())) {
+            return "";
+        }
+        Optional<QuestDefinition> base = QuestDefinitions.resolve(active.questId());
+        if (base.isEmpty()) {
+            return "unloaded";
+        }
+        QuestDefinition def = active.resolve(base.get());
+        if (operation.objective() < 0 || operation.objective() >= def.objectives().size()
+                || !(def.objectives().get(operation.objective()) instanceof TownsteadBuildingRegisteredObjective building)) {
+            return "invalid_obj";
+        }
+        int id;
+        try {
+            id = Integer.parseInt(operation.argument());
+        } catch (NumberFormatException e) {
+            return "invalid_id";
+        }
+        TownsteadBuildingAssessment assessment = TownsteadBuildingAssessment.assess(
+                building, player, active, active.progress(operation.objective()));
+        return assessment.candidates().stream()
+                .filter(c -> c.building().id() == id)
+                .findFirst()
+                .map(c -> c.building().id() + "|" + c.building().type() + "|" + c.building().level()
+                        + "|" + c.building().size() + "|" + c.building().completeness() + "|" + c.verdict())
+                .orElse("missing:" + assessment.status());
     }
 
     /** The counted, event-driven objectives a bounded manual credit can apply to. */

@@ -51,7 +51,7 @@ Optional compatibility packs only activate when **both** the host mod is loaded 
 
 ### Why did `/mcaquests circumstance spawn` refuse my generated circumstance or why am I kicked on join?
 - **Authoritative world-state contradiction checks (`CircumstanceManager.ContradictionEvaluator`):** `GENERATED_NARRATIVE` settlement circumstances check live world state before opening — for instance rejecting `"food_shortage"` / `"failed_harvest"` / `"surplus_food"` style food shortages when `McaCompat.getVillageFoodCount` already reports `>= 64`, rejecting raid circumstances when no raid is active nearby, or honoring a `WorldCircumstanceContributor` veto.
-- **Protocol `"22"` mismatch:** Both `1.20.1` Forge `2.0.0` and `1.21.1` NeoForge `2.0.0` use network protocol `"22"` (upgraded from `"21"` in `1.9.x`). Update both client and server to `2.0.0` so handshake succeeds cleanly.
+- **Protocol `"23"` mismatch:** Both `1.20.1` Forge `2.0.2` and `1.21.1` NeoForge `2.0.2` use network protocol `"23"` (upgraded from `"21"` in `1.9.x`). Update both client and server to `2.0.2` so handshake succeeds cleanly.
 
 ### How do the 4 Quest Book tabs, `NarrativeToast`, and `J` keybind work?
 - **4 Quest Book tabs:** Opening your Quest Book exposes **Log**, **World & Opportunities** (emergent circumstances and claimable opportunities), **Journal** (reputation, earned titles, completed quests), and **World Chronicle** (confirmed facts vs. rumors).

@@ -43,6 +43,15 @@ public final class TownsteadSignalStateSavedData extends SavedData {
     private static final String K_SCHEMA = "schema";
     private static final String K_READINGS = "readings";
     private static final String K_LABELS = "labels";
+    private static final String K_VILLAGE_BUILDINGS = "village_buildings";
+
+    /** Per-building baseline snapshot used for deterministic per-village building diffs. */
+    public record BuildingSnapshotEntry(String family, int tier, boolean complete) {
+    }
+
+    /** A newly completed or upgraded building discovered between two observations. */
+    public record BuildingDiff(int id, String family, int tier, boolean upgrade) {
+    }
 
     /**
      * Key to last observed value. Keys are composed by the detector and are deliberately plain strings
@@ -61,6 +70,9 @@ public final class TownsteadSignalStateSavedData extends SavedData {
      * way for a definition to gate on {@code "from"} at all.
      */
     private final Map<String, String> labels = new LinkedHashMap<>();
+
+    /** Per-village building registry snapshot keyed by villageKey -> buildingId. */
+    private final Map<String, Map<Integer, BuildingSnapshotEntry>> villageBuildings = new LinkedHashMap<>();
 
     public TownsteadSignalStateSavedData() {
     }
@@ -168,6 +180,126 @@ public final class TownsteadSignalStateSavedData extends SavedData {
         return readings.size() + labels.size();
     }
 
+    /**
+     * Records a readable per-village building snapshot and returns every newly complete or upgraded
+     * building relative to the previous snapshot. First sightings (even empty) record silently.
+     */
+    public java.util.List<BuildingDiff> observeBuildingSnapshot(
+            String villageKey,
+            java.util.List<dev.otectus.mcaquests.compat.TownsteadVillageBuilding> current,
+            int signature) {
+        readings.put(villageKey + "|buildings", signature);
+        Map<Integer, BuildingSnapshotEntry> currMap = toSnapshotMap(current);
+        Map<Integer, BuildingSnapshotEntry> prevMap = villageBuildings.put(villageKey, currMap);
+        if (prevMap == null) {
+            setDirty();
+            return java.util.List.of();
+        }
+        java.util.List<BuildingDiff> diffs = new java.util.ArrayList<>();
+        for (dev.otectus.mcaquests.compat.TownsteadVillageBuilding b : current) {
+            if (!b.completeOrUnknown()) {
+                continue;
+            }
+            BuildingSnapshotEntry prev = prevMap.get(b.id());
+            String family = dev.otectus.mcaquests.compat.TownsteadBuildings.normalise(b.type());
+            if (prev == null || !prev.complete()) {
+                diffs.add(new BuildingDiff(b.id(), family, b.level(), false));
+            } else if (b.level() > prev.tier()) {
+                diffs.add(new BuildingDiff(b.id(), family, b.level(), true));
+            }
+        }
+        if (!diffs.isEmpty()) {
+            diffs.sort(java.util.Comparator.comparingInt(BuildingDiff::id));
+        }
+        if (!currMap.equals(prevMap)) {
+            setDirty();
+        }
+        return java.util.List.copyOf(diffs);
+    }
+
+    /** Silently replaces the village's building snapshot without emitting diffs (used on removals). */
+    public void seedBuildingSnapshot(
+            String villageKey,
+            java.util.Optional<java.util.List<dev.otectus.mcaquests.compat.TownsteadVillageBuilding>> current,
+            java.util.OptionalInt signature) {
+        if (current.isPresent()) {
+            villageBuildings.put(villageKey, toSnapshotMap(current.get()));
+        } else {
+            villageBuildings.remove(villageKey);
+        }
+        if (signature.isPresent()) {
+            readings.put(villageKey + "|buildings", signature.getAsInt());
+        } else {
+            readings.remove(villageKey + "|buildings");
+        }
+        setDirty();
+    }
+
+    /**
+     * Records an API building established/upgraded event, returning {@code true} only if the polling
+     * scan has not already reported the same building at this tier or higher.
+     */
+    public boolean observeBuildingEvent(
+            String villageKey,
+            java.util.OptionalInt buildingId,
+            String family,
+            int tier,
+            java.util.Optional<java.util.List<dev.otectus.mcaquests.compat.TownsteadVillageBuilding>> currentSnapshot,
+            java.util.OptionalInt signature) {
+        Map<Integer, BuildingSnapshotEntry> prevMap = villageBuildings.get(villageKey);
+        String normFamily = dev.otectus.mcaquests.compat.TownsteadBuildings.normalise(family);
+        if (buildingId.isPresent() && prevMap != null) {
+            BuildingSnapshotEntry prev = prevMap.get(buildingId.getAsInt());
+            if (prev != null && prev.complete() && prev.tier() >= tier) {
+                if (signature.isPresent()) {
+                    readings.put(villageKey + "|buildings", signature.getAsInt());
+                }
+                if (currentSnapshot.isPresent()) {
+                    villageBuildings.put(villageKey, toSnapshotMap(currentSnapshot.get()));
+                }
+                return false;
+            }
+        }
+        if (currentSnapshot.isPresent()) {
+            Map<Integer, BuildingSnapshotEntry> nextMap = toSnapshotMap(currentSnapshot.get());
+            if (buildingId.isPresent() && !normFamily.isEmpty()) {
+                BuildingSnapshotEntry existing = nextMap.get(buildingId.getAsInt());
+                if (existing == null || !existing.complete() || existing.tier() < tier) {
+                    nextMap.put(buildingId.getAsInt(), new BuildingSnapshotEntry(normFamily, tier, true));
+                }
+            }
+            villageBuildings.put(villageKey, nextMap);
+        } else if (buildingId.isPresent() && !normFamily.isEmpty()) {
+            Map<Integer, BuildingSnapshotEntry> nextMap = prevMap == null
+                    ? new LinkedHashMap<>() : new LinkedHashMap<>(prevMap);
+            nextMap.put(buildingId.getAsInt(), new BuildingSnapshotEntry(normFamily, tier, true));
+            villageBuildings.put(villageKey, nextMap);
+        } else {
+            villageBuildings.remove(villageKey);
+        }
+        if (signature.isPresent()) {
+            readings.put(villageKey + "|buildings", signature.getAsInt());
+        } else if (currentSnapshot.isEmpty()) {
+            readings.remove(villageKey + "|buildings");
+        }
+        setDirty();
+        return true;
+    }
+
+    private static Map<Integer, BuildingSnapshotEntry> toSnapshotMap(
+            java.util.List<dev.otectus.mcaquests.compat.TownsteadVillageBuilding> current) {
+        Map<Integer, BuildingSnapshotEntry> out = new LinkedHashMap<>();
+        java.util.List<dev.otectus.mcaquests.compat.TownsteadVillageBuilding> sorted = new java.util.ArrayList<>(current);
+        sorted.sort(java.util.Comparator.comparingInt(dev.otectus.mcaquests.compat.TownsteadVillageBuilding::id));
+        for (dev.otectus.mcaquests.compat.TownsteadVillageBuilding b : sorted) {
+            out.put(b.id(), new BuildingSnapshotEntry(
+                    dev.otectus.mcaquests.compat.TownsteadBuildings.normalise(b.type()),
+                    b.level(),
+                    b.completeOrUnknown()));
+        }
+        return out;
+    }
+
     @Override
     public CompoundTag save(CompoundTag tag) {
         tag.putInt(K_SCHEMA, SCHEMA);
@@ -178,6 +310,21 @@ public final class TownsteadSignalStateSavedData extends SavedData {
             CompoundTag names = new CompoundTag();
             labels.forEach(names::putString);
             tag.put(K_LABELS, names);
+        }
+        if (!villageBuildings.isEmpty()) {
+            CompoundTag allVillages = new CompoundTag();
+            villageBuildings.forEach((vKey, entries) -> {
+                CompoundTag villageTag = new CompoundTag();
+                entries.forEach((id, entry) -> {
+                    CompoundTag item = new CompoundTag();
+                    item.putString("f", entry.family());
+                    item.putInt("t", entry.tier());
+                    item.putBoolean("c", entry.complete());
+                    villageTag.put(String.valueOf(id), item);
+                });
+                allVillages.put(vKey, villageTag);
+            });
+            tag.put(K_VILLAGE_BUILDINGS, allVillages);
         }
         return tag;
     }
@@ -204,6 +351,23 @@ public final class TownsteadSignalStateSavedData extends SavedData {
         CompoundTag names = tag.getCompound(K_LABELS);
         for (String key : names.getAllKeys()) {
             data.labels.put(key, names.getString(key));
+        }
+        if (tag.contains(K_VILLAGE_BUILDINGS, Tag.TAG_COMPOUND)) {
+            CompoundTag allVillages = tag.getCompound(K_VILLAGE_BUILDINGS);
+            for (String vKey : allVillages.getAllKeys()) {
+                CompoundTag villageTag = allVillages.getCompound(vKey);
+                Map<Integer, BuildingSnapshotEntry> map = new LinkedHashMap<>();
+                for (String idKey : villageTag.getAllKeys()) {
+                    try {
+                        int id = Integer.parseInt(idKey);
+                        CompoundTag item = villageTag.getCompound(idKey);
+                        map.put(id, new BuildingSnapshotEntry(
+                                item.getString("f"), item.getInt("t"), item.getBoolean("c")));
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                data.villageBuildings.put(vKey, map);
+            }
         }
         return data;
     }

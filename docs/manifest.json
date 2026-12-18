@@ -5,13 +5,11 @@
   "publish_to_site": true,
   "versions": [
     "1.20.1",
-    "1.21.1",
-    "26.2"
+    "1.21.1"
   ],
   "loaders": [
     "Forge",
-    "NeoForge",
-    "Fabric"
+    "NeoForge"
   ],
   "guides": [
     {
@@ -21,7 +19,7 @@
       "nav_title": "Getting Started",
       "section": "players",
       "order": 1,
-      "summary": "Install MCA: Quests 2.0.0 across supported loaders, learn the 4-tab Quest Book, keybinds, and complete your first villager quest in minutes."
+      "summary": "Install MCA: Quests 2.0.2 on Forge 1.20.1 or NeoForge 1.21.1 (plus Fabric port notes), learn the 4-tab Quest Book, Notice Board, keybinds, and complete your first villager quest."
     },
     {
       "file": "QUESTS_AND_DELIVERY.md",
@@ -57,7 +55,7 @@
       "nav_title": "Commands",
       "section": "pack-makers",
       "order": 5,
-      "summary": "Complete server and client command reference for quest inspection, narrative diagnostics/repair, projects, reputation, FTB Quests, and maps."
+      "summary": "Complete server and client command reference for quest inspection, Notice Board (/mcaquests board), publication (/mcaquests publication), narrative diagnostics/repair, projects, reputation, FTB Quests, and maps."
     },
     {
       "file": "CONFIGURATION.md",
@@ -93,7 +91,7 @@
       "nav_title": "Ports & Migration",
       "section": "pack-makers",
       "order": 9,
-      "summary": "Compare Forge 1.20.1 (2.0.0), NeoForge 1.21.1 (2.0.0), and Fabric 1.20.1/26.2 feature parity, tag changes, and save migration steps."
+      "summary": "Compare Forge 1.20.1 (2.0.2), NeoForge 1.21.1 (2.0.2), and Fabric 1.20.1/26.2 feature parity, tag changes, and save migration steps."
     },
     {
       "file": "FAQ.md",
@@ -102,16 +100,16 @@
       "nav_title": "FAQ & Troubleshooting",
       "section": "players",
       "order": 10,
-      "summary": "Solve issues with offers, Gift delivery, contradiction checks, Protocol 22, 4 Quest Book tabs, J keybind conflicts, Map Atlases, and config reloading."
+      "summary": "Solve issues with offers, Gift delivery, contradiction checks, Protocol 23, 4 Quest Book tabs, J keybind conflicts, Map Atlases, and config reloading."
     },
     {
       "file": "ARCHITECTURE_2_0.md",
       "slug": "mca-quests-architecture-2-0",
-      "title": "MCA: Quests: 2.0.0 Architecture Overview",
-      "nav_title": "Architecture (2.0.0)",
+      "title": "MCA: Quests: 2.0.2 Architecture Overview",
+      "nav_title": "Architecture (2.0.2)",
       "section": "pack-makers",
       "order": 11,
-      "summary": "System architecture, data ownership boundaries, persistence layout, tick budgets, and Protocol 22 networking across Forge 1.20.1 and NeoForge 1.21.1."
+      "summary": "System architecture, data ownership boundaries, persistence layout, tick budgets, and Protocol 23 networking across Forge 1.20.1 and NeoForge 1.21.1."
     },
     {
       "file": "CIRCUMSTANCES_AND_NARRATIVE.md",
@@ -129,7 +127,7 @@
       "nav_title": "Integration API",
       "section": "pack-makers",
       "order": 13,
-      "summary": "NarrativeApi, 13 IntegrationContracts SPI interfaces, Forge/NeoForge events, ExternalContractApi, and McaQuestsClientApi 2.0 views."
+      "summary": "NarrativeApi, 16 IntegrationContracts SPI interfaces, Forge/NeoForge events, ExternalContractApi, and McaQuestsClientApi 2.0 views."
     },
     {
       "file": "EVENT_AND_CONSEQUENCE_CONTRACTS.md",
@@ -147,7 +145,7 @@
       "nav_title": "Migration (2.0.0)",
       "section": "pack-makers",
       "order": 15,
-      "summary": "Upgrade 1.9.x saves, PlayerQuestData v2, ForgeCaps-to-NeoForge attachments, overworld SavedData, optional mods, and datapacks to 2.0.0."
+      "summary": "Upgrade 1.9.x saves, PlayerQuestData v2, ForgeCaps-to-NeoForge attachments, overworld SavedData, optional mods, and datapacks to 2.0.2."
     }
   ]
 }

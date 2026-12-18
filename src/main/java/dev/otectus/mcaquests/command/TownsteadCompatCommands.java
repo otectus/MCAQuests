@@ -1,5 +1,6 @@
 package dev.otectus.mcaquests.command;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import dev.otectus.mcaquests.McaQuestsConfig;
@@ -10,6 +11,7 @@ import dev.otectus.mcaquests.compat.TownsteadFeatureAvailability;
 import dev.otectus.mcaquests.compat.TownsteadCounters;
 import dev.otectus.mcaquests.compat.TownsteadEvaluation;
 import dev.otectus.mcaquests.compat.TownsteadStatus;
+import dev.otectus.mcaquests.compat.TownsteadVillageBuilding;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -53,6 +55,12 @@ public final class TownsteadCompatCommands {
                         .then(Commands.literal("probe")
                                 .requires(source -> source.hasPermission(2))
                                 .executes(TownsteadCompatCommands::probe))
+                        .then(Commands.literal("buildings")
+                                .requires(source -> source.hasPermission(2))
+                                .executes(ctx -> buildings(ctx, -1))
+                                .then(Commands.argument("villageId", IntegerArgumentType.integer(0))
+                                        .executes(ctx -> buildings(ctx,
+                                                IntegerArgumentType.getInteger(ctx, "villageId")))))
                         .then(Commands.literal("snapshot")
                                 .requires(source -> source.hasPermission(2))
                                 .executes(TownsteadCompatCommands::snapshot)));
@@ -206,6 +214,29 @@ public final class TownsteadCompatCommands {
                 }
             }
         }
+        OptionalInt probeVillage = villager != null ? McaCompat.getHomeVillageId(villager)
+                : (player == null ? OptionalInt.empty()
+                        : McaCompat.findNearestVillageId(level, player.blockPosition(), 96));
+        if (probeVillage.isPresent()) {
+            TownsteadEvaluation.VillageBuildingReport buildingReport =
+                    evaluation.evaluateVillageBuildings(level, probeVillage.getAsInt());
+            if (buildingReport.readable()) {
+                long complete = buildingReport.buildings().stream()
+                        .filter(b -> b.completeness() == TownsteadVillageBuilding.Completeness.COMPLETE).count();
+                long verified = buildingReport.buildings().stream()
+                        .filter(b -> b.completeness() == TownsteadVillageBuilding.Completeness.VERIFIED_LEGACY_SYNTHETIC)
+                        .count();
+                long incomplete = buildingReport.buildings().stream()
+                        .filter(b -> b.completeness() == TownsteadVillageBuilding.Completeness.INCOMPLETE).count();
+                source.sendSuccess(() -> Component.literal("  buildings #" + probeVillage.getAsInt()
+                        + ": total=" + buildingReport.buildings().size()
+                        + ", complete=" + complete + ", verified_legacy=" + verified
+                        + ", incomplete=" + incomplete), false);
+            } else {
+                source.sendSuccess(() -> Component.literal("  buildings #" + probeVillage.getAsInt()
+                        + ": unreadable (" + buildingReport.unreadableReason() + ")"), false);
+            }
+        }
         report(source, TownsteadCapability.READ_SETTINGS, bridge.settings(source.getServer()).isPresent());
         // These are subscriptions and a write; a probe must not write to the world to prove one.
         reportUnprobed(source, TownsteadCapability.OBSERVE_WORK);
@@ -228,6 +259,61 @@ public final class TownsteadCompatCommands {
                 ? "mcaquests.command.townstead.probe.unbound"
                 : live ? "mcaquests.command.townstead.probe.ok" : "mcaquests.command.townstead.probe.no_data";
         source.sendSuccess(() -> Component.translatable(key, capability.name()), false);
+    }
+
+    // ---------------------------------------------------------------------------------- buildings
+
+    private static int buildings(CommandContext<CommandSourceStack> ctx, int explicitVillageId) {
+        CommandSourceStack source = ctx.getSource();
+        ServerLevel level = source.getLevel();
+        ServerPlayer player = source.getPlayer();
+        OptionalInt villageOpt;
+        if (explicitVillageId >= 0) {
+            villageOpt = OptionalInt.of(explicitVillageId);
+        } else if (player != null) {
+            villageOpt = McaCompat.findNearestVillageId(level, player.blockPosition(), 96);
+        } else {
+            source.sendFailure(Component.literal("Specify a villageId when running from console."));
+            return 0;
+        }
+        if (villageOpt.isEmpty()) {
+            source.sendFailure(Component.literal("No village found nearby in " + level.dimension().location() + "."));
+            return 0;
+        }
+        int villageId = villageOpt.getAsInt();
+        TownsteadBridge bridge = TownsteadBridge.Holder.get();
+        TownsteadEvaluation.VillageBuildingReport report =
+                new TownsteadEvaluation().evaluateVillageBuildings(level, villageId);
+        String villageName = McaCompat.villageName(level, villageId).orElse("");
+        source.sendSuccess(() -> Component.literal("Townstead buildings for " + level.dimension().location()
+                + " #" + villageId + (villageName.isBlank() ? "" : " (" + villageName + ")")
+                + " [bridge=" + bridge.bindingPath() + ", version='" + bridge.detectedVersion() + "']:"), false);
+        if (!report.readable()) {
+            source.sendSuccess(() -> Component.literal("  unreadable: " + report.unreadableReason()), false);
+            return 1;
+        }
+        List<TownsteadVillageBuilding> list = report.buildings();
+        if (list.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("  (0 registered buildings)"), false);
+            return 1;
+        }
+        int shown = Math.min(16, list.size());
+        for (int i = 0; i < shown; i++) {
+            TownsteadVillageBuilding b = list.get(i);
+            source.sendSuccess(() -> Component.literal("  #" + b.id()
+                    + " type=" + b.type()
+                    + " family=" + b.family()
+                    + " tier=" + b.level()
+                    + " size=" + b.size()
+                    + " rawComplete=" + b.rawComplete().map(String::valueOf).orElse("unknown")
+                    + " completeness=" + b.completeness()
+                    + " source=" + b.evidenceSource()
+                    + " reason=" + b.evidenceReason()), false);
+        }
+        if (list.size() > shown) {
+            source.sendSuccess(() -> Component.literal("  ... (" + (list.size() - shown) + " more omitted)"), false);
+        }
+        return 1;
     }
 
     // ----------------------------------------------------------------------------------- snapshot

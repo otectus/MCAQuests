@@ -2,54 +2,103 @@ package dev.otectus.mcaquests.compat;
 
 import net.minecraft.core.BlockPos;
 
+import javax.annotation.Nullable;
 import java.util.Optional;
 
 /**
- * One building MCA has registered for a village, as enumerated across the whole village rather than
- * looked up at a position.
- *
- * <p>Separate from {@link TownsteadBuildingView} on purpose. That view comes from Townstead's
- * positional API and carries full bounds; this one comes from MCA's building registry and honestly
- * carries only what that registry cheaply gives — half-filling the richer record with a centre
- * repeated as its own min and max would read like real bounds and quietly break any objective that
- * trusted them.
- *
- * <p>Buildings are an <b>MCA</b> concept that Townstead contributes type ids to, which is why counting
- * docks in a village is an MCA read cross-referenced against Townstead's ids rather than a Townstead
- * call. Tier parsing is shared with {@link TownsteadBuildingView} so the two can never disagree.
+ * One building registered in an MCA village, carrying normalized family/tier, completeness,
+ * provenance, and center evidence.
  */
-public record TownsteadVillageBuilding(int id, String type, int size, BlockPos center, Optional<Boolean> complete) {
+public record TownsteadVillageBuilding(
+        int id,
+        String type,
+        String family,
+        int level,
+        int size,
+        Optional<BlockPos> centerOpt,
+        Optional<Boolean> rawComplete,
+        Completeness completeness,
+        EvidenceSource evidenceSource,
+        String evidenceReason) {
+
+    public enum Completeness {
+        COMPLETE,
+        INCOMPLETE,
+        UNKNOWN,
+        VERIFIED_LEGACY_SYNTHETIC
+    }
+
+    public enum EvidenceSource {
+        TOWNSTEAD_API_V1,
+        MCA_REGISTRY,
+        MCA_LEGACY_SYNTHETIC_VERIFIED
+    }
 
     public TownsteadVillageBuilding {
-        complete = complete == null ? Optional.empty() : complete;
+        type = type == null ? "" : type;
+        family = (family == null || family.isBlank()) ? TownsteadBuildings.normalise(type) : TownsteadBuildings.normalise(family);
+        level = level > 0 ? level : TownsteadBuildingView.levelOf(type);
+        centerOpt = centerOpt == null ? Optional.empty() : centerOpt;
+        rawComplete = rawComplete == null ? Optional.empty() : rawComplete;
+        completeness = completeness == null ? Completeness.UNKNOWN : completeness;
+        evidenceSource = evidenceSource == null ? EvidenceSource.MCA_REGISTRY : evidenceSource;
+        evidenceReason = evidenceReason == null ? "" : evidenceReason;
     }
 
     /** The shape before 1.8.2, for a registry read that says nothing about completeness. */
-    public TownsteadVillageBuilding(int id, String type, int size, BlockPos center) {
+    public TownsteadVillageBuilding(int id, String type, int size, @Nullable BlockPos center) {
         this(id, type, size, center, Optional.empty());
     }
 
+    /** Standard 5-argument constructor preserving full backward compatibility. */
+    public TownsteadVillageBuilding(int id, String type, int size, @Nullable BlockPos center,
+                                    @Nullable Optional<Boolean> complete) {
+        this(id,
+                type,
+                TownsteadBuildings.normalise(type),
+                TownsteadBuildingView.levelOf(type),
+                size,
+                Optional.ofNullable(center),
+                complete == null ? Optional.empty() : complete,
+                complete == null || complete.isEmpty() ? Completeness.UNKNOWN
+                        : complete.get() ? Completeness.COMPLETE : Completeness.INCOMPLETE,
+                EvidenceSource.MCA_REGISTRY,
+                complete == null || complete.isEmpty() ? "completeness_unknown"
+                        : complete.get() ? "mca_complete" : "mca_incomplete");
+    }
+
+    /** Returns the building center when known, or {@link BlockPos#ZERO} only for legacy callers. */
+    public BlockPos center() {
+        return centerOpt.orElse(BlockPos.ZERO);
+    }
+
+    public boolean hasCenter() {
+        return centerOpt.isPresent();
+    }
+
+    /** Effective completeness (verified legacy synthetic buildings count as complete). */
+    public Optional<Boolean> complete() {
+        return switch (completeness) {
+            case COMPLETE, VERIFIED_LEGACY_SYNTHETIC -> Optional.of(true);
+            case INCOMPLETE -> Optional.of(false);
+            case UNKNOWN -> Optional.empty();
+        };
+    }
+
     /**
-     * True when the building is known to be complete (1.8.2). A read that could not say counts as complete,
-     * as every registered building did before MCA exposed the flag; {@code false} means MCA reported the
-     * building as missing blocks its type requires.
+     * True when complete, verified complete on legacy synthetic storage, or completeness could not be read.
      */
     public boolean completeOrUnknown() {
-        return complete.orElse(true);
+        return completeness != Completeness.INCOMPLETE;
     }
 
-    /** The tier in a {@code _lN} suffix, or {@code 1} for an untiered building. */
-    public int level() {
-        return TownsteadBuildingView.levelOf(type);
+    /** True only when proven complete (raw complete or live-verified synthetic completeness). */
+    public boolean isCompleteOrVerified() {
+        return completeness == Completeness.COMPLETE || completeness == Completeness.VERIFIED_LEGACY_SYNTHETIC;
     }
 
-    /** The type id with any {@code _lN} suffix removed, so all three dock levels share a family. */
-    public String family() {
-        return TownsteadBuildingView.familyOf(type);
-    }
-
-    /** True when this building is the named type or a tier of it: {@code dock} matches {@code dock_l2}. */
+    /** Canonical alias-aware selector match respecting explicit tier qualifiers when provided. */
     public boolean matches(String wanted) {
-        return type.equals(wanted) || family().equals(wanted);
+        return TownsteadBuildings.matchesSelector(type, family, level, wanted);
     }
 }

@@ -1,9 +1,9 @@
 # MCA: Quests 2.0.0 Save & Datapack Migration Guide
 
-**Applies to:** Upgrading existing `1.9.x` (`1.20.1` Forge or `1.21.1` NeoForge, protocol `"21"`) worlds and custom datapacks to **MCA: Quests `2.0.0`** (protocol `"22"`).
+**Applies to:** Upgrading existing `1.9.x` (`1.20.1` Forge or `1.21.1` NeoForge, protocol `"21"`) worlds and custom datapacks to **MCA: Quests `2.0.2`** (protocol `"23"`).
 
 > [!WARNING]
-> Always take a full backup of `<world>/` before upgrading an active modded server across a major version. Clients and servers must match on protocol `"22"`.
+> Always take a full backup of `<world>/` before upgrading an active modded server across a major version. Clients and servers must match on protocol `"23"`.
 
 ---
 
@@ -56,6 +56,6 @@ MCA: Quests `2.0.0` ensures removing optional companion mods never corrupts worl
 
 ---
 
-## 4. Network Protocol Change (`"21"` -> `"22"`)
+## 4. Network Protocol Change (`"21"` -> `"23"`)
 
-`QuestNetwork.PROTOCOL_VERSION` bumped from `"21"` (`1.9.x`) to `"22"` (`2.0.0`) to carry packets `33..39` (`S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`, `S2COpenNoticeBoardPacket`, `S2CReturnSummaryPacket`). World save files remain unaffected, but connecting clients and dedicated servers must both run `2.0.0`.
+`QuestNetwork.PROTOCOL_VERSION` bumped from `"21"` (`1.9.x`) to `"23"` (`2.0.2`) across all `40` network packets/payloads (adding `33..39`: `S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`, `S2COpenNoticeBoardPacket`, `S2CReturnSummaryPacket`). World save files remain unaffected, but connecting clients and dedicated servers must both run `2.0.2`.

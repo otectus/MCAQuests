@@ -135,7 +135,7 @@ public final class McaQuestsCommand {
         }
         String argument = switch (name) {
             case "legacy-dimension" -> ResourceLocationArgument.getId(ctx, "argument").toString();
-            case "credit" -> String.valueOf(IntegerArgumentType.getInteger(ctx, "argument"));
+            case "credit", "accept-building" -> String.valueOf(IntegerArgumentType.getInteger(ctx, "argument"));
             default -> StringArgumentType.getString(ctx, "argument");
         };
         dev.otectus.mcaquests.quest.QuestRepair.Operation operation = new dev.otectus.mcaquests.quest.QuestRepair
@@ -261,7 +261,9 @@ public final class McaQuestsCommand {
                                                 .then(repairOperation("legacy-dimension",
                                                         Commands.argument("argument", ResourceLocationArgument.id())))
                                                 .then(repairOperation("credit",
-                                                        Commands.argument("argument", IntegerArgumentType.integer(1)))))))
+                                                        Commands.argument("argument", IntegerArgumentType.integer(1))))
+                                                .then(repairOperation("accept-building",
+                                                        Commands.argument("argument", IntegerArgumentType.integer()))))))
                         // 1.8.0: a copy held after a hand-over that could not be verified undone. The
                         // same preview-then-confirm shape as rebase.
                         .then(Commands.literal("release")

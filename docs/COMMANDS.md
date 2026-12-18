@@ -19,6 +19,19 @@ MCA: Quests registers one server/admin command tree (`/mcaquests`) for quest man
 
 ---
 
+## Notice Board & Fieldwork Publication (`2.0.2`)
+
+Player and operator commands for local `mcaquests:notice_board` logistics and `mcaquests:missing_half_of_the_sky` fieldwork publication:
+
+| Command | Perm | Effect |
+| :--- | :---: | :--- |
+| `/mcaquests publication <public\|carrier_license\|patron_restricted\|held_private>` | 0 | Sets your next cartography-table study publication choice (`mcaquests:missing_half_of_the_sky`); `public` and `carrier_license` register public regional routes while `patron_restricted` and `held_private` restrict access. |
+| `/mcaquests board` | 0 | Shows local Notice Board help (`reserve`, `deliver`, `deposit`, `collect`, `withdraw`, `survey`, `publish`, `propose`, `vote`, `meal`, `letters`, `proof`, plus level-2 admin actions). |
+| `/mcaquests board <reserve\|deliver\|deposit\|collect\|withdraw\|survey\|publish\|propose\|vote\|meal\|letters\|proof>` | 0 | Interacts with the active local `mcaquests:notice_board` you are standing within `6` blocks of (reserving/delivering pantry bread shares, depositing/withdrawing bread or collecting proceeds, surveying & linking regional routes, voting on road improvements, and board proof/letters/meals). |
+| `/mcaquests board <approve\|retire\|investigate>` | 2 | Operator moderation actions on the nearby active local `mcaquests:notice_board` (`approve`, `retire`, or `investigate` a receiver). |
+
+---
+
 ## Live Diagnostics (`/mcaquests debug ...`)
 
 All `/mcaquests debug` subcommands require permission level `2` and target the executor unless `<player>` is specified. Villager-targeted probes inspect the nearest MCA villager within `10` blocks.
@@ -34,6 +47,8 @@ All `/mcaquests debug` subcommands require permission level `2` and target the e
 | `/mcaquests debug offers` | Inspects the remembered offer menu currently cached on the nearest MCA villager within `10` blocks. |
 | `/mcaquests debug offers reroll` | Clears the cached offer set on the nearest MCA villager within `10` blocks so fresh quests are rolled immediately. |
 | `/mcaquests debug active <player> [instance]` | Without `[instance]`, lists all active quest copies for `<player>` with their copy/instance IDs. With `[instance]`, dumps definition fingerprints, objective progress, counted block/entity positions, delivery ledger entries, bound destination coordinates, refusal state, and pause flags. |
+| `/mcaquests debug economy [settlement]` | Inspects living economy ledger conservation, business clock state, treasury totals, and active open orders (global or scoped to `<settlement>`). |
+| `/mcaquests debug simulation` | Prints 3-LOD regional simulation statistics, active route graph degree stats, and confirms `0` forced chunk tickets. |
 
 ---
 
@@ -177,7 +192,8 @@ Commands below clearly separate read-only `[DIAGNOSTIC]` commands (perm `2`), `[
 
 | Command | Perm | Effect |
 | :--- | :---: | :--- |
-| `/mcaquests compat status` | 2 | Lists every registered compatibility provider (`townstead`, `mca`, `ftbquests`, `iceandfire`, `bountiful`, `mcacapitals`, `mcakingdoms` *(1.20.1 Forge)*, `mcacrime`), live binding status, and capabilities. |
+| `/mcaquests compat status` | 2 | Lists every registered compatibility provider (`townstead`, `mca`, `ftbquests`, `iceandfire`, `bountiful`, `mcacapitals`, `mcakingdoms`, `mcacrime`, `mcamobcompat`), live binding status, and capabilities. |
+| `/mcaquests compat mobcompat <status\|probe\|inspect>` | 2 | Checks MCA: Mob Compatibility binding/pack state, probes loaded character adapters, or inspects the nearest bridged entity's archetype/surrender/redemption state. |
 | `/mcaquests compat townstead status` | 2 | Shows Townstead adapter mode (reflective `0.7.x` vs typed `api.v1`), poll budgets, and enabled content sub-categories. |
 | `/mcaquests compat townstead probe` | 2 | Probes nearby villagers/buildings to test live Townstead API reads and hook responsiveness. |
 | `/mcaquests compat townstead snapshot` | 2 | Dumps a live snapshot of cached Townstead villager needs, spirit, buildings, professions, and calendar state. |

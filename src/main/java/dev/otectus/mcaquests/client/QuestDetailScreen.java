@@ -571,9 +571,11 @@ public class QuestDetailScreen extends McaQuestsScreen {
             ObjectiveGuide y = b.objectives().get(i);
             if (x.execution() != y.execution() || x.current() != y.current() || x.required() != y.required()
                     || !x.instruction().getString().equals(y.instruction().getString())
+                    || !strings(x.counts()).equals(strings(y.counts()))
                     || !strings(x.blockers()).equals(strings(y.blockers()))
                     || !strings(x.supplies()).equals(strings(y.supplies()))
-                    || !strings(x.people()).equals(strings(y.people()))) {
+                    || !strings(x.people()).equals(strings(y.people()))
+                    || !strings(x.hints()).equals(strings(y.hints()))) {
                 return false;
             }
         }

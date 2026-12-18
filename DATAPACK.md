@@ -2279,9 +2279,12 @@ pastes straight into a condition.
 | `mcaquests:townstead_faction` | `kinds`, `minimum_legitimacy`, `bands`, `missing` (`1.8.2+`, needs `READ_POLITICS`) |
 | `mcaquests:townstead_authority` | `capability` (required), `allowed`, `missing` (`1.8.2+`, needs `READ_POLITICS`) |
 
-`building_type` matches a **family**, so `dock` covers `dock_l1` through `dock_l3` and `minimum_level`
-picks the tier. On `townstead_spirit`, points and share are per-spirit when `spirit` names one and
-village-wide when it does not.
+`building_type` matches a **canonical family**, including documented aliases (`butcher` / `butcher_shop`),
+unless an explicit tier suffix is requested (`dock_l1` matches tier 1 docks only, without blurring into
+`dock_l2`). When a village or dimension census is unreadable, `townstead_building` and `townstead_spirit`
+evaluate to three-valued `UNKNOWN` under `not`, `all_of`, and `any_of` — so negating `townstead_building`
+never treats an unreadable settlement or missing home as offer permission. On `townstead_spirit`, points
+and share are per-spirit when `spirit` names one and village-wide when it does not.
 
 ### Objectives
 
@@ -2302,10 +2305,20 @@ village-wide when it does not.
 | `mcaquests:townstead_hangout_visit` | `target`, `venue`, `count` (required) | Completed hangout visits (`1.8.2+`). |
 | `mcaquests:townstead_villager_conversation` | `target`, `topic`, `outcome`, `count` (required) | Villager-to-villager conversations completed (`1.8.2+`). |
 
-**Baselines are frozen once, when the quest is accepted**, and stored with the quest. That is what makes
-"raise their hunger by 40" mean *forty from where they were when you took the job* rather than forty
-from wherever they happen to be at the moment of the check — and it is why a quest survives a Townstead
-absence without silently re-basing itself on resume.
+**Baselines are frozen once, when the quest is accepted**, and stored with the quest — including
+dimension-and-village scope (`K_VILLAGE` + `K_VILLAGE_DIMENSION`) and building baseline entries (`K_BASELINE_SCHEMA = 2`)
+for `townstead_building_registered` (rejecting acceptance when no readable baseline can be taken, saving an
+explicit empty baseline in a readable 0-building village, excluding pre-existing qualifying entries until
+legitimately upgraded, and automatically recognising finished/expanded entries or read-only verified
+Townstead `0.7.x` synthetic enclosures/docks). That is what makes "raise their hunger by 40" mean *forty from
+where they were when you took the job* rather than forty from wherever they happen to be at the moment of the
+check — and it is why a quest survives a Townstead absence without silently re-basing itself on resume.
+`townstead_spirit_progress` (`target_tier` honours named `spirit`), `townstead_healthy_residents`,
+`townstead_resident_wellbeing_project`, and `townstead_schedule_streak` pause rather than resetting holds or
+baselines when the contracted village is unreadable, while `build_near_location` objectives anchored to
+`townstead_building` retain bounded post-acceptance placements (`K_BUILD_PENDING`) until the site binds. Both
+`townstead_building_project` and `townstead_building` situation triggers share canonical alias/tier matching
+and order-independent per-village building snapshots (preserving negative synthetic IDs and in-place upgrades).
 
 ### Rewards
 

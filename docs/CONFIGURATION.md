@@ -185,6 +185,15 @@ MCA: Quests writes two TOML files into your Minecraft instance's `config/` folde
 | `[...compat.townstead.content]` | `spiritAndBuildings` | `true` | `true` / `false` | Enables bundled Townstead village spirit & registered-building quests. |
 | `[...compat.townstead.content]` | `projects` | `true` | `true` / `false` | Enables the `12` bundled Townstead village projects. |
 | `[...compat.townstead.content]` | `situations` | `true` | `true` / `false` | Enables the `14` bundled Townstead emergent situations. |
+| `[rewards.rewards.compat.mobcompat]` | `enabled` | `true` | `true` / `false` | Master switch for deep MCA: Mob Compatibility integration (`2.0.1+`). When `false`, disables faction parley/bargain hooks and keeps `mobcompat_character` conditions unmet. |
+| `[rewards.rewards.compat.mobcompat]` | `enableBuiltinContent` | `true` | `true` / `false` | Mounts the bundled `mobcompat_quests` pack covering all bridged MCA: Mob Compatibility factions and species. |
+| `[rewards.rewards.compat.mobcompat]` | `speciesExclusiveOffers` | `true` | `true` / `false` | Draws exclusively from MobCompat-targeted quests for distinct bridged species and visitors (hostile outlaws are always exclusive). |
+| `[rewards.rewards.compat.mobcompat]` | `enableIllagerParley` | `true` | `true` / `false` | Enables survival Illager Parley truces and direct quest contract opening on non-raiding bridged Pillagers and Illagers. |
+| `[rewards.rewards.compat.mobcompat]` | `enableWitchBargain` | `true` | `true` / `false` | Enables survival Witch's Bargain truces and direct quest contract opening on non-raiding bridged Witches. |
+| `[rewards.rewards.compat.mobcompat]` | `parleyDurationTicks` | `6000` | `600` – `72000` | Duration (ticks) for emerald/reagent bribe truces and attack-shatter cooldowns under Illager Parley and Witch's Bargain (`6000` = 5 min). |
+| `[rewards.rewards.compat.mobcompat]` | `enableSurrenderIntegration` | `true` | `true` / `false` | Enables MCA: Mob Compatibility `0.4.0+` Surrender & Redemption objectives, redeemed identity tracking, and mercy outcomes. |
+| `[rewards.rewards.compat.mobcompat]` | `nonLethalCountsForElimination` | `true` | `true` / `false` | Satisfies `kill_entity`, `defend_location`, and `defend_villager` via surrender or redemption unless `allow_non_lethal: false` is set. |
+| `[rewards.rewards.compat.mobcompat]` | `redeemedVillagerReputationBonus` | `5` | `0` – `50` | Bonus village reputation awarded when completing a quest given by a redeemed former outlaw or containing `redeem_character` (`0` disables). |
 
 ### `[narrative]` — Emergent Storytelling, Autonomy & Performance Budgets (`2.0.0`)
 
@@ -213,6 +222,10 @@ MCA: Quests writes two TOML files into your Minecraft instance's `config/` folde
 | `maxWorldHistoryRecords` | `512` | `32` – `4096` | Maximum detailed historical records retained before oldest low-significance records compact into settlement era summaries. |
 | `historySignificanceThreshold` | `1` | `1` – `4` | Minimum significance level recorded to persistent world history (`1` = minor, `2` = notable, `3` = major, `4` = epoch). |
 | `enforceRewardRealism` | `true` | `true` / `false` | Apply realistic giver wealth bounds and anti-duplication guards to contextual quest rewards. |
+| `returnSummaryMinAbsenceDays` | `3` | `1` – `30` | Minimum business days of absence before presenting a concise 3-item Return Summary on join. |
+| `pauseCivicSimulationWhenEmpty` | `true` | `true` / `false` | Pauses civic and economic world-clock progression while no players are online on a dedicated server. |
+| `enableZeroMenuSpotDelivery` | `true` | `true` / `false` | Allows players to settle open settlement notice orders directly via MCA Gift without accepting a quest beforehand. |
+| `enableBuybackArbitrageGuard` | `true` | `true` / `false` | Blocks profitable same-settlement buyback and subsidized resale arbitrage loops on open orders. |
 
 ---
 
@@ -249,7 +262,25 @@ MCA: Quests writes two TOML files into your Minecraft instance's `config/` folde
 | `projectTrackerMaxEntries` | `3` | `1` – `10` | Maximum simultaneous projects displayed on the HUD tracker. |
 | `showSituationToast` | `true` | `true` / `false` | Displays a toast notification when an emergent village situation activates nearby. |
 | `narrativeNotificationsMode` | `IMPORTANT_ONLY` | `ALL`, `IMPORTANT_ONLY`, `OFF` | Controls client toast notifications for 2.0.0 opportunity claims and narrative choice outcomes. |
+| `quietMode` | `false` | `true` / `false` | Mutes non-essential UI sound cues while preserving visual subtitles and high-visibility cues. |
+| `handInSoundVolume` | `1.0` | `0.0` – `1.0` | Volume scale for the `hand_in_settled` audio cue. |
+| `noticeSoundVolume` | `1.0` | `0.0` – `1.0` | Volume scale for the `notice_amended` audio cue. |
+| `gatheringSoundVolume` | `1.0` | `0.0` – `1.0` | Volume scale for the `significant_gathering` audio cue. |
+| `highContrastCommitmentBadges` | `false` | `true` / `false` | Uses text-and-border high-contrast commitment badges without relying on color or texture overrides. |
 | `showBuildAreaSeconds` | `60` | `0` – `600` | Duration (seconds) the translucent build-zone wireframe stays highlighted after accepting/inspecting a `build_near_location` quest (`0` disables auto-show). |
+
+### `[client.gui]` — CINEMATIC Quest UI Theme & Presentation (`2.0.2+`)
+
+| Key | Default | Valid Range | Description |
+| :--- | :--- | :--- | :--- |
+| `guiStyle` | `CINEMATIC` | `CINEMATIC`, `CLASSIC` | Visual theme for MCA: Quests screens: `CINEMATIC` (medieval-fantasy dark umber, gold, and parchment matching MCA: Conversations) or `CLASSIC` (legacy vanilla grey chrome). |
+| `guiBackdropOpacity` | `35` | `0` – `100` | World backdrop dimming percentage behind `CINEMATIC` quest screens (`0` = transparent, `100` = nearly opaque). |
+| `guiMotionMode` | `FULL` | `FULL`, `REDUCED`, `OFF` | UI transition style for `CINEMATIC` screens (`FULL` smooth fade/settle, `REDUCED` short fade, `OFF` instant; auto-degrades when `questMarkerReducedMotion = true`). |
+| `guiShowKeyHints` | `true` | `true` / `false` | Shows the bottom keycap navigation hints strip on `CINEMATIC` quest screens. |
+| `guiScaleFactor` | `1.0` | `0.8` – `1.35` | Size multiplier for `CINEMATIC` quest screens relative to the adaptive layout baseline. |
+| `guiCinematicToasts` | `true` | `true` / `false` | Styles quest, project, tier, situation, and narrative toasts with the `CINEMATIC` dark-gold plate. |
+| `guiCinematicHud` | `true` | `true` / `false` | Styles the active quest tracker HUD, Action Lens, and Build Area banner with `CINEMATIC` plates and colors. |
+| `guiReturnToConversation` | `true` | `true` / `false` | Closing a villager's quest menu opened from MCA interaction or MCA: Conversations dialogue returns directly to that conversation. |
 
 ### `[client]` — Map Mod Waypoint Toggles & Map Atlases
 

@@ -181,6 +181,37 @@ public final class TownsteadEventSignals {
         }
     }
 
+    /** Per-building deduplicated signal coordinated with {@link TownsteadSituationDetector#scanBuildings}. */
+    public void buildingChange(
+            @Nullable ServerLevel level,
+            int villageId,
+            OptionalInt buildingId,
+            String family,
+            int tier,
+            Optional<List<dev.otectus.mcaquests.compat.TownsteadVillageBuilding>> snapshot,
+            OptionalInt signature) {
+        if (!wants.test(SituationSignalType.TOWNSTEAD_BUILDING)) {
+            return;
+        }
+        String villageKey = TownsteadSignalKeys.village(level, villageId);
+        if (state.observeBuildingEvent(villageKey, buildingId, family, tier, snapshot, signature)) {
+            fire(TriggerSignal.townsteadBuilding(level, villageId,
+                    dev.otectus.mcaquests.compat.TownsteadBuildings.normalise(family), tier));
+        }
+    }
+
+    /** Updates per-village building snapshot silently when a building is removed. */
+    public void buildingRemoved(
+            @Nullable ServerLevel level,
+            int villageId,
+            Optional<List<dev.otectus.mcaquests.compat.TownsteadVillageBuilding>> snapshot,
+            OptionalInt signature) {
+        if (!wants.test(SituationSignalType.TOWNSTEAD_BUILDING)) {
+            return;
+        }
+        state.seedBuildingSnapshot(TownsteadSignalKeys.village(level, villageId), snapshot, signature);
+    }
+
     /**
      * A building left a village's register (1.8.2). Never news by itself -- nothing asks to be told a
      * building went -- but the register's signature changed, and a scan that later saw the new signature

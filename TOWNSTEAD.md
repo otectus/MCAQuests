@@ -292,9 +292,13 @@ Both are read-only: MCA: Quests writes no politics, and a Townstead faction is n
 Kingdoms settlement or an MCA: Reputation community. When politics cannot be read — 0.7.x, or politics
 switched off in this world — both take their `missing` answer, `false` by default.
 
-`building_type` matches a **family**, so `dock` covers `dock_l1` through `dock_l3` and `minimum_level`
-picks the tier. On `townstead_spirit`, points and share are per-spirit when `spirit` names one and
-village-wide when it does not.
+`building_type` matches a **canonical family**, including documented aliases (`butcher` / `butcher_shop`),
+unless an explicit tier suffix is named (`dock_l1` matches tier 1 docks only, never upgrading to `dock_l2`).
+Condition composition is three-valued: when the giver's village or dimension census is unreadable,
+`townstead_building` and `townstead_spirit` evaluate to `UNKNOWN` rather than `false` — so `not` never turns
+an unreadable village or missing home into offer permission (matching `OfferFilters` acceptance validation,
+which rejects negative construction offers when no readable baseline can be taken). On `townstead_spirit`,
+points and share are per-spirit when `spirit` names one and village-wide when it does not.
 
 ### `townstead_profession_track` — is this trade actually going anywhere?
 
@@ -384,18 +388,39 @@ named and canonical; the reading is the player's stored progress in it; `xp_delt
 player's experience in it at acceptance; `require_acquired` additionally asks that the player has
 acquired the career. Needs `READ_CAREERS`.
 
-### `townstead_building_registered` — the accepted village (1.8.2)
+### `townstead_building_registered` — the accepted village (1.8.2+)
 
-The village is the giver's village frozen when the quest was accepted — a world and an id together —
-read whether or not the giver is loaded or the player is in another dimension. It used to be the
-giver's *current* home, read through a giver loaded in the player's own world, so an unloaded giver or a
-trip to the Nether stopped all progress and a giver who moved towns took the quest along. A quest
-accepted before MCA: Quests recorded villages (1.5.1) binds the giver's home the first time the giver is
-loaded in the acceptance world, logs it, and pauses with that reason until then. On Townstead 0.8 the
-buildings are Townstead's own view of the village, with the type it recognises them as. A copy accepted
-on 1.8.2 or later counts only **complete** buildings, the rule Townstead's spirit and the building
-project already use; a copy accepted earlier keeps counting every registered building, as it was
-accepted under.
+The village is the giver's village frozen when the quest was accepted — a world (`ResourceLocation`) and
+integer village ID together — read consistently across offers, acceptance, polling, project census, anchors,
+and HUD/journal guidance whether or not the giver is loaded or the player changes dimensions. Unreadable
+censuses remain distinct from genuinely empty villages (`0` buildings) and missing centers (never collapsed
+to `BlockPos.ZERO`); valid negative synthetic MCA building IDs (`-2147454765`, etc.) are preserved cleanly.
+
+`TownsteadEvaluation.evaluateVillageBuildings` distinguishes five building states (`COMPLETE`,
+`VERIFIED_LEGACY_SYNTHETIC`, `INCOMPLETE`, `UNKNOWN`, plus unreadable/empty village reports):
+
+- Fresh rule-2 copies (`require_new_or_upgraded: true`, schema v2 baseline `K_BASELINE_SCHEMA = 2`) freeze an
+  explicit baseline snapshot at acceptance in the bound village/dimension — including incomplete or undersized
+  entries, with an empty snapshot persisted immediately in a readable 0-building village — and reject
+  acceptance if no readable baseline can be captured. Later polls never silently re-snapshot a missing
+  baseline.
+- Pre-existing qualifying entries remain excluded until genuinely upgraded (`tier` raised); pre-existing
+  incomplete or undersized entries become eligible once finished or expanded to meet completeness and
+  size/tier requirements. Pre-2.0.2 registration-only copies (`K_RULE < 2`) remain backward compatible.
+- `LocationAnchor.TOWNSTEAD_BUILDING` ranks valid targets deterministically, separates arrival ("you are
+  here") from completion, labels upgrade/repair sites clearly, and reports specific blocker reasons (missing
+  registration, incomplete/unverified geometry, unchanged pre-existing building, insufficient tier or size,
+  wrong village when provable, or unreadable census) to dialogue, HUD hints, journal lines, and project
+  cards without flooding empty `"Nothing registered"` boilerplate.
+- Construction-order reconciliation: `build_near_location` objectives anchored to a `townstead_building` site
+  (for example `townstead_a_real_workshop` and `townstead_rooms_for_the_road`) buffer bounded post-acceptance
+  placements (`K_BUILD_PENDING`) while the target building is unbound and reconcile them once the site binds
+  in the contracted village, without crediting pre-existing blocks or blocks in other villages/dimensions.
+- Sibling village objectives (`townstead_spirit_progress`, `townstead_healthy_residents`,
+  `townstead_resident_wellbeing_project`, and `townstead_schedule_streak`) share the frozen village/dimension
+  scope, honour named-spirit target tiers (`target_tier` on `townstead_spirit_progress`), pause rather than
+  resetting a hold timer when the census is temporarily unreadable or the giver is unloaded, and clear held
+  streak keys only when `reset_on_miss` genuinely resets a streak.
 
 ### `townstead_work_completed` — work, counted in work (1.8.2)
 
@@ -736,7 +761,9 @@ existing world will not open a situation for every villager in it.
 **On Townstead 0.8, `townstead_collapse`, `townstead_profession_tier`, `townstead_spirit` and
 `townstead_building` are event-fed**: Townstead's own event reports the transition the moment it
 happens instead of waiting for the next poll, deduplicated against the same baseline a scan would
-use. `townstead_need` stays scan-driven by design on every version: Townstead's `api.v1` does post a
+use (using order-independent per-village building snapshots that preserve negative synthetic IDs,
+detect in-place upgrades on existing IDs, match canonical aliases/tiers cleanly, and ignore restarts,
+reloads, reorders, and removals). `townstead_need` stays scan-driven by design on every version: Townstead's `api.v1` does post a
 `VillagerCrisisEvent` and a `VillageNeedsBandChangedEvent`, but neither carries this trigger's
 configured-threshold, hysteresis-gated, village-fraction crisis semantics, so nothing here consumes
 them. The scans themselves keep running throughout — as the only mechanism for `townstead_need`, and
@@ -906,13 +933,72 @@ that declared the capability that needed it suspend.
 
 ## Commands
 
-All at permission level 2, all read-only.
+All at permission level 2 (read-only except `/mcaquests repair`).
 
-| Command | What it tells you |
+| Command | What it tells you / does |
 |---|---|
 | `/mcaquests compat townstead status` | Townstead's detected version and variant (`api-v1-r<revision>` on the typed path, the MCA root it was built against on the reflective path), which path is bound ("Bound through: …"), how many of the capabilities this path can offer bound, which did not, which this Townstead does not offer at all, any `api.v1` member that is absent or drifted, the world's switched-off systems and needs (1.8.2), and the feature toggles. With `debugBindingLogs` on it also reports the performance counters |
 | `/mcaquests compat townstead probe` | Checks each capability by **actually using it** against a nearby villager — "bound" and "returns something" are not the same thing. Read-only throughout: the work and conversation events and Chronicle recording can only be shown bound, because proving them would write to the world, and the work, stock and politics reads need a villager with a home village and say so when there is none |
 | `/mcaquests compat townstead snapshot` | The nearby villager's state, printed as quest-author paths you can paste into a condition |
+| `/mcaquests compat townstead buildings [villageId]` | Lists the unified building evaluation for the specified village (or nearest village to a player), including bridge/version, ID, raw type, canonical family, tier, size, raw MCA completeness, resolved completeness status (`COMPLETE`, `VERIFIED_LEGACY_SYNTHETIC`, `INCOMPLETE`, `UNKNOWN`), evidence source, and verification/rejection reason |
+| `/mcaquests debug active` | Includes bound village ID + dimension, Townstead bridge, baseline presence/schema/rule, candidate building ID/type/tier/size/raw completeness, evidence/rejection reason, and last poll result for building objectives (bounded, on-demand) |
+| `/mcaquests repair <player> <copy> accept-building <objectiveIndex> <buildingId> [confirm [reason]]` | Narrowly scoped operator recovery when legacy save data cannot distinguish an eligible building from a lost baseline: previews changes, issues a short-lived confirm token, checks stale-state/building movement on confirm, writes an audit entry on `ActiveQuest`, never auto-completes or pays rewards, and never affects other players |
+
+---
+
+## Legacy 0.7.x synthetic buildings, recovery & upstream incompatibilities
+
+### Read-only legacy 0.7.x synthetic building verifier (`LegacySyntheticBuildingVerifier`)
+
+In Townstead `0.7.6` (`EnclosureBuildingSync` / `DockBuildingSync`), synthetic enclosures and docks write at
+most eight positions per block ID to MCA's `blocks2` NBT tag as compound `{x, y, z}` entries. On NeoForge
+MCA builds using `BlockPos.CODEC` list encoding (observed in **MCA `7.7.36-beta.3+`** and **`7.8.x`**,
+verified against real 1.21.1 `BlockPos.CODEC`), those compound entries decode as zero blocks, causing MCA's
+`Building.isComplete()` to return `false` (`decodedBlocks=0` vs the stock pen minimum of `6`). Single-material
+docks at tiers `2` and `3` (`dock_l2` requires `24`, `dock_l3` requires `48`) can also be undercounted by the
+8-per-block-ID cap even when compounds decode cleanly.
+
+When MCA reports `complete=false` (with `0` decoded blocks) or a synthetic building hits the 8-per-ID cap on
+Townstead `0.7.x`, MCA: Quests consults a narrow, read-only verifier without modifying Townstead or MCA state
+or registries:
+
+- Reads `TownsteadVillageSavedData.getRecord(level, villageId).buildings()` only for a building already
+  registered in the contracted world and village matching geometry and family (`enclosure` / `dock`).
+- Checks Townstead suppression (`EnclosureSuppression` / `DockSuppression`), loads **no chunks**, uses a
+  bounded 2D horizontal loaded-chunk closure precheck before invoking `EnclosureScanner.scan` when chunks at
+  the full 48-block scan radius are unloaded, rejects broken/open enclosures, mismatched bounds, and stale dock
+  tiers via `DockScanner.scanForReport`, and caches per-key outcomes for `20` ticks (`MAX_CACHE_ENTRIES = 256`).
+- Surfaces verified results transparently as `VERIFIED_LEGACY_SYNTHETIC` (`MCA_LEGACY_SYNTHETIC_VERIFIED`).
+
+### Recovering an existing stuck `0/1` quest copy
+
+1. Update MCA: Quests and confirm the building status with `/mcaquests compat townstead buildings <villageId>`
+   and `/mcaquests debug active`. If the building now evaluates as `COMPLETE` or `VERIFIED_LEGACY_SYNTHETIC`
+   and is eligible under the copy's baseline, the next eligible server poll (`0/1 → 1/1`) advances it
+   automatically without reacceptance, relogging, or rebuilding.
+2. Only if an older copy still shows `PRE_EXISTING` (for example, an incomplete/compound building captured in
+   an old pre-2.0.2 baseline before proof existed) and cannot be distinguished automatically, an operator with
+   permission level 2 may run:
+   - `/mcaquests repair <player> <quest_or_prefix> accept-building 0 <buildingId>` to preview and obtain the
+     confirmation token;
+   - `/mcaquests repair <player> <quest_or_prefix> accept-building 0 <buildingId> confirm <reason>` to accept
+     that exact verified building into the copy without auto-completing or granting rewards early.
+
+### Upstream incompatibilities Quests cannot fix directly
+
+- **Townstead `0.7.6` vs MCA `7.7.36-beta.3+` compound `blocks2` encoding & Townstead `0.7.6` spirit/work:**
+  Because MCA: Quests never mutates MCA or Townstead saves, Townstead `0.7.6` buildings stored with compound
+  `blocks2` on MCA `7.7.36-beta.3+` still appear as `rawComplete=false` inside Townstead's own `0.7.6`
+  building/spirit/work checks (which rely on MCA's `Building.isComplete()`). MCA: Quests verifies eligibility
+  read-only for quest/project/anchor evaluation; updating to Townstead `0.8.x` (version-specific `McaBuildingNbt`)
+  or a matching MCA release resolves Townstead's own spirit aggregation upstream.
+- **Townstead `0.7.6` single-material dock cap:** On `0.7.6`, a pure-slab `dock_l2`/`dock_l3` stores at most
+  `8` entries per block ID in MCA `blocks2`, below MCA's block-count thresholds unless scanned live.
+- **Townstead `0.7.6` + MCA `7.8.4` (`1.21.1`):** Observed crashing during server startup in NeoForge mod init
+  (`MixinTransformerError` inside MCA `EntityAttributeCreationEvent`).
+- **MCA `1.21.1-SNAPSHOT` vs release range `[7.7,8)` (`1.21.1`):** Snapshot-versioned MCA builds report version
+  `1.21.1-SNAPSHOT`, which NeoForge rejects against MCA: Quests' `[7.7,8)` dependency range; paired release/beta
+  MCA builds (`7.8.0-beta.1+1.21.1`, verified with `townstead-0.8.1+1.21.1`) load normally.
 
 ---
 
