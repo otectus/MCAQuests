@@ -1206,27 +1206,17 @@ public final class McaCompat {
 
     /** The villager's assigned home/bed position (MCA residency). Safe default: {@code empty}. */
     public static Optional<BlockPos> getHomePos(Entity villager) {
-        try {
-            GlobalPos home = McaHandles.homePos(villager);
-            return home == null ? Optional.empty() : Optional.of(home.pos());
-        } catch (Throwable t) {
-            McaQuests.LOGGER.debug("MCA getHomePos failed; defaulting empty", t);
-            return Optional.empty();
-        }
+        return localSite(villager, false);
     }
 
-    /** The villager's workstation/job-site position (MCA residency). Safe default: {@code empty}. */
     public static Optional<BlockPos> getWorkstationPos(Entity villager) {
-        try {
-            BlockPos pos = McaHandles.workplace(villager);
-            // MCA returns BlockPos.ZERO (and occasionally null) when no workplace is assigned.
-            if (pos != null && !pos.equals(BlockPos.ZERO)) {
-                return Optional.of(pos);
-            }
-        } catch (Throwable t) {
-            McaQuests.LOGGER.debug("MCA getWorkstationPos failed; defaulting empty", t);
-        }
-        return Optional.empty();
+        return localSite(villager, true);
+    }
+
+    private static Optional<BlockPos> localSite(Entity villager, boolean work) {
+        return dev.otectus.mcaquests.quest.target.ResidentSite.read(villager, work).destination()
+                .filter(site -> site.dimension().equals(villager.level().dimension().location()))
+                .map(dev.otectus.mcaquests.quest.target.FrozenLocation::pos);
     }
 
     /**

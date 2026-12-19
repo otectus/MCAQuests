@@ -219,7 +219,9 @@ public final class OfferFilters {
         // Never offer a quest that is already done. An escort whose villager is standing at the
         // destination, or a reach_location the player is already inside, would otherwise be accepted and
         // handed straight back for the full reward.
-        for (QuestObjective objective : def.objectives()) {
+        for (int index : dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialObjectiveIndices(def)) {
+            if (JourneyActivation.waiting(def, null, index)) continue;
+            QuestObjective objective = def.objectives().get(index);
             if (objective.isTriviallySatisfied(context)) {
                 return Result.fail("ALREADY_SATISFIED (" + objective.type().id().getPath() + ")");
             }
@@ -232,7 +234,8 @@ public final class OfferFilters {
 
     /** Whether {@code def} is an escort, and so subject to the distance-from-a-village gate. */
     static boolean requiresVillageClearance(QuestDefinition def) {
-        return def.objectives().stream().anyMatch(objective -> objective instanceof EscortEntityObjective);
+        return !def.offerShaping().localRoute() && dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                .initialObjectiveIndices(def).stream().anyMatch(i -> def.objectives().get(i) instanceof EscortEntityObjective);
     }
 
     /**
@@ -243,7 +246,9 @@ public final class OfferFilters {
      * that no longer resolves is how a quest ends up sitting in the log forever at 0/1.
      */
     public static Optional<String> unofferableReason(QuestContext context, QuestDefinition def) {
-        for (QuestObjective objective : def.objectives()) {
+        for (int index : dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialObjectiveIndices(def)) {
+            if (JourneyActivation.waiting(def, null, index)) continue;
+            QuestObjective objective = def.objectives().get(index);
             Optional<Component> reason = objective.unofferableReason(context);
             if (reason.isPresent()) {
                 return Optional.of(reason.get().getString());
@@ -254,7 +259,9 @@ public final class OfferFilters {
 
     /** As {@link #unofferableReason(QuestContext, QuestDefinition)}, as the {@link Component} to show. */
     public static Optional<Component> unofferableComponent(QuestContext context, QuestDefinition def) {
-        for (QuestObjective objective : def.objectives()) {
+        for (int index : dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialObjectiveIndices(def)) {
+            if (JourneyActivation.waiting(def, null, index)) continue;
+            QuestObjective objective = def.objectives().get(index);
             Optional<Component> reason = objective.unofferableReason(context);
             if (reason.isPresent()) {
                 return reason;

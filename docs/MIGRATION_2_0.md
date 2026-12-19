@@ -1,9 +1,17 @@
-# MCA: Quests 2.0.0 Save & Datapack Migration Guide
+# MCA: Quests 2.0.3 Save & Datapack Migration Guide
 
-**Applies to:** Upgrading existing `1.9.x` (`1.20.1` Forge or `1.21.1` NeoForge, protocol `"21"`) worlds and custom datapacks to **MCA: Quests `2.0.2`** (protocol `"23"`).
+**Applies to:** Upgrading existing `1.9.x` (`1.20.1` Forge or `1.21.1` NeoForge, protocol `"21"`) worlds and custom datapacks to **MCA: Quests `2.0.3`** (protocol `"24"`).
 
 > [!WARNING]
-> Always take a full backup of `<world>/` before upgrading an active modded server across a major version. Clients and servers must match on protocol `"23"`.
+> Always take a full backup of `<world>/` before upgrading an active modded server across a major version. Clients and servers must match on protocol `"24"`.
+
+## From 2.0.2
+
+Back up the world and replace all Quests jars together. Protocol 23 clients lack the objective icon and original index fields. No config reset, quest abandonment or routine rebase is needed.
+
+New journeys save the departure position and dimension. Old armed journeys stay armed. If departure is uncertain, step outside the arrival radius and return to the assigned site. A finished visit stays complete. Existing shift time, deposits and deadlines stay with the active copy. The first scheduled-work reading after load establishes a baseline.
+
+Use `/mcaquests debug active <player> <instance>` to check a live assignment. Restore a missing job site through normal gameplay. Quests reads the resident's assignment again automatically. Custom objective edits remain subject to the usual drift checks.
 
 ---
 
@@ -56,6 +64,6 @@ MCA: Quests `2.0.0` ensures removing optional companion mods never corrupts worl
 
 ---
 
-## 4. Network Protocol Change (`"21"` -> `"23"`)
+## 4. Network Protocol Change (`"21"` -> `"24"`)
 
-`QuestNetwork.PROTOCOL_VERSION` bumped from `"21"` (`1.9.x`) to `"23"` (`2.0.2`) across all `40` network packets/payloads (adding `33..39`: `S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`, `S2COpenNoticeBoardPacket`, `S2CReturnSummaryPacket`). World save files remain unaffected, but connecting clients and dedicated servers must both run `2.0.2`.
+`QuestNetwork.PROTOCOL_VERSION` bumped from `"21"` (`1.9.x`) to `"23"` (`2.0.2`) across all `40` network packets/payloads (adding `33..39`: `S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`, `S2COpenNoticeBoardPacket`, `S2CReturnSummaryPacket`). Version `2.0.3` adds the objective semantic and definition index to the existing card payload. Use protocol `"24"` on both ends.

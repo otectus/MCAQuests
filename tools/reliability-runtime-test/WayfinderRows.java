@@ -287,6 +287,11 @@ final class WayfinderRows {
                         || task.location() == LocationState.APPROXIMATE);
                 default -> task != null && task.location() == LocationState.UNSUPPORTED;
             };
+            // The test dimension is absent from the registry. The availability gate precedes routing.
+            if (path.equals("rt_wf_nowhere")) {
+                ok = said && task.execution() == ExecutionStatus.UNAVAILABLE && task.target().isEmpty()
+                        && task.detail().isPresent() && task.location() == LocationState.NONE;
+            }
             pass &= ok;
             cases.add(path + ": " + describe(task) + (ok ? "" : " WRONG"));
             data.remove(copy);

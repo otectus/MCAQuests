@@ -956,6 +956,7 @@ public final class QuestManager {
             resolver = new PlaceholderResolver(frozen, mcaName);
         }
 
+        if (accepted != def && !OfferFilters.passes(acceptPass, accepted)) return false;
         if (!CapitalsQuestRequirements.allowsOffer(accepted)) {
             return false;
         }
@@ -1020,37 +1021,53 @@ public final class QuestManager {
                 player.level().dimension().location(),
                 startTime, OptionalLong.of(startDayTime), villageId,
                 accepted.objectives().size(), frozen, situationLink);
-        if (player.getServer() != null && accepted.narrativeMetaOrNone().allowEmergentOpportunity()) {
-            dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
-                    .claimForVillagerOffer(player.getServer(), player, villager, accepted.id())
-                    .ifPresent(oppId -> {
-                        active.setOpportunityId(oppId);
-                        dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
-                                .bindActiveQuestInstance(player.getServer(), oppId, active.instance());
-                    });
-        }
         dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialize(active, accepted, now);
+        bindVillagerTargets(player, villager, accepted, active);
+        // Validate the exact resolved copy and its locked targets before any external callback.
+        if (!JourneyActivation.bindRequiredSites(player, active, accepted)
+                || !KingdomQuestLifecycle.bindAtAccept(accepted, active, player, villager)) {
+            if (McaQuestsConfig.COMMON.questChatMessages.get()) {
+                player.sendSystemMessage(Component.translatable("mcaquests.message.offer_gone", accepted.title(resolver)));
+            }
+            return false;
+        }
+        UUID reservedOpportunity = null;
+        if (player.getServer() != null && accepted.narrativeMetaOrNone().allowEmergentOpportunity()) {
+            var reservation = dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                    .reserveForVillagerOffer(player.getServer(), player, villager, accepted.id());
+            if (reservation.matched() && !reservation.accepted()) {
+                return false;
+            }
+            reservedOpportunity = reservation.opportunityId();
+            active.setOpportunityId(reservedOpportunity);
+        }
         if (institutionalBinding != null) {
             Optional<UUID> instance = active.bindInstitutional(institutionalBinding, accepted);
             if (instance.isEmpty() || !InstitutionalCommissionBridge.accepted(
                     player, villager, questId, institutionalBinding, instance.get())) {
                 player.sendSystemMessage(Component.translatable("mcaquests.commission.accept_failed"));
+                if (reservedOpportunity != null && player.getServer() != null) {
+                    dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                            .rollbackVillagerOfferReservation(player.getServer(), reservedOpportunity,
+                                    player.getUUID(), active.instance());
+                }
                 return false;
             }
         }
         // What this copy was accepted against, so a later datapack edit cannot reinterpret its progress.
         QuestDrift.capture(active, accepted);
-        if (!KingdomQuestLifecycle.bindAtAccept(accepted, active, player, villager)) {
-            if (McaQuestsConfig.COMMON.questChatMessages.get()) {
-                player.sendSystemMessage(Component.translatable("mcaquests.message.offer_gone",
-                        accepted.title(resolver)));
-            }
-            return false;
-        }
         active.addSituationSuspendedTicks(situationPausedTicks);
         freezeRandomizedRewards(player, accepted, active);
-        bindVillagerTargets(player, villager, accepted, active);
         bindDestinations(player, villager, accepted, active);
+        if (reservedOpportunity != null && player.getServer() != null
+                && !dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                        .commitVillagerOfferReservation(player.getServer(), reservedOpportunity,
+                                player.getUUID(), active.instance())) {
+            dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
+                    .rollbackVillagerOfferReservation(player.getServer(), reservedOpportunity,
+                            player.getUUID(), active.instance());
+            return false;
+        }
         data.add(active);
         dev.otectus.mcaquests.quest.guide.GuideProgressEvaluator.evaluateRetroactive(player, active);
         // 1.9.0: acceptance no longer pins a quest. A focus on another task is kept and guidance off
@@ -1072,13 +1089,18 @@ public final class QuestManager {
             player.sendSystemMessage(Component.translatable("mcaquests.commission.unverified_save"));
             return false;
         }
+        dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.activateInitialNode(
+                player, active, accepted, now);
         if (situationLink != null && player.getServer() != null) {
             SituationSavedData.get(player.getServer()).recordParticipant(situationLink, player.getUUID());
             SituationManager.refreshParticipantRequirements(player, situationLink, data.active());
         }
         NeoForge.EVENT_BUS.post(new QuestAcceptedEvent(player, villager, accepted));
         TownsteadLifecycle.dispatch(player, active, villager, TownsteadLifecycle.Phase.ACCEPTED);
-        McaCompat.setQuestGiverFollow(player, villager, McaQuestsConfig.COMMON.followGiverAfterAccept.get());
+        if (McaQuestsConfig.COMMON.followGiverAfterAccept.get()
+                && accepted.objectives().stream().noneMatch(EscortEntityObjective.class::isInstance)) {
+            McaCompat.setQuestGiverFollow(player, villager, true);
+        }
         if (McaQuestsConfig.COMMON.questChatMessages.get()) {
             Component systemFallback = Component.translatable("mcaquests.message.quest_accepted", accepted.title(resolver));
             Component acceptLine = accepted.dialogueOr(QuestDefinition.ACCEPT, systemFallback, resolver);
@@ -1276,6 +1298,10 @@ public final class QuestManager {
         List<QuestObjective> objectives = def.objectives();
         for (int i = 0; i < objectives.size(); i++) {
             QuestObjective objective = objectives.get(i);
+            if (JourneyActivation.waiting(def, active, i)
+                    || (active.graphState() != null && !dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                            .activeObjectiveIndices(def, active).contains(i))) continue;
+            if (active.graphState() == null) JourneyActivation.start(player, active, def, i);
             for (dev.otectus.mcaquests.quest.target.LocationAnchor anchor : acceptedAnchors(objective)) {
                 try {
                     anchor.bindAtAccept(player, active, villager, level);
@@ -2727,8 +2753,7 @@ public final class QuestManager {
             }
             if (escortee instanceof LivingEntity target) {
                 McaCompat.releaseVillagerHold(target);
-                McaCompat.stopVillagerLeading(target);
-                McaCompat.setQuestGiverFollow(player, target, false);
+
             } else {
                 EscortHoldRegistry.enqueueRelease(held, player.getUUID());
             }
@@ -2746,15 +2771,16 @@ public final class QuestManager {
         if (!(player.level() instanceof ServerLevel level)) {
             return;
         }
+        dev.otectus.mcaquests.quest.escort.EscortMovement.releaseForPlayer(player, active);
         java.util.Set<UUID> stillBound = boundEscortHolds(data);
         for (int i = 0; i < def.objectives().size(); i++) {
             if (def.objectives().get(i) instanceof EscortEntityObjective escort) {
                 resolveEscortee(escort, active.progress(i), player, active, level).ifPresent(target -> {
-                    if (!stillBound.contains(target.getUUID())) {
+                    if (!stillBound.contains(target.getUUID()) && EscortHoldRegistry.leaseOf(target.getUUID())
+                            .map(lease -> lease.owner().equals(player.getUUID())).orElse(false)) {
                         McaCompat.releaseVillagerHold(target);   // un-freeze a still-waiting (Phase A) escortee
                     }
-                    McaCompat.stopVillagerLeading(target);
-                    McaCompat.setQuestGiverFollow(player, target, false);
+
                 });
             }
         }
@@ -2817,7 +2843,7 @@ public final class QuestManager {
         ServerLevel level = (ServerLevel) player.level();
         List<QuestObjective> objectives = def.objectives();
         Set<Integer> activeIndices = dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
-                .activeObjectiveIndices(def, active);
+                .completionObjectiveIndices(player, def, active);
         InventoryTransfer.Plan items = null;
         for (int i : activeIndices) {
             if (i < 0 || i >= objectives.size()) {
@@ -2935,7 +2961,9 @@ public final class QuestManager {
                                                       ActiveQuest active) {
         Map<net.minecraft.world.item.Item, Integer> needed = new java.util.LinkedHashMap<>();
         List<QuestObjective> objectives = def.objectives();
-        for (int i = 0; i < objectives.size(); i++) {
+        for (int i : dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                .visibleObjectiveIndices(player, def, active)) {
+            if (JourneyActivation.waiting(def, active, i)) continue;
             if (objectives.get(i) instanceof ItemDeliveryObjective delivery
                     && (delivery.consume() || delivery.destination().isTransfer())) {
                 int owed = delivery.outstandingUnits(active.progress(i));
@@ -2970,7 +2998,9 @@ public final class QuestManager {
         }
         ServerLevel level = (ServerLevel) player.level();
         List<QuestObjective> objectives = def.objectives();
-        for (int i = 0; i < objectives.size(); i++) {
+        for (int i : dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                .visibleObjectiveIndices(player, def, active)) {
+            if (JourneyActivation.waiting(def, active, i)) continue;
             Optional<Component> reason = objectives.get(i)
                     .unavailableReason(player, active, active.progress(i), level);
             if (reason.isPresent()) {
@@ -2993,7 +3023,9 @@ public final class QuestManager {
             return false;
         }
         List<QuestObjective> objectives = def.objectives();
-        for (int i = 0; i < objectives.size(); i++) {
+        for (int i : dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                .visibleObjectiveIndices(player, def, active)) {
+            if (JourneyActivation.waiting(def, active, i)) continue;
             if (objectives.get(i) instanceof VillagerTargeted targeted
                     && active.progress(i).targetUuid() != null
                     && ObjectiveSupport.boundTargetLost(targeted.targetSelector(), active,
@@ -3374,12 +3406,17 @@ public final class QuestManager {
         dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.INSTANCE
                 .bindActiveQuestInstance(server, opportunityId, active.instance());
         dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialize(active, def, now);
+        if (active.graphState() == null) {
+            for (int i = 0; i < def.objectives().size(); i++) JourneyActivation.start(player, active, def, i);
+        }
         QuestDrift.capture(active, def);
         freezeRandomizedRewards(player, def, active);
         if (oppLevel != null) {
             freezeTownsteadBaselines(player, def, active, oppLevel);
         }
         data.add(active);
+        dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.activateInitialNode(
+                player, active, def, now);
         dev.otectus.mcaquests.quest.guide.GuideProgressEvaluator.evaluateRetroactive(player, active);
         syncLog(player);
         return true;
@@ -3614,7 +3651,14 @@ public final class QuestManager {
         capitals.ifPresent(reason -> lines.add(new CardObjective(reason, 0, 0,
                 CardObjective.State.UNAVAILABLE, ItemStack.EMPTY)));
         List<QuestObjective> objectives = def.objectives();
+        Set<Integer> visibleIndices = active == null
+                ? dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.initialObjectiveIndices(def)
+                : dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                        .visibleObjectiveIndices(player, def, active);
         for (int i = 0; i < objectives.size(); i++) {
+            if (!visibleIndices.contains(i) || JourneyActivation.waiting(def, active, i)) {
+                continue;
+            }
             QuestObjective objective = objectives.get(i);
             // Pass the objective's own progress so a villager-targeted line names the villager the quest
             // actually bound, not whichever relative happens to be loaded when the log is rebuilt.
@@ -3623,7 +3667,7 @@ public final class QuestManager {
                     : objective.describe();
             ItemStack icon = objective.icon();
             if (active == null) {
-                lines.add(CardObjective.offered(line, objective.required(), icon));
+                lines.add(CardObjective.offered(line, objective.required(), icon).withSemantic(semantic(objective), i));
                 continue;
             }
             if (capitals.isPresent()) {
@@ -3638,7 +3682,9 @@ public final class QuestManager {
                 // than as "this is on hold", and the number would be a frozen baseline anyway.
                 lines.add(new CardObjective(
                         Component.empty().append(line).append(Component.literal("  ")).append(unavailable.get()),
-                        0, objective.required(), lostState(objective, active, i, player), icon));
+                        0, objective.required(), lostState(objective, active, i, player), icon)
+                        .withSemantic(objective instanceof dev.otectus.mcaquests.quest.objective.ReachLocationObjective r
+                                && r.location().residentSite() ? "missing_assignment" : semantic(objective), i));
                 continue;
             }
             boolean done = objective.isSatisfied(player, active.progress(i));
@@ -3649,11 +3695,22 @@ public final class QuestManager {
             CardObjective.State state = done ? CardObjective.State.DONE : CardObjective.State.PENDING;
             CardObjective delivery = deliveryLine(player, def, active, objective, i, line, icon,
                     state, villager).orElse(null);
-            lines.add(delivery != null ? delivery
+            lines.add((delivery != null ? delivery
                     : new CardObjective(line, objective.current(player, active.progress(i)),
-                            objective.required(), state, icon));
+                            objective.required(), state, icon)).withSemantic(semantic(objective), i));
         }
         return lines;
+    }
+
+    private static String semantic(QuestObjective objective) {
+        if (objective instanceof dev.otectus.mcaquests.quest.objective.EscortEntityObjective escort)
+            return escort.lead() ? "lead" : "follow";
+        if (objective instanceof dev.otectus.mcaquests.quest.objective.ReachLocationObjective reach
+                && reach.location().type() == dev.otectus.mcaquests.quest.target.LocationAnchor.Type.WORKSTATION)
+            return "workplace";
+        if (objective instanceof dev.otectus.mcaquests.quest.objective.TownsteadStateObjective hold
+                && hold.scheduledWork()) return "shift";
+        return objective.type().id().getPath();
     }
 
     /**
@@ -3679,24 +3736,16 @@ public final class QuestManager {
             return Optional.empty();
         }
         LivingEntity here = villager instanceof LivingEntity living ? living : null;
-        if (here == null) {
-            // A log entry, not a conversation. The numbers travel — a log that said 0/2 for a delivery
-            // half handed over would be its own misreport — but nothing resolves a recipient or a
-            // destination for a screen that offers no action: this runs on every log sync.
-            int delivered = DeliveryLedger.units(objective, active.progress(index));
-            int carried = InventoryTransfer.countIn(player.getInventory(),
-                    InventoryTransfer.defaultSourceSlots(player.getInventory()), obligation.matcher());
-            CardObjective.Delivery logCapability = CardObjective.Delivery.NONE;
-            if (state == CardObjective.State.DONE) {
-                logCapability = obligation.proofOnly() ? CardObjective.Delivery.SHOWN
-                        : CardObjective.Delivery.SETTLED;
-            }
-            return Optional.of(new CardObjective(line, objective.current(player, active.progress(index)),
-                    objective.required(), state, icon, delivered, carried, logCapability,
-                    false, Component.empty()));
-        }
         DeliveryView view = DeliveryService.view(player, level, active, def, obligation, here);
-        boolean satisfied = state == CardObjective.State.DONE || view.satisfied();
+        boolean satisfied = view.satisfied();
+        state = satisfied ? CardObjective.State.DONE : CardObjective.State.PENDING;
+        if (view.inventoryProof()) {
+            return Optional.of(new CardObjective(line, Math.min(view.required(), view.available()),
+                    view.required(), state, icon));
+        }
+        if (!satisfied && !view.proofOnly() && view.available() >= view.remaining()) {
+            line = line.copy().append("  ").append(Component.translatable("mcaquests.delivery.ready"));
+        }
         CardObjective.Delivery capability;
         Component reason = Component.empty();
         if (satisfied) {
@@ -3710,9 +3759,9 @@ public final class QuestManager {
         } else {
             capability = view.proofOnly() ? CardObjective.Delivery.SHOW_BLOCKED
                     : CardObjective.Delivery.DELIVER_BLOCKED;
-            reason = deliveryReason(view);
+            if (here != null) reason = deliveryReason(view);
         }
-        return Optional.of(new CardObjective(line, objective.current(player, active.progress(index)),
+        return Optional.of(new CardObjective(line, view.delivered(),
                 objective.required(), state, icon, view.delivered(), view.available(), capability,
                 view.giftCapable() && !satisfied, reason));
     }

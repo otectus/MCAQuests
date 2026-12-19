@@ -167,6 +167,10 @@ public final class GuidancePlanner {
         Component title = def.title(active.textResolver(mcaName));
         List<QuestObjective> objectives = def.objectives();
         int count = objectives.size();
+        java.util.Set<Integer> visibleIndices = new java.util.LinkedHashSet<>(
+                dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                        .visibleObjectiveIndices(player, def, active));
+        visibleIndices.removeIf(i -> dev.otectus.mcaquests.quest.JourneyActivation.waiting(def, active, i));
         ObjectiveGuide[] guides = new ObjectiveGuide[count];
         // Every objective is read once per pass, here; the guides below are built from these readings
         // rather than from a second look at the same inventory and the same world.
@@ -175,6 +179,10 @@ public final class GuidancePlanner {
         boolean[] unavailable = new boolean[count];
         int[] currents = new int[count];
         for (int i = 0; i < count; i++) {
+            if (!visibleIndices.contains(i)) {
+                satisfied[i] = true;
+                continue;
+            }
             readings[i] = ObjectiveGuides.Reading.of(context(player, level, active, def, i, detail));
             satisfied[i] = readings[i].satisfied();
             currents[i] = readings[i].current();
@@ -189,6 +197,7 @@ public final class GuidancePlanner {
             List<ObjectiveGuide> listed = new ArrayList<>();
             if (detail) {
                 for (int i = 0; i < count; i++) {
+                    if (!visibleIndices.contains(i)) continue;
                     ObjectiveGuide built = build(player, level, active, def, i, true, readings[i]);
                     listed.add(built.complete() ? built : built.toBuilder().noTarget()
                             .execution(ExecutionStatus.PAUSED).build());
@@ -200,11 +209,11 @@ public final class GuidancePlanner {
             return new Plan(task, listed, Optional.empty(), currents, notes, active, def);
         }
 
-        List<Integer> order = order(def);
+        List<Integer> order = order(def).stream().filter(visibleIndices::contains).toList();
         boolean authoredOrder = !def.guidanceMeta().navigationOrder().isEmpty();
         int chosen = -1;
         int selected = indexOfKey(def, selectedKey);
-        if (selected >= 0 && !satisfied[selected]) {
+        if (selected >= 0 && visibleIndices.contains(selected) && !satisfied[selected]) {
             chosen = selected; // the player's own choice, kept even when it has nowhere to point
         }
         if (chosen < 0) {
@@ -240,7 +249,7 @@ public final class GuidancePlanner {
         }
         if (detail) {
             for (int i = 0; i < count; i++) {
-                if (guides[i] == null) {
+                if (visibleIndices.contains(i) && guides[i] == null) {
                     guides[i] = build(player, level, active, def, i, true, readings[i]);
                 }
             }

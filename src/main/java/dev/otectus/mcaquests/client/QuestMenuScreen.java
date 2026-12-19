@@ -28,7 +28,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.Entity;
@@ -325,7 +324,8 @@ public class QuestMenuScreen extends McaQuestsScreen {
                 CinematicButton btn = CinematicButton.create(c.card().title(),
                                 b -> sendDeliver(c.card(), c.objectiveIndex(), false))
                         .variant(CinematicButton.Variant.PRIMARY_CYAN)
-                        .icon(CinematicTextures.Icon.CHECK)
+                        .icon(c.objective().delivery().proof()
+                                ? CinematicTextures.Icon.OBJ_SHOWN : CinematicTextures.Icon.OBJ_HELD)
                         .bounds(x, view.screenY(rowY), each, 20)
                         .tooltip(Component.translatable("mcaquests.tooltip.delivery_choose",
                                 c.objective().deliverableNow(),
@@ -691,11 +691,11 @@ public class QuestMenuScreen extends McaQuestsScreen {
 
     private int layoutCinematicSheet(QuestCard card, int startY, int width, boolean placeWidgets) {
         int y = startY + 6;
-        int titleColW = Math.max(40, width - 34 - (difficultyPips(card.difficulty()) != null ? 20 : 0));
+        int titleColW = cinematicTitleWidth(card, width);
         int titleH = CardText.height(this.font, card.title(), titleColW);
         y += Math.max(20, titleH) + 3;
         if (hasChainLabel(card)) {
-            y += 12;
+            y += cinematicChainHeight(card, width);
         }
         y += 8; // gold divider
         if (!card.dialogue().getString().isEmpty()
@@ -741,7 +741,7 @@ public class QuestMenuScreen extends McaQuestsScreen {
                 y += rows * SLOT_PITCH + 2;
             }
             if (!card.rewards().isEmpty()) {
-                y += CardText.height(this.font, joinRewards(card.rewards()), Math.max(40, width - 18)) + 4;
+                y += rewardRows(null, card, 0, 0, width, true, 1.0F);
             }
         }
         return y - startY;
@@ -764,7 +764,7 @@ public class QuestMenuScreen extends McaQuestsScreen {
         CinematicButton btn = CinematicButton.create(label, b -> sendDeliver(card, objectiveIndex, false))
                 .variant(objective.delivery().actionable() && units > 0
                         ? CinematicButton.Variant.PRIMARY_CYAN : CinematicButton.Variant.SECONDARY_BRONZE)
-                .icon(CinematicTextures.Icon.CHECK)
+                .icon(proof ? CinematicTextures.Icon.OBJ_SHOWN : CinematicTextures.Icon.OBJ_HELD)
                 .active(objective.delivery().actionable() && units > 0)
                 .tooltip(tooltip)
                 .bounds(btnX, view.screenY(contentY - 1), btnW, 18)
@@ -776,19 +776,20 @@ public class QuestMenuScreen extends McaQuestsScreen {
         int height = CARD_PAD * 2;
         height += CardText.height(this.font, card.title(), titleWidth(card)) + 2;
         if (hasChainLabel(card)) {
-            height += 10;
+            height += CardText.height(this.font, card.chainLabel(), Math.max(1, wrapWidth() - 18)) + 1;
         }
         height += dialogueLineCount(card) * 10;
         for (CardObjective objective : card.objectives()) {
             height += CardText.heightBulleted(this.font, BULLET, objectiveText(objective), wrapWidth());
             height += showsBar(objective) ? Panel.barHeight() + 2 : 0;
             height += objective.delivery().isDelivery()
-                    ? CardText.height(this.font, deliveryLine(objective), deliveryWidth()) : 0;
+                    ? CardText.height(this.font, deliveryLine(objective), Math.max(1, deliveryWidth() - 14)) : 0;
         }
         height += giftHint(card).map(hint -> CardText.height(this.font, hint, wrapWidth())).orElse(0);
-        height += CardText.height(this.font, joinRewards(card.rewards()), wrapWidth()) + 2;
+        height += rewardRows(null, card, 0, 0, wrapWidth(), false, 1.0F) + 2;
         if (!card.rewardIcons().isEmpty()) {
-            height += SLOT_PITCH;
+            int columns = Math.max(1, wrapWidth() / SLOT_PITCH);
+            height += ((card.rewardIcons().size() + columns - 1) / columns) * SLOT_PITCH;
         }
         height += buttonRowCount(card) * BUTTON_STRIP;
         return height;
@@ -835,8 +836,35 @@ public class QuestMenuScreen extends McaQuestsScreen {
             graphics.pose().popPose();
             return;
         }
+        CinematicTextures.Icon semantic = CinematicTextures.resolveObjectiveIcon(objective);
+        if (objective.state() == CardObjective.State.PENDING || objective.delivery().answered()
+                || semantic == CinematicTextures.Icon.OBJ_MISSING_ASSIGNMENT) {
+            Panel.iconScaled(graphics, classicSemanticIcon(semantic), x, top, ObjectiveGlyphs.GLYPH_SCALE);
+            return;
+        }
         Panel.iconScaled(graphics, ObjectiveGlyphs.of(objective.state()), x, top,
                 ObjectiveGlyphs.GLYPH_SCALE);
+    }
+
+    private static GuiTextures.Sprite classicSemanticIcon(CinematicTextures.Icon icon) {
+        return switch (icon) {
+            case OBJ_WORKPLACE -> GuiTextures.ICON_OBJ_WORKPLACE;
+            case OBJ_SHIFT -> GuiTextures.ICON_OBJ_SHIFT;
+            case OBJ_LEAD -> GuiTextures.ICON_OBJ_LEAD;
+            case OBJ_FOLLOW -> GuiTextures.ICON_OBJ_FOLLOW;
+            case OBJ_PROTECT, OBJ_DEFEND -> GuiTextures.ICON_OBJ_PROTECT;
+            case OBJ_HELD -> GuiTextures.ICON_OBJ_HELD;
+            case OBJ_DELIVERED -> GuiTextures.ICON_OBJ_DELIVERED;
+            case OBJ_SHOWN -> GuiTextures.ICON_OBJ_SHOWN;
+            case OBJ_MISSING_ASSIGNMENT -> GuiTextures.ICON_OBJ_MISSING_ASSIGNMENT;
+            case OBJ_WAITING, PAUSED -> GuiTextures.ICON_OBJ_WAITING;
+            case OBJ_LOST, WARNING -> GuiTextures.ICON_OBJ_LOST;
+            case OBJ_BUILD -> GuiTextures.ICON_OBJ_BUILD;
+            case OBJ_TRADE -> GuiTextures.ICON_OBJ_TRADE;
+            case OBJ_HEAL -> GuiTextures.ICON_OBJ_HEAL;
+            case OBJ_REST -> GuiTextures.ICON_OBJ_REST;
+            default -> GuiTextures.ICON_OBJ_UNKNOWN;
+        };
     }
 
     private static Component objectiveText(CardObjective objective) {
@@ -954,7 +982,8 @@ public class QuestMenuScreen extends McaQuestsScreen {
     private void sendDeliver(QuestCard card, int objectiveIndex, boolean thenComplete) {
         CardObjective objective = card.objectives().get(objectiveIndex);
         PacketDistributor.sendToServer(QuestDeliverC2SPacket.all(data.villagerUuid(), card.instance(),
-                card.questId(), objectiveIndex, objective.delivered(), thenComplete));
+                card.questId(), objective.definitionIndex() >= 0 ? objective.definitionIndex() : objectiveIndex,
+                objective.delivered(), thenComplete));
     }
 
     private static boolean askable(QuestCard card) {
@@ -1103,7 +1132,7 @@ public class QuestMenuScreen extends McaQuestsScreen {
         }
 
         if (hasContextPills()) {
-            renderContextPills(graphics, textX, boxY + 42, Math.max(40, boxX + boxW - 6 - textX),
+            renderContextPills(graphics, textX, boxY + 42, textW,
                     mouseX, mouseY, alpha);
         }
 
@@ -1211,7 +1240,7 @@ public class QuestMenuScreen extends McaQuestsScreen {
         CinematicPrimitives.drawItemOrIcon(graphics, titleIconStack, fallbackIcon, left, y - 1, 20, alpha);
 
         int titleX = left + 25;
-        int titleColW = Math.max(40, width - 25 - (difficultyPips(card.difficulty()) != null ? 20 : 0));
+        int titleColW = cinematicTitleWidth(card, width);
         int nextY = CardText.draw(graphics, this.font, card.title(), titleX, y + 3, titleColW,
                 ready ? CinematicPalette.PARCHMENT_READY : CinematicPalette.PARCHMENT_INK);
         renderCinematicDifficulty(graphics, card, left + width - 16, y + 1, mouseX, mouseY, alpha);
@@ -1219,9 +1248,8 @@ public class QuestMenuScreen extends McaQuestsScreen {
 
         if (hasChainLabel(card)) {
             CinematicNineSlice.blitIcon(graphics, CinematicTextures.Icon.CHAIN, left + 2, y - 1, 10, alpha);
-            CardText.draw(graphics, this.font, card.chainLabel(), left + 15, y, Math.max(40, width - 15),
-                    CinematicPalette.PARCHMENT_INK_MUTED);
-            y += 12;
+            y = CardText.draw(graphics, this.font, card.chainLabel(), left + 15, y,
+                    Math.max(40, width - 15), CinematicPalette.PARCHMENT_INK_MUTED) + 2;
         }
 
         CinematicPrimitives.drawQuestDivider(graphics, left, y + 1, width, alpha);
@@ -1243,9 +1271,12 @@ public class QuestMenuScreen extends McaQuestsScreen {
                 CardObjective objective = card.objectives().get(i);
                 CinematicTextures.Icon boxIcon = switch (objective.state()) {
                     case DONE -> CinematicTextures.Icon.BOX_CHECKED;
-                    case LOST -> CinematicTextures.Icon.BOX_FAILED;
-                    case UNAVAILABLE -> CinematicTextures.Icon.PAUSED;
-                    case PENDING -> CinematicTextures.Icon.BOX_EMPTY;
+                    case LOST -> CinematicTextures.Icon.OBJ_LOST;
+                    case UNAVAILABLE -> inferObjectiveIcon(objective) == CinematicTextures.Icon.OBJ_MISSING_ASSIGNMENT
+                            ? CinematicTextures.Icon.OBJ_MISSING_ASSIGNMENT : CinematicTextures.Icon.OBJ_WAITING;
+                    case PENDING -> objective.delivery().proof() ? CinematicTextures.Icon.OBJ_SHOWN
+                            : objective.readyToDeliver() ? CinematicTextures.Icon.OBJ_HELD
+                            : CinematicTextures.Icon.BOX_EMPTY;
                 };
                 int textX = left + 30;
                 boolean hasBtn = objective.delivery().hasAction();
@@ -1314,9 +1345,7 @@ public class QuestMenuScreen extends McaQuestsScreen {
                 y += rows * SLOT_PITCH + 2;
             }
             if (!card.rewards().isEmpty()) {
-                CinematicNineSlice.blitIcon(graphics, CinematicTextures.Icon.XP_STAR, left + 2, y - 1, 12, alpha);
-                CardText.draw(graphics, this.font, joinRewards(card.rewards()),
-                        left + 17, y + 1, Math.max(40, width - 17), CinematicPalette.PARCHMENT_REWARD);
+                rewardRows(graphics, card, left, y, width, true, alpha);
             }
         }
     }
@@ -1354,34 +1383,15 @@ public class QuestMenuScreen extends McaQuestsScreen {
     }
 
     static CinematicTextures.Icon inferObjectiveIcon(CardObjective objective) {
-        if (objective.delivery().isDelivery()) {
-            return CinematicTextures.Icon.OBJ_GATHER;
-        }
-        if (objective.text().getContents() instanceof TranslatableContents tc) {
-            String key = tc.getKey().toLowerCase(Locale.ROOT);
-            if (key.contains("kill") || key.contains("slay") || key.contains("hunt") || key.contains("defeat")) {
-                return CinematicTextures.Icon.OBJ_COMBAT;
-            }
-            if (key.contains("talk") || key.contains("speak") || key.contains("ask") || key.contains("chat")) {
-                return CinematicTextures.Icon.OBJ_TALK;
-            }
-            if (key.contains("visit") || key.contains("explore") || key.contains("discover") || key.contains("locate")) {
-                return CinematicTextures.Icon.OBJ_EXPLORE;
-            }
-            if (key.contains("escort") || key.contains("accompany")) {
-                return CinematicTextures.Icon.OBJ_ESCORT;
-            }
-            if (key.contains("craft") || key.contains("brew") || key.contains("forge") || key.contains("smelt")) {
-                return CinematicTextures.Icon.OBJ_CRAFT;
-            }
-            if (key.contains("defend") || key.contains("guard") || key.contains("protect")) {
-                return CinematicTextures.Icon.OBJ_DEFEND;
-            }
-            if (key.contains("time") || key.contains("survive") || key.contains("wait")) {
-                return CinematicTextures.Icon.OBJ_TIME;
-            }
-        }
-        return CinematicTextures.Icon.OBJECTIVES;
+        return CinematicTextures.resolveObjectiveIcon(objective);
+    }
+
+    private int cinematicTitleWidth(QuestCard card, int width) {
+        return Math.max(40, width - 25 - (difficultyPips(card.difficulty()) != null ? 20 : 0));
+    }
+
+    private int cinematicChainHeight(QuestCard card, int width) {
+        return CardText.height(this.font, card.chainLabel(), Math.max(40, width - 15)) + 2;
     }
 
     private void renderChooser(GuiGraphics graphics) {
@@ -1453,10 +1463,15 @@ public class QuestMenuScreen extends McaQuestsScreen {
         graphics.enableScissor(x + 1, y + 1, x + PORTRAIT_W - 1, y + PORTRAIT_H - 1);
         float angleX = (float) Math.atan(((float) anchorX - mouseX) / 40.0F);
         float angleY = (float) Math.atan(((float) (anchorY - PORTRAIT_H / 2) - mouseY) / 40.0F);
-        InventoryScreen.renderEntityInInventoryFollowsAngle(graphics,
-                anchorX - PORTRAIT_W, anchorY - PORTRAIT_H, anchorX + PORTRAIT_W, anchorY + PORTRAIT_H,
-                PORTRAIT_SCALE, 0.0625F, angleX, angleY, entity);
-        graphics.disableScissor();
+        try {
+            CinematicPrimitives.withoutNameplate(entity, () ->
+                    InventoryScreen.renderEntityInInventoryFollowsAngle(graphics,
+                            anchorX - PORTRAIT_W, anchorY - PORTRAIT_H,
+                            anchorX + PORTRAIT_W, anchorY + PORTRAIT_H,
+                            PORTRAIT_SCALE, 0.0625F, angleX, angleY, entity));
+        } finally {
+            graphics.disableScissor();
+        }
     }
 
     @Nullable
@@ -1494,8 +1509,8 @@ public class QuestMenuScreen extends McaQuestsScreen {
         renderDifficulty(graphics, card, top, mouseX, mouseY);
         if (hasChainLabel(card)) {
             Panel.icon(graphics, GuiTextures.ICON_CHAIN, left - 1, y - 4);
-            graphics.drawString(this.font, card.chainLabel(), left + 14, y, Palette.SUBTITLE, false);
-            y += 10;
+            y = CardText.draw(graphics, this.font, card.chainLabel(), left + 18, y,
+                    Math.max(1, wrapWidth() - 18), Palette.SUBTITLE) + 1;
         }
         for (FormattedCharSequence line : this.font.split(card.dialogue(), wrapWidth())) {
             graphics.drawString(this.font, line, left, y, Palette.DIALOGUE, false);
@@ -1511,8 +1526,11 @@ public class QuestMenuScreen extends McaQuestsScreen {
                 y += Panel.barHeight() + 2;
             }
             if (objective.delivery().isDelivery()) {
-                y = CardText.draw(graphics, this.font, deliveryLine(objective), left + 8, y,
-                        deliveryWidth(),
+                GuiTextures.Sprite deliveryGlyph = classicSemanticIcon(
+                        CinematicTextures.resolveObjectiveIcon(objective));
+                Panel.iconScaled(graphics, deliveryGlyph, left + 8, y - 3, 0.75F);
+                y = CardText.draw(graphics, this.font, deliveryLine(objective), left + 22, y,
+                        Math.max(1, deliveryWidth() - 14),
                         objective.state() == CardObjective.State.DONE ? Palette.REWARD : Palette.SUBTITLE);
             }
         }
@@ -1520,8 +1538,7 @@ public class QuestMenuScreen extends McaQuestsScreen {
         if (hint.isPresent()) {
             y = CardText.draw(graphics, this.font, hint.get(), left, y, wrapWidth(), Palette.CONTEXT);
         }
-        y = CardText.draw(graphics, this.font, joinRewards(card.rewards()), left, y, wrapWidth(),
-                Palette.REWARD);
+        y = rewardRows(graphics, card, left, y, wrapWidth(), false, 1.0F);
         renderRewardIcons(graphics, card, left, y, mouseX, mouseY);
     }
 
@@ -1544,10 +1561,11 @@ public class QuestMenuScreen extends McaQuestsScreen {
             return;
         }
         int available = Math.max(1, wrapWidth() / SLOT_PITCH);
-        int shown = Math.min(icons.size(), available);
-        for (int i = 0; i < shown; i++) {
+        int top = y;
+        for (int i = 0; i < icons.size(); i++) {
             ItemStack stack = icons.get(i);
-            int x = left + i * SLOT_PITCH;
+            int x = left + (i % available) * SLOT_PITCH;
+            y = top + (i / available) * SLOT_PITCH;
             Panel.slot(graphics, x, y);
             graphics.renderItem(stack, x + 1, y + 1);
             graphics.renderItemDecorations(this.font, stack, x + 1, y + 1);
@@ -1557,14 +1575,35 @@ public class QuestMenuScreen extends McaQuestsScreen {
         }
     }
 
-    private static Component joinRewards(List<Component> rewards) {
-        MutableComponent joined = Component.empty();
-        for (int i = 0; i < rewards.size(); i++) {
-            if (i > 0) {
-                joined.append(Component.literal(", "));
+    /** Measure and draw from the same translation keys and widths in both styles. */
+    private int rewardRows(@Nullable GuiGraphics graphics, QuestCard card, int x, int y, int width,
+                           boolean cinematic, float alpha) {
+        int textWidth = Math.max(1, width - 17);
+        for (Component reward : card.rewards()) {
+            if (graphics != null) {
+                String key = reward.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tr
+                        ? tr.getKey() : "";
+                CinematicTextures.Icon icon = switch (key) {
+                    case "mcaquests.reward.hearts" -> CinematicTextures.Icon.HEART;
+                    case "mcaquests.reward.currency", "mcaquests.reward.currency_range" -> CinematicTextures.Icon.COIN;
+                    case "mcaquests.reward.xp" -> CinematicTextures.Icon.XP_STAR;
+                    case "mcaquests.reward.village_reputation", "mcaquests.reward.faction_standing",
+                            "mcaquests.reward.project_standing" -> CinematicTextures.Icon.SETTLEMENT;
+                    default -> CinematicTextures.Icon.REWARDS_GIFT;
+                };
+                if (cinematic) CinematicNineSlice.blitIcon(graphics, icon, x + 2, y, 12, alpha);
+                else Panel.iconScaled(graphics, switch (icon) {
+                    case HEART -> GuiTextures.ICON_HEART_FULL;
+                    case COIN -> GuiTextures.ICON_COIN;
+                    case XP_STAR -> GuiTextures.ICON_XP;
+                    case SETTLEMENT -> GuiTextures.ICON_PROJECT;
+                    default -> GuiTextures.ICON_GIFT;
+                }, x + 2, y, 0.75F);
+                CardText.draw(graphics, this.font, reward, x + 17, y + 2, textWidth,
+                        cinematic ? CinematicPalette.PARCHMENT_REWARD : Palette.REWARD);
             }
-            joined.append(rewards.get(i));
+            y += Math.max(14, CardText.height(this.font, reward, textWidth) + 4);
         }
-        return joined;
+        return y;
     }
 }

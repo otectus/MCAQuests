@@ -265,4 +265,23 @@ public final class GuiTextures {
     public static final Sprite ICON_PROF_ARCHER = Sprite.icon(14, 2);
     /** The fallback: a villager whose profession the mod has no glyph for, including none at all. */
     public static final Sprite ICON_PROF_VILLAGER = Sprite.icon(15, 2);
+
+    // --- icons.png, row 3: stable objective semantics ------------------------------------------
+
+    public static final Sprite ICON_OBJ_WORKPLACE = Sprite.icon(0, 3);
+    public static final Sprite ICON_OBJ_SHIFT = Sprite.icon(1, 3);
+    public static final Sprite ICON_OBJ_LEAD = Sprite.icon(2, 3);
+    public static final Sprite ICON_OBJ_FOLLOW = Sprite.icon(3, 3);
+    public static final Sprite ICON_OBJ_PROTECT = Sprite.icon(4, 3);
+    public static final Sprite ICON_OBJ_HELD = Sprite.icon(5, 3);
+    public static final Sprite ICON_OBJ_DELIVERED = Sprite.icon(6, 3);
+    public static final Sprite ICON_OBJ_SHOWN = Sprite.icon(7, 3);
+    public static final Sprite ICON_OBJ_MISSING_ASSIGNMENT = Sprite.icon(8, 3);
+    public static final Sprite ICON_OBJ_WAITING = Sprite.icon(9, 3);
+    public static final Sprite ICON_OBJ_LOST = Sprite.icon(10, 3);
+    public static final Sprite ICON_OBJ_BUILD = Sprite.icon(11, 3);
+    public static final Sprite ICON_OBJ_TRADE = Sprite.icon(12, 3);
+    public static final Sprite ICON_OBJ_HEAL = Sprite.icon(13, 3);
+    public static final Sprite ICON_OBJ_REST = Sprite.icon(14, 3);
+    public static final Sprite ICON_OBJ_UNKNOWN = Sprite.icon(15, 3);
 }

@@ -61,6 +61,9 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
     private static final long URGENT_TICKS = 1200L; // ~1 minute
     /** The widest a tracker row may get before it wraps, in scaled pixels. */
     private static final int MAX_LINE_WIDTH = 200;
+    /** Half of a boss bar (and of the hotbar), which own the middle of the screen. */
+    private static final int CENTRE_HALF_WIDTH = 91;
+    private static final int MIN_LANE_WIDTH = 100;
 
     @Override
     public void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
@@ -386,6 +389,12 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
         addWrapped(lines, font, screenWidth, text, color, indent, null, false, current, max, 0);
     }
 
+    /** Room beside the boss bars and hotbar, in tracker units; only small or heavily scaled screens go below the cap. */
+    static int laneWidth(int screenWidth, float scale, int offsetX) {
+        int lane = screenWidth / 2 - Math.round(CENTRE_HALF_WIDTH / scale) - offsetX - 8;
+        return Math.min(Math.min(MAX_LINE_WIDTH, screenWidth / 2), Math.max(MIN_LANE_WIDTH, lane));
+    }
+
     /**
      * Splits one built component into as many rows as it needs and appends them.
      *
@@ -401,7 +410,8 @@ public class QuestHudOverlay implements LayeredDraw.Layer {
                                    int indent, GuiTextures.Sprite icon, boolean heading,
                                    int barCurrent, int barMax, int gapAbove) {
         int gutter = icon != null ? ICON_GUTTER : 0;
-        int wrapWidth = Math.max(40, Math.min(MAX_LINE_WIDTH, screenWidth / 2) - gutter - indent);
+        int wrapWidth = Math.max(40, laneWidth(screenWidth, McaQuestsConfig.CLIENT.questTrackerScale.get() / 100.0F,
+                McaQuestsConfig.CLIENT.questTrackerX.get()) - gutter - indent);
         List<FormattedCharSequence> parts = font.split(text, wrapWidth);
         for (int i = 0; i < parts.size(); i++) {
             FormattedCharSequence part = parts.get(i);

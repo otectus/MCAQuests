@@ -165,4 +165,4 @@ Every companion adapter below uses `ReflectiveEvents` (dotted-name reflection or
 
 - **Graceful absence**: Conditional datapacks (`bountiful_core`, `bountiful_iafce`, `capitals_court`, `iafce_quests`, and Townstead content) only register or offer quests when their required mod is actually loaded. Missing optional mods never crash the server; `/mcaquests validate` lists skipped optional packs clearly once at startup if `logMissingOptionalContent = true`.
 - **Client/server state**: All quest progress, delivery ledgers, village projects, situations, reputation, and titles are authoritative on the server and persist in world `SavedData` + player capabilities/attachments. Clients render HUD trackers, Quest Logs, Wayfinder markers, and map overlays from synced packets.
-- **No external API key or client setup needed** beyond standard matching mod versions (`1.20.1` Forge `2.0.2` and `1.21.1` NeoForge `2.0.2` both use network protocol `"23"`).
+- **No external API key or client setup needed** beyond standard matching mod versions (`1.20.1` Forge `2.0.3` and `1.21.1` NeoForge `2.0.3` both use network protocol `"24"`).

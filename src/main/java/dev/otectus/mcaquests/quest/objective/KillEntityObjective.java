@@ -15,7 +15,10 @@ import dev.otectus.mcaquests.quest.target.SourceHint;
 import dev.otectus.mcaquests.state.ActiveQuest;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
@@ -26,25 +29,34 @@ import javax.annotation.Nullable;
 /** Kill a number of matching entities (spec section 14). Credited by {@code QuestProgressEvents}. */
 public record KillEntityObjective(EntityTarget target, int count,
                                   Optional<SourceHint> source,
-                                  Optional<Boolean> allowNonLethal) implements QuestObjective {
+                                  Optional<Boolean> allowNonLethal,
+                                  List<String> excludeEntityTags) implements QuestObjective {
 
     /**
      * The shape this objective had before {@code source} existed, kept so an add-on that builds
      * one in code still compiles.
      */
     public KillEntityObjective(EntityTarget target, int count) {
-        this(target, count, Optional.empty(), Optional.empty());
+        this(target, count, Optional.empty(), Optional.empty(), List.of());
     }
 
     public KillEntityObjective(EntityTarget target, int count, Optional<SourceHint> source) {
-        this(target, count, source, Optional.empty());
+        this(target, count, source, Optional.empty(), List.of());
+    }
+
+    /** Shape with {@code allowNonLethal} before {@code excludeEntityTags} existed. */
+    public KillEntityObjective(EntityTarget target, int count, Optional<SourceHint> source,
+                               Optional<Boolean> allowNonLethal) {
+        this(target, count, source, allowNonLethal, List.of());
     }
 
     public static final MapCodec<KillEntityObjective> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             EntityTarget.MAP_CODEC.forGetter(KillEntityObjective::target),
             StrictCodecs.strictOptional(ExtraCodecs.POSITIVE_INT, "count", 1).forGetter(KillEntityObjective::count),
             SourceHint.FIELD.forGetter(KillEntityObjective::source),
-            StrictCodecs.strictOptional(Codec.BOOL, "allow_non_lethal").forGetter(KillEntityObjective::allowNonLethal)
+            StrictCodecs.strictOptional(Codec.BOOL, "allow_non_lethal").forGetter(KillEntityObjective::allowNonLethal),
+            StrictCodecs.strictOptional(Codec.STRING.listOf(), "exclude_entity_tags", List.of())
+                    .forGetter(KillEntityObjective::excludeEntityTags)
     ).apply(instance, KillEntityObjective::new));
 
     /** Whether surrender/redemption satisfies this objective in place of a lethal kill. */
@@ -113,9 +125,12 @@ public record KillEntityObjective(EntityTarget target, int count,
     }
 
     @Override
-    public void validate(ResourceLocation questId, int index, java.util.List<String> errors) {
+    public void validate(ResourceLocation questId, int index, List<String> errors) {
         source.ifPresent(hint ->
                 hint.validate("Quest '" + questId + "': objective[" + index + "]", errors));
+        if (excludeEntityTags.stream().anyMatch(String::isBlank)) {
+            errors.add("Quest '" + questId + "': objective[" + index + "] exclude_entity_tags has a blank tag.");
+        }
     }
 
     /**
@@ -163,6 +178,14 @@ public record KillEntityObjective(EntityTarget target, int count,
     }
 
     public boolean matches(Entity killed) {
-        return target.matches(killed);
+        return target.matches(killed) && countsWith(killed.getTags());
+    }
+
+    /**
+     * Whether a target carrying these entity tags (the {@code /tag} kind, saved with the entity) counts. A pack uses
+     * this to keep a world hunt from being paid by a summoned copy that some other mod or script has marked.
+     */
+    public boolean countsWith(Set<String> entityTags) {
+        return excludeEntityTags.isEmpty() || Collections.disjoint(entityTags, excludeEntityTags);
     }
 }

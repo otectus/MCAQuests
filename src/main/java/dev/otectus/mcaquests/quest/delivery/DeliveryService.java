@@ -212,7 +212,8 @@ public final class DeliveryService {
                 continue;
             }
             List<QuestObjective> objectives = def.objectives();
-            for (int i = 0; i < objectives.size(); i++) {
+            for (int i : dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                    .visibleObjectiveIndices(player, def, active)) {
                 Obligation obligation = Obligation.of(objectives.get(i), i).orElse(null);
                 if (obligation == null) {
                     continue;
@@ -249,7 +250,8 @@ public final class DeliveryService {
                 continue;
             }
             List<QuestObjective> objectives = def.objectives();
-            for (int i = 0; i < objectives.size(); i++) {
+            for (int i : dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                    .visibleObjectiveIndices(player, def, active)) {
                 Obligation obligation = Obligation.of(objectives.get(i), i).orElse(null);
                 if (obligation == null) {
                     continue;
@@ -301,8 +303,8 @@ public final class DeliveryService {
                 obligation.itemName(), delivered, obligation.required(), available,
                 DeliveryRecipientResolver.describe(obligation.objective(), player, active, progress, level),
                 resolved.map(LivingEntity::getUUID).orElse(null), authorized,
-                authorized && giftBridgeAvailable(), obligation.proofOnly(),
-                reason);
+                authorized && !obligation.proofOnly() && giftBridgeAvailable(), obligation.proofOnly(),
+                reason, obligation.proofOnly() && obligation.objective() instanceof ItemDeliveryObjective);
     }
 
     /** Why this villager cannot be handed these goods right now, or {@code null} when they can. */
@@ -399,7 +401,7 @@ public final class DeliveryService {
      * business at all" drop out.
      */
     public static boolean actionable(DeliveryView view) {
-        if (view.satisfied()) {
+        if (view.inventoryProof() || view.satisfied()) {
             return false;
         }
         return view.reasonIfAny()
@@ -507,6 +509,10 @@ public final class DeliveryService {
     private static Outcome commitTo(ServerPlayer player, ServerLevel level, ActiveQuest active,
                                     QuestDefinition def, Obligation obligation, LivingEntity recipient,
                                     DeliveryRequest request) {
+        if (active.graphState() != null && !dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                .visibleObjectiveIndices(player, def, active).contains(obligation.index())) {
+            return Outcome.of(DeliveryResult.STALE_REQUEST);
+        }
         QuestDefinition current = QuestDefinitions.resolve(active.questId()).orElse(null);
         if (active.isInstitutional() || active.isExternal() || def.institutionalCommission()) {
             if (current == null || !active.institutionalShapeMatches(current)) {
@@ -1132,7 +1138,12 @@ public final class DeliveryService {
         }
         List<Reservation> reservations = new ArrayList<>();
         List<QuestObjective> objectives = def.objectives();
+        Set<Integer> owed = dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                .owedObjectiveIndices(player, def, active);
         for (int i = 0; i < objectives.size(); i++) {
+            if (!owed.contains(i)) {
+                continue;
+            }
             if (!(objectives.get(i) instanceof ItemDeliveryObjective delivery)) {
                 continue;
             }

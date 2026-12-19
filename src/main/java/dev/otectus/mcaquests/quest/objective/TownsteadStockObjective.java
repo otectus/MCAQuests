@@ -107,12 +107,12 @@ public record TownsteadStockObjective(String scope, Optional<ResourceLocation> i
 
     @Override
     public int required() {
-        return Math.max(1, holdTicks / TICKS_PER_SECOND);
+        return 1 + (holdTicks - 1) / TICKS_PER_SECOND;
     }
 
     @Override
     public int current(ServerPlayer player, ObjectiveProgress progress) {
-        return Math.min(required(), (int) (progress.elapsedTicks() / TICKS_PER_SECOND));
+        return isSatisfied(player, progress) ? required() : (int) (progress.elapsedTicks() / TICKS_PER_SECOND);
     }
 
     @Override
@@ -141,8 +141,8 @@ public record TownsteadStockObjective(String scope, Optional<ResourceLocation> i
         if (level == null) {
             return false;
         }
-        long elapsed = TownsteadObjectives.elapsedSincePoll(progress, level.getGameTime(),
-                McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get());
+        long previous = progress.lastHoldSample;
+        progress.pauseHold();
         OptionalInt count = TownsteadBridge.Holder.get().stockCount(level, village.get().villageId(),
                 item.orElseGet(() -> tag.orElseThrow()), tag.isPresent());
         if (count.isEmpty()) {
@@ -150,7 +150,9 @@ public record TownsteadStockObjective(String scope, Optional<ResourceLocation> i
         }
         progress.extra().putInt(K_LAST, count.getAsInt());
         if (count.getAsInt() >= minimumCount) {
-            progress.addElapsed(elapsed);
+            progress.lastHoldSample = previous;
+            progress.addElapsed(TownsteadObjectives.elapsedSincePoll(progress, level.getGameTime(),
+                McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get()));
             return true;
         }
         // Below the minimum: a real shortfall only when something was counted and the village was there to count.
@@ -178,6 +180,6 @@ public record TownsteadStockObjective(String scope, Optional<ResourceLocation> i
     public Component describe() {
         Component what = item.map(TownsteadNames::item).orElseGet(() -> TownsteadNames.itemTag(tag.orElseThrow()));
         return Component.translatable("mcaquests.objective.townstead_stock", minimumCount, what,
-                Math.max(1, holdTicks / TICKS_PER_SECOND));
+                1 + (holdTicks - 1) / TICKS_PER_SECOND);
     }
 }

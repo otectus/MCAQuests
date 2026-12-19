@@ -1,5 +1,6 @@
 {
   "format_version": 1,
+  "local_route": true,
   "id": "mcaquests:townstead_the_elders_old_route",
   "enabled": true,
   "weight": 6,

@@ -1,0 +1,76 @@
+{
+  "id": "mcaqrt:rt_branch",
+  "title": {
+    "text": "rt_branch"
+  },
+  "giver": {},
+  "dialogue": {},
+  "rewards": [
+    {
+      "type": "mcaquests:xp",
+      "amount": 5
+    }
+  ],
+  "objectives": [
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:book",
+      "count": 1
+    },
+    {
+      "type": "mcaquests:item_delivery",
+      "item": "minecraft:compass",
+      "count": 1
+    }
+  ],
+  "narrative": {
+    "graph": {
+      "entry": "start",
+      "nodes": [
+        {
+          "id": "start",
+          "objective_mode": "any",
+          "objective_indices": [
+            1,
+            0
+          ],
+          "transitions": [
+            {
+              "target": "middle"
+            }
+          ],
+          "consequences": [
+            {
+              "delay_ticks": 3000,
+              "outcome_tag": "start"
+            }
+          ]
+        },
+        {
+          "id": "middle",
+          "transitions": [
+            {
+              "target": "finish"
+            }
+          ],
+          "consequences": [
+            {
+              "delay_ticks": 3000,
+              "outcome_tag": "middle"
+            }
+          ]
+        },
+        {
+          "id": "finish",
+          "terminal_outcome": "success",
+          "consequences": [
+            {
+              "delay_ticks": 3000,
+              "outcome_tag": "finish"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

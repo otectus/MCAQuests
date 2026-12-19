@@ -1,5 +1,6 @@
 {
   "format_version": 1,
+  "local_route": true,
   "id": "mcaquests:cartographer_guide_the_surveyor",
   "weight": 10,
   "category": "social",

@@ -95,6 +95,12 @@ public final class ActiveQuest {
      * "place twelve chains at the dock" are one instruction about one dock, and per-objective storage
      * would let them bind to different docks the moment a second one qualified.
      */
+    private final CompoundTag residentSites = new CompoundTag();
+
+    public CompoundTag residentSites() {
+        return residentSites;
+    }
+
     private final Map<String, FrozenLocation> frozenLocations = new HashMap<>();
     /**
      * Destination searches this copy started and has not finished, keyed like {@link #frozenLocations}
@@ -859,6 +865,7 @@ public final class ActiveQuest {
 
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
+        if (!residentSites.isEmpty()) tag.put("resident_sites", residentSites.copy());
         tag.putString("quest", questId.toString());
         tag.putUUID("villager", villagerUuid);
         tag.putString("villager_name", NbtComponents.toJsonString(villagerName));
@@ -991,6 +998,7 @@ public final class ActiveQuest {
                 progress,
                 template,
                 situationInstance);
+        quest.residentSites.merge(tag.getCompound("resident_sites"));
         if (tag.hasUUID("instance")) {
             quest.instance = tag.getUUID("instance");
         }

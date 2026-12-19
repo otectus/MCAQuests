@@ -8,6 +8,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.target.LocationAnchor;
+import dev.otectus.mcaquests.quest.target.ResidentSite;
 import dev.otectus.mcaquests.state.ActiveQuest;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -50,7 +51,15 @@ public record ReachLocationObjective(LocationAnchor location, int radius,
     /** Never offered when this objective's destination is a place the giver does not have. */
     @Override
     public Optional<Component> unofferableReason(QuestContext context) {
-        return location.unofferableReason(context);
+        return location.travelRefusal(context);
+    }
+
+    @Override
+    public Optional<Component> unavailableReason(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress,
+                                                 ServerLevel level) {
+        if (isSatisfied(player, progress) || !location.residentSite()) return Optional.empty();
+        ResidentSite site = ResidentSite.resolve(location, player, active, null, false);
+        return site.destination().isEmpty() ? Optional.of(site.reason()) : Optional.empty();
     }
 
     @Override
@@ -61,6 +70,20 @@ public record ReachLocationObjective(LocationAnchor location, int radius,
     @Override
     public Component describe() {
         return Component.translatable("mcaquests.objective.reach_location", location.describe());
+    }
+
+    @Override
+    public Component describe(ServerPlayer player, ActiveQuest active, ObjectiveProgress progress, ServerLevel level) {
+        if (!location.residentSite() || isSatisfied(player, progress)) return describe();
+        ResidentSite site = ResidentSite.resolve(location, player, active, null, false);
+        if (site.destination().isEmpty()) return describe();
+        if (!site.site().dimension().equals(level.dimension().location()))
+            return Component.translatable("mcaquests.site.world", site.name(), site.label(), site.site().dimension().toString());
+        if (ObjectiveSupport.journeyPending(progress)) {
+            int threshold = progress.extra().contains("departureWorld") ? Math.max(radius, effectiveMinJourney()) : radius;
+            return Component.translatable("mcaquests.site.depart", site.name(), site.label(), threshold, radius);
+        }
+        return Component.translatable("mcaquests.site.visit", site.name(), site.label(), radius);
     }
 
     /**
@@ -107,9 +130,26 @@ public record ReachLocationObjective(LocationAnchor location, int radius,
         if (progress.count() >= 1) {
             return;
         }
-        location.resolveTarget(player, active, level).ifPresent(resolved -> {
-            if (!ObjectiveSupport.isJourneyArmed(progress, active, level, player, resolved,
-                    radius, effectiveMinJourney())) {
+        if (location.residentSite()) {
+            var watches = BOUNDARIES.get(player);
+            if (watches != null) watches.remove(progress);
+        }
+        Optional<LocationAnchor.Resolved> destination = location.residentSite()
+                ? ResidentSite.resolve(location, player, active, null, true).destination()
+                        .filter(site -> site.dimension().equals(level.dimension().location())
+                                && (level.hasChunkAt(site.pos()) || !ObjectiveSupport.withinRadiusXZ(player, site.pos(), radius)))
+                        .map(dev.otectus.mcaquests.quest.target.FrozenLocation::resolved)
+                : location.resolveTarget(player, active, level);
+        destination.ifPresent(resolved -> {
+            boolean armed = ObjectiveSupport.isJourneyArmed(progress, active, level, player, resolved,
+                    radius, effectiveMinJourney());
+            if (location.residentSite() && !(armed && ObjectiveSupport.withinRadiusXZ(player, resolved.pos(), radius))) {
+                int threshold = armed || !progress.extra().contains("departureWorld")
+                        ? radius : Math.max(radius, effectiveMinJourney());
+                BOUNDARIES.computeIfAbsent(player, ignored -> new java.util.WeakHashMap<>()).put(progress,
+                        new Boundary(level.dimension(), resolved.pos(), threshold, armed));
+            }
+            if (!armed) {
                 return;
             }
             boolean arrived = resolved.villageId().isPresent()
@@ -120,6 +160,22 @@ public record ReachLocationObjective(LocationAnchor location, int radius,
                 progress.setCount(1);
             }
         });
+    }
+
+    // Server thread only. Coordinates are a wake-up hint, never evidence for credit. On a crossing
+    // the event dispatcher rechecks the active copy, branch, assignment and journey before awarding.
+    private record Boundary(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
+                            net.minecraft.core.BlockPos pos, int radius, boolean armed) {}
+    private static final java.util.Map<ServerPlayer, java.util.Map<ObjectiveProgress, Boundary>> BOUNDARIES =
+            new java.util.WeakHashMap<>();
+
+    public static boolean crossedBoundary(ServerPlayer player) {
+        var watches = BOUNDARIES.get(player);
+        if (watches == null) return false;
+        boolean crossed = watches.values().removeIf(b -> !b.dimension.equals(player.level().dimension())
+                || ObjectiveSupport.withinRadiusXZ(player, b.pos, b.radius) == b.armed);
+        if (watches.isEmpty()) BOUNDARIES.remove(player);
+        return crossed;
     }
 
     @Override

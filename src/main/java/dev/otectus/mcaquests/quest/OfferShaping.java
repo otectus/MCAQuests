@@ -25,7 +25,13 @@ import java.util.Optional;
  * exactly its old behaviour: ungrouped quests compete on weight as they always have.
  */
 public record OfferShaping(Optional<Integer> priority, List<WeightBonus> weightBonus,
-                           Optional<QuestDifficulty> difficulty, Optional<String> offerGroup) {
+                           Optional<QuestDifficulty> difficulty, Optional<String> offerGroup,
+                           boolean localRoute) {
+
+    public OfferShaping(Optional<Integer> priority, List<WeightBonus> weightBonus,
+                        Optional<QuestDifficulty> difficulty, Optional<String> offerGroup) {
+        this(priority, weightBonus, difficulty, offerGroup, false);
+    }
 
     public static final OfferShaping NONE =
             new OfferShaping(Optional.empty(), List.of(), Optional.empty(), Optional.empty());
@@ -34,7 +40,8 @@ public record OfferShaping(Optional<Integer> priority, List<WeightBonus> weightB
             StrictCodecs.strictOptional(Codec.INT, "priority").forGetter(OfferShaping::priority),
             StrictCodecs.strictOptional(WeightBonus.CODEC.listOf(), "weight_bonus", List.of()).forGetter(OfferShaping::weightBonus),
             StrictCodecs.strictOptional(QuestDifficulty.CODEC, "difficulty").forGetter(OfferShaping::difficulty),
-            StrictCodecs.strictOptional(Codec.STRING, "offer_group").forGetter(OfferShaping::offerGroup)
+            StrictCodecs.strictOptional(Codec.STRING, "offer_group").forGetter(OfferShaping::offerGroup),
+            StrictCodecs.strictOptional(Codec.BOOL, "local_route", false).forGetter(OfferShaping::localRoute)
     ).apply(instance, OfferShaping::new));
 
     /** The pre-1.4.1 shape, for callers and tests that predate {@code offer_group}. */

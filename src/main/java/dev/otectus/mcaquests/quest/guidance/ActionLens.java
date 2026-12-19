@@ -191,7 +191,12 @@ public final class ActionLens {
             }
         }
         List<QuestObjective> objectives = def.objectives();
+        java.util.Set<Integer> visible = dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                .visibleObjectiveIndices(player, def, active);
         for (int i = 0; i < objectives.size(); i++) {
+            if (!visible.contains(i) || dev.otectus.mcaquests.quest.JourneyActivation.waiting(def, active, i)) {
+                continue;
+            }
             QuestObjective objective = objectives.get(i);
             ObjectiveProgress progress = active.progress(i);
             if (objective.isSatisfied(player, progress)
@@ -368,7 +373,13 @@ public final class ActionLens {
             }
             Component title = def.title(active.textResolver(player));
             List<QuestObjective> objectives = def.objectives();
+            java.util.Set<Integer> visible = dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                    .visibleObjectiveIndices(player, def, active);
             for (int i = 0; i < objectives.size(); i++) {
+                if (!visible.contains(i)
+                        || dev.otectus.mcaquests.quest.JourneyActivation.waiting(def, active, i)) {
+                    continue;
+                }
                 QuestObjective objective = objectives.get(i);
                 ObjectiveProgress progress = active.progress(i);
                 if (objective.isSatisfied(player, progress)

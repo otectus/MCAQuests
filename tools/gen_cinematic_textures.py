@@ -140,6 +140,38 @@ R_AMBER = (c("#513424"), c("#805338"), c("#AA7650"), c("#CE9E69"), c("#E4C69A"))
 R_PLUM = (c("#45182B"), c("#692642"), c("#973C60"), c("#C66589"), c("#EC9FB9"))
 R_CHARCOAL = (c("#1B1612"), c("#2A221C"), c("#40352C"), c("#5C4E41"), c("#7B6B5B"))
 
+# UV-stable public inventory. Rows 0..5 are the original 48 release icons; rows 6..7 use
+# previously empty cells for objective semantics that must not be inferred from translated prose.
+CINEMATIC_ICON_GRID = [
+    ["scroll_crest", "objectives", "rewards_gift", "check", "cross", "box_empty", "box_checked", "box_failed"],
+    ["profession", "heart", "settlement", "reputation", "kingdom", "crime", "title_star", "compass"],
+    ["obj_combat", "obj_talk", "obj_explore", "obj_gather", "obj_escort", "obj_craft", "obj_defend", "obj_time"],
+    ["xp_star", "coin", "ready_star", "paused", "locked", "chain", "branch_fork", "warning"],
+    ["tab_quests", "tab_opportunities", "tab_journal", "tab_chronicle", "search", "ask", "project", "notice_board"],
+    ["diff_easy", "diff_medium", "diff_hard", "map_pin", "conversations", "townstead", "activities", "clipboard"],
+    ["obj_workplace", "obj_shift", "obj_lead", "obj_follow", "obj_protect", "obj_held", "obj_delivered", "obj_shown"],
+    ["obj_missing_assignment", "obj_waiting", "obj_lost", "obj_build", "obj_trade", "obj_heal", "obj_rest", "obj_unknown"],
+]
+
+ICON_PURPOSES = {
+    "obj_workplace": "assigned workstation arrival: pin framing a workbench",
+    "obj_shift": "qualifying work shift: brass-capped hourglass",
+    "obj_lead": "lead a resident: directional pennant",
+    "obj_follow": "follow or accompany: paired footsteps",
+    "obj_protect": "protect a subject: guarding shield",
+    "obj_held": "goods held and ready: open hand with parcel",
+    "obj_delivered": "goods committed: sealed parcel check",
+    "obj_shown": "proof shown without transfer: eye over item",
+    "obj_missing_assignment": "missing workstation assignment: hollow question pin",
+    "obj_waiting": "temporarily unverifiable or paused: hourglass with pause bars",
+    "obj_lost": "target or marker lost: broken location marker",
+    "obj_build": "building or placement objective: mallet and blocks",
+    "obj_trade": "trade or negotiation objective: balanced exchange arrows",
+    "obj_heal": "healing or curing objective: bandaged heart",
+    "obj_rest": "sleep, rest, or night objective: moon over bed",
+    "obj_unknown": "safe third-party objective fallback: heraldic question scroll",
+}
+
 
 def new_img(w, h):
     return Image.new("RGBA", (w, h), TRANSPARENT)
@@ -1120,7 +1152,7 @@ def draw_shield(l, cx=16, cy=16, rx=10, ry=12, outer_ramp=R_GOLD, inner_ramp=R_P
 
 
 def generate_icons():
-    """256x256 (8x6 grid of crisp 32x32 Stoneborn icons = 48 icons, zero blue)."""
+    """256x256 (8x8 grid of crisp 32x32 medieval quest icons, zero blue)."""
     atlas = new_img(256, 256)
     painters = {}
 
@@ -1538,15 +1570,199 @@ def generate_icons():
                 l.hline(11, 20, ry, IC_INK)
         return icon_compose(p)
 
-    assert len(painters) == 48, f"expected 48 icons, got {len(painters)}"
-    for row_idx in range(6):
+    # --- Row 6: Stable objective semantics -----------------------------------------------------
+    @reg(0, 6)  # OBJ_WORKPLACE: pin framing a tiny workbench
+    def _():
+        def pin(l):
+            l.shaded_disc(16, 12, 10, R_RUBY)
+            l.poly([(10, 17), (22, 17), (16, 29)], R_RUBY[1])
+            l.shaded_disc(16, 12, 6, R_PAPER)
+        def bench(l):
+            l.shaded_rbox(11, 10, 10, 4, 1, R_WOOD)
+            l.box(12, 14, 2, 4, R_WOOD[1])
+            l.box(18, 14, 2, 4, R_WOOD[1])
+            l.line(14, 9, 19, 5, R_PEWTER[3], 2)
+        return icon_compose(pin, bench)
+
+    @reg(1, 6)  # OBJ_SHIFT: brass-capped hourglass
+    def _():
+        def p(l):
+            l.shaded_rbox(7, 4, 18, 4, 1, R_GOLD)
+            l.shaded_rbox(7, 24, 18, 4, 1, R_GOLD)
+            l.poly([(10, 8), (22, 8), (19, 15), (22, 24), (10, 24), (13, 15)], R_PAPER[2])
+            l.poly([(12, 9), (20, 9), (17, 14), (15, 14)], R_AMBER[3])
+            l.poly([(15, 17), (17, 17), (20, 23), (12, 23)], R_AMBER[2])
+        return icon_compose(p)
+
+    @reg(2, 6)  # OBJ_LEAD: directional pennant
+    def _():
+        def p(l):
+            l.line(8, 4, 8, 28, R_WOOD[3], 3)
+            l.poly([(10, 5), (27, 10), (10, 16)], R_RUBY[2])
+            l.poly([(11, 7), (23, 10), (11, 13)], R_RUBY[4])
+            l.shaded_rbox(4, 27, 9, 3, 1, R_GOLD)
+        return icon_compose(p)
+
+    @reg(3, 6)  # OBJ_FOLLOW: paired footsteps
+    def _():
+        def left(l):
+            l.shaded_disc(11, 20, 4.2, R_LEATHER)
+            l.shaded_ellipse(9, 10, 3.2, 6.0, R_LEATHER)
+        def right(l):
+            l.shaded_disc(22, 12, 4.2, R_GOLD)
+            l.shaded_ellipse(23, 22, 3.2, 6.0, R_GOLD)
+        return icon_compose(left, right)
+
+    @reg(4, 6)  # OBJ_PROTECT: guarding shield with subject
+    def _():
+        def shield(l):
+            draw_shield(l, 17, 16, 11, 13, R_GOLD, R_PEWTER)
+        def subject(l):
+            l.shaded_disc(17, 12, 3.2, R_PAPER)
+            l.shaded_rbox(13, 16, 8, 8, 3, R_VERDIGRIS)
+        return icon_compose(shield, subject)
+
+    @reg(5, 6)  # OBJ_HELD: open hand with parcel
+    def _():
+        def hand(l):
+            l.poly([(4, 18), (8, 18), (11, 21), (22, 21), (27, 17), (29, 20),
+                    (23, 27), (10, 27), (5, 24)], R_LEATHER[3])
+        def parcel(l):
+            l.shaded_rbox(10, 7, 14, 13, 2, R_WOOD)
+            l.box(16, 7, 3, 13, R_GOLD[3])
+            l.hline(11, 23, 12, R_GOLD[2])
+        return icon_compose(hand, parcel)
+
+    @reg(6, 6)  # OBJ_DELIVERED: sealed parcel with committed check
+    def _():
+        def parcel(l):
+            l.shaded_rbox(5, 6, 22, 20, 2, R_WOOD)
+            l.box(14, 6, 4, 20, R_GOLD[3])
+            l.hline(6, 26, 12, R_GOLD[2])
+            l.shaded_disc(22, 22, 5.5, R_EMERALD)
+            l.line(19, 22, 21, 24, R_PAPER[4], 2)
+            l.line(21, 24, 25, 19, R_PAPER[4], 2)
+        return icon_compose(parcel)
+
+    @reg(7, 6)  # OBJ_SHOWN: eye over an item
+    def _():
+        def p(l):
+            l.poly([(3, 14), (9, 8), (16, 6), (23, 8), (29, 14), (23, 20), (16, 22), (9, 20)], R_PAPER[3])
+            l.shaded_disc(16, 14, 6, R_VERDIGRIS)
+            l.disc(16, 14, 2.5, IC_OUTLINE)
+            l.shaded_rbox(12, 23, 8, 6, 1, R_WOOD)
+        return icon_compose(p)
+
+    # --- Row 7: blockers, recovery and additional stable families ------------------------------
+    @reg(0, 7)  # OBJ_MISSING_ASSIGNMENT
+    def _():
+        def p(l):
+            l.ring(14, 12, 8, 4.5, R_PEWTER[3])
+            l.poly([(9, 17), (19, 17), (14, 28)], R_PEWTER[2])
+            l.ring(23, 10, 4.5, 2.0, R_AMBER[3])
+            l.box(21, 10, 3, 4, R_PAPER[0])
+            l.disc(23, 17, 1.5, R_AMBER[4])
+        return icon_compose(p)
+
+    @reg(1, 7)  # OBJ_WAITING
+    def _():
+        def p(l):
+            l.shaded_rbox(5, 6, 14, 4, 1, R_GOLD)
+            l.shaded_rbox(5, 23, 14, 4, 1, R_GOLD)
+            l.poly([(8, 10), (16, 10), (14, 16), (16, 23), (8, 23), (10, 16)], R_AMBER[2])
+            l.shaded_rbox(21, 8, 4, 16, 1, R_PEWTER)
+            l.shaded_rbox(27, 8, 4, 16, 1, R_PEWTER)
+        return icon_compose(p)
+
+    @reg(2, 7)  # OBJ_LOST
+    def _():
+        def left(l):
+            l.shaded_disc(12, 12, 7, R_RUBY)
+            l.poly([(7, 17), (13, 17), (10, 27)], R_RUBY[1])
+            l.disc(12, 12, 2.5, R_PAPER[3])
+        def fracture(l):
+            l.line(15, 5, 13, 11, IC_OUTLINE, 2)
+            l.line(13, 11, 18, 15, IC_OUTLINE, 2)
+            l.line(18, 15, 15, 23, IC_OUTLINE, 2)
+            l.poly([(21, 8), (28, 5), (26, 13)], R_RUBY[3])
+        return icon_compose(left, fracture)
+
+    @reg(3, 7)  # OBJ_BUILD
+    def _():
+        def blocks(l):
+            l.shaded_box(4, 19, 9, 8, R_PEWTER)
+            l.shaded_box(14, 15, 9, 12, R_PEWTER)
+        def mallet(l):
+            l.line(8, 23, 23, 8, R_WOOD[2], 3)
+            l.shaded_rbox(18, 4, 11, 8, 2, R_GOLD)
+        return icon_compose(blocks, mallet)
+
+    @reg(4, 7)  # OBJ_TRADE
+    def _():
+        def p(l):
+            l.line(5, 10, 25, 10, R_GOLD[3], 3)
+            l.poly([(25, 5), (30, 10), (25, 15)], R_GOLD[3])
+            l.line(27, 22, 7, 22, R_VERDIGRIS[3], 3)
+            l.poly([(7, 17), (2, 22), (7, 27)], R_VERDIGRIS[3])
+            l.shaded_disc(10, 10, 4, R_GOLD)
+            l.shaded_disc(22, 22, 4, R_VERDIGRIS)
+        return icon_compose(p)
+
+    @reg(5, 7)  # OBJ_HEAL
+    def _():
+        def p(l):
+            l.heart(16, 16, 10, 10, R_RUBY)
+            l.shaded_rbox(7, 13, 18, 6, 2, R_PAPER)
+            l.box(14, 13, 4, 6, R_PEWTER[2])
+        return icon_compose(p)
+
+    @reg(6, 7)  # OBJ_REST
+    def _():
+        def bed(l):
+            l.shaded_rbox(4, 18, 24, 8, 2, R_WOOD)
+            l.shaded_rbox(6, 15, 7, 6, 2, R_PAPER)
+            l.box(4, 25, 3, 4, R_WOOD[1])
+            l.box(25, 25, 3, 4, R_WOOD[1])
+        def moon(l):
+            l.shaded_disc(22, 9, 6, R_GOLD)
+            l.poly([(23, 3), (28, 5), (27, 12), (22, 15), (19, 13), (23, 12), (25, 8)], R_CHARCOAL[0])
+        return icon_compose(bed, moon)
+
+    @reg(7, 7)  # OBJ_UNKNOWN
+    def _():
+        def p(l):
+            draw_scroll(l, 5, 4, 20, 24, seal_ramp=R_AMBER)
+            l.ring(16, 12, 4.5, 2, IC_INK)
+            l.box(13, 12, 3, 4, R_PAPER[2])
+            l.box(15, 18, 2, 2, IC_INK)
+        return icon_compose(p)
+
+    assert len(painters) == 64, f"expected 64 icons, got {len(painters)}"
+    for row_idx in range(8):
         for col_idx in range(8):
             painters[(col_idx, row_idx)]().draw_into(atlas, col_idx, row_idx)
+            # One transparent texel around every cell prevents nearest-neighbour atlas bleed.
+            ox, oy = col_idx * 32, row_idx * 32
+            for edge in range(32):
+                atlas.putpixel((ox + edge, oy), TRANSPARENT)
+                atlas.putpixel((ox + edge, oy + 31), TRANSPARENT)
+                atlas.putpixel((ox, oy + edge), TRANSPARENT)
+                atlas.putpixel((ox + 31, oy + edge), TRANSPARENT)
     return atlas
 
 
 LAYOUT_METADATA = {
-    "icon_atlas": {"file": "icons.png", "w": 256, "h": 256, "cell": 32, "rows": 6, "cols": 8},
+    "icon_atlas": {"file": "icons.png", "w": 256, "h": 256, "cell": 32, "rows": 8, "cols": 8},
+    "icons": {
+        name: {
+            "u": col * 32, "v": row * 32, "w": 32, "h": 32,
+            "purpose": ICON_PURPOSES.get(name, name.replace("_", " ")),
+            "render_sizes": [10, 12, 16, 20],
+            "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut",
+        }
+        for row, names in enumerate(CINEMATIC_ICON_GRID)
+        for col, name in enumerate(names)
+    },
     "nine_slices": {
         "window_frame": {"file": "window_frame.png", "w": 48, "h": 48, "corner": 12},
         "header_box": {"file": "header_box.png", "w": 48, "h": 48, "corner": 8},

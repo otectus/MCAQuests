@@ -1,6 +1,7 @@
 package dev.otectus.mcaquests.rt;
 
 import com.mojang.authlib.GameProfile;
+import dev.otectus.mcaquests.narrative.graph.QuestGraphEngine;
 import com.mojang.serialization.MapCodec;
 import dev.otectus.mcaquests.api.McaQuestsApi;
 import dev.otectus.mcaquests.api.QuestCompletionReceipt;
@@ -146,6 +147,8 @@ public final class ReliabilityRuntimeFixture {
         NeoForge.EVENT_BUS.register(this);
         if ("client".equals(phase) && net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
             NeoForge.EVENT_BUS.register(new ClientJournalProbe());
+        } else if ("capture203".equals(phase) && net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            NeoForge.EVENT_BUS.register(new Capture203());
         }
     }
 
@@ -223,13 +226,14 @@ public final class ReliabilityRuntimeFixture {
      */
     private boolean reachesDefaultRows() {
         return !java.util.Set.of("restart1", "restart2", "restart3", "delivery", "turnin", "repro171",
-                "upgrade171", "guidance", "reliability181", "builtin", "client").contains(phase);
+                "workday", "upgrade171", "guidance", "reliability181", "builtin", "client").contains(phase);
     }
 
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Post event) {
         ++ticks;
         MinecraftServer server = event.getServer();
+        if ("capture203".equals(phase)) return;
         if ("client".equals(phase)) {
             clientPhase(server);
             return;
@@ -252,6 +256,7 @@ public final class ReliabilityRuntimeFixture {
                     case "restart1" -> restart1(server);
                     case "restart2" -> restart2(server);
                     case "restart3" -> restart3(server);
+                    case "workday" -> workday(server);
                     case "delivery" -> delivery(server);
                     case "turnin" -> {
                         // 1.8.0: the item hand-in rows, then a /reload that must keep what was paid.
@@ -466,6 +471,133 @@ public final class ReliabilityRuntimeFixture {
             result = player.interactOn(target, hand);
         }
         return result;
+    }
+
+    private void branchAndProof(MinecraftServer server, ServerLevel level, Villager giver) {
+        var queue = dev.otectus.mcaquests.narrative.graph.DelayedConsequenceSavedData.get(server);
+        int initial = queue.size();
+        for (String path : List.of("rt_branch", "rt_proof")) {
+            var player = new RtPlayer(level, new GameProfile(UUID.randomUUID(), path));
+            player.moveTo(giver.getX(), giver.getY(), giver.getZ(), 0, 0);
+            var data = QuestCapabilities.get(player).orElseThrow();
+            var id = ResourceLocation.tryParse("mcaqrt:" + path);
+            var def = QuestRegistry.get(id).orElseThrow();
+            var copy = ActiveQuest.create(id, giver.getUUID(), Component.literal("Radomir"),
+                    ResourceLocation.tryParse("minecraft:mason"), level.dimension().location(), level.getGameTime(),
+                    def.objectives().size(), null);
+            dev.otectus.mcaquests.quest.QuestDrift.capture(copy, def);
+            data.add(copy);
+            player.getInventory().add(new ItemStack(Items.BOOK));
+            player.getInventory().add(new ItemStack(Items.COMPASS));
+            boolean proof = path.equals("rt_proof");
+            if (proof) {
+                var views = dev.otectus.mcaquests.quest.delivery.DeliveryService.deliverableAt(player, giver);
+                var request = dev.otectus.mcaquests.quest.delivery.DeliveryRequest.menu(copy.instance(), id, 0, giver.getUUID());
+                if (views.size() != 1 || QuestManager.isComplete(player, def, copy)
+                        || !dev.otectus.mcaquests.quest.delivery.DeliveryService.commit(player, request).isSuccess())
+                    throw new AssertionError("Show unavailable or incorrectly satisfied");
+            } else {
+                QuestGraphEngine.initialize(copy, def, level.getGameTime());
+                QuestGraphEngine.activateInitialNode(player, copy, def, level.getGameTime());
+                for (int i = 0; i < 3; i++) QuestGraphEngine.evaluateState(player, data, copy, def);
+                if (!copy.graphState().committedObjectiveIndices().equals(java.util.Set.of(0))
+                        || !copy.graphState().currentNodeId().equals("finish") || queue.size() != initial + 3)
+                    throw new AssertionError("branch selection or entry effects " + copy.graphState().save());
+            }
+            data.load(data.save());
+            if (!proof) QuestGraphEngine.evaluateState(player, data, data.active().get(0), def);
+            int xp = player.totalExperience;
+            boolean turn = QuestManager.turnIn(player, giver, id);
+            boolean replay = QuestManager.turnIn(player, giver, id);
+            record("WORKDAY " + path + " " + (turn && !replay && player.totalExperience == xp + 5
+                    && player.getInventory().countItem(Items.BOOK) == (proof ? 1 : 0)
+                    && player.getInventory().countItem(Items.COMPASS) == 1 && queue.size() == initial + 3
+                    ? "PASS" : "FAIL") + " turn=" + turn + " replay=" + replay + " delayed=" + (queue.size() - initial));
+        }
+    }
+
+    private void workday(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        BlockPos site = level.getSharedSpawnPos().above(3);
+        Villager giver = spawnCartographer(level, site.east(), "mca:male_villager");
+        Villager other = spawnCartographer(level, site.west(10), "mca:female_villager");
+        giver.setVillagerData(giver.getVillagerData().setProfession(VillagerProfession.MASON));
+        other.setVillagerData(other.getVillagerData().setProfession(VillagerProfession.MASON));
+        var memory = net.minecraft.world.entity.ai.memory.MemoryModuleType.JOB_SITE;
+        var station = net.minecraft.world.level.block.Blocks.STONECUTTER.defaultBlockState();
+        level.setBlockAndUpdate(site, station);
+        level.setBlockAndUpdate(site.west(10), station);
+        other.getBrain().setMemory(memory, net.minecraft.core.GlobalPos.of(level.dimension(), site.west(10)));
+        giver.getBrain().eraseMemory(memory);
+        var id = ResourceLocation.tryParse("mcaquests:townstead_first_workday_as_an_adult");
+        var def = QuestRegistry.get(id).orElseThrow();
+        var reach = (dev.otectus.mcaquests.quest.objective.ReachLocationObjective) def.objectives().get(2);
+        var player = new RtPlayer(level, new GameProfile(UUID.randomUUID(), "RTWorkday"));
+        var data = QuestCapabilities.get(player).orElseThrow();
+        player.moveTo(site.getX() + 25.5, site.getY(), site.getZ() + 0.5, 0, 0);
+        var context = new dev.otectus.mcaquests.quest.condition.QuestContext(player, giver, data, id);
+        boolean missing = reach.unofferableReason(context).isPresent();
+        giver.getBrain().setMemory(memory, net.minecraft.core.GlobalPos.of(level.dimension(), site));
+        var assigned = dev.otectus.mcaquests.quest.target.ResidentSite.read(giver, true);
+        record("WORKDAY assignment " + assigned);
+        ActiveQuest copy = ActiveQuest.create(id, giver.getUUID(), Component.literal("Radomir"),
+                ResourceLocation.tryParse("minecraft:mason"), level.dimension().location(), level.getGameTime(), 4, null);
+        dev.otectus.mcaquests.quest.QuestDrift.capture(copy, def);
+        copy.progress(3).addElapsed(600);
+        ActiveQuest legacy = ActiveQuest.load(copy.save());
+        legacy.progress(2).extra().putBoolean("startedAway", false);
+        dev.otectus.mcaquests.quest.JourneyActivation.start(player, copy, def, 2);
+        reach.location().bindAtAccept(player, copy, giver, level);
+        copy = ActiveQuest.load(copy.save());
+        for (double distance : new double[]{22, -10, 6.01, 6}) {
+            player.moveTo(site.getX() + 0.5 + distance, site.getY() + 18, site.getZ() + 0.5, 0, 0);
+            reach.poll(player, copy, copy.progress(2), level);
+            if ((distance == 6) != (copy.progress(2).count() == 1)) throw new AssertionError("distance " + distance);
+        }
+        reach.poll(player, legacy, legacy.progress(2), level);
+        boolean held = legacy.progress(2).count() == 0;
+        for (int distance : new int[]{7, 4}) {
+            player.moveTo(site.getX() + 0.5 + distance, site.getY(), site.getZ() + 0.5, 0, 0);
+            reach.poll(player, legacy, legacy.progress(2), level);
+        }
+        record("WORKDAY travel " + (missing && held && legacy.progress(2).count() == 1
+                && legacy.progress(3).elapsedTicks() == 600 ? "PASS" : "FAIL"));
+        // Sample a one-tick crossing before the ordinary twenty-tick poll and check reassignment.
+        var crossing = ActiveQuest.create(id, giver.getUUID(), Component.literal("Radomir"),
+                ResourceLocation.tryParse("minecraft:mason"), level.dimension().location(), level.getGameTime(), 4, null);
+        player.moveTo(site.getX() + 25.5, site.getY(), site.getZ() + 0.5, 0, 0);
+        dev.otectus.mcaquests.quest.JourneyActivation.start(player, crossing, def, 2);
+        player.moveTo(site.getX() + 5.5, site.getY(), site.getZ() + 0.5, 0, 0);
+        if (!dev.otectus.mcaquests.quest.objective.ReachLocationObjective.crossedBoundary(player))
+            throw new AssertionError("missed brief crossing");
+        var moved = site.east(35);
+        level.setBlockAndUpdate(moved, station);
+        giver.getBrain().setMemory(memory, net.minecraft.core.GlobalPos.of(level.dimension(), moved));
+        reach.poll(player, crossing, crossing.progress(2), level);
+        if (crossing.progress(2).count() != 0) throw new AssertionError("old site credited");
+        level.removeBlock(moved, false);
+        player.moveTo(moved.getX() + 0.5, moved.getY(), moved.getZ() + 0.5, 0, 0);
+        reach.poll(player, crossing, crossing.progress(2), level);
+        if (crossing.progress(2).count() != 0) throw new AssertionError("destroyed site credited");
+        level.setBlockAndUpdate(moved, station);
+        reach.poll(player, crossing, crossing.progress(2), level);
+        if (crossing.progress(2).count() != 1) throw new AssertionError("restored site missed");
+        record("WORKDAY crossing and reassignment PASS");
+        giver.getBrain().setMemory(memory, net.minecraft.core.GlobalPos.of(level.dimension(), site));
+        data.add(legacy);
+        player.moveTo(giver.getX(), giver.getY(), giver.getZ(), 0, 0);
+        player.getInventory().add(new ItemStack(Items.COMPASS));
+        player.getInventory().add(new ItemStack(Items.BOOK));
+        var views = dev.otectus.mcaquests.quest.delivery.DeliveryService.deliverableAt(player, giver);
+        var request = dev.otectus.mcaquests.quest.delivery.DeliveryRequest.menu(legacy.instance(), id, 0, giver.getUUID());
+        var paid = dev.otectus.mcaquests.quest.delivery.DeliveryService.commit(player, request);
+        data.load(data.save());
+        boolean turn = QuestManager.turnIn(player, giver, id);
+        boolean replay = QuestManager.turnIn(player, giver, id);
+        record("WORKDAY settlement " + (views.size() == 2 && paid.isSuccess() && turn && !replay
+                && player.getInventory().countItem(Items.COMPASS) == 0 && player.getInventory().countItem(Items.BOOK) == 0
+                ? "PASS" : "FAIL") + " actions=" + views.size() + " partial=" + paid + " turn=" + turn + " replay=" + replay);
+        branchAndProof(server, level, giver);
     }
 
     private Villager spawnCartographer(ServerLevel level, BlockPos pos, String type) {
@@ -791,7 +923,11 @@ public final class ReliabilityRuntimeFixture {
         Object manager = managerType.getMethod("get", ServerLevel.class).invoke(null, level);
         Object built = managerType.getMethod("processBuilding", BlockPos.class).invoke(manager, door);
         Object residency = resident.getClass().getMethod("getResidency").invoke(resident);
-        residency.getClass().getMethod("seekHome").invoke(residency);
+        try {
+            residency.getClass().getMethod("seekHome").invoke(residency);
+        } catch (NoSuchMethodException modernMca) {
+            residency.getClass().getMethod("reconcileVillageMembership").invoke(residency);
+        }
         OptionalInt home = McaCompat.getHomeVillageId(resident);
         record("village building=" + built + " resident home=" + home + " name=" + McaCompat.getHomeVillageName(resident));
         if (home.isEmpty()) {

@@ -73,7 +73,7 @@ public final class QuestNetwork {
     // The handshake requires matching client+server (save data is unaffected).
     // Bumped to 22 — 2.0.0: emergent circumstances, opportunities, interactive branching quest choices,
     // chronicle sync and narrative notifications.
-    private static final String PROTOCOL_VERSION = "23";
+    private static final String PROTOCOL_VERSION = "24";
 
     private QuestNetwork() {
     }

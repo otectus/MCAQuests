@@ -34,6 +34,19 @@ class GuidanceDirtyDispatchTest {
     private final GuidanceDirtySet dirty = new GuidanceDirtySet();
 
     @Test
+    void budgetedDrainPreservesOrderAndCoalescesRepeatedMarks() {
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        dirty.mark(first);
+        dirty.mark(second);
+        dirty.mark(first);
+        assertEquals(2, dirty.size());
+        assertEquals(first, dirty.poll());
+        dirty.mark(first);
+        assertEquals(second, dirty.poll());
+        assertEquals(Set.of(first), dirty.drain());
+    }
+
+    @Test
     @DisplayName("several marks for one player are drained once")
     void marksCoalesce() {
         UUID player = UUID.randomUUID();

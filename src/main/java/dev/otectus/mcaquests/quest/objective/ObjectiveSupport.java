@@ -397,13 +397,6 @@ public final class ObjectiveSupport {
     /** {@code progress.extra()} key: the subject began this quest away from its destination. */
     private static final String K_STARTED_AWAY = "startedAway";
 
-    /**
-     * How soon after accept the latch may still be initialised from the subject's position. Beyond it a
-     * quest is assumed to be mid-journey and is latched <em>armed</em>, so introducing this guard can
-     * never strand a quest a player was already part-way through when the mod updated.
-     */
-    private static final long ARM_WINDOW_TICKS = 100L;
-
     /** The journey distance an objective asks for, falling back to the configured default. */
     public static int effectiveMinJourney(Optional<Integer> minJourney) {
         return minJourney.orElseGet(() -> McaQuestsConfig.COMMON.minEscortJourney.get());
@@ -429,26 +422,50 @@ public final class ObjectiveSupport {
         return withinRadiusXZ(subject, dest.pos(), Math.max(arrivalRadius, minJourney));
     }
 
-    /**
-     * Whether arrival may be credited yet, initialising and maintaining the one-way "started away" latch
-     * in {@code progress}.
-     *
-     * <p>Semantics, in order:
-     * <ul>
-     *   <li>No latch yet, and the quest was accepted within {@link #ARM_WINDOW_TICKS}: set it from where
-     *   the subject is standing now. This is the real decision — a subject already at the destination
-     *   starts <em>disarmed</em>.</li>
-     *   <li>No latch yet, and the quest is older: latch <em>armed</em>. The quest predates this guard, so
-     *   it must complete exactly as it always would have.</li>
-     *   <li>Latched disarmed, but the subject is now outside the journey distance: latch armed. The
-     *   journey has genuinely begun, and arriving from here is worth the reward.</li>
-     * </ul>
-     */
+    /** Capture at activation, even when the destination cannot yet resolve. */
+    public static void recordDeparture(ObjectiveProgress progress, Entity subject) {
+        CompoundTag tag = progress.extra();
+        if (tag.contains("departureWorld")) return;
+        tag.putString("departureWorld", subject.level().dimension().location().toString());
+        tag.putDouble("departureX", subject.getX());
+        tag.putDouble("departureY", subject.getY());
+        tag.putDouble("departureZ", subject.getZ());
+    }
+
     public static boolean isJourneyArmed(ObjectiveProgress progress, ActiveQuest active, ServerLevel level,
                                          Entity subject, LocationAnchor.Resolved dest,
                                          int arrivalRadius, int minJourney) {
+        CompoundTag tag = progress.extra();
+        String world = level.dimension().location().toString();
+        if (subject.level() != level) return false;
+        boolean changed = tag.contains("journeyWorld") && (!world.equals(tag.getString("journeyWorld"))
+                || tag.getLong("journeyTarget") != dest.pos().asLong());
+        if (changed) {
+            tag.remove(K_STARTED_AWAY);
+            tag.remove("departureWorld");
+            recordDeparture(progress, subject);
+        }
+        tag.putString("journeyWorld", world);
+        tag.putLong("journeyTarget", dest.pos().asLong());
+        boolean recorded = tag.contains("departureWorld");
+        if (recorded && !tag.contains(K_STARTED_AWAY)) {
+            double x = tag.getDouble("departureX"), z = tag.getDouble("departureZ");
+            boolean inVillage = dest.villageId().isPresent()
+                    && McaCompat.villageExists(level, dest.villageId().getAsInt())
+                    && McaCompat.isWithinVillage(level, dest.villageId().getAsInt(),
+                            net.minecraft.core.BlockPos.containing(x, tag.getDouble("departureY"), z));
+            tag.putBoolean(K_STARTED_AWAY, !world.equals(tag.getString("departureWorld"))
+                    || (!inVillage && outside(x, z, dest.pos(), Math.max(arrivalRadius, minJourney))));
+        }
+        // Pre-2.0.3 has no departure coordinates. Preserve true, require a witnessed exit
+        // from the arrival area for ambiguous or false latches.
         return isJourneyArmed(progress, level.getGameTime(), active.startGameTime(),
-                withinJourneyOf(subject, level, dest, arrivalRadius, minJourney));
+                withinJourneyOf(subject, level, dest, arrivalRadius, recorded ? minJourney : 0));
+    }
+
+    public static boolean outside(double x, double z, net.minecraft.core.BlockPos target, int radius) {
+        double dx = x - (target.getX() + 0.5), dz = z - (target.getZ() + 0.5);
+        return dx * dx + dz * dz > (double) radius * radius;
     }
 
     /**
@@ -473,8 +490,7 @@ public final class ObjectiveSupport {
                                          boolean withinJourney) {
         CompoundTag extra = progress.extra();
         if (!extra.contains(K_STARTED_AWAY)) {
-            boolean freshlyAccepted = gameTime - questStartTime <= ARM_WINDOW_TICKS;
-            extra.putBoolean(K_STARTED_AWAY, !freshlyAccepted || !withinJourney);
+            extra.putBoolean(K_STARTED_AWAY, !withinJourney);
         }
         if (extra.getBoolean(K_STARTED_AWAY)) {
             return true;

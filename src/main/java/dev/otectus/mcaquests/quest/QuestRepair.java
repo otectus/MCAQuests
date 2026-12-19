@@ -279,6 +279,11 @@ public final class QuestRepair {
 
     private static void describeBinding(ServerPlayer player, ActiveQuest active, int index, QuestObjective objective,
                                         LocationAnchor anchor, List<Component> out) {
+        if (anchor.residentSite()) {
+            var result = dev.otectus.mcaquests.quest.target.ResidentSite.resolve(anchor, player, active, null, false);
+            out.add(Component.literal("      owner " + result.owner() + ", source " + result.source()
+                    + ", status " + result.status() + ", block " + result.block()));
+        }
         LocationAnchor.Binding binding = anchor.binding(player, active);
         String selection = anchor.type() == LocationAnchor.Type.NEAREST_VILLAGE
                 ? ", selection radius " + anchor.effectiveNearestRadius() : "";
@@ -292,6 +297,19 @@ public final class QuestRepair {
         binding.location().ifPresent(location -> {
             int radius = objective instanceof AreaObjective area ? area.radius()
                     : objective instanceof ReachLocationObjective reach ? reach.radius() : 0;
+            if (objective instanceof ReachLocationObjective reach && location.villageId().isEmpty()) {
+                double distance = Math.hypot(player.getX() - location.pos().getX() - 0.5,
+                        player.getZ() - location.pos().getZ() - 0.5);
+                boolean same = player.level().dimension().location().equals(location.dimension());
+                var progress = active.progress(index);
+                out.add(Component.literal("      at " + location.pos().toShortString() + " in " + location.dimension()
+                        + ", XZ " + (same ? String.format(Locale.ROOT, "%.2f", distance) : "wrong dimension")
+                        + ", arrival <= " + radius + ", departure > "
+                        + (progress.extra().contains("departureWorld") ? Math.max(radius, reach.effectiveMinJourney()) : radius)
+                        + ", armed " + progress.extra().getBoolean("startedAway")
+                        + ", " + reach.describe(player, active, progress, player.serverLevel()).getString()));
+                return;
+            }
             ObjectiveArea geometry = ObjectiveArea.of(anchor.type(), location, radius);
             out.add(Component.literal("      at " + location.pos().toShortString() + " in " + location.dimension()
                     + ", provenance " + location.effectiveProvenance(anchor.type()).name().toLowerCase(Locale.ROOT)

@@ -516,6 +516,10 @@ final class ItemTurnInRows {
         BlockPos pos = level.getSharedSpawnPos().offset(-6 - 4 * (spot % 6), 0, 6 + 4 * (spot / 6));
         spot++;
         Villager giver = villager(pos);
+        // These test copies bypass the offer draw. Give them the profession the real draw requires.
+        QuestRegistry.get(questId).orElseThrow().giver().professions().stream().findFirst()
+                .flatMap(net.minecraft.core.registries.BuiltInRegistries.VILLAGER_PROFESSION::getOptional)
+                .ifPresent(job -> giver.setVillagerData(giver.getVillagerData().setProfession(job)));
         player.moveTo(giver.getX() - 1.5, giver.getY(), giver.getZ(), 0, 0);
         player.getInventory().clearContent();
         PlayerQuestData data = QuestCapabilities.get(player).orElseThrow();
@@ -528,11 +532,13 @@ final class ItemTurnInRows {
     private ActiveQuest copyFor(Row row, ResourceLocation questId, ResolvedTemplate template) {
         QuestDefinition base = QuestRegistry.get(questId).orElseThrow(() -> new IllegalStateException(questId + " not loaded"));
         ActiveQuest probe = ActiveQuest.create(questId, row.giver.getUUID(), Component.literal("giver"),
-                ResourceLocation.withDefaultNamespace("none"), level.dimension().location(), level.getGameTime(),
+                net.minecraft.core.registries.BuiltInRegistries.VILLAGER_PROFESSION.getKey(
+                        row.giver.getVillagerData().getProfession()), level.dimension().location(), level.getGameTime(),
                 OptionalLong.of(level.getDayTime()), OptionalInt.empty(), 0, template, null);
         QuestDefinition resolved = probe.resolve(base);
         ActiveQuest active = ActiveQuest.create(questId, row.giver.getUUID(), Component.literal("giver"),
-                ResourceLocation.withDefaultNamespace("none"), level.dimension().location(), level.getGameTime(),
+                net.minecraft.core.registries.BuiltInRegistries.VILLAGER_PROFESSION.getKey(
+                        row.giver.getVillagerData().getProfession()), level.dimension().location(), level.getGameTime(),
                 OptionalLong.of(level.getDayTime()), OptionalInt.empty(), resolved.objectives().size(), template, null);
         QuestDrift.capture(active, active.resolve(base));
         row.data.add(active);

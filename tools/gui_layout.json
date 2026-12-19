@@ -233,7 +233,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "book",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "chain": {
       "u": 16,
@@ -241,7 +247,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "chain",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "check": {
       "u": 192,
@@ -249,7 +261,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "check",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "clock": {
       "u": 128,
@@ -257,7 +275,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "clock",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "coin": {
       "u": 176,
@@ -265,7 +289,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "coin",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "compass": {
       "u": 144,
@@ -273,7 +303,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "compass",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "cross": {
       "u": 208,
@@ -281,7 +317,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "cross",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "danger": {
       "u": 176,
@@ -289,7 +331,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "danger",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "distance": {
       "u": 160,
@@ -297,7 +345,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "distance",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "dot": {
       "u": 240,
@@ -305,7 +359,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "dot",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "family": {
       "u": 112,
@@ -313,7 +373,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "family",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "gift": {
       "u": 208,
@@ -321,7 +387,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "gift",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "heart_empty": {
       "u": 32,
@@ -329,7 +401,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "heart empty",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "heart_full": {
       "u": 0,
@@ -337,7 +415,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "heart full",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "heart_half": {
       "u": 16,
@@ -345,7 +429,41 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "heart half",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_build": {
+      "u": 176,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "building or placement objective",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_delivered": {
+      "u": 96,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "goods committed",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "obj_done": {
       "u": 64,
@@ -353,7 +471,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "obj done",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "obj_failed": {
       "u": 80,
@@ -361,7 +485,97 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "obj failed",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_follow": {
+      "u": 48,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "follow or accompany",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_heal": {
+      "u": 208,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "healing or curing objective",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_held": {
+      "u": 80,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "goods held and ready",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_lead": {
+      "u": 32,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "lead a resident",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_lost": {
+      "u": 160,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "target or marker lost",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_missing_assignment": {
+      "u": 128,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "missing workstation assignment",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "obj_pending": {
       "u": 48,
@@ -369,7 +583,69 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "obj pending",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_protect": {
+      "u": 64,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "protect a subject",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_rest": {
+      "u": 224,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "sleep, rest, or night objective",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_shift": {
+      "u": 16,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "qualifying work shift",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_shown": {
+      "u": 112,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "proof shown without transfer",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "obj_suspended": {
       "u": 96,
@@ -377,7 +653,69 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "obj suspended",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_trade": {
+      "u": 192,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "trade or negotiation objective",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_unknown": {
+      "u": 240,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "safe third-party objective fallback",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_waiting": {
+      "u": 144,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "temporarily unverifiable or paused",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
+    },
+    "obj_workplace": {
+      "u": 0,
+      "v": 48,
+      "w": 16,
+      "h": 16,
+      "sliceX": 0,
+      "sliceY": 0,
+      "purpose": "assigned workstation arrival",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "pause": {
       "u": 224,
@@ -385,7 +723,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "pause",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "pip_easy": {
       "u": 112,
@@ -393,7 +737,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "pip easy",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "pip_hard": {
       "u": 144,
@@ -401,7 +751,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "pip hard",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "pip_medium": {
       "u": 128,
@@ -409,7 +765,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "pip medium",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_archer": {
       "u": 224,
@@ -417,7 +779,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof archer",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_armorer": {
       "u": 112,
@@ -425,7 +793,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof armorer",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_butcher": {
       "u": 160,
@@ -433,7 +807,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof butcher",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_cartographer": {
       "u": 80,
@@ -441,7 +821,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof cartographer",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_cleric": {
       "u": 96,
@@ -449,7 +835,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof cleric",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_farmer": {
       "u": 0,
@@ -457,7 +849,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof farmer",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_fisherman": {
       "u": 16,
@@ -465,7 +863,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof fisherman",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_fletcher": {
       "u": 48,
@@ -473,7 +877,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof fletcher",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_guard": {
       "u": 208,
@@ -481,7 +891,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof guard",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_leatherworker": {
       "u": 176,
@@ -489,7 +905,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof leatherworker",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_librarian": {
       "u": 64,
@@ -497,7 +919,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof librarian",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_mason": {
       "u": 192,
@@ -505,7 +933,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof mason",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_shepherd": {
       "u": 32,
@@ -513,7 +947,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof shepherd",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_toolsmith": {
       "u": 144,
@@ -521,7 +961,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof toolsmith",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_villager": {
       "u": 240,
@@ -529,7 +975,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof villager",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "prof_weaponsmith": {
       "u": 128,
@@ -537,7 +989,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "prof weaponsmith",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "project": {
       "u": 32,
@@ -545,7 +1003,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "project",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "quest": {
       "u": 0,
@@ -553,7 +1017,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "quest",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "reputation": {
       "u": 64,
@@ -561,7 +1031,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "reputation",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "scroll": {
       "u": 224,
@@ -569,7 +1045,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "scroll",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "situation": {
       "u": 48,
@@ -577,7 +1059,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "situation",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "star": {
       "u": 160,
@@ -585,7 +1073,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "star",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "title": {
       "u": 80,
@@ -593,7 +1087,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "title",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "village": {
       "u": 96,
@@ -601,7 +1101,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "village",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     },
     "xp": {
       "u": 192,
@@ -609,7 +1115,13 @@
       "w": 16,
       "h": 16,
       "sliceX": 0,
-      "sliceY": 0
+      "sliceY": 0,
+      "purpose": "xp",
+      "renderSizes": [
+        10,
+        12,
+        16
+      ]
     }
   }
 }

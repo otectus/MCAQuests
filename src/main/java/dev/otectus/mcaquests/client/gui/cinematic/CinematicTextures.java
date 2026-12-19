@@ -6,10 +6,8 @@ import dev.otectus.mcaquests.network.QuestCard;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.Locale;
-
 /**
- * Texture assets, nine-slice frames, ornament coordinates, and 48-icon atlas definitions for the
+ * Texture assets, nine-slice frames, ornament coordinates, and semantic icon atlas definitions for the
  * CINEMATIC GUI. Kept strictly isolated from CLASSIC {@link dev.otectus.mcaquests.client.gui.GuiTextures}.
  */
 public final class CinematicTextures {
@@ -165,7 +163,27 @@ public final class CinematicTextures {
         CONVERSATIONS(4, 5),
         TOWNSTEAD(5, 5),
         ACTIVITIES(6, 5),
-        CLIPBOARD(7, 5);
+        CLIPBOARD(7, 5),
+
+        // Row 6: stable objective semantics (never guessed from translated prose)
+        OBJ_WORKPLACE(0, 6),
+        OBJ_SHIFT(1, 6),
+        OBJ_LEAD(2, 6),
+        OBJ_FOLLOW(3, 6),
+        OBJ_PROTECT(4, 6),
+        OBJ_HELD(5, 6),
+        OBJ_DELIVERED(6, 6),
+        OBJ_SHOWN(7, 6),
+
+        // Row 7: blockers, recovery, and additional objective families
+        OBJ_MISSING_ASSIGNMENT(0, 7),
+        OBJ_WAITING(1, 7),
+        OBJ_LOST(2, 7),
+        OBJ_BUILD(3, 7),
+        OBJ_TRADE(4, 7),
+        OBJ_HEAL(5, 7),
+        OBJ_REST(6, 7),
+        OBJ_UNKNOWN(7, 7);
 
         private final int u;
         private final int v;
@@ -217,43 +235,64 @@ public final class CinematicTextures {
         return CREST_BANNER;
     }
 
-    /** Picks an intuitive 16x16 icon for non-item objectives (or when an item icon is empty). */
+    /**
+     * Picks an objective icon from server-supplied stable metadata. Unknown add-on values are safe
+     * and deliberately visible; localized prose is never parsed as an identifier.
+     */
     public static Icon resolveObjectiveIcon(CardObjective objective) {
         if (objective == null) {
-            return Icon.SCROLL_CREST;
+            return Icon.OBJ_UNKNOWN;
         }
-        if (objective.state() == CardObjective.State.UNAVAILABLE) {
-            return Icon.PAUSED;
+        String semantic = normalizeSemantic(objective.semantic());
+        if ("missing_assignment".equals(semantic)) {
+            return Icon.OBJ_MISSING_ASSIGNMENT;
         }
         if (objective.state() == CardObjective.State.LOST) {
-            return Icon.WARNING;
+            return Icon.OBJ_LOST;
         }
-        String text = objective.text().getString().toLowerCase(Locale.ROOT);
-        if (containsAny(text, "slay", "kill", "defeat", "hunt", "clear", "raid", "matar", "abater", "击杀", "讨伐")) {
-            return Icon.OBJ_COMBAT;
+        if (objective.state() == CardObjective.State.UNAVAILABLE) {
+            return Icon.OBJ_WAITING;
         }
-        if (containsAny(text, "talk", "speak", "ask", "greet", "tell", "convers", "habla", "falar", "交谈", "询问")) {
-            return Icon.OBJ_TALK;
+        if (objective.delivery().proof()) {
+            return Icon.OBJ_SHOWN;
         }
-        if (containsAny(text, "escort", "lead", "bring", "accompany", "escolt", "acompanh", "护送")) {
-            return Icon.OBJ_ESCORT;
+        if (objective.delivery() == CardObjective.Delivery.SETTLED) {
+            return Icon.OBJ_DELIVERED;
         }
-        if (containsAny(text, "defend", "protect", "guard", "heal", "cure", "proteg", "curar", "守卫", "保护")) {
-            return Icon.OBJ_DEFEND;
+        if (objective.delivery().isDelivery() && objective.readyToDeliver()) {
+            return Icon.OBJ_HELD;
         }
-        if (containsAny(text, "visit", "find", "reach", "explore", "discover", "scout", "survey", "visita", "explor", "探索", "前往")) {
-            return Icon.OBJ_EXPLORE;
-        }
-        if (containsAny(text, "craft", "forge", "smelt", "brew", "cook", "forj", "fabric", "打造", "合成")) {
-            return Icon.OBJ_CRAFT;
-        }
-        if (containsAny(text, "wait", "survive", "day", "night", "espera", "sobreviv", "等待", "存活")) {
-            return Icon.OBJ_TIME;
-        }
-        if (containsAny(text, "build", "place", "plant", "harvest", "mine", "gather", "collect", "deliver", "constru", "entreg", "建造", "收集", "交付")) {
+        if (objective.delivery().isDelivery()) {
             return Icon.OBJ_GATHER;
         }
-        return Icon.OBJECTIVES;
+        return switch (semantic) {
+            case "workplace" -> Icon.OBJ_WORKPLACE;
+            case "shift" -> Icon.OBJ_SHIFT;
+            case "lead" -> Icon.OBJ_LEAD;
+            case "follow" -> Icon.OBJ_FOLLOW;
+            case "protect", "protect_entity" -> Icon.OBJ_PROTECT;
+            case "kill_entity", "surrender_mob", "redeem_character" -> Icon.OBJ_COMBAT;
+            case "talk_to_profession", "townstead_villager_conversation", "social_activity",
+                    "negotiate_agreement", "investigate_clue" -> Icon.OBJ_TALK;
+            case "reach_location", "visit_biome", "visit_dimension", "enter_structure",
+                    "find_missing_relative", "fieldwork_study" -> Icon.OBJ_EXPLORE;
+            case "obtain_item", "item_delivery", "break_block", "fish_item", "use_item",
+                    "bountiful_bounties", "ftbq_complete_quest" -> Icon.OBJ_GATHER;
+            case "escort_entity" -> Icon.OBJ_ESCORT;
+            case "defend_villager", "defend_location" -> Icon.OBJ_DEFEND;
+            case "craft_item", "workstation_craft", "craft_commission", "profession_commission",
+                    "townstead_work_completed", "townstead_order_configured" -> Icon.OBJ_CRAFT;
+            case "townstead_state", "townstead_change", "townstead_schedule_streak",
+                    "townstead_need_band", "townstead_stock", "townstead_spirit_progress",
+                    "townstead_profession_progress", "townstead_player_career" -> Icon.OBJ_TIME;
+            case "place_block", "build_near_location", "install_at_site",
+                    "townstead_building_registered" -> Icon.OBJ_BUILD;
+            case "trade_with_villager" -> Icon.OBJ_TRADE;
+            case "heal_entity", "cure_villager", "townstead_healthy_residents" -> Icon.OBJ_HEAL;
+            case "sleep_or_rest" -> Icon.OBJ_REST;
+            case "breed_animals", "tame_animal", "townstead_hangout_visit" -> Icon.ACTIVITIES;
+            default -> Icon.OBJ_UNKNOWN;
+        };
     }
 
     /** Returns an ItemStack for the quest header badge if one is available on objectives/rewards. */
@@ -274,12 +313,12 @@ public final class CinematicTextures {
         return ItemStack.EMPTY;
     }
 
-    private static boolean containsAny(String haystack, String... needles) {
-        for (String needle : needles) {
-            if (haystack.contains(needle)) {
-                return true;
-            }
+    private static String normalizeSemantic(String semantic) {
+        if (semantic == null) {
+            return "";
         }
-        return false;
+        String normalized = semantic.trim().toLowerCase(java.util.Locale.ROOT);
+        int colon = normalized.indexOf(':');
+        return colon >= 0 ? normalized.substring(colon + 1) : normalized;
     }
 }

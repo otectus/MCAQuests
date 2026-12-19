@@ -35,13 +35,33 @@ import net.minecraft.world.item.ItemStack;
  */
 public record CardObjective(Component text, int current, int required, State state, ItemStack icon,
                             int delivered, int available, Delivery delivery, boolean giftCapable,
-                            Component reason) {
+                            Component reason, String semantic, int definitionIndex) {
+
+    public CardObjective(Component text, int current, int required, State state, ItemStack icon,
+                         int delivered, int available, Delivery delivery, boolean giftCapable, Component reason) {
+        this(text, current, required, state, icon, delivered, available, delivery, giftCapable, reason, "", -1);
+    }
+
+    public CardObjective withSemantic(String id) {
+        return withSemantic(id, definitionIndex);
+    }
+
+    public CardObjective withSemantic(String id, int index) {
+        return new CardObjective(text, current, required, state, icon, delivered, available, delivery,
+                giftCapable, reason, id, index);
+    }
+
+    public boolean readyToDeliver() {
+        return state == State.PENDING && (delivery == Delivery.DELIVER_HERE || delivery == Delivery.DELIVER_BLOCKED)
+                && remaining() > 0 && available >= remaining();
+    }
 
     /**
      * Clamped rather than trusted, so a malformed line cannot make the screen draw a negative bar or
      * throw while rendering a tooltip that is not there.
      */
     public CardObjective {
+        if (semantic == null || semantic.length() > 128) semantic = "";
         current = Math.max(0, current);
         required = Math.max(0, required);
         delivered = Math.max(0, delivered);
@@ -219,6 +239,8 @@ public record CardObjective(Component text, int current, int required, State sta
         buf.writeVarInt(objective.delivery.ordinal());
         buf.writeBoolean(objective.giftCapable);
         NetComponents.write(buf, objective.reason);
+        buf.writeUtf(objective.semantic, 128);
+        buf.writeVarInt(objective.definitionIndex);
     }
 
     public static CardObjective decode(RegistryFriendlyByteBuf buf) {
@@ -232,6 +254,6 @@ public record CardObjective(Component text, int current, int required, State sta
                 buf.readVarInt(),
                 Delivery.byOrdinal(buf.readVarInt()),
                 buf.readBoolean(),
-                NetComponents.read(buf));
+                NetComponents.read(buf), buf.readUtf(128), buf.readVarInt());
     }
 }

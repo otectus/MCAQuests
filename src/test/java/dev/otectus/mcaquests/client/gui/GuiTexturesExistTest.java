@@ -96,6 +96,25 @@ class GuiTexturesExistTest {
         assertEquals(EXPECTED_SHEET, GuiTextures.SHEET);
         assertEquals(EXPECTED_SHEET, layout().get("sheet").getAsInt(),
                 "the generator and GuiTextures disagree about the sheet size");
+        assertEquals(64, layout().getAsJsonObject("icons").size(),
+                "48 original cells plus 16 stable semantic cells");
+    }
+
+    @Test
+    @DisplayName("every Classic icon keeps transparent cell padding to prevent atlas bleed")
+    void iconCellsHaveTransparentPadding() throws IOException {
+        BufferedImage image = ImageIO.read(ASSETS.resolve("icons.png").toFile());
+        for (String name : layout().getAsJsonObject("icons").keySet()) {
+            JsonObject icon = layout().getAsJsonObject("icons").getAsJsonObject(name);
+            int u = icon.get("u").getAsInt();
+            int v = icon.get("v").getAsInt();
+            for (int i = 0; i < 16; i++) {
+                assertEquals(0, (image.getRGB(u + i, v) >>> 24) & 0xFF, name + " top padding");
+                assertEquals(0, (image.getRGB(u + i, v + 15) >>> 24) & 0xFF, name + " bottom padding");
+                assertEquals(0, (image.getRGB(u, v + i) >>> 24) & 0xFF, name + " left padding");
+                assertEquals(0, (image.getRGB(u + 15, v + i) >>> 24) & 0xFF, name + " right padding");
+            }
+        }
     }
 
     @Test

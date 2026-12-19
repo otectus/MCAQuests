@@ -44,9 +44,17 @@ class CinematicTexturesExistTest {
         assertEquals(iconMeta.get("h").getAsInt(), iconImg.getHeight());
         assertEquals(CinematicTextures.ICON_ATLAS_SIZE, iconImg.getWidth());
 
+        JsonObject icons = manifest.getAsJsonObject("icons");
+        assertEquals(64, icons.size(), "48 original cells plus 16 stable semantic cells");
+        assertEquals(64, CinematicTextures.Icon.values().length);
         for (CinematicTextures.Icon icon : CinematicTextures.Icon.values()) {
             assertTrue(icon.u() >= 0 && icon.u() + CinematicTextures.ICON_SIZE <= iconImg.getWidth());
             assertTrue(icon.v() >= 0 && icon.v() + CinematicTextures.ICON_SIZE <= iconImg.getHeight());
+            JsonObject entry = icons.getAsJsonObject(icon.name().toLowerCase(java.util.Locale.ROOT));
+            assertNotNull(entry, "manifest entry for " + icon);
+            assertEquals(icon.u(), entry.get("u").getAsInt(), icon + " u");
+            assertEquals(icon.v(), entry.get("v").getAsInt(), icon + " v");
+            assertTransparentCellBorder(iconImg, icon.u(), icon.v(), CinematicTextures.ICON_SIZE, icon.name());
         }
 
         JsonObject nineSlices = manifest.getAsJsonObject("nine_slices");
@@ -77,6 +85,15 @@ class CinematicTexturesExistTest {
             assertEquals(obj.get("texH").getAsInt(), img.getHeight(), entry.getKey() + " texH");
             assertTrue(obj.get("u").getAsInt() + obj.get("w").getAsInt() <= img.getWidth());
             assertTrue(obj.get("v").getAsInt() + obj.get("h").getAsInt() <= img.getHeight());
+        }
+    }
+
+    private static void assertTransparentCellBorder(BufferedImage image, int u, int v, int size, String name) {
+        for (int i = 0; i < size; i++) {
+            assertEquals(0, (image.getRGB(u + i, v) >>> 24) & 0xFF, name + " top padding");
+            assertEquals(0, (image.getRGB(u + i, v + size - 1) >>> 24) & 0xFF, name + " bottom padding");
+            assertEquals(0, (image.getRGB(u, v + i) >>> 24) & 0xFF, name + " left padding");
+            assertEquals(0, (image.getRGB(u + size - 1, v + i) >>> 24) & 0xFF, name + " right padding");
         }
     }
 

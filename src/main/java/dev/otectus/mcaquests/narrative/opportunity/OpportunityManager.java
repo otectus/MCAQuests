@@ -45,6 +45,13 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
         public static ClaimResult denied(String reason) { return new ClaimResult(false, reason, null); }
     }
 
+    public record VillagerOfferReservation(boolean matched, boolean accepted,
+                                           @Nullable UUID opportunityId, String reason) {
+        static VillagerOfferReservation unmatched() {
+            return new VillagerOfferReservation(false, false, null, "");
+        }
+    }
+
     private OpportunityManager() {
     }
 
@@ -273,6 +280,59 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
         QuestOpportunity opp = direct.get();
         ClaimResult result = tryClaim(server, opp.opportunityId(), player.getUUID(), null, opp.revision());
         return result.accepted() ? Optional.of(opp.opportunityId()) : Optional.empty();
+    }
+
+    /** Reserves a matching offer without publishing claim side effects until acceptance commits. */
+    public synchronized VillagerOfferReservation reserveForVillagerOffer(
+            MinecraftServer server, ServerPlayer player, Entity villager, ResourceLocation questId) {
+        OpportunitySavedData data = OpportunitySavedData.get(server);
+        Optional<QuestOpportunity> direct = findMatchingLiveOpportunity(
+                data, villager, villager.getUUID(), questId);
+        if (direct.isEmpty()) return VillagerOfferReservation.unmatched();
+        QuestOpportunity opportunity = direct.get();
+        long now = server.overworld().getGameTime();
+        if (!opportunity.status().isLive() || opportunity.isExpired(now)
+                || !opportunity.tryClaim(player.getUUID(), null, now)) {
+            return new VillagerOfferReservation(true, false, opportunity.opportunityId(),
+                    "claim_capacity_or_state");
+        }
+        data.markDirty();
+        return new VillagerOfferReservation(true, true, opportunity.opportunityId(), "");
+    }
+
+    /** Commits the reserved claim and only now publishes events and retires competitive rivals. */
+    public synchronized boolean commitVillagerOfferReservation(MinecraftServer server, UUID opportunityId,
+                                                               UUID playerId, UUID questInstanceId) {
+        OpportunitySavedData data = OpportunitySavedData.get(server);
+        QuestOpportunity opportunity = data.get(opportunityId).orElse(null);
+        if (opportunity == null || !opportunity.claimedByPlayers().contains(playerId)) return false;
+        long now = server.overworld().getGameTime();
+        opportunity.attachQuestInstance(questInstanceId, now);
+        data.markDirty();
+        NeoForge.EVENT_BUS.post(new OpportunityEvent.Claimed(
+                opportunity.opportunityId(), opportunity.archetypeId(), opportunity.circumstanceId(),
+                opportunity.dimension(), opportunity.settlementId(), playerId));
+        if (opportunity.ownership() == OpportunityOwnership.COMPETITIVE
+                && !opportunity.competingGroupId().isBlank()) {
+            for (QuestOpportunity sibling : data.liveForCircumstance(opportunity.circumstanceId())) {
+                if (!sibling.opportunityId().equals(opportunity.opportunityId())
+                        && opportunity.competingGroupId().equals(sibling.competingGroupId())) {
+                    retire(server, data, sibling, OpportunityStatus.RETIRED,
+                            "competing_opportunity_claimed", now);
+                }
+            }
+        }
+        return true;
+    }
+
+    public synchronized void rollbackVillagerOfferReservation(MinecraftServer server, UUID opportunityId,
+                                                              UUID playerId, UUID questInstanceId) {
+        OpportunitySavedData data = OpportunitySavedData.get(server);
+        data.get(opportunityId).ifPresent(opportunity -> {
+            if (opportunity.releaseClaim(playerId, questInstanceId, server.overworld().getGameTime())) {
+                data.markDirty();
+            }
+        });
     }
 
     public synchronized void bindActiveQuestInstance(MinecraftServer server, UUID opportunityId, UUID instanceId) {

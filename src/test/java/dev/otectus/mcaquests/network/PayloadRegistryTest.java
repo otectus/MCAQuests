@@ -240,8 +240,8 @@ class PayloadRegistryTest {
     // ---------------------------------------------------------------- protocol and registration
 
     @Test
-    @DisplayName("the protocol version is 23")
-    void protocolVersionIs23() {
+    @DisplayName("the protocol version is 24")
+    void protocolVersionIs24() {
         // Read reflectively rather than exposed: the constant is deliberately private, and a test is
         // not a reason to widen it. A mismatch here is a client that can silently join a server
         // speaking a different wire format.
@@ -249,7 +249,7 @@ class PayloadRegistryTest {
             Field field = QuestNetwork.class.getDeclaredField("PROTOCOL_VERSION");
             field.setAccessible(true);
             // 23: adds VillagerMenuContext metadata and JournalOutcomeEntry non-completion history for CINEMATIC UI.
-            assertEquals("23", field.get(null), "the NeoForge protocol is 23");
+            assertEquals("24", field.get(null), "the NeoForge protocol is 24");
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("QuestNetwork must keep a PROTOCOL_VERSION constant", e);
         }

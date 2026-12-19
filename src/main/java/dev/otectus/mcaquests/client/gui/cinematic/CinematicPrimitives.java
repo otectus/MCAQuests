@@ -28,6 +28,24 @@ public final class CinematicPrimitives {
     private CinematicPrimitives() {
     }
 
+    /** Temporarily suppresses only the portrait render's duplicate world nameplate. */
+    public static void withoutNameplate(LivingEntity entity, Runnable renderer) {
+        boolean previous = entity.isCustomNameVisible();
+        float yaw = entity.getYRot(), pitch = entity.getXRot();
+        float head = entity.yHeadRot, previousHead = entity.yHeadRotO, body = entity.yBodyRot;
+        try {
+            entity.setCustomNameVisible(false);
+            renderer.run();
+        } finally {
+            entity.setYRot(yaw);
+            entity.setXRot(pitch);
+            entity.yHeadRot = head;
+            entity.yHeadRotO = previousHead;
+            entity.yBodyRot = body;
+            entity.setCustomNameVisible(previous);
+        }
+    }
+
     /** Subtle background dimming preserving surrounding world visibility. */
     public static void drawBackdrop(GuiGraphics graphics, int screenW, int screenH, int opacityPct, float alpha) {
         int clamped = Math.max(0, Math.min(100, opacityPct));
@@ -281,9 +299,9 @@ public final class CinematicPrimitives {
         float angleY = (float) Math.atan(((float) (anchorY - size / 2) - mouseY) / 40.0F);
         graphics.enableScissor(x + 2, y + 2, x + size - 2, y + size - 2);
         try {
-            InventoryScreen.renderEntityInInventoryFollowsAngle(graphics,
+            withoutNameplate(entity, () -> InventoryScreen.renderEntityInInventoryFollowsAngle(graphics,
                     x + 2, y + 2, x + size - 2, y + size - 2,
-                    scale, 0.0625F, angleX, angleY, entity);
+                    scale, 0.0625F, angleX, angleY, entity));
         } finally {
             graphics.disableScissor();
         }

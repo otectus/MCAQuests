@@ -620,9 +620,15 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
             h = 31L * h + quest.situationSuspendedTicks();
             h = 31L * h + quest.transactionFault().map(String::hashCode).orElse(0);
             h = 31L * h + quest.frozenLocations().size();
+            h = 31L * h + quest.residentSites().hashCode();
+            if (quest.graphState() != null) {
+                h = 31L * h + quest.graphState().currentNodeId().hashCode();
+                h = 31L * h + quest.graphState().committedObjectiveIndices().hashCode();
+            }
             for (var p : quest.allProgress()) {
                 h = 31L * h + p.count();
                 h = 31L * h + p.elapsedTicks();
+                h = 31L * h + (p.extra().getBoolean("startedAway") ? 1 : 0);
                 h = 31L * h + p.visitedCount();
                 if (p.targetUuid() != null) {
                     h = 31L * h + p.targetUuid().hashCode();

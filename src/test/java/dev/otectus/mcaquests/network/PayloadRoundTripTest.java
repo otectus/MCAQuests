@@ -515,8 +515,8 @@ class PayloadRoundTripTest {
     }
 
     @Test
-    @DisplayName("protocol 23 payloads round-trip cleanly (ExternalMapPoints, OpenNoticeBoard, ReturnSummary)")
-    void protocol23Payloads() {
+    @DisplayName("protocol 24 payloads round-trip cleanly (ExternalMapPoints, OpenNoticeBoard, ReturnSummary)")
+    void protocol24Payloads() {
         ExternalMapPoint point = new ExternalMapPoint("site-1", Level.OVERWORLD, new BlockPos(12, 64, -8),
                 "Outpost", ExternalMapPoint.Kind.SITE, true, false);
         ExternalMapPointsS2CPacket mapPoints = new ExternalMapPointsS2CPacket("mcakingdoms", List.of(point));

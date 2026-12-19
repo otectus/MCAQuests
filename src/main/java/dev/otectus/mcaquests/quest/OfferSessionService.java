@@ -302,6 +302,7 @@ public final class OfferSessionService {
                         if (concrete.isEmpty() || !CapitalsQuestRequirements.allowsOffer(def.withConcrete(concrete.get()))) {
                             return false;
                         }
+                        return OfferFilters.passes(pass, def.withConcrete(concrete.get()));
                     }
                     return OfferFilters.passes(pass, def);
                 })

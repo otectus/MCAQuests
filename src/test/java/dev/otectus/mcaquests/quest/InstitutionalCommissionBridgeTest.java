@@ -62,6 +62,20 @@ class InstitutionalCommissionBridgeTest {
     }
 
     @Test
+    void aPaymentInTheConfiguredCurrencyIsAccepted() {
+        QuestDefinition gold = parse(gate() + ",\"institutional_commission\":true,\"rewards\":[{\"type\":\"mcaquests:item\","
+                + "\"item\":\"minecraft:gold_nugget\",\"count\":6}]");
+        assertTrue(InstitutionalCommissionBridge.supportedDefinition(gold, item -> item == net.minecraft.world.item.Items.GOLD_NUGGET));
+        assertFalse(InstitutionalCommissionBridge.supportedDefinition(gold, item -> false));
+    }
+
+    /**
+     * The turn-in pays a commission's rewards in order and records none of them, so a failed exact grant
+     * followed by a retry would pay every other reward twice. The surface therefore admits one payment and
+     * nothing else; a definition shaped like the one that could double-pay is refused before it is ever
+     * offered, and so before any payment.
+     */
+    @Test
     void aCommissionWithAnyRewardBesideItsOnePaymentIsRefusedBeforeAnyPayment() {
         String payment = "{\"type\":\"mcaquests:item\",\"item\":\"minecraft:emerald\",\"count\":6}";
         String pool = "{\"type\":\"mcaquests:item_pool\",\"entries\":[{\"item\":\"minecraft:cobblestone\","

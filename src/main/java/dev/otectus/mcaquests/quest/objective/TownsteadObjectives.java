@@ -133,28 +133,14 @@ final class TownsteadObjectives {
         return Optional.empty();
     }
 
-    /** Scratch key holding the game time a hold objective was last polled. */
-    private static final String K_POLL_AT = "poll_at";
-
-    /**
-     * How much time a hold objective may credit for this poll, and stamps the clock for the next one.
-     *
-     * <p>The hold objectives used to credit a flat twenty ticks per poll, which is only the truth while
-     * {@code townsteadPollIntervalTicks} is at its default of twenty. At the top of its range a
-     * thirty-second hold wanted thirty real minutes, and {@code reset_on_false} made it near-unfinishable.
-     * Measuring the gap is what {@code schedule_streak} already did.
-     *
-     * <p>The first poll credits one interval rather than nothing, so a hold starts moving immediately, and
-     * the gap is capped at four intervals so a server that skipped ticks — or a world rolled back — cannot
-     * hand over a hold for free.
-     */
+    /** Only consecutive, observed qualifying samples can establish a duration. The scheduler
+     * checks every 20 ticks, so allow its rounding up to the next sweep. */
     static long elapsedSincePoll(ObjectiveProgress progress, long now, int intervalTicks) {
-        long interval = Math.max(1L, intervalTicks);
-        CompoundTag extra = progress.extra();
-        boolean first = !extra.contains(K_POLL_AT);
-        long since = first ? interval : Math.min(Math.max(0L, now - extra.getLong(K_POLL_AT)), interval * 4L);
-        extra.putLong(K_POLL_AT, now);
-        return since;
+        long previous = progress.lastHoldSample;
+        progress.lastHoldSample = now;
+        long gap = now - previous;
+        long cadence = Math.max(20L, ((intervalTicks + 19L) / 20) * 20);
+        return previous != Long.MIN_VALUE && gap > 0 && gap <= cadence ? gap : 0;
     }
 
     /**

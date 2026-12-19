@@ -76,17 +76,12 @@ class JourneyGuardTest {
                 "Returning to the destination is the completion, not a reason to re-lock the objective.");
     }
 
-    /**
-     * The compatibility rule: a quest already in flight when this guard shipped has no latch, and must
-     * be treated as armed. Deciding it from the subject's current position would strand a player who was
-     * part-way through an escort — or standing at the destination — at the moment they updated.
-     */
     @Test
-    void anInFlightQuestFromBeforeTheGuardIsTreatedAsArmed() {
+    void ageAloneDoesNotProveAJourney() {
         ObjectiveProgress progress = new ObjectiveProgress();
 
-        assertTrue(ObjectiveSupport.isJourneyArmed(progress, OLD_QUEST, 0L, true),
-                "A quest older than the arming window predates the guard and must complete as it always would.");
+        assertFalse(ObjectiveSupport.isJourneyArmed(progress, OLD_QUEST, 0L, true),
+                "No recorded departure.");
     }
 
     @Test
@@ -159,5 +154,15 @@ class JourneyGuardTest {
                 .getOrThrow(error -> new AssertionError("reach_location failed to parse: " + error));
 
         assertEquals(Optional.empty(), reach.minJourney());
+    }
+
+    @Test
+    void inclusiveBoundariesUseTheBlockCentreAndIgnoreHeight() {
+        var site = new net.minecraft.core.BlockPos(-12, 316, 30);
+        for (int radius : new int[]{6, 24}) {
+            assertFalse(ObjectiveSupport.outside(-11.5 + radius, 30.5, site, radius));
+            assertFalse(ObjectiveSupport.outside(-11.5, 30.5 - radius + 0.001, site, radius));
+            assertTrue(ObjectiveSupport.outside(-11.5 - radius - 0.001, 30.5, site, radius));
+        }
     }
 }

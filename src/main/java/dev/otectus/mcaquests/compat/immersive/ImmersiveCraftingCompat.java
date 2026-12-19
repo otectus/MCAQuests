@@ -6,7 +6,9 @@ import dev.otectus.mcaquests.compat.CompatCapability;
 import dev.otectus.mcaquests.compat.CompatProvider;
 import dev.otectus.mcaquests.compat.CompatStatus;
 import dev.otectus.mcaquests.compat.ReflectiveEvents;
+import dev.otectus.mcaquests.event.QuestProgressEvents;
 import dev.otectus.mcaquests.narrative.event.NarrativeEventTypes;
+import dev.otectus.mcaquests.quest.objective.WorkstationCraftObjective;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -15,11 +17,13 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import javax.annotation.Nullable;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Reflection-isolated integration for the Immersive crafting ecosystem
@@ -29,6 +33,38 @@ import java.util.UUID;
 public final class ImmersiveCraftingCompat implements CompatProvider {
 
     public static final String GROUP_ID = "immersive_crafting";
+
+    /** What a station reports when a piece is finished: the craft's name in a quest, its mod and its event. */
+    public static final Map<String, Source> CRAFTS = new LinkedHashMap<>();
+    private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
+
+    static {
+        CRAFTS.put("smithing", new Source("immersive_smithing",
+                "com.otectus.immersivesmithing.api.event.ItemSmithedEvent"));
+        CRAFTS.put("tanning_hide", new Source("immersive_tanning",
+                "com.otectus.immersivetanning.api.event.HideFleshedEvent"));
+        CRAFTS.put("tanning_stitch", new Source("immersive_tanning",
+                "com.otectus.immersivetanning.api.event.LeatherworkStitchedEvent"));
+        CRAFTS.put("gem_cutting", new Source("immersive_jewelry",
+                "com.otectus.immersivejewelry.api.event.GemCutEvent"));
+        CRAFTS.put("jewelry_craft", new Source("immersive_jewelry",
+                "com.otectus.immersivejewelry.api.event.JewelryCraftedEvent"));
+        CRAFTS.put("jewelry_rework", new Source("immersive_jewelry",
+                "com.otectus.immersivejewelry.api.event.JewelryReworkedEvent"));
+        CRAFTS.put("enchant_ritual", new Source("immersive_enchanting",
+                "com.otectus.immersiveenchanting.api.event.RitualResultEvent$Post"));
+        CRAFTS.put("brewing", new Source("immersive_brewing",
+                "com.otectus.immersivebrewing.api.event.BrewResultEvent$Post"));
+        CRAFTS.put("brewing_refine", new Source("immersive_brewing",
+                "com.otectus.immersivebrewing.api.event.BatchRefinedEvent"));
+        CRAFTS.put("wool_spun", new Source("immersive_wool",
+                "com.otectus.immersivewool.api.WoolSpunEvent"));
+        CRAFTS.put("textile_woven", new Source("immersive_wool",
+                "com.otectus.immersivewool.api.TextileWovenEvent"));
+    }
+
+    public record Source(String mod, String event) {}
+
     private static volatile boolean initialized;
     private static volatile int boundEvents;
 
@@ -39,45 +75,29 @@ public final class ImmersiveCraftingCompat implements CompatProvider {
         initialized = true;
         int count = 0;
 
-        if (ReflectiveEvents.isModLoaded("immersive_smithing")) {
-            if (subscribeProfessionCraft("immersive_smithing",
-                    "com.otectus.immersivesmithing.api.event.ItemSmithedEvent", "smithing")) count++;
-        }
-        if (ReflectiveEvents.isModLoaded("immersive_tanning")) {
-            if (subscribeProfessionCraft("immersive_tanning",
-                    "com.otectus.immersivetanning.api.event.HideFleshedEvent", "tanning_hide")) count++;
-            if (subscribeProfessionCraft("immersive_tanning",
-                    "com.otectus.immersivetanning.api.event.LeatherworkStitchedEvent", "tanning_stitch")) count++;
-        }
-        if (ReflectiveEvents.isModLoaded("immersive_jewelry")) {
-            if (subscribeProfessionCraft("immersive_jewelry",
-                    "com.otectus.immersivejewelry.api.event.GemCutEvent", "gem_cutting")) count++;
-            if (subscribeProfessionCraft("immersive_jewelry",
-                    "com.otectus.immersivejewelry.api.event.JewelryCraftedEvent", "jewelry_craft")) count++;
-            if (subscribeProfessionCraft("immersive_jewelry",
-                    "com.otectus.immersivejewelry.api.event.JewelryReworkedEvent", "jewelry_rework")) count++;
-        }
-        if (ReflectiveEvents.isModLoaded("immersive_enchanting")) {
-            if (subscribeProfessionCraft("immersive_enchanting",
-                    "com.otectus.immersiveenchanting.api.event.RitualResultEvent$Post", "enchant_ritual")) count++;
-        }
-        if (ReflectiveEvents.isModLoaded("immersive_brewing")) {
-            if (subscribeProfessionCraft("immersive_brewing",
-                    "com.otectus.immersivebrewing.api.event.BrewResultEvent$Post", "brewing")) count++;
-            if (subscribeProfessionCraft("immersive_brewing",
-                    "com.otectus.immersivebrewing.api.event.BatchRefinedEvent", "brewing_refine")) count++;
-        }
-        if (ReflectiveEvents.isModLoaded("immersive_wool")) {
-            if (subscribeProfessionCraft("immersive_wool",
-                    "com.otectus.immersivewool.api.WoolSpunEvent", "wool_spun")) count++;
-            if (subscribeProfessionCraft("immersive_wool",
-                    "com.otectus.immersivewool.api.TextileWovenEvent", "textile_woven")) count++;
+        for (Map.Entry<String, Source> craft : CRAFTS.entrySet()) {
+            Source source = craft.getValue();
+            if (ReflectiveEvents.isModLoaded(source.mod)
+                    && subscribeProfessionCraft(source.mod, source.event, craft.getKey())) {
+                REPORTED.add(craft.getKey());
+                count++;
+            }
         }
 
         boundEvents = count;
         if (count > 0) {
             McaQuests.LOGGER.info("[MCA: Quests] Wired {} Immersive crafting reflection listeners.", count);
         }
+    }
+
+    /** Whether a finished piece of this craft reaches quests in this installation. */
+    public static boolean reports(String craft) {
+        return REPORTED.contains(craft);
+    }
+
+    private static void credit(ServerPlayer player, String craft) {
+        QuestProgressEvents.creditObjectives(player, WorkstationCraftObjective.class,
+                objective -> objective.craft().equals(craft), 1);
     }
 
     private static boolean subscribeProfessionCraft(String modId, String dottedEventCls, String craftTag) {
@@ -93,6 +113,7 @@ public final class ImmersiveCraftingCompat implements CompatProvider {
             if (playerObj == null) playerObj = ReflectiveEvents.callNoArg(ev, "getPlayer");
             if (playerObj == null) playerObj = ReflectiveEvents.callNoArg(ev, "player");
             if (playerObj instanceof ServerPlayer sp) {
+                credit(sp, craftTag);
                 ReflectiveEvents.publishNarrative(server,
                         NarrativeEventTypes.PROFESSION_MILESTONE.id(),
                         modId, true, sp.level().dimension().location(), OptionalInt.empty(),
@@ -105,6 +126,7 @@ public final class ImmersiveCraftingCompat implements CompatProvider {
             if (actorUuid == null) actorUuid = ReflectiveEvents.uuidProp(ev, "starter");
             if (actorUuid != null) {
                 ServerPlayer online = server.getPlayerList().getPlayer(actorUuid);
+                if (online != null) credit(online, craftTag);
                 var dim = online != null ? online.level().dimension().location() : Level.OVERWORLD.location();
                 ReflectiveEvents.publishNarrative(server,
                         NarrativeEventTypes.PROFESSION_MILESTONE.id(),

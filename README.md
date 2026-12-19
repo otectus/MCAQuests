@@ -221,3 +221,9 @@ Licensed under **[GPL-3.0](LICENSE.md)**, matching MCA Reborn (whose internals t
 
 - **Minecraft Comes Alive: Reborn** by Luke100000 and contributors — the mod this builds on.
 - Created by **otectus**.
+
+## The First Workday in 2.0.3
+
+Visit the named resident's assigned workstation within six horizontal blocks. Another mason's stonecutter won't count. If the journal asks you to leave and return, cross the displayed distance first. The resident's 30 seconds of scheduled work accumulate separately. Keep your existing quest. A compass or book marked **Ready to deliver** is still yours until you hand it over or turn in the quest.
+
+Update both clients and server to protocol 24. See [migration notes](docs/MIGRATION_2_0.md).

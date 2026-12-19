@@ -204,7 +204,7 @@ class QuestCardCodecTest {
     }
 
     @Test
-    @DisplayName("protocol 23 QuestMenuDataS2CPacket round-trips VillagerMenuContext")
+    @DisplayName("protocol 24 QuestMenuDataS2CPacket round-trips VillagerMenuContext")
     void menuPacketWithContextRoundTrips() {
         VillagerMenuContext ctx = new VillagerMenuContext(
                 Component.literal("Spouse"),
@@ -230,5 +230,17 @@ class QuestCardCodecTest {
         assertEquals("Honored (160)", decoded.context().standing().getString());
         assertEquals(2, decoded.context().badges().size());
         assertEquals("townstead", decoded.context().crestKind());
+    }
+
+    @Test
+    void filteredRowsKeepTheirDefinitionIndexAndUnpaidStatus() {
+        CardObjective row = new CardObjective(Component.literal("compass"), 0, 1, CardObjective.State.PENDING,
+                ItemStack.EMPTY, 0, 1, CardObjective.Delivery.DELIVER_HERE, true, Component.empty())
+                .withSemantic("item_delivery", 7);
+        var copy = roundTrip(card(List.of(row), List.of(), "medium")).objectives().get(0);
+        assertEquals(7, copy.definitionIndex());
+        assertEquals("item_delivery", copy.semantic());
+        assertTrue(copy.readyToDeliver());
+        assertFalse(copy.satisfied());
     }
 }
