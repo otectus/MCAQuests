@@ -55,17 +55,8 @@ public final class EscortHoldEvents {
         if (owner.isEmpty() && !orphaned(entity, server)) {
             return;
         }
-        UUID ownerId = owner.orElseGet(() -> EscortHoldRegistry.leaseOf(entity.getUUID())
-                .map(EscortHoldRegistry.Lease::owner).orElse(EscortHoldRegistry.NO_OWNER));
-        // The same calls the abandon path makes for a loaded escortee, so a villager released late is
-        // left in the state one released on time would have been. Follow is the exception: it is a
-        // state about one player, so it is only reset when that player is online to name.
+        // A staged hold never owns a manual FOLLOW order or another quest's walk target.
         McaCompat.releaseVillagerHold(entity);
-        McaCompat.stopVillagerLeading(entity);
-        ServerPlayer player = server == null ? null : server.getPlayerList().getPlayer(ownerId);
-        if (player != null) {
-            McaCompat.setQuestGiverFollow(player, entity, false);
-        }
     }
 
     /** A marked villager whose hold no escort still wants. */

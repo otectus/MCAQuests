@@ -42,6 +42,13 @@ public final class ObjectiveProgress {
 
     private int count;
     private long elapsedTicks;
+    // Sampling evidence belongs to this online session only. Persist earned time independently.
+    long lastHoldSample = Long.MIN_VALUE;
+
+    public void pauseHold() {
+        lastHoldSample = Long.MIN_VALUE;
+    }
+
     @Nullable
     private UUID targetUuid;
     /** Positions credited before 1.8.1, with no world recorded: legacy tombstones. */

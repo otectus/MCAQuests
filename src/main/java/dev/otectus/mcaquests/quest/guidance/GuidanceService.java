@@ -457,6 +457,14 @@ public final class GuidanceService {
     }
 
     /** Every player marked since the last drain; empty on the overwhelming majority of ticks. */
+    public static int pendingUpdates() {
+        return DIRTY.size();
+    }
+
+    public static UUID nextUpdate() {
+        return DIRTY.poll();
+    }
+
     public static Set<UUID> drainDirty() {
         return DIRTY.drain();
     }

@@ -61,6 +61,14 @@ class InstitutionalCommissionBridgeTest {
                 "institutional authoring must include the legacy-provider tripwire");
     }
 
+    @Test
+    void aPaymentInTheConfiguredCurrencyIsAccepted() {
+        QuestDefinition gold = parse(gate() + ",\"institutional_commission\":true,\"rewards\":[{\"type\":\"mcaquests:item\","
+                + "\"item\":\"minecraft:gold_nugget\",\"count\":6}]");
+        assertTrue(InstitutionalCommissionBridge.supportedDefinition(gold, item -> item == net.minecraft.world.item.Items.GOLD_NUGGET));
+        assertFalse(InstitutionalCommissionBridge.supportedDefinition(gold, item -> false));
+    }
+
     /**
      * The turn-in pays a commission's rewards in order and records none of them, so a failed exact grant
      * followed by a retry would pay every other reward twice. The surface therefore admits one payment and

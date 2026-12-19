@@ -97,6 +97,9 @@ public final class ObjectiveTypes {
     public static final QuestObjectiveType<BountifulBountiesObjective> BOUNTIFUL_BOUNTIES =
             register(new ResourceLocation(McaQuests.MOD_ID, "bountiful_bounties"),
                     BountifulBountiesObjective.CODEC);
+    /** Finish work at an Immersive workstation. Registered unconditionally, gated by its own check, like the one above. */
+    public static final QuestObjectiveType<WorkstationCraftObjective> WORKSTATION_CRAFT =
+            register(new ResourceLocation(McaQuests.MOD_ID, "workstation_craft"), WorkstationCraftObjective.CODEC);
     public static final QuestObjectiveType<BreakBlockObjective> BREAK_BLOCK =
             register(new ResourceLocation(McaQuests.MOD_ID, "break_block"), BreakBlockObjective.CODEC);
     public static final QuestObjectiveType<VisitBiomeObjective> VISIT_BIOME =

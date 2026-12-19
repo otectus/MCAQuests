@@ -250,8 +250,16 @@ public final class QuestOpportunity {
     }
 
     public boolean releaseClaim(UUID playerId, long now) {
+        return releaseClaim(playerId, null, now);
+    }
+
+    /** Releases only the reservation and quest instance created by one failed acceptance. */
+    public boolean releaseClaim(UUID playerId, @Nullable UUID questInstanceId, long now) {
         boolean removed = claimedByPlayers.remove(playerId);
         if (removed) {
+            if (questInstanceId != null) {
+                activeQuestInstances.remove(questInstanceId);
+            }
             if (claimedByPlayers.isEmpty() && status.isLive()) {
                 status = OpportunityStatus.AVAILABLE;
             }

@@ -1,0 +1,25 @@
+{
+  "id": "mcaqrt:rt_proof",
+  "title": {
+    "text": "rt_proof"
+  },
+  "giver": {},
+  "dialogue": {},
+  "rewards": [
+    {
+      "type": "mcaquests:xp",
+      "amount": 5
+    }
+  ],
+  "objectives": [
+    {
+      "type": "mcaquests:deliver_to_villager",
+      "recipient": {
+        "mode": "self"
+      },
+      "item": "minecraft:book",
+      "count": 1,
+      "consume": false
+    }
+  ]
+}

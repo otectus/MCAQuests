@@ -85,6 +85,25 @@ class OpportunityManagerTest {
     }
 
     @Test
+    @DisplayName("failed acceptance releases only its own claim and bound instance")
+    void failedAcceptanceRollbackIsScoped() {
+        QuestOpportunity opp = opportunity(OpportunityOwnership.SHARED_COOPERATIVE, 2);
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID firstInstance = UUID.randomUUID();
+        UUID secondInstance = UUID.randomUUID();
+        assertTrue(opp.tryClaim(first, firstInstance, 100L));
+        assertTrue(opp.tryClaim(second, secondInstance, 101L));
+
+        assertTrue(opp.releaseClaim(first, firstInstance, 102L));
+
+        assertFalse(opp.claimedByPlayers().contains(first));
+        assertFalse(opp.activeQuestInstances().contains(firstInstance));
+        assertTrue(opp.claimedByPlayers().contains(second));
+        assertTrue(opp.activeQuestInstances().contains(secondInstance));
+    }
+
+    @Test
     @DisplayName("terminal pruning removes retired opportunities past retention")
     void pruningRetired() {
         OpportunitySavedData data = new OpportunitySavedData();

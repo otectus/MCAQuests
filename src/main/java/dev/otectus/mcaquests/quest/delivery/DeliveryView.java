@@ -34,7 +34,15 @@ public record DeliveryView(ResourceLocation questId, @Nullable UUID instance, in
                            Component itemName, int delivered, int required, int available,
                            Component recipientName, @Nullable UUID recipientUuid,
                            boolean deliverableHere, boolean giftCapable, boolean proofOnly,
-                           @Nullable DeliveryResult reason) {
+                           @Nullable DeliveryResult reason, boolean inventoryProof) {
+
+    public DeliveryView(ResourceLocation questId, UUID instance, int objectiveIndex,
+                        Component itemName, int delivered, int required, int available,
+                        Component recipientName, @Nullable UUID recipientUuid, boolean deliverableHere,
+                        boolean giftCapable, boolean proofOnly, @Nullable DeliveryResult reason) {
+        this(questId, instance, objectiveIndex, itemName, delivered, required, available, recipientName,
+                recipientUuid, deliverableHere, giftCapable, proofOnly, reason, false);
+    }
 
     /** Units still owed. Never negative, even if a datapack shrank the requirement after a deposit. */
     public int remaining() {
@@ -54,7 +62,7 @@ public record DeliveryView(ResourceLocation questId, @Nullable UUID instance, in
      * carrying all of them (which is live, and arrives as {@code available}).
      */
     public boolean satisfied() {
-        return proofOnly ? (delivered >= required || available >= required) : remaining() == 0;
+        return inventoryProof ? available >= required : remaining() == 0;
     }
 
     public Optional<DeliveryResult> reasonIfAny() {
@@ -65,6 +73,6 @@ public record DeliveryView(ResourceLocation questId, @Nullable UUID instance, in
     public DeliveryView withReason(@Nullable DeliveryResult newReason) {
         return new DeliveryView(questId, instance, objectiveIndex, itemName, delivered, required, available,
                 recipientName, recipientUuid, deliverableHere && newReason == null, giftCapable, proofOnly,
-                newReason);
+                newReason, inventoryProof);
     }
 }

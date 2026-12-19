@@ -7,6 +7,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.compat.McaCompat;
+import dev.otectus.mcaquests.quest.escort.EscortMovement;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.target.LocationAnchor;
 import dev.otectus.mcaquests.quest.target.VillagerTarget;
@@ -93,7 +94,7 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
      */
     @Override
     public Optional<Component> unofferableReason(QuestContext context) {
-        return destination.unofferableReason(context)
+        return destination.travelRefusal(context)
                 .or(() -> VillagerTargeted.super.unofferableReason(context));
     }
 
@@ -167,6 +168,7 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
         if (isStaged() && !progress.extra().getBoolean(K_ENGAGED)) {
             return escortee(player, active, progress, level);
         }
+        if (destination.residentSite()) return ObjectiveSupport.anchorGuidance(destination, player, active, level, radius);
         ResourceLocation here = level.dimension().location();
         return frozenDest(progress, here)
                 // A frozen position in another world is not a place the player can walk to, so it is
@@ -284,10 +286,12 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
             return; // unloaded — pause; the hold is re-asserted when it reloads
         }
         LivingEntity escortee = target.get();
+        if (!EscortMovement.claim(player, active, progress, escortee, true)) return;
         if (!progress.extra().getBoolean(K_ENGAGED)) {
             // Phase A: hold the escortee safe and motionless until the player reaches it.
             if (escortee.level() == level && ObjectiveSupport.withinRadius(escortee, player, waitDistance)) {
                 McaCompat.releaseVillagerHold(escortee);
+                ObjectiveSupport.recordDeparture(progress, escortee);
                 progress.extra().putBoolean(K_ENGAGED, true); // one-way latch — the escort has truly begun
             } else {
                 McaCompat.holdVillagerInPlace(escortee, player.getUUID());
@@ -306,6 +310,8 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
             return; // unloaded — pause, do not fail
         }
         LivingEntity escorted = target.get();
+        if ((lead || follow) && !EscortMovement.claim(player, active, progress, escorted, lead)) return;
+        if (!progress.extra().contains("startedAway")) ObjectiveSupport.recordDeparture(progress, escorted);
         if (lead) {
             evalArrival(player, active, escorted, progress, level); // drive() handles the movement per tick
             return;
@@ -313,12 +319,13 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
         // follow mode: the player leads and the villager trails via MCA's persistent FOLLOW state.
         Optional<FrozenDest> dest = ensureFrozenDest(player, active, progress, level);
         if (dest.isEmpty()) {
+            EscortMovement.release(escorted, progress);
             return; // destination not resolvable yet — pause
         }
         if (isArmed(active, escorted, progress, level, dest.get()) && hasArrived(escorted, level, dest.get())) {
             progress.setCount(1);
             if (follow) {
-                McaCompat.setQuestGiverFollow(player, escorted, false);
+                EscortMovement.release(escorted, progress);
             }
         } else if (follow) {
             McaCompat.setQuestGiverFollow(player, escorted, true); // idempotent re-arm (FOLLOW is persistent)
@@ -339,7 +346,7 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
             return; // still held in place during Phase A
         }
         Optional<FrozenDest> dest = frozenDest(progress, level.dimension().location());
-        if (dest.isEmpty()) {
+        if (dest.isEmpty() || !inDestinationDimension(dest.get(), level.dimension().location())) {
             return; // poll() has not frozen the destination yet
         }
         UUID locked = progress.targetUuid();
@@ -348,6 +355,7 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
             return;
         }
         CompoundTag extra = progress.extra();
+        if (!EscortMovement.owns(escortee, progress)) return;
         boolean wasLeading = extra.getBoolean(K_LEADING);
         double playerSqr = escortee.distanceToSqr(player);
         double startSqr = (double) waitDistance * waitDistance;
@@ -375,13 +383,17 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
     private void evalArrival(ServerPlayer player, ActiveQuest active, LivingEntity escortee,
                              ObjectiveProgress progress, ServerLevel level) {
         Optional<FrozenDest> dest = ensureFrozenDest(player, active, progress, level);
-        if (dest.isEmpty() || !isArmed(active, escortee, progress, level, dest.get())) {
+        if (dest.isEmpty()) {
+            EscortMovement.release(escortee, progress);
+            return;
+        }
+        if (!isArmed(active, escortee, progress, level, dest.get())) {
             return;
         }
         if (hasArrived(escortee, level, dest.get())) {
             progress.setCount(1);
             progress.extra().putBoolean(K_LEADING, false);
-            McaCompat.stopVillagerLeading(escortee);
+            EscortMovement.release(escortee, progress);
         }
     }
 
@@ -466,6 +478,12 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
     private Optional<FrozenDest> ensureFrozenDest(ServerPlayer player, ActiveQuest active,
                                                   ObjectiveProgress progress, ServerLevel level) {
         ResourceLocation dimension = level.dimension().location();
+        if (destination.residentSite()) {
+            var site = dev.otectus.mcaquests.quest.target.ResidentSite.resolve(destination, player, active,
+                    destination.villager().orElse(VillagerTarget.SELF).equals(villager) ? progress.targetUuid() : null, true);
+            progress.extra().remove(K_FROZEN);
+            if (site.destination().isEmpty()) return Optional.empty();
+        }
         Optional<FrozenDest> existing = frozenDest(progress, dimension);
         if (existing.isPresent()) {
             return existing;

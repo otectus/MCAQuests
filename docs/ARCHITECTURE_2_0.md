@@ -1,6 +1,6 @@
 # MCA: Quests 2.0.0 Architecture Overview
 
-**Version:** `2.0.2` (Minecraft `1.20.1` Forge `47.4.10+` & Minecraft `1.21.1` NeoForge `21.1.268+`, Network Protocol `"23"`)
+**Version:** `2.0.3` (Minecraft `1.20.1` Forge `47.4.10+` & Minecraft `1.21.1` NeoForge `21.1.268+`, Network Protocol `"24"`)
 
 MCA: Quests `2.0.0` expands the questing framework into a **server-authoritative, event-driven emergent storytelling engine** while preserving full compatibility with `1.9.x` quests, chains, village projects, situations, reputation, and standalone MCA Reborn gameplay.
 
@@ -29,7 +29,7 @@ flowchart TD
     OPP -->|"Server-Validated Claim"| QM["QuestManager & QuestGraphEngine (DAGs)"]
     QM -->|"Immediate / Delayed Consequences"| DEL["DelayedConsequenceSavedData & WorldHistoryService"]
     DEL -->|"Notable & Era Records"| HIST["WorldHistorySavedData (mcaquests_world_history)"]
-    QM -->|"QuestLog & Graph State"| SYNC["WorldAffairsSync (Protocol 23 S2C)"]
+    QM -->|"QuestLog & Graph State"| SYNC["WorldAffairsSync (Protocol 24 S2C)"]
     HIST --> SYNC
     SYNC -->|"UI & ClientApi Views"| UI["4-Tab Quest Book UI (Log / Opportunities / Journal / Chronicle)"]
 ```
@@ -77,7 +77,7 @@ Per-player quest data upgrades cleanly to `PlayerQuestData.SCHEMA_VERSION = 2` (
 - **Scoped Syncing:**
   - `WorldAffairsSync` sends `S2CSyncWorldAffairsPacket` (`MAX_CIRCUMSTANCES = 32`, `MAX_OPPORTUNITIES = 48`, `MAX_CHRONICLE = 48`) prioritized by settlements the player has standing in or is near (`256` blocks) without exposing future `QuestGraphDefinition` outcome tags.
   - `ProjectManager#syncRelevantProjects` targets only project participants, players with open `ProjectMenuSessions`, and players within `256` blocks of an active project's anchors — avoiding global player broadcasts on unrelated project updates.
-- **Channel Protocol `"23"`:** Registers `40` packet channels/payloads (adding packets `33..39`: `S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`, `S2COpenNoticeBoardPacket`, `S2CReturnSummaryPacket`) over `QuestNetwork`.
+- **Channel Protocol `"24"`:** Registers `40` packet channels/payloads (adding packets `33..39`: `S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`, `S2COpenNoticeBoardPacket`, `S2CReturnSummaryPacket`) over `QuestNetwork`.
 - **Runecraft Living Economy & Civic Modules:** `BusinessClockSavedData` (monotonic day clock), `RegionalSimulationEngine` (0 chunk tickets, 3-LOD simulation + `O(deg)` routes), `SettlementRegistrySavedData` + `OrderSettlementLedger` (single-owner `DeliverySettledReceipt`, `PendingTransferJournal` crash recovery, `ArbitrageGuard`, zero-menu `SpotDeliveryBridge`), `EpistemicLedgerSavedData` (3-tier provenance + 6-step `NarrativeDialogueComposer`), `LegalCaseRecord`/`JurisdictionJailResolver`/`ProofExonerationService`, `HeirloomLedgerSavedData`, `WorkshopCircleService`, `ShopCounterService`, `DisciplineVerbRegistry`, `FieldworkDiscoverySavedData`, `GovernanceAuthorityResolver`/`BlockPermissionGuard`/`CouncilProposalSavedData`, `ChronicleCausalGuard`/`ChroniclePerspectiveRenderer`/`ReturnSummaryService`, 4-way succession controllers, `TraditionsFestivalService`, and physical `mcaquests:notice_board` + 3 `ModSounds` cues.
 
 ---

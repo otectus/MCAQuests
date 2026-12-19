@@ -46,7 +46,7 @@ All `/mcaquests debug` subcommands require permission level `2` and target the e
 | `/mcaquests debug waypoints` | Runs the server-side waypoint diagnostic summary for active quests. For client map-backend status and live marker round-trip tests, use `/mcaquestsclient waypoints`. |
 | `/mcaquests debug offers` | Inspects the remembered offer menu currently cached on the nearest MCA villager within `10` blocks. |
 | `/mcaquests debug offers reroll` | Clears the cached offer set on the nearest MCA villager within `10` blocks so fresh quests are rolled immediately. |
-| `/mcaquests debug active <player> [instance]` | Without `[instance]`, lists all active quest copies for `<player>` with their copy/instance IDs. With `[instance]`, dumps definition fingerprints, objective progress, counted block/entity positions, delivery ledger entries, bound destination coordinates, refusal state, and pause flags. |
+| `/mcaquests debug active <player> [instance]` | Without `[instance]`, lists all active quest copies for `<player>` with their copy/instance IDs. With `[instance]`, dumps definition fingerprints, objective progress, counted block/entity positions, delivery ledger entries, bound destination coordinates, refusal state, and pause flags. For resident travel check owner, source, assignment status, dimension, horizontal distance and departure latch. Live assignments refresh automatically. |
 | `/mcaquests debug economy [settlement]` | Inspects living economy ledger conservation, business clock state, treasury totals, and active open orders (global or scoped to `<settlement>`). |
 | `/mcaquests debug simulation` | Prints 3-LOD regional simulation statistics, active route graph degree stats, and confirms `0` forced chunk tickets. |
 

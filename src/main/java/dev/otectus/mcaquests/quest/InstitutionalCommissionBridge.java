@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import dev.otectus.mcaquests.McaQuests;
+import dev.otectus.mcaquests.quest.reward.CurrencyProvider;
 import dev.otectus.mcaquests.quest.reward.ItemReward;
 import dev.otectus.mcaquests.quest.condition.QuestCondition;
 import dev.otectus.mcaquests.quest.condition.composite.AllOfCondition;
@@ -12,6 +13,7 @@ import dev.otectus.mcaquests.quest.condition.leaf.InstitutionalServiceAvailableC
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
 import javax.annotation.Nullable;
@@ -24,6 +26,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /** Reflection-only boundary for MCA: Kingdoms' institutional commission contract. */
 public final class InstitutionalCommissionBridge {
@@ -52,7 +55,7 @@ public final class InstitutionalCommissionBridge {
 
     /**
      * R2 institutional commissions are deliberately narrow: a concrete quest with exactly one fixed,
-     * unenchanted emerald item reward. This keeps native MCA reward ownership and persistence intact.
+     * unenchanted payment in emeralds or in this server's configured quest currency. This keeps native MCA reward ownership and persistence intact.
      *
      * <p>Exactly one, not "one or more", and the turn-in depends on it. {@code completeQuest} preflights
      * {@code rewards[0]} with {@code ItemRewardDelivery.canFitExactly} before consuming the delivered
@@ -63,12 +66,18 @@ public final class InstitutionalCommissionBridge {
      * life of an accepted commission. Relaxing it needs per-reward payment bookkeeping first.
      */
     public static boolean supportedDefinition(QuestDefinition definition) {
+        return supportedDefinition(definition, item -> CurrencyProvider.currencyItem(definition.difficulty().orElse(null))
+                .filter(currency -> currency == item).isPresent());
+    }
+
+    static boolean supportedDefinition(QuestDefinition definition, Predicate<Item> configuredCurrency) {
         return definition != null && definition.institutionalCommission() && !definition.isTemplate()
                 && definition.conditions().map(InstitutionalCommissionBridge::hasMandatoryServiceGate)
                         .orElse(false)
                 && definition.rewards().size() == 1
                 && definition.rewards().stream().allMatch(reward -> reward instanceof ItemReward item
-                        && item.item() == Items.EMERALD && item.count() > 0 && item.enchantments().isEmpty());
+                        && (item.item() == Items.EMERALD || configuredCurrency.test(item.item()))
+                        && item.count() > 0 && item.enchantments().isEmpty());
     }
 
     /** True only when Kingdoms exposes the complete, exact ABI used by offer and acceptance commits. */

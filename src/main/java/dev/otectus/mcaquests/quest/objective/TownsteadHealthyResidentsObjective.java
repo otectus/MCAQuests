@@ -138,12 +138,12 @@ public record TownsteadHealthyResidentsObjective(int minimumObserved, double min
 
     @Override
     public int required() {
-        return Math.max(1, holdTicks / TICKS_PER_SECOND);
+        return 1 + (holdTicks - 1) / TICKS_PER_SECOND;
     }
 
     @Override
     public int current(ServerPlayer player, ObjectiveProgress progress) {
-        return Math.min(required(), (int) (progress.elapsedTicks() / TICKS_PER_SECOND));
+        return isSatisfied(player, progress) ? required() : (int) (progress.elapsedTicks() / TICKS_PER_SECOND);
     }
 
     @Override
@@ -159,8 +159,8 @@ public record TownsteadHealthyResidentsObjective(int minimumObserved, double min
         ServerLevel level = (ServerLevel) player.level();
         // Real time since the last poll rather than one flat second per poll -- see
         // TownsteadObjectives.elapsedSincePoll; polls run every townsteadPollIntervalTicks.
-        long elapsed = TownsteadObjectives.elapsedSincePoll(progress, level.getGameTime(),
-                McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get());
+        long previous = progress.lastHoldSample;
+        progress.pauseHold();
         ServerLevel villageLevel;
         OptionalInt villageId;
         Optional<TownsteadVillageRef> bound = TownsteadVillageRef.accepted(quest);
@@ -213,7 +213,9 @@ public record TownsteadHealthyResidentsObjective(int minimumObserved, double min
             return resetIfRunning(progress);
         }
 
-        progress.addElapsed(elapsed);
+        progress.lastHoldSample = previous;
+        progress.addElapsed(TownsteadObjectives.elapsedSincePoll(progress, level.getGameTime(),
+                McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get()));
         return true;
     }
 

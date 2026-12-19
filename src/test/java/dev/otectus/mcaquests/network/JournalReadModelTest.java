@@ -99,7 +99,7 @@ class JournalReadModelTest {
     }
 
     @Test
-    @DisplayName("protocol 23 JournalSyncS2CPacket and buildOutcomes round-trip non-completion history")
+    @DisplayName("protocol 24 JournalSyncS2CPacket and buildOutcomes round-trip non-completion history")
     void outcomeHistoryRoundTrip() {
         java.util.Map<String, Integer> raw = new java.util.LinkedHashMap<>();
         raw.put("mcaquests:bakery_run|FAILED", 2);

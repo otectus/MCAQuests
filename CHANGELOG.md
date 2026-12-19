@@ -4,6 +4,26 @@ All notable changes to **MCA: Quests** are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.3] - 2026-12-19
+
+Upgrade the server and all clients together. Protocol 24 carries objective semantics and original row indices.
+
+### Changed
+- First Workday tracks the resident's assigned station separately from cumulative scheduled work. Travel records departure at activation and can recover old saves without resetting deposits.
+- Local escorts can visit destinations in sequence. The surveyor and elder use this policy. Wilderness escort settings still apply elsewhere.
+- Classic and Cinematic have new icon sets, clearer rewards and updated quest sheet layouts.
+
+### Added
+- `exclude_entity_tags` on `mcaquests:kill_entity`. A target carrying one of these `/tag` tags does not count. Quests without the field behave as before.
+- `mcaquests:workstation_craft`, an objective for work finished at an Immersive workstation.
+
+### Fixed
+- Carried goods can be ready for delivery while still owed. Show remains available until the intended recipient acknowledges a proof.
+- Branch decisions govern progress, payment and visible alternatives. Graph entry effects run on entry. Failed commission validation releases new opportunity reservations.
+- Townstead holds count observed intervals and round partial seconds up for the goal. Missing data and offline gaps grant no time.
+- **Quest tracker over the boss bars on small or heavily scaled screens (`client/QuestHudOverlay`):** The tracker now wraps to the lane beside the boss bars and hotbar. Screens at least 600 GUI pixels wide are unchanged.
+- Institutional commissions could only pay emeralds. One that pays in the server's configured quest currency (`rewards.currency`) was refused without a message. Both are now accepted.
+
 ## [2.0.2] - 2026-12-15
 
 ### Added

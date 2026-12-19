@@ -28,6 +28,24 @@ public final class CinematicPrimitives {
     private CinematicPrimitives() {
     }
 
+    /** Temporarily suppresses only the portrait render's duplicate world nameplate. */
+    public static void withoutNameplate(LivingEntity entity, Runnable renderer) {
+        boolean previous = entity.isCustomNameVisible();
+        float yaw = entity.getYRot(), pitch = entity.getXRot();
+        float head = entity.yHeadRot, previousHead = entity.yHeadRotO, body = entity.yBodyRot;
+        try {
+            entity.setCustomNameVisible(false);
+            renderer.run();
+        } finally {
+            entity.setYRot(yaw);
+            entity.setXRot(pitch);
+            entity.yHeadRot = head;
+            entity.yHeadRotO = previousHead;
+            entity.yBodyRot = body;
+            entity.setCustomNameVisible(previous);
+        }
+    }
+
     /** Subtle background dimming preserving surrounding world visibility. */
     public static void drawBackdrop(GuiGraphics graphics, int screenW, int screenH, int opacityPct, float alpha) {
         int clamped = Math.max(0, Math.min(100, opacityPct));
@@ -275,17 +293,17 @@ public final class CinematicPrimitives {
         if (innerH <= 4) {
             return;
         }
-        float heightNorm = 1.95F / Math.max(0.9F, entity.getBbHeight());
-        int scale = Math.max(12, Math.round(innerH * 1.15F * heightNorm));
+        float byHeight = innerH * 0.88F / Math.max(0.6F, entity.getBbHeight());
+        float byWidth = (size - 10) * 0.72F / Math.max(0.4F, entity.getBbWidth());
+        int scale = Math.max(9, Math.min(28, Math.round(Math.min(byHeight, byWidth))));
         int anchorX = x + size / 2;
-        int anchorY = y + size + Math.round(scale * 0.92F);
+        int anchorY = y + size - inset;
         float lookX = Math.max(-28.0F, Math.min(28.0F, (anchorX - mouseX) * 0.25F));
         float lookY = Math.max(-18.0F, Math.min(18.0F, (y + size * 0.42F - mouseY) * 0.20F));
         graphics.enableScissor(x + inset, y + inset, x + size - inset, y + size - inset);
         try {
-            InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, anchorX, anchorY, scale,
-                    lookX, lookY, entity);
-        } catch (Throwable ignored) {
+            withoutNameplate(entity, () -> InventoryScreen.renderEntityInInventoryFollowsMouse(
+                    graphics, anchorX, anchorY, scale, lookX, lookY, entity));
         } finally {
             graphics.disableScissor();
         }

@@ -4,8 +4,906 @@
     "w": 256,
     "h": 256,
     "cell": 32,
-    "rows": 6,
+    "rows": 8,
     "cols": 8
+  },
+  "icons": {
+    "scroll_crest": {
+      "u": 0,
+      "v": 0,
+      "w": 32,
+      "h": 32,
+      "purpose": "scroll crest",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "objectives": {
+      "u": 32,
+      "v": 0,
+      "w": 32,
+      "h": 32,
+      "purpose": "objectives",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "rewards_gift": {
+      "u": 64,
+      "v": 0,
+      "w": 32,
+      "h": 32,
+      "purpose": "rewards gift",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "check": {
+      "u": 96,
+      "v": 0,
+      "w": 32,
+      "h": 32,
+      "purpose": "check",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "cross": {
+      "u": 128,
+      "v": 0,
+      "w": 32,
+      "h": 32,
+      "purpose": "cross",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "box_empty": {
+      "u": 160,
+      "v": 0,
+      "w": 32,
+      "h": 32,
+      "purpose": "box empty",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "box_checked": {
+      "u": 192,
+      "v": 0,
+      "w": 32,
+      "h": 32,
+      "purpose": "box checked",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "box_failed": {
+      "u": 224,
+      "v": 0,
+      "w": 32,
+      "h": 32,
+      "purpose": "box failed",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "profession": {
+      "u": 0,
+      "v": 32,
+      "w": 32,
+      "h": 32,
+      "purpose": "profession",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "heart": {
+      "u": 32,
+      "v": 32,
+      "w": 32,
+      "h": 32,
+      "purpose": "heart",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "settlement": {
+      "u": 64,
+      "v": 32,
+      "w": 32,
+      "h": 32,
+      "purpose": "settlement",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "reputation": {
+      "u": 96,
+      "v": 32,
+      "w": 32,
+      "h": 32,
+      "purpose": "reputation",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "kingdom": {
+      "u": 128,
+      "v": 32,
+      "w": 32,
+      "h": 32,
+      "purpose": "kingdom",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "crime": {
+      "u": 160,
+      "v": 32,
+      "w": 32,
+      "h": 32,
+      "purpose": "crime",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "title_star": {
+      "u": 192,
+      "v": 32,
+      "w": 32,
+      "h": 32,
+      "purpose": "title star",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "compass": {
+      "u": 224,
+      "v": 32,
+      "w": 32,
+      "h": 32,
+      "purpose": "compass",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_combat": {
+      "u": 0,
+      "v": 64,
+      "w": 32,
+      "h": 32,
+      "purpose": "obj combat",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_talk": {
+      "u": 32,
+      "v": 64,
+      "w": 32,
+      "h": 32,
+      "purpose": "obj talk",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_explore": {
+      "u": 64,
+      "v": 64,
+      "w": 32,
+      "h": 32,
+      "purpose": "obj explore",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_gather": {
+      "u": 96,
+      "v": 64,
+      "w": 32,
+      "h": 32,
+      "purpose": "obj gather",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_escort": {
+      "u": 128,
+      "v": 64,
+      "w": 32,
+      "h": 32,
+      "purpose": "obj escort",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_craft": {
+      "u": 160,
+      "v": 64,
+      "w": 32,
+      "h": 32,
+      "purpose": "obj craft",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_defend": {
+      "u": 192,
+      "v": 64,
+      "w": 32,
+      "h": 32,
+      "purpose": "obj defend",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_time": {
+      "u": 224,
+      "v": 64,
+      "w": 32,
+      "h": 32,
+      "purpose": "obj time",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "xp_star": {
+      "u": 0,
+      "v": 96,
+      "w": 32,
+      "h": 32,
+      "purpose": "xp star",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "coin": {
+      "u": 32,
+      "v": 96,
+      "w": 32,
+      "h": 32,
+      "purpose": "coin",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "ready_star": {
+      "u": 64,
+      "v": 96,
+      "w": 32,
+      "h": 32,
+      "purpose": "ready star",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "paused": {
+      "u": 96,
+      "v": 96,
+      "w": 32,
+      "h": 32,
+      "purpose": "paused",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "locked": {
+      "u": 128,
+      "v": 96,
+      "w": 32,
+      "h": 32,
+      "purpose": "locked",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "chain": {
+      "u": 160,
+      "v": 96,
+      "w": 32,
+      "h": 32,
+      "purpose": "chain",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "branch_fork": {
+      "u": 192,
+      "v": 96,
+      "w": 32,
+      "h": 32,
+      "purpose": "branch fork",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "warning": {
+      "u": 224,
+      "v": 96,
+      "w": 32,
+      "h": 32,
+      "purpose": "warning",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "tab_quests": {
+      "u": 0,
+      "v": 128,
+      "w": 32,
+      "h": 32,
+      "purpose": "tab quests",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "tab_opportunities": {
+      "u": 32,
+      "v": 128,
+      "w": 32,
+      "h": 32,
+      "purpose": "tab opportunities",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "tab_journal": {
+      "u": 64,
+      "v": 128,
+      "w": 32,
+      "h": 32,
+      "purpose": "tab journal",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "tab_chronicle": {
+      "u": 96,
+      "v": 128,
+      "w": 32,
+      "h": 32,
+      "purpose": "tab chronicle",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "search": {
+      "u": 128,
+      "v": 128,
+      "w": 32,
+      "h": 32,
+      "purpose": "search",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "ask": {
+      "u": 160,
+      "v": 128,
+      "w": 32,
+      "h": 32,
+      "purpose": "ask",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "project": {
+      "u": 192,
+      "v": 128,
+      "w": 32,
+      "h": 32,
+      "purpose": "project",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "notice_board": {
+      "u": 224,
+      "v": 128,
+      "w": 32,
+      "h": 32,
+      "purpose": "notice board",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "diff_easy": {
+      "u": 0,
+      "v": 160,
+      "w": 32,
+      "h": 32,
+      "purpose": "diff easy",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "diff_medium": {
+      "u": 32,
+      "v": 160,
+      "w": 32,
+      "h": 32,
+      "purpose": "diff medium",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "diff_hard": {
+      "u": 64,
+      "v": 160,
+      "w": 32,
+      "h": 32,
+      "purpose": "diff hard",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "map_pin": {
+      "u": 96,
+      "v": 160,
+      "w": 32,
+      "h": 32,
+      "purpose": "map pin",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "conversations": {
+      "u": 128,
+      "v": 160,
+      "w": 32,
+      "h": 32,
+      "purpose": "conversations",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "townstead": {
+      "u": 160,
+      "v": 160,
+      "w": 32,
+      "h": 32,
+      "purpose": "townstead",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "activities": {
+      "u": 192,
+      "v": 160,
+      "w": 32,
+      "h": 32,
+      "purpose": "activities",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "clipboard": {
+      "u": 224,
+      "v": 160,
+      "w": 32,
+      "h": 32,
+      "purpose": "clipboard",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_workplace": {
+      "u": 0,
+      "v": 192,
+      "w": 32,
+      "h": 32,
+      "purpose": "assigned workstation arrival: pin framing a workbench",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_shift": {
+      "u": 32,
+      "v": 192,
+      "w": 32,
+      "h": 32,
+      "purpose": "qualifying work shift: brass-capped hourglass",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_lead": {
+      "u": 64,
+      "v": 192,
+      "w": 32,
+      "h": 32,
+      "purpose": "lead a resident: directional pennant",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_follow": {
+      "u": 96,
+      "v": 192,
+      "w": 32,
+      "h": 32,
+      "purpose": "follow or accompany: paired footsteps",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_protect": {
+      "u": 128,
+      "v": 192,
+      "w": 32,
+      "h": 32,
+      "purpose": "protect a subject: guarding shield",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_held": {
+      "u": 160,
+      "v": 192,
+      "w": 32,
+      "h": 32,
+      "purpose": "goods held and ready: open hand with parcel",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_delivered": {
+      "u": 192,
+      "v": 192,
+      "w": 32,
+      "h": 32,
+      "purpose": "goods committed: sealed parcel check",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_shown": {
+      "u": 224,
+      "v": 192,
+      "w": 32,
+      "h": 32,
+      "purpose": "proof shown without transfer: eye over item",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_missing_assignment": {
+      "u": 0,
+      "v": 224,
+      "w": 32,
+      "h": 32,
+      "purpose": "missing workstation assignment: hollow question pin",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_waiting": {
+      "u": 32,
+      "v": 224,
+      "w": 32,
+      "h": 32,
+      "purpose": "temporarily unverifiable or paused: hourglass with pause bars",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_lost": {
+      "u": 64,
+      "v": 224,
+      "w": 32,
+      "h": 32,
+      "purpose": "target or marker lost: broken location marker",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_build": {
+      "u": 96,
+      "v": 224,
+      "w": 32,
+      "h": 32,
+      "purpose": "building or placement objective: mallet and blocks",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_trade": {
+      "u": 128,
+      "v": 224,
+      "w": 32,
+      "h": 32,
+      "purpose": "trade or negotiation objective: balanced exchange arrows",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_heal": {
+      "u": 160,
+      "v": 224,
+      "w": 32,
+      "h": 32,
+      "purpose": "healing or curing objective: bandaged heart",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_rest": {
+      "u": 192,
+      "v": 224,
+      "w": 32,
+      "h": 32,
+      "purpose": "sleep, rest, or night objective: moon over bed",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    },
+    "obj_unknown": {
+      "u": 224,
+      "v": 224,
+      "w": 32,
+      "h": 32,
+      "purpose": "safe third-party objective fallback: heraldic question scroll",
+      "render_sizes": [
+        10,
+        12,
+        16,
+        20
+      ],
+      "consumers": "client UI, HUD, marker, toast, map, or Conversations shortcut"
+    }
   },
   "nine_slices": {
     "window_frame": {

@@ -305,31 +305,30 @@ def build_panel():
 # A 16x16 grid of 16x16 glyphs. Only the rows below are drawn; the rest of the sheet is transparent
 # and is room to grow without moving anything that already ships.
 
-# Every glyph is drawn with a dark OUTL outline, which is what lets the same sheet sit on the
-# #C6C6C6 card face and on the dark HUD plate without a second set of art. The neutral tones below
-# were warmed cream and warm-black before 1.5.0; they are grey now for the same reason the panel is.
-OUTL = (0x1A, 0x1A, 0x1A, 0xFF)
-PAPER = (0xEC, 0xEC, 0xEA, 0xFF)
-PAPER_SH = (0xB4, 0xB4, 0xB2, 0xFF)
-GOLD = (0xFF, 0xC8, 0x4A, 0xFF)
-GOLD_SH = (0xC8, 0x93, 0x28, 0xFF)
-GREEN = (0x6C, 0xC8, 0x5C, 0xFF)
-GREEN_SH = (0x3E, 0x8C, 0x37, 0xFF)
-RED = (0xE0, 0x5A, 0x4A, 0xFF)
-RED_SH = (0x9C, 0x33, 0x2C, 0xFF)
-BLUE = (0x6F, 0xA8, 0xDC, 0xFF)
-BLUE_SH = (0x3C, 0x6E, 0x9E, 0xFF)
-STEEL = (0xB4, 0xBA, 0xC4, 0xFF)
-STEEL_SH = (0x6A, 0x72, 0x7E, 0xFF)
-WOOD = (0x9A, 0x6E, 0x42, 0xFF)
-WOOD_SH = (0x6A, 0x48, 0x2A, 0xFF)
-STONE = (0x8A, 0x84, 0x7C, 0xFF)
-STONE_SH = (0x55, 0x50, 0x4A, 0xFF)
-PURPLE = (0xC8, 0xA2, 0xFF, 0xFF)
-PURPLE_SH = (0x86, 0x63, 0xB8, 0xFF)
-HEART = (0xE0, 0x4A, 0x5A, 0xFF)
-HEART_SH = (0x8E, 0x26, 0x32, 0xFF)
-HOLLOW = (0x3A, 0x3A, 0x3A, 0xFF)
+# Every glyph uses the same upper-left light and dark lower-right contour. The restrained medieval
+# palette remains legible on both Classic's pale cards and dark HUD without recoloured duplicates.
+OUTL = (0x20, 0x17, 0x12, 0xFF)
+PAPER = (0xE2, 0xD5, 0xB9, 0xFF)
+PAPER_SH = (0xAE, 0x9A, 0x78, 0xFF)
+GOLD = (0xD8, 0xAE, 0x55, 0xFF)
+GOLD_SH = (0x8D, 0x62, 0x2D, 0xFF)
+GREEN = (0x83, 0xA6, 0x68, 0xFF)
+GREEN_SH = (0x3F, 0x64, 0x48, 0xFF)
+RED = (0xBE, 0x62, 0x59, 0xFF)
+RED_SH = (0x72, 0x35, 0x39, 0xFF)
+BLUE = (0x55, 0x9B, 0x87, 0xFF)       # verdigris/cyan state accent
+BLUE_SH = (0x2D, 0x5E, 0x52, 0xFF)
+STEEL = (0xA9, 0xAA, 0xA0, 0xFF)
+STEEL_SH = (0x5D, 0x5E, 0x59, 0xFF)
+WOOD = (0xA0, 0x68, 0x39, 0xFF)
+WOOD_SH = (0x62, 0x3C, 0x24, 0xFF)
+STONE = (0x91, 0x88, 0x78, 0xFF)
+STONE_SH = (0x55, 0x4D, 0x45, 0xFF)
+PURPLE = (0x8D, 0x6B, 0x78, 0xFF)
+PURPLE_SH = (0x59, 0x3B, 0x4A, 0xFF)
+HEART = (0xC3, 0x58, 0x58, 0xFF)
+HEART_SH = (0x75, 0x30, 0x38, 0xFF)
+HOLLOW = (0x3E, 0x35, 0x2D, 0xFF)
 
 
 def cell(d, ox, oy):
@@ -750,6 +749,111 @@ def i_prof_villager(d, ox, oy):
     ro(3, 9, 12, 14, OUTL)
 
 
+# Stable objective semantics. These occupy a new fourth row; the first 48 cells never move.
+def i_obj_workplace(d, ox, oy):
+    _px, rc, ro, ln, pg, el = cell(d, ox, oy)
+    el(2, 1, 13, 12, RED, OUTL)
+    pg([(4, 9), (8, 15), (12, 9)], RED_SH, OUTL)
+    rc(5, 6, 10, 8, WOOD); ro(5, 6, 10, 8, OUTL)
+    ln([(7, 9), (7, 11)], WOOD_SH); ln([(9, 9), (9, 11)], WOOD_SH)
+
+
+def i_obj_shift(d, ox, oy):
+    _px, rc, ro, _ln, pg, _el = cell(d, ox, oy)
+    rc(3, 1, 12, 3, GOLD); ro(3, 1, 12, 3, OUTL)
+    rc(3, 12, 12, 14, GOLD_SH); ro(3, 12, 12, 14, OUTL)
+    pg([(5, 4), (10, 4), (8, 8), (10, 12), (5, 12), (7, 8)], PAPER_SH, OUTL)
+
+
+def i_obj_lead(d, ox, oy):
+    _px, rc, _ro, ln, pg, _el = cell(d, ox, oy)
+    ln([(4, 2), (4, 14)], WOOD)
+    pg([(5, 2), (14, 5), (5, 9)], RED, OUTL)
+    rc(2, 13, 7, 14, GOLD_SH)
+
+
+def i_obj_follow(d, ox, oy):
+    _px, _rc, _ro, _ln, _pg, el = cell(d, ox, oy)
+    el(2, 7, 7, 14, WOOD, OUTL); el(3, 2, 6, 7, WOOD_SH, OUTL)
+    el(9, 1, 14, 8, GOLD, OUTL); el(10, 8, 13, 13, GOLD_SH, OUTL)
+
+
+def i_obj_protect(d, ox, oy):
+    _px, rc, _ro, _ln, pg, el = cell(d, ox, oy)
+    pg([(8, 1), (14, 4), (13, 11), (8, 15), (3, 11), (2, 4)], STEEL, OUTL)
+    el(6, 4, 10, 8, PAPER, OUTL); rc(6, 9, 10, 12, GREEN_SH)
+
+
+def i_obj_held(d, ox, oy):
+    _px, rc, ro, ln, pg, _el = cell(d, ox, oy)
+    rc(5, 2, 11, 8, WOOD); ro(5, 2, 11, 8, OUTL); ln([(8, 2), (8, 8)], GOLD)
+    pg([(1, 9), (5, 9), (7, 11), (12, 11), (15, 9), (14, 13), (7, 15), (2, 13)], PAPER_SH, OUTL)
+
+
+def i_obj_delivered(d, ox, oy):
+    _px, rc, ro, ln, _pg, el = cell(d, ox, oy)
+    rc(2, 2, 12, 12, WOOD); ro(2, 2, 12, 12, OUTL)
+    ln([(7, 2), (7, 12)], GOLD); ln([(2, 6), (12, 6)], GOLD_SH)
+    el(8, 8, 15, 15, GREEN, OUTL); ln([(10, 11), (12, 13), (15, 9)], PAPER)
+
+
+def i_obj_shown(d, ox, oy):
+    _px, rc, ro, _ln, pg, el = cell(d, ox, oy)
+    pg([(1, 7), (5, 3), (8, 2), (11, 3), (15, 7), (11, 11), (8, 12), (5, 11)], PAPER, OUTL)
+    el(5, 4, 11, 10, BLUE, OUTL); el(7, 6, 9, 8, OUTL)
+    rc(6, 12, 10, 14, WOOD); ro(6, 12, 10, 14, OUTL)
+
+
+def i_obj_missing_assignment(d, ox, oy):
+    _px, rc, _ro, _ln, pg, el = cell(d, ox, oy)
+    el(1, 1, 11, 11, None, STEEL); pg([(3, 9), (6, 15), (9, 9)], STEEL_SH, OUTL)
+    el(9, 1, 15, 7, PAPER, GOLD_SH); rc(11, 3, 13, 5, GOLD_SH); rc(12, 7, 13, 8, GOLD)
+
+
+def i_obj_waiting(d, ox, oy):
+    _px, rc, ro, _ln, pg, _el = cell(d, ox, oy)
+    rc(1, 2, 8, 3, GOLD); ro(1, 2, 8, 3, OUTL); rc(1, 12, 8, 13, GOLD_SH)
+    pg([(3, 4), (7, 4), (5, 8), (7, 12), (3, 12), (5, 8)], PAPER_SH, OUTL)
+    rc(10, 3, 11, 12, STEEL); rc(13, 3, 14, 12, STEEL_SH)
+
+
+def i_obj_lost(d, ox, oy):
+    _px, _rc, _ro, ln, pg, el = cell(d, ox, oy)
+    el(1, 1, 11, 11, RED, OUTL); pg([(3, 9), (6, 15), (9, 9)], RED_SH, OUTL)
+    ln([(8, 1), (6, 6), (10, 9), (8, 14)], OUTL); pg([(11, 3), (15, 1), (14, 7)], RED, OUTL)
+
+
+def i_obj_build(d, ox, oy):
+    _px, rc, ro, ln, pg, _el = cell(d, ox, oy)
+    rc(1, 9, 7, 14, STONE); ro(1, 9, 7, 14, OUTL); rc(8, 6, 13, 14, STONE_SH); ro(8, 6, 13, 14, OUTL)
+    ln([(3, 12), (11, 3)], WOOD); pg([(8, 1), (15, 4), (12, 8), (6, 5)], GOLD, OUTL)
+
+
+def i_obj_trade(d, ox, oy):
+    _px, _rc, _ro, ln, pg, el = cell(d, ox, oy)
+    ln([(2, 4), (13, 4)], GOLD); pg([(13, 1), (15, 4), (13, 7)], GOLD, OUTL)
+    ln([(14, 11), (3, 11)], BLUE); pg([(3, 8), (1, 11), (3, 14)], BLUE, OUTL)
+    el(3, 2, 7, 6, GOLD_SH, OUTL); el(9, 9, 13, 13, BLUE_SH, OUTL)
+
+
+def i_obj_heal(d, ox, oy):
+    _heart(d, ox, oy, "full")
+    _px, rc, ro, _ln, _pg, _el = cell(d, ox, oy)
+    rc(2, 6, 13, 9, PAPER); ro(2, 6, 13, 9, OUTL); rc(7, 6, 8, 9, STEEL_SH)
+
+
+def i_obj_rest(d, ox, oy):
+    _px, rc, ro, _ln, _pg, el = cell(d, ox, oy)
+    rc(1, 8, 14, 13, WOOD); ro(1, 8, 14, 13, OUTL); rc(3, 6, 7, 9, PAPER); ro(3, 6, 7, 9, OUTL)
+    el(9, 1, 14, 6, GOLD, OUTL); el(11, 0, 15, 5, HOLLOW)
+
+
+def i_obj_unknown(d, ox, oy):
+    _px, rc, ro, _ln, _pg, el = cell(d, ox, oy)
+    rc(3, 2, 12, 13, PAPER); ro(3, 2, 12, 13, OUTL)
+    el(5, 4, 10, 9, None, GOLD_SH); rc(6, 8, 8, 10, PAPER); rc(7, 11, 8, 12, GOLD_SH)
+
+
 ICON_GRID = [
     ["quest", "chain", "project", "situation", "reputation", "title", "village", "family",
      "clock", "compass", "distance", "danger", "check", "cross", "pause", "dot"],
@@ -760,12 +864,34 @@ ICON_GRID = [
      "prof_cartographer", "prof_cleric", "prof_armorer", "prof_weaponsmith", "prof_toolsmith",
      "prof_butcher", "prof_leatherworker", "prof_mason", "prof_guard", "prof_archer",
      "prof_villager"],
+    ["obj_workplace", "obj_shift", "obj_lead", "obj_follow", "obj_protect", "obj_held",
+     "obj_delivered", "obj_shown", "obj_missing_assignment", "obj_waiting", "obj_lost",
+     "obj_build", "obj_trade", "obj_heal", "obj_rest", "obj_unknown"],
 ]
 
 ICONS = {
     name: (col * 16, row * 16, 16, 16, 0, 0)
     for row, names in enumerate(ICON_GRID)
     for col, name in enumerate(names)
+}
+
+ICON_PURPOSES = {
+    "obj_workplace": "assigned workstation arrival",
+    "obj_shift": "qualifying work shift",
+    "obj_lead": "lead a resident",
+    "obj_follow": "follow or accompany",
+    "obj_protect": "protect a subject",
+    "obj_held": "goods held and ready",
+    "obj_delivered": "goods committed",
+    "obj_shown": "proof shown without transfer",
+    "obj_missing_assignment": "missing workstation assignment",
+    "obj_waiting": "temporarily unverifiable or paused",
+    "obj_lost": "target or marker lost",
+    "obj_build": "building or placement objective",
+    "obj_trade": "trade or negotiation objective",
+    "obj_heal": "healing or curing objective",
+    "obj_rest": "sleep, rest, or night objective",
+    "obj_unknown": "safe third-party objective fallback",
 }
 
 
@@ -777,6 +903,8 @@ def build_icons():
         if painter is None:
             raise SystemExit(f"no painter i_{name} for icon '{name}'")
         painter(d, u, v)
+        # One transparent texel around every cell prevents nearest-neighbour atlas bleed.
+        d.rectangle([u, v, u + 15, v + 15], outline=CLEAR)
     return img
 
 
@@ -796,7 +924,9 @@ def main():
         "sheet": SHEET,
         "panel": {n: {"u": u, "v": v, "w": w, "h": h, "sliceX": sx, "sliceY": sy}
                   for n, (u, v, w, h, sx, sy) in sorted(PANEL.items())},
-        "icons": {n: {"u": u, "v": v, "w": w, "h": h, "sliceX": sx, "sliceY": sy}
+        "icons": {n: {"u": u, "v": v, "w": w, "h": h, "sliceX": sx, "sliceY": sy,
+                      "purpose": ICON_PURPOSES.get(n, n.replace("_", " ")),
+                      "renderSizes": [10, 12, 16]}
                   for n, (u, v, w, h, sx, sy) in sorted(ICONS.items())},
     }
     MANIFEST.write_text(json.dumps(layout, indent=2) + "\n", encoding="utf-8")

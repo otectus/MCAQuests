@@ -92,24 +92,24 @@ dev.otectus.mcaquests.project.data                   3 files
 dev.otectus.mcaquests.project.objective              18 files
 dev.otectus.mcaquests.project.scope                  3 files
 dev.otectus.mcaquests.project.state                  7 files
-dev.otectus.mcaquests.quest                          33 files
+dev.otectus.mcaquests.quest                          34 files
 dev.otectus.mcaquests.quest.condition                7 files
 dev.otectus.mcaquests.quest.condition.composite      3 files
 dev.otectus.mcaquests.quest.condition.leaf           63 files
 dev.otectus.mcaquests.quest.delivery                 6 files
 dev.otectus.mcaquests.quest.dialogue                 3 files
-dev.otectus.mcaquests.quest.escort                   2 files
+dev.otectus.mcaquests.quest.escort                   3 files
 dev.otectus.mcaquests.quest.external                 1 file
 dev.otectus.mcaquests.quest.guidance                 25 files
 dev.otectus.mcaquests.quest.guide                    3 files
 dev.otectus.mcaquests.quest.kingdom                  5 files
-dev.otectus.mcaquests.quest.objective                70 files
+dev.otectus.mcaquests.quest.objective                71 files
 dev.otectus.mcaquests.quest.reputation               10 files
 dev.otectus.mcaquests.quest.reward                   44 files
 dev.otectus.mcaquests.quest.situation                22 files
 dev.otectus.mcaquests.quest.situation.state          6 files
 dev.otectus.mcaquests.quest.situation.trigger        18 files
-dev.otectus.mcaquests.quest.target                   14 files
+dev.otectus.mcaquests.quest.target                   15 files
 dev.otectus.mcaquests.quest.template                 9 files
 dev.otectus.mcaquests.quest.title                    4 files
 dev.otectus.mcaquests.quest.townstead                3 files
@@ -172,6 +172,7 @@ Also: `sounds.json` present.
 Run `check_mod.py` for a full consistency check (missing models, lang keys, textures).
 
 <!-- MODMAP:AUTO:END — everything below is hand-maintained and preserved -->
+
 
 
 

@@ -19,6 +19,7 @@ import dev.otectus.mcaquests.narrative.director.StoryArchetypeRegistry;
 import dev.otectus.mcaquests.narrative.opportunity.OpportunitySavedData;
 import dev.otectus.mcaquests.narrative.opportunity.QuestOpportunity;
 import dev.otectus.mcaquests.quest.QuestDefinition;
+import dev.otectus.mcaquests.quest.JourneyActivation;
 import dev.otectus.mcaquests.quest.QuestManager;
 import dev.otectus.mcaquests.quest.condition.QuestContext;
 import dev.otectus.mcaquests.quest.objective.ObjectiveProgress;
@@ -35,6 +36,7 @@ import net.minecraftforge.common.MinecraftForge;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -58,6 +60,29 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
         }
         public static ChoiceResult denied(String reason) {
             return new ChoiceResult(false, reason, "", OutcomeKind.NONE);
+        }
+    }
+
+    /** One server-authoritative interpretation of the current graph objective set. */
+    public record ObjectiveDecision(Set<Integer> active, Set<Integer> selected,
+                                    Set<Integer> obligations, ObjectiveMode mode, int requiredCount) {
+        public ObjectiveDecision {
+            active = Collections.unmodifiableSet(new LinkedHashSet<>(active));
+            selected = Collections.unmodifiableSet(new LinkedHashSet<>(selected));
+            obligations = Collections.unmodifiableSet(new LinkedHashSet<>(obligations));
+        }
+
+        public Set<Integer> completionIndices() {
+            Set<Integer> result = new LinkedHashSet<>(obligations);
+            result.addAll(selected);
+            return Collections.unmodifiableSet(result);
+        }
+
+        public Set<Integer> visibleIndices() {
+            Set<Integer> result = new LinkedHashSet<>(obligations);
+            // Once enough alternatives qualify, show exactly what final submission would spend.
+            result.addAll(selected.isEmpty() || mode == ObjectiveMode.ALL ? active : selected);
+            return Collections.unmodifiableSet(result);
         }
     }
 
@@ -88,6 +113,23 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
             }
         });
         active.setGraphState(state);
+    }
+
+    /** Objective rows that exist when an authored graph first becomes active. */
+    public static Set<Integer> initialObjectiveIndices(QuestDefinition def) {
+        Optional<QuestGraphDefinition> graphOpt = def.narrativeMeta().flatMap(QuestNarrativeMeta::graph);
+        if (graphOpt.isEmpty()) {
+            return allObjectiveIndices(def);
+        }
+        return graphOpt.get().node(graphOpt.get().entryNodeId())
+                .map(node -> validIndices(def, node.objectiveIndices()))
+                .orElseGet(() -> allObjectiveIndices(def));
+    }
+
+    /** Applies initial-node effects and starts only its journey objectives, once per accepted copy. */
+    public static boolean activateInitialNode(ServerPlayer player, ActiveQuest active,
+                                              QuestDefinition def, long now) {
+        return currentNode(def, active).map(node -> enterNode(player, active, def, node, now)).orElse(false);
     }
 
     /**
@@ -133,6 +175,48 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
         return indices;
     }
 
+    /**
+     * Resolves completion mode, deterministic selected alternatives and carried-forward obligations
+     * from one shared server decision.
+     */
+    public static ObjectiveDecision objectiveDecision(ServerPlayer player, QuestDefinition def,
+                                                      @Nullable ActiveQuest active) {
+        if (active == null || active.graphState() == null
+                || def.narrativeMeta().flatMap(QuestNarrativeMeta::graph).isEmpty()) {
+            Set<Integer> all = allObjectiveIndices(def);
+            return new ObjectiveDecision(all, all, Set.of(), ObjectiveMode.ALL, all.size());
+        }
+        Set<Integer> activeIndices = activeObjectiveIndices(def, active);
+        QuestGraphNode node = currentNode(def, active).orElse(null);
+        ObjectiveMode mode = node == null ? ObjectiveMode.ALL : node.objectiveMode();
+        int required = requiredCount(mode, activeIndices.size(),
+                node == null ? activeIndices.size() : node.requiredObjectiveCount());
+        Set<Integer> satisfied = satisfiedIndices(player, def, active, activeIndices);
+        Set<Integer> selected = selectSatisfiedIndices(mode, required, activeIndices, satisfied);
+        Set<Integer> obligations = new LinkedHashSet<>(active.graphState().committedObjectiveIndices());
+        obligations.removeIf(i -> i < 0 || i >= def.objectives().size());
+        return new ObjectiveDecision(activeIndices, selected, obligations, mode, required);
+    }
+
+    public static Set<Integer> completionObjectiveIndices(ServerPlayer player, QuestDefinition def,
+                                                          @Nullable ActiveQuest active) {
+        if (active == null || active.graphState() == null) return allObjectiveIndices(def);
+        return objectiveDecision(player, def, active).completionIndices();
+    }
+
+    public static Set<Integer> owedObjectiveIndices(ServerPlayer player, QuestDefinition def,
+                                                    @Nullable ActiveQuest active) {
+        if (active == null || active.graphState() == null) return allObjectiveIndices(def);
+        return objectiveDecision(player, def, active).completionIndices();
+    }
+
+    public static Set<Integer> visibleObjectiveIndices(ServerPlayer player, QuestDefinition def,
+                                                       @Nullable ActiveQuest active) {
+        if (active == null) return initialObjectiveIndices(def);
+        if (active.graphState() == null) return allObjectiveIndices(def);
+        return objectiveDecision(player, def, active).visibleIndices();
+    }
+
     /** Returns the currently active graph node for {@code active}, if any. */
     public static Optional<QuestGraphNode> currentNode(QuestDefinition def, @Nullable ActiveQuest active) {
         if (def == null || active == null || active.graphState() == null) {
@@ -164,6 +248,8 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
         QuestContext context = new QuestContext(player, giver != null ? giver : player, data, def.id());
         QuestGraphNode node = nodeOpt.get();
         boolean changed = false;
+
+        changed |= enterNode(player, active, def, node, now);
 
         Optional<Circumstance> linkedCirc = resolveLinkedCircumstance(server, active);
 
@@ -197,12 +283,14 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
         }
 
         // 2. Refresh pending choice state
-        boolean hasChoices = !node.choices().isEmpty();
+        boolean hasChoices = !node.choices().isEmpty() && !state.choiceAnswered();
         if (state.isChoicePending() != hasChoices) {
             state.setChoicePending(hasChoices);
             changed = true;
         }
         if (node.isTerminal()) {
+            // This node remains current. Its cost is selected live at submission. Committing every
+            // eligible inventory snapshot here would accumulate multiple mutually exclusive debts.
             if (node.terminalOutcome().isTerminal() && state.resolvedOutcome() == OutcomeKind.NONE) {
                 state.markOutcome(node.terminalOutcome());
                 changed = true;
@@ -219,6 +307,7 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
                 continue;
             }
             String fromNode = state.currentNodeId();
+            changed |= captureTransitionSelection(tr, node, player, active, def);
             state.transitionTo(tr.targetNodeId(), now);
             Optional<QuestGraphNode> nextNode = graph.node(tr.targetNodeId());
             if (nextNode.isPresent()) {
@@ -228,7 +317,7 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
                 if (nextNode.get().terminalOutcome().isTerminal()) {
                     state.markOutcome(nextNode.get().terminalOutcome());
                 }
-                applyConsequences(server, player, active, nextNode.get().entryConsequences(), now);
+                changed |= enterNode(player, active, def, nextNode.get(), now);
             }
             applyConsequences(server, player, active, tr.consequences(), now);
             if (server != null) {
@@ -256,6 +345,7 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
             return ChoiceResult.denied("missing_node");
         }
         QuestGraphNode node = nodeOpt.get();
+        if (state.choiceAnswered()) return ChoiceResult.denied("already_chosen");
         NarrativeChoice chosen = null;
         for (NarrativeChoice c : node.choices()) {
             if (c.choiceId().equals(choiceId)) {
@@ -292,7 +382,7 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
                 if (next.terminalOutcome().isTerminal()) {
                     state.markOutcome(next.terminalOutcome());
                 }
-                applyConsequences(server, player, active, next.entryConsequences(), now);
+                enterNode(player, active, def, next, now);
             });
         } else {
             state.setChoicePending(false);
@@ -332,27 +422,24 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
             return false;
         }
         QuestGraphNode node = nodeOpt.get();
-        if (state.resolvedOutcome().isPositiveCompletion() && node.isTerminal() && node.objectiveIndices().isEmpty()) {
+        if (state.resolvedOutcome().isPositiveCompletion() && (node.isTerminal() || state.choiceAnswered())
+                && node.objectiveIndices().isEmpty()) {
             return true;
         }
-        if (!node.isTerminal() && !node.choices().isEmpty()) {
+        if (!node.choices().isEmpty() && !state.choiceAnswered()) {
             return false;
         }
-        if (!node.isTerminal() && !node.transitions().isEmpty()) {
+        if (!node.isTerminal() && !node.transitions().isEmpty()
+                && !(state.choiceAnswered() && state.resolvedOutcome().isPositiveCompletion())) {
             return false;
         }
-        return areNodeObjectivesSatisfied(node, player, active, def);
+        return !objectiveDecision(player, def, active).selected().isEmpty()
+                || activeObjectiveIndices(def, active).isEmpty();
     }
 
     public static void onQuestCompleted(@Nullable MinecraftServer server, ServerPlayer player,
                                         ActiveQuest active, QuestDefinition def, long now) {
-        Optional<QuestGraphDefinition> graphOpt = def.narrativeMeta().flatMap(QuestNarrativeMeta::graph);
-        ActiveGraphState state = active.graphState();
-        if (graphOpt.isEmpty() || state == null) {
-            return;
-        }
-        graphOpt.get().node(state.currentNodeId()).ifPresent(node ->
-                applyConsequences(server, player, active, node.entryConsequences(), now));
+        // Entry effects run when a node is entered. Completion must not replay the terminal node.
     }
 
     @Override
@@ -460,7 +547,8 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
             case ANY_OBJECTIVE_COMPLETE -> anyNodeObjectiveSatisfied(node, player, active, def);
             case OBJECTIVE_COMPLETE -> {
                 int idx = tr.objectiveIndex();
-                if (idx < 0 || idx >= def.objectives().size()) {
+                if (idx < 0 || idx >= def.objectives().size()
+                        || !activeObjectiveIndices(def, active).contains(idx)) {
                     yield false;
                 }
                 QuestObjective obj = def.objectives().get(idx);
@@ -484,28 +572,11 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
 
     private static boolean areNodeObjectivesSatisfied(QuestGraphNode node, ServerPlayer player,
                                                       ActiveQuest active, QuestDefinition def) {
-        ServerLevel level = (ServerLevel) player.level();
         Set<Integer> indices = activeObjectiveIndices(def, active);
-        if (indices.isEmpty()) {
-            return true;
-        }
-        int satisfied = 0;
-        for (int idx : indices) {
-            if (idx < 0 || idx >= def.objectives().size()) {
-                continue;
-            }
-            QuestObjective obj = def.objectives().get(idx);
-            ObjectiveProgress prog = active.progress(idx);
-            if (obj.unavailableReason(player, active, prog, level).isEmpty() && obj.isSatisfied(player, prog)) {
-                satisfied++;
-            }
-        }
-        int total = indices.size();
-        return switch (node.objectiveMode()) {
-            case ALL -> satisfied >= total;
-            case ANY -> satisfied >= 1;
-            case WEIGHTED -> satisfied >= Math.max(1, Math.min(total, node.requiredObjectiveCount()));
-        };
+        if (indices.isEmpty()) return true;
+        int required = requiredCount(node.objectiveMode(), indices.size(), node.requiredObjectiveCount());
+        return selectSatisfiedIndices(node.objectiveMode(), required, indices,
+                satisfiedIndices(player, def, active, indices)).size() >= required;
     }
 
     private static boolean anyNodeObjectiveSatisfied(QuestGraphNode node, ServerPlayer player,
@@ -522,6 +593,93 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
             }
         }
         return false;
+    }
+
+    static Set<Integer> selectSatisfiedIndices(ObjectiveMode mode, int required,
+                                               Set<Integer> eligible, Set<Integer> satisfied) {
+        Set<Integer> selected = new LinkedHashSet<>();
+        int target = mode == ObjectiveMode.ALL ? eligible.size() : required;
+        for (int index : eligible.stream().sorted().toList()) {
+            if (satisfied.contains(index) && selected.size() < target) selected.add(index);
+        }
+        return selected.size() >= target ? selected : Set.of();
+    }
+
+    private static int requiredCount(ObjectiveMode mode, int total, int authored) {
+        if (total == 0) return 0;
+        return switch (mode) {
+            case ALL -> total;
+            case ANY -> 1;
+            case WEIGHTED -> Math.max(1, Math.min(total, authored));
+        };
+    }
+
+    private static Set<Integer> satisfiedIndices(ServerPlayer player, QuestDefinition def,
+                                                 ActiveQuest active, Set<Integer> indices) {
+        ServerLevel level = (ServerLevel) player.level();
+        Set<Integer> satisfied = new LinkedHashSet<>();
+        for (int idx : indices) {
+            if (idx < 0 || idx >= def.objectives().size()) continue;
+            QuestObjective objective = def.objectives().get(idx);
+            ObjectiveProgress progress = active.progress(idx);
+            if (objective.unavailableReason(player, active, progress, level).isEmpty()
+                    && objective.isSatisfied(player, progress)) satisfied.add(idx);
+        }
+        return satisfied;
+    }
+
+    private static boolean captureSatisfiedSelection(ServerPlayer player, QuestDefinition def,
+                                                     ActiveQuest active, QuestGraphNode node) {
+        Set<Integer> indices = activeObjectiveIndices(def, active);
+        int required = requiredCount(node.objectiveMode(), indices.size(), node.requiredObjectiveCount());
+        Set<Integer> selected = selectSatisfiedIndices(node.objectiveMode(), required, indices,
+                satisfiedIndices(player, def, active, indices));
+        return active.graphState() != null && !selected.isEmpty()
+                && active.graphState().commitObjectives(selected);
+    }
+
+    private static boolean captureTransitionSelection(BranchTransition transition, QuestGraphNode node,
+                                                      ServerPlayer player, ActiveQuest active,
+                                                      QuestDefinition def) {
+        if (active.graphState() == null) return false;
+        if (transition.trigger() == TransitionTrigger.OBJECTIVE_COMPLETE) {
+            return active.graphState().commitObjectives(List.of(transition.objectiveIndex()));
+        }
+        if (transition.trigger() == TransitionTrigger.ANY_OBJECTIVE_COMPLETE) {
+            Set<Integer> indices = activeObjectiveIndices(def, active);
+            Set<Integer> selected = selectSatisfiedIndices(ObjectiveMode.ANY, 1, indices,
+                    satisfiedIndices(player, def, active, indices));
+            return !selected.isEmpty() && active.graphState().commitObjectives(selected);
+        }
+        if (transition.trigger() == TransitionTrigger.ALL_REQUIRED_COMPLETE) {
+            return captureSatisfiedSelection(player, def, active, node);
+        }
+        return false;
+    }
+
+    private static boolean enterNode(ServerPlayer player, ActiveQuest active, QuestDefinition def,
+                                     QuestGraphNode node, long now) {
+        ActiveGraphState state = active.graphState();
+        if (state == null || !state.markNodeEntered(node.nodeId())) return false;
+        applyConsequences(player.getServer(), player, active, node.entryConsequences(), now);
+        for (int index : activeObjectiveIndices(def, active)) {
+            JourneyActivation.start(player, active, def, index);
+        }
+        return true;
+    }
+
+    private static Set<Integer> validIndices(QuestDefinition def, Iterable<Integer> raw) {
+        Set<Integer> result = new LinkedHashSet<>();
+        for (Integer index : raw) {
+            if (index != null && index >= 0 && index < def.objectives().size()) result.add(index);
+        }
+        return result;
+    }
+
+    private static Set<Integer> allObjectiveIndices(QuestDefinition def) {
+        Set<Integer> result = new LinkedHashSet<>();
+        for (int i = 0; i < def.objectives().size(); i++) result.add(i);
+        return result;
     }
 
     private static boolean evaluateSkillCheck(ServerPlayer player, SkillCheckSpec spec) {

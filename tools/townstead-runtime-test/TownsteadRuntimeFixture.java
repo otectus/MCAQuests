@@ -135,6 +135,7 @@ public final class TownsteadRuntimeFixture {
                 report("spawned " + villager.getType() + " at " + spawn);
             }
             if (tick == 260) {
+                report("203 resident assignment " + dev.otectus.mcaquests.quest.target.ResidentSite.read(villager, true));
                 Optional<TownsteadVillagerView> view = bridge.villager(villager);
                 report("read villager present=" + view.isPresent()
                         + view.map(v -> " hunger=" + v.needs().hunger() + " fatigue=" + v.needs().fatigue()

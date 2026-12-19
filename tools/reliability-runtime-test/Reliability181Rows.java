@@ -101,7 +101,8 @@ final class Reliability181Rows {
         }
         PlacementEvidence.commitPending(server);
         int afterEight = copy.progress(0).count();
-        FrozenLocation bound = copy.frozenLocation("nearest_village");
+        var build = (dev.otectus.mcaquests.quest.objective.BuildNearLocationObjective) def.objectives().get(0);
+        FrozenLocation bound = copy.frozenLocation(build.location().fingerprint());
         sink.accept("well: centre " + centre.toShortString() + " (ground " + ground + "), placed " + placed
                 + " bricks at the surface, count " + afterEight + ", adopted binding " + (bound == null ? "none"
                 : bound.pos().toShortString() + " provenance=" + bound.provenance().map(Enum::name).orElse("-")

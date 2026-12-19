@@ -137,12 +137,12 @@ public record TownsteadNeedBandObjective(TownsteadTarget target, String need, Li
 
     @Override
     public int required() {
-        return Math.max(1, holdTicks / TICKS_PER_SECOND);
+        return 1 + (holdTicks - 1) / TICKS_PER_SECOND;
     }
 
     @Override
     public int current(ServerPlayer player, ObjectiveProgress progress) {
-        return Math.min(required(), (int) (progress.elapsedTicks() / TICKS_PER_SECOND));
+        return isSatisfied(player, progress) ? required() : (int) (progress.elapsedTicks() / TICKS_PER_SECOND);
     }
 
     @Override
@@ -190,8 +190,8 @@ public record TownsteadNeedBandObjective(TownsteadTarget target, String need, Li
             return false; // latched
         }
         ServerLevel level = (ServerLevel) player.level();
-        long elapsed = TownsteadObjectives.elapsedSincePoll(progress, level.getGameTime(),
-                McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get());
+        long previous = progress.lastHoldSample;
+        progress.pauseHold();
         Entity villager = townsteadSubject(player, quest, progress, level).orElse(null);
         if (villager == null) {
             return false;
@@ -208,7 +208,9 @@ public record TownsteadNeedBandObjective(TownsteadTarget target, String need, Li
             }
             return false;
         }
-        progress.addElapsed(elapsed);
+        progress.lastHoldSample = previous;
+        progress.addElapsed(TownsteadObjectives.elapsedSincePoll(progress, level.getGameTime(),
+                McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get()));
         return true;
     }
 
@@ -234,6 +236,6 @@ public record TownsteadNeedBandObjective(TownsteadTarget target, String need, Li
             words.append(Component.translatableWithFallback("mcaquests.townstead.band." + path + "." + band, band));
         }
         return Component.translatable("mcaquests.objective.townstead_need_band", TownsteadFeatureAvailability.needName(need),
-                words, Math.max(1, holdTicks / TICKS_PER_SECOND));
+                words, 1 + (holdTicks - 1) / TICKS_PER_SECOND);
     }
 }

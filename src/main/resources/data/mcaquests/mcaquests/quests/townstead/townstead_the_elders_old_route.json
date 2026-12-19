@@ -2,6 +2,7 @@
   "format_version": 1,
   "id": "mcaquests:townstead_the_elders_old_route",
   "enabled": true,
+  "local_route": true,
   "weight": 6,
   "priority": 5,
   "offer_group": "core_relationship",

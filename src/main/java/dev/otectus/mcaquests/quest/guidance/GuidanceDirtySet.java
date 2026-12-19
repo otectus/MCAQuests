@@ -2,7 +2,7 @@ package dev.otectus.mcaquests.quest.guidance;
 
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.LinkedHashSet;
 
 /**
  * The players whose guidance is known to be out of date, coalesced.
@@ -20,36 +20,38 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class GuidanceDirtySet {
 
-    private final Set<UUID> marked = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> marked = new LinkedHashSet<>();
 
     /** Notes that {@code playerId}'s destinations may have changed. Repeats cost nothing. */
-    public void mark(UUID playerId) {
+    public synchronized void mark(UUID playerId) {
         if (playerId != null) {
             marked.add(playerId);
         }
     }
 
-    /**
-     * Takes every marked player and empties the set in one step.
-     *
-     * <p>Removal by iteration rather than a copy-then-clear, so a mark that arrives during the drain is
-     * either handled by this pass or kept for the next one, and never dropped between the two.
-     */
-    public Set<UUID> drain() {
-        if (marked.isEmpty()) {
-            return Set.of();
-        }
-        Set<UUID> drained = ConcurrentHashMap.newKeySet();
-        for (UUID id : marked) {
-            if (marked.remove(id)) {
-                drained.add(id);
-            }
-        }
-        return drained;
+    /** Snapshot under the same lock as mark. Journal pushes still consume the entire snapshot. */
+    public synchronized Set<UUID> drain() {
+        if (marked.isEmpty()) return Set.of();
+        Set<UUID> batch = new LinkedHashSet<>(marked);
+        marked.clear();
+        return batch;
+    }
+
+    /** FIFO keeps repeated changes from moving an already waiting player to the back. */
+    public synchronized UUID poll() {
+        if (marked.isEmpty()) return null;
+        var entries = marked.iterator();
+        UUID id = entries.next();
+        entries.remove();
+        return id;
+    }
+
+    public synchronized int size() {
+        return marked.size();
     }
 
     /** Whether anything is waiting, so the common tick can return without allocating. */
-    public boolean isEmpty() {
+    public synchronized boolean isEmpty() {
         return marked.isEmpty();
     }
 }

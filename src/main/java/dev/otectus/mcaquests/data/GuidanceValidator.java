@@ -3,6 +3,7 @@ package dev.otectus.mcaquests.data;
 import dev.otectus.mcaquests.quest.QuestDefinition;
 import dev.otectus.mcaquests.quest.guidance.GuidanceMeta;
 import dev.otectus.mcaquests.quest.objective.BountifulBountiesObjective;
+import dev.otectus.mcaquests.quest.objective.WorkstationCraftObjective;
 import dev.otectus.mcaquests.quest.objective.BreakBlockObjective;
 import dev.otectus.mcaquests.quest.objective.CraftItemObjective;
 import dev.otectus.mcaquests.quest.objective.FishItemObjective;
@@ -133,6 +134,7 @@ public final class GuidanceValidator {
         if (objective instanceof PlaceBlockObjective o) return o.source();
         if (objective instanceof KillEntityObjective o) return o.source();
         if (objective instanceof BountifulBountiesObjective o) return o.source();
+        if (objective instanceof WorkstationCraftObjective o) return o.source();
         return Optional.empty();
     }
 }

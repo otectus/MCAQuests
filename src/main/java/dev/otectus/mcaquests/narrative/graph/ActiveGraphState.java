@@ -25,6 +25,8 @@ public final class ActiveGraphState {
     private final Set<Integer> disabledObjectiveIndices = new LinkedHashSet<>();
     private final Map<Integer, Integer> substitutedObjectives = new LinkedHashMap<>();
     private final Map<String, String> chosenBranches = new LinkedHashMap<>();
+    private final Set<Integer> committedObjectiveIndices = new LinkedHashSet<>();
+    private final Set<String> enteredNodes = new LinkedHashSet<>();
     private String resolvedOutcome = OutcomeKind.NONE.serializedName();
     private boolean choicePending;
 
@@ -42,8 +44,14 @@ public final class ActiveGraphState {
     public Set<Integer> disabledObjectiveIndices() { return Collections.unmodifiableSet(disabledObjectiveIndices); }
     public Map<Integer, Integer> substitutedObjectives() { return Collections.unmodifiableMap(substitutedObjectives); }
     public Map<String, String> chosenBranches() { return Collections.unmodifiableMap(chosenBranches); }
+    public Set<Integer> committedObjectiveIndices() { return Collections.unmodifiableSet(committedObjectiveIndices); }
     public OutcomeKind resolvedOutcome() { return OutcomeKind.byName(resolvedOutcome); }
     public boolean isChoicePending() { return choicePending; }
+
+    /** A choice without a destination still consumes this visit, including across a reload. */
+    public boolean choiceAnswered() {
+        return !choicePending && chosenBranches.containsKey(currentNodeId);
+    }
 
     public void setChoicePending(boolean choicePending) {
         this.choicePending = choicePending;
@@ -53,6 +61,8 @@ public final class ActiveGraphState {
         if (nextNodeId == null || nextNodeId.isBlank()) {
             return;
         }
+        // A new visit has its own entry receipt. Re-evaluating the same visit must not replay it.
+        enteredNodes.remove(nextNodeId);
         this.currentNodeId = nextNodeId;
         this.enteredNodeTick = now;
         this.choicePending = false;
@@ -64,6 +74,7 @@ public final class ActiveGraphState {
     public void recordChoice(String nodeId, String choiceId) {
         if (nodeId != null && choiceId != null) {
             chosenBranches.put(nodeId, choiceId);
+            if (nodeId.equals(currentNodeId)) choicePending = false;
         }
     }
 
@@ -71,6 +82,28 @@ public final class ActiveGraphState {
         if (kind != null) {
             this.resolvedOutcome = kind.serializedName();
         }
+    }
+
+    /** Freezes the alternatives that actually satisfied a node for later turn-in. */
+    public boolean commitObjectives(Iterable<Integer> objectiveIndices) {
+        boolean changed = false;
+        if (objectiveIndices != null) {
+            for (Integer index : objectiveIndices) {
+                if (index != null && index >= 0) {
+                    changed |= committedObjectiveIndices.add(index);
+                }
+            }
+        }
+        return changed;
+    }
+
+    /** Returns true only for the first durable entry of this node on this accepted instance. */
+    public boolean markNodeEntered(String nodeId) {
+        return nodeId != null && !nodeId.isBlank() && enteredNodes.add(nodeId);
+    }
+
+    public boolean wasNodeEntered(String nodeId) {
+        return nodeId != null && enteredNodes.contains(nodeId);
     }
 
     public void applySubstitution(int targetIndex, int replacementIndex) {
@@ -112,6 +145,15 @@ public final class ActiveGraphState {
             chosenBranches.forEach(choices::putString);
             tag.put("choices", choices);
         }
+        if (!committedObjectiveIndices.isEmpty()) {
+            tag.put("committed_objectives", new IntArrayTag(
+                    committedObjectiveIndices.stream().mapToInt(i -> i).toArray()));
+        }
+        if (!enteredNodes.isEmpty()) {
+            ListTag entered = new ListTag();
+            enteredNodes.forEach(v -> entered.add(StringTag.valueOf(v)));
+            tag.put("entered_nodes", entered);
+        }
         return tag;
     }
 
@@ -146,6 +188,22 @@ public final class ActiveGraphState {
             CompoundTag choices = tag.getCompound("choices");
             for (String key : choices.getAllKeys()) {
                 state.chosenBranches.put(key, choices.getString(key));
+            }
+        }
+        if (tag.contains("committed_objectives", Tag.TAG_INT_ARRAY)) {
+            for (int i : tag.getIntArray("committed_objectives")) {
+                state.committedObjectiveIndices.add(i);
+            }
+        }
+        ListTag entered = tag.getList("entered_nodes", Tag.TAG_STRING);
+        for (int i = 0; i < entered.size(); i++) {
+            state.enteredNodes.add(entered.getString(i));
+        }
+        if (!tag.contains("entered_nodes", Tag.TAG_LIST)) {
+            // Pre-2.0.3 transitions already executed destination entry effects, but initialization did
+            // not execute the entry node. Preserve that distinction while migrating old active copies.
+            for (int i = 1; i < state.visitedNodes.size(); i++) {
+                state.enteredNodes.add(state.visitedNodes.get(i));
             }
         }
         return state;

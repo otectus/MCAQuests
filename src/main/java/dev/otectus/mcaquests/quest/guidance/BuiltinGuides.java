@@ -228,6 +228,10 @@ public final class BuiltinGuides {
                     t("mcaquests.guide.bountiful_bounties.how", o.count()), counts, true);
         }, (context, o, guide) -> suggestedSource(guide, o.source()));
 
+        reg(ObjectiveTypes.WORKSTATION_CRAFT, o -> GuideProfile.anywhere(GuideVerb.CRAFT, ProgressUnit.ITEMS,
+                ProgressKind.ACCUMULATED, o.describe(), t("mcaquests.guide.workstation_craft.counts")),
+                (context, o, guide) -> suggestedSource(guide, o.source()));
+
         reg(ObjectiveTypes.FTBQ_COMPLETE_QUEST, o -> GuideProfile.anywhere(GuideVerb.DO, ProgressUnit.STEPS,
                 ProgressKind.ONCE,
                 t("mcaquests.guide.ftbq_complete_quest.how", o.describe()),
@@ -320,7 +324,14 @@ public final class BuiltinGuides {
                 t("mcaquests.guide.counts.journey")),
                 (context, o, guide) -> {
                     guide.role(TargetRole.SUCCESS_REGION);
-                    if (ObjectiveSupport.journeyPending(context.progress())) {
+                    if (o.location().residentSite()) {
+                        Component visit = o.describe(context.player(), context.active(), context.progress(), context.level());
+                        guide.instruction(visit);
+                        if (ObjectiveSupport.journeyPending(context.progress())
+                                || o.location().binding(context.player(), context.active()).location().isEmpty()) {
+                            guide.execution(ExecutionStatus.BLOCKED).blocker(visit);
+                        }
+                    } else if (ObjectiveSupport.journeyPending(context.progress())) {
                         guide.execution(ExecutionStatus.BLOCKED)
                                 .blocker(t("mcaquests.guide.blocker.journey"));
                     }

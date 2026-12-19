@@ -61,7 +61,7 @@ Depending on installed optional mods, quests also connect to specialized boards:
 
 - **Bountiful Bounty Boards:** With **Bountiful** installed, MCA: Quests mounts quests for discovering a Bounty Board and completing bounties (`mcaquests:bountiful_bounties` with optional `min_rarity`), plus optional Ice & Fire hunt/material bounty pools and the `mcaquests_dragons` decree.
 - **External contracts & MCA: Kingdoms boards:**
-  - **Institutional commissions (`1.20.1` Forge & `1.21.1` NeoForge):** Marked with `institutional_commission: true`, these are excluded from ordinary villager offers and only surfaced through MCA: Kingdoms' institution menus, paying one fixed unenchanted emerald reward with durable completion receipts.
+  - **Institutional commissions (`1.20.1` Forge & `1.21.1` NeoForge):** Marked with `institutional_commission: true`, these are excluded from ordinary villager offers and only surfaced through MCA: Kingdoms' institution menus, paying one fixed unenchanted reward in emeralds or the configured quest currency with durable completion receipts.
   - **External contracts (`1.9.1+` — `1.20.1` Forge & `1.21.1` NeoForge):** Through `ExternalContractApi`, third-party mods (such as MCA: Kingdoms `0.4.0+` realm jobs) appear directly in your Quest Log and delivery flow while the issuing mod tracks treasury-backed payout states (`reserved`, `payable`, `paid`, `waiting`, `failed`), backed by durable delivery and completion receipts (`external:<consumer>|<binding>`).
 
 ---

@@ -25,6 +25,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class DestinationBindingPersistenceTest {
 
+    @Test
+    void distinctSelectionRadiiDoNotShareAnAnchor() {
+        var near = new LocationAnchor(LocationAnchor.Type.NEAREST_VILLAGE, Optional.of(48),
+                Optional.empty(), Optional.empty());
+        var far = new LocationAnchor(LocationAnchor.Type.NEAREST_VILLAGE, Optional.of(96),
+                Optional.empty(), Optional.empty());
+        assertFalse(near.fingerprint().equals(far.fingerprint()));
+    }
+
     static {
         TestBootstrap.ensureBootstrapped();
     }

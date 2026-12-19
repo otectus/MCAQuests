@@ -101,12 +101,12 @@ public record TownsteadStateObjective(TownsteadQuery query, int holdTicks,
 
     @Override
     public int required() {
-        return Math.max(1, holdTicks / TICKS_PER_SECOND);
+        return 1 + (holdTicks - 1) / TICKS_PER_SECOND;
     }
 
     @Override
     public int current(ServerPlayer player, ObjectiveProgress progress) {
-        return Math.min(required(), (int) (progress.elapsedTicks() / TICKS_PER_SECOND));
+        return isSatisfied(player, progress) ? required() : (int) (progress.elapsedTicks() / TICKS_PER_SECOND);
     }
 
     @Override
@@ -123,19 +123,25 @@ public record TownsteadStateObjective(TownsteadQuery query, int holdTicks,
         // Real time since the last poll, not one flat second per poll: polls run every
         // townsteadPollIntervalTicks, and crediting twenty ticks regardless made a thirty-second hold
         // take thirty minutes at the top of that range.
-        long elapsed = TownsteadObjectives.elapsedSincePoll(progress, level.getGameTime(),
-                McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get());
+        long previous = progress.lastHoldSample;
+        progress.pauseHold();
         TownsteadEvaluation evaluation = new TownsteadEvaluation();
         Entity target = TownsteadObjectives.subjectEntity(query, player, quest, progress, level);
         if (target == null && !query.source().isGlobal()) {
             return false;
         }
-        boolean holds = query.testResolved(evaluation.subject(query, target),
-                TownsteadEvaluation.effectivePath(query));
+        Object snapshot = evaluation.subject(query, target);
+        var path = TownsteadEvaluation.effectivePath(query);
+        if (snapshot == null || dev.otectus.mcaquests.compat.TownsteadPaths.resolve(snapshot, path).isEmpty()) {
+            return false;
+        }
+        boolean holds = query.testResolved(snapshot, path);
         if (!holds) {
             return handleFalse(progress);
         }
-        progress.addElapsed(elapsed);
+        progress.lastHoldSample = previous;
+        progress.addElapsed(TownsteadObjectives.elapsedSincePoll(progress, level.getGameTime(),
+                McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get()));
         return true;
     }
 
@@ -165,11 +171,18 @@ public record TownsteadStateObjective(TownsteadQuery query, int holdTicks,
      */
     @Override
     public Component describe() {
+        if (scheduledWork()) return Component.translatable("mcaquests.site.shift", required());
         return required() <= 1
                 ? Component.translatable("mcaquests.objective.townstead_state.now",
                         TownsteadNames.clause(query))
                 : Component.translatable("mcaquests.objective.townstead_state",
                         TownsteadNames.clause(query), required());
+    }
+
+    public boolean scheduledWork() {
+        return !resetOnFalse && query.path().equals(java.util.List.of("schedule", "currentActivity"))
+                && query.operator() == TownsteadQuery.Operator.EQ
+                && query.value().filter(v -> v.isJsonPrimitive() && "work".equals(v.getAsString())).isPresent();
     }
 
     @Override

@@ -194,7 +194,12 @@ final class BuiltinPackRows {
     }
 
     private Snapshot snapshot() {
-        List<ResourceLocation> quests = QuestRegistry.all().stream().map(QuestDefinition::id).toList();
+        // BuiltinPack deliberately keeps the external contract template even when offers are off.
+        if (QuestRegistry.get(ResourceLocation.tryParse("mcaquests:external/contract")).isEmpty())
+            throw new AssertionError("Missing external contract template");
+        List<ResourceLocation> quests = QuestRegistry.all().stream().map(QuestDefinition::id)
+                .filter(id -> !dev.otectus.mcaquests.quest.external.ExternalContracts.isExternalDefinition(id))
+                .toList();
         // A built-in quest is one whose winning file came out of this mod; an override is the datapack's.
         int questsBuiltin = (int) quests.stream()
                 .filter(id -> BuiltinPack.isBundledSource(QuestRegistry.sourceOf(id).orElse(null))).count();

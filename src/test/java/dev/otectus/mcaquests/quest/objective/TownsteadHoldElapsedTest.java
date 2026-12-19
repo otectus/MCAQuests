@@ -16,6 +16,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class TownsteadHoldElapsedTest {
 
+    @Test
+    void partialSecondsNeverDisplayCompletionEarly() {
+        var shift = new TownsteadStateObjective(null, 21, false);
+        var progress = new ObjectiveProgress();
+        progress.addElapsed(20);
+        assertEquals(2, shift.required());
+        assertEquals(1, shift.current(null, progress));
+        progress.addElapsed(1);
+        assertEquals(2, shift.current(null, progress));
+    }
+
     private static final int INTERVAL = 1200;
 
     static {
@@ -23,11 +34,11 @@ class TownsteadHoldElapsedTest {
     }
 
     @Test
-    @DisplayName("the first poll credits one interval, so a hold starts moving immediately")
-    void firstPollCreditsAnInterval() {
+    @DisplayName("no observation before activation can prove qualifying time")
+    void firstPollEstablishesBaseline() {
         ObjectiveProgress progress = new ObjectiveProgress();
 
-        assertEquals(INTERVAL, TownsteadObjectives.elapsedSincePoll(progress, 5000L, INTERVAL));
+        assertEquals(0L, TownsteadObjectives.elapsedSincePoll(progress, 5000L, INTERVAL));
     }
 
     @Test
@@ -41,12 +52,12 @@ class TownsteadHoldElapsedTest {
     }
 
     @Test
-    @DisplayName("a long gap is capped at four intervals, so a lagging server cannot hand over a hold")
+    @DisplayName("an offline gap cannot hand over a hold")
     void aLongGapIsCapped() {
         ObjectiveProgress progress = new ObjectiveProgress();
         TownsteadObjectives.elapsedSincePoll(progress, 0L, INTERVAL);
 
-        assertEquals(INTERVAL * 4L, TownsteadObjectives.elapsedSincePoll(progress, 100000L, INTERVAL));
+        assertEquals(0L, TownsteadObjectives.elapsedSincePoll(progress, 100000L, INTERVAL));
     }
 
     @Test

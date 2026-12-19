@@ -122,6 +122,7 @@ public final class QuestProgressEvents {
     @SubscribeEvent
     public static void onBoardLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player && player.getServer() != null) {
+            dev.otectus.mcaquests.quest.escort.EscortMovement.releaseForPlayer(player, null);
             long day = dev.otectus.mcaquests.narrative.simulation.BusinessClockSavedData.get(player.getServer()).currentBusinessDay();
             QuestCapabilities.get(player).ifPresent(data -> data.setLastSeenBusinessDay(day));
         }
@@ -692,13 +693,18 @@ public final class QuestProgressEvents {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        dev.otectus.mcaquests.quest.escort.EscortMovement.expire(event.getServer());
         // The journal's counterpart: standing, titles and the archive, pushed once per marked player.
         dev.otectus.mcaquests.quest.JournalService.flushDirty(event.getServer());
-        Set<UUID> dirty = GuidanceService.drainDirty();
-        if (dirty.isEmpty()) {
-            return;
-        }
-        for (UUID id : dirty) {
+        // Bound a synchronized wave of logins, reloads or 1 Hz polls. Finish one player's snapshot
+        // atomically, then yield after four milliseconds. New marks wait behind older work.
+        int pending = GuidanceService.pendingUpdates();
+        if (pending == 0) return;
+        long started = System.nanoTime();
+        for (int i = 0; i < pending; i++) {
+            if (i > 0 && System.nanoTime() - started >= 4_000_000L) break;
+            UUID id = GuidanceService.nextUpdate();
+            if (id == null) break;
             ServerPlayer player = event.getServer().getPlayerList().getPlayer(id);
             // A player who logged out between the mutation and the flush has nothing to be told.
             if (player != null && player.level() instanceof ServerLevel level) {
@@ -769,7 +775,13 @@ public final class QuestProgressEvents {
                     null, false);
         }
         if (player.tickCount % 20 != 0) {
-            return; // ~once per second is plenty for location checks
+            if (playerData != null && ReachLocationObjective.crossedBoundary(player)) {
+                forActiveObjectives(player, ReachLocationObjective.class, null,
+                        (objective, active, index, progress) -> {
+                            if (objective.location().residentSite()) objective.poll(player, active, progress, level);
+                        }, null, false);
+            }
+            return;
         }
         dev.otectus.mcaquests.quest.reward.ItemRewardDelivery.flush(player);
         if (playerData != null && playerData.hasPollingObjectives()) {
@@ -807,10 +819,22 @@ public final class QuestProgressEvents {
                     return;
                 }
                 List<QuestObjective> objectives = def.objectives();
+                Set<Integer> activeIndices = dev.otectus.mcaquests.narrative.graph.QuestGraphEngine
+                        .activeObjectiveIndices(def, active);
                 for (int i = 0; i < objectives.size(); i++) {
+                    if (!activeIndices.contains(i)
+                            || dev.otectus.mcaquests.quest.JourneyActivation.waiting(def, active, i)) {
+                        continue;
+                    }
                     QuestObjective objective = objectives.get(i);
                     ObjectiveProgress progress = active.progress(i);
+                    // Refresh even unavailable assignments so revocation retires the old marker.
+                    if (objective instanceof ReachLocationObjective reach) {
+                        reach.poll(player, active, progress, level);
+                        continue;
+                    }
                     if (objective.unavailableReason(player, active, progress, level).isPresent()) {
+                        progress.pauseHold();
                         continue;
                     }
                     if (objective instanceof VisitBiomeObjective vb) {
@@ -829,8 +853,6 @@ public final class QuestProgressEvents {
                         cure.poll(player, active, progress, level);
                     } else if (objective instanceof EnterStructureObjective structure) {
                         structure.poll(player, progress, level);
-                    } else if (objective instanceof ReachLocationObjective reach) {
-                        reach.poll(player, active, progress, level);
                     } else if (objective instanceof BuildNearLocationObjective build) {
                         if (progress.count() < build.count() && BuildNearLocationObjective.hasPending(progress)) {
                             build.reconcilePending(player, active, progress);
@@ -1694,6 +1716,9 @@ public final class QuestProgressEvents {
                     boolean professionChecked = !checkProfession;
                     for (int i = 0; i < objectives.size(); i++) {
                         if (activeIndices != null && !activeIndices.contains(i)) {
+                            continue;
+                        }
+                        if (dev.otectus.mcaquests.quest.JourneyActivation.waiting(def, active, i)) {
                             continue;
                         }
                         QuestObjective objective = objectives.get(i);

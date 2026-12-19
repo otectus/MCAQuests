@@ -164,10 +164,15 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
         return TagKey.create(Registries.STRUCTURE, new ResourceLocation("minecraft", "village"));
     }
 
+    public boolean residentSite() {
+        return type == Type.WORKSTATION || type == Type.BED;
+    }
+
     public String fingerprint() {
         return switch (type) {
             case TOWNSTEAD_BUILDING -> "building/" + TownsteadBuildings.normalise(buildingType.orElse(""))
                     + '/' + effectiveMinimumLevel() + '/' + selection.name().toLowerCase(Locale.ROOT);
+            case NEAREST_VILLAGE -> "nearest_village/" + effectiveNearestRadius();
             case NEAREST_OTHER_VILLAGE -> "other_village/"
                     + radius.orElse(DEFAULT_OTHER_VILLAGE_RADIUS)
                     + '/' + selection.name().toLowerCase(Locale.ROOT);
@@ -273,7 +278,13 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
             if (type == Type.NEAREST_VILLAGE) {
                 // 1.7.x froze its vanilla fallback under its own key and nothing else. That record is the
                 // evidence of which village this copy meant, so it becomes the binding.
-                FrozenLocation legacy = active.frozenLocation(fingerprint() + LEGACY_VANILLA_SUFFIX);
+                FrozenLocation prior = active.frozenLocation("nearest_village");
+                if (prior != null) {
+                    active.freezeLocation(fingerprint(), prior);
+                    return Binding.bound(prior);
+                }
+                FrozenLocation legacy = active.frozenLocation("nearest_village" + LEGACY_VANILLA_SUFFIX);
+                if (legacy == null) legacy = active.frozenLocation(fingerprint() + LEGACY_VANILLA_SUFFIX);
                 if (legacy != null) {
                     FrozenLocation adopted = FrozenLocation.vanillaVillage(legacy.pos(), legacy.dimension());
                     active.freezeLocation(fingerprint(), adopted);
@@ -304,6 +315,10 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
      * cannot finish on this tick is recorded with its origin and finished later, from there.
      */
     public Binding bindAtAccept(ServerPlayer player, ActiveQuest active, Entity giver, ServerLevel level) {
+        if (residentSite()) {
+            return ResidentSite.resolve(this, player, active, null, true).destination()
+                    .map(Binding::bound).orElseGet(() -> Binding.of(Binding.Status.UNAVAILABLE));
+        }
         if (!freezes()) {
             return live(player, active, level);
         }
@@ -358,6 +373,13 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
                                 @Nullable MinecraftServer server) {
         String key = fingerprint();
         LocationSearch search = active.locationSearch(key);
+        if (search == null) {
+            LocationSearch old = active.locationSearch("nearest_village");
+            if (old != null) {
+                search = LocationSearch.start(old.origin(), old.dimension(), old.startedAt());
+                active.recordLocationSearch(key, search);
+            }
+        }
         long now = level.getGameTime();
         if (search == null) {
             if (giver == null) {
@@ -468,6 +490,10 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
      * who has since crossed over — the player's own. Labelled with the world it was found in.
      */
     private Binding live(ServerPlayer player, ActiveQuest active, @Nullable ServerLevel accepted) {
+        if (residentSite()) {
+            return ResidentSite.resolve(this, player, active, null, false).destination()
+                    .map(Binding::bound).orElseGet(() -> Binding.of(Binding.Status.UNAVAILABLE));
+        }
         if (type == Type.COORDS) {
             ResourceLocation dimension = accepted != null ? accepted.dimension().location() : active.dimension();
             return pos.map(p -> Binding.bound(FrozenLocation.live(p, dimension, OptionalInt.empty(),
@@ -751,6 +777,15 @@ public record LocationAnchor(Type type, Optional<Integer> radius,
      * later, it is a place that does not exist, and "escort them to the village centre" from a villager
      * who lives nowhere can never be finished.
      */
+    public Optional<Component> travelRefusal(QuestContext context) {
+        if (residentSite()) {
+            ResidentSite result = ResidentSite.read(resident(context.player(), context.villager(), context.level())
+                    .orElse(null), type == Type.WORKSTATION);
+            if (result.destination().isEmpty()) return Optional.of(result.reason());
+        }
+        return unofferableReason(context);
+    }
+
     public Optional<Component> unofferableReason(QuestContext context) {
         if (type == Type.HOME_VILLAGE && !McaCompat.hasHomeVillage(context.villager())) {
             return Optional.of(Component.translatable("mcaquests.unofferable.no_home_village"));
