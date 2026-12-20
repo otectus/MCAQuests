@@ -342,14 +342,86 @@ class ForgeCapsMigrationTest {
     }
 
     @Test
-    @DisplayName("one clean read that found nothing settles the question even if the other read failed")
-    void oneCleanReadIsEnoughToSettleIt(@TempDir Path playerData) throws IOException {
+    @DisplayName("mixed clean-empty and corrupt candidates stay FAILED (retryable) rather than caching ABSENT")
+    void mixedCleanAndCorruptCandidatesStayRetryable(@TempDir Path playerData) throws IOException {
         write(live(playerData), rewrittenPlayerFile());
         writeCorrupt(backup(playerData));
 
         PlayerQuestData fresh = new PlayerQuestData();
-        assertEquals(ForgeCapsMigration.Outcome.ABSENT,
+        assertEquals(ForgeCapsMigration.Outcome.FAILED,
+                ForgeCapsMigration.importLegacyData(playerData, PLAYER, fresh),
+                "a clean live file without ForgeCaps cannot prove a corrupt backup held nothing");
+        assertTrue(fresh.isEmpty());
+        assertFalse(fresh.migratedFromForge());
+
+        // After an operator restores the backup, a same-session retry succeeds cleanly.
+        write(backup(playerData), legacyPlayerFile(legacyData()));
+        assertEquals(ForgeCapsMigration.Outcome.IMPORTED,
                 ForgeCapsMigration.importLegacyData(playerData, PLAYER, fresh));
+        assertLegacyDataPresent(fresh, "restored backup retry");
+    }
+
+    @Test
+    @DisplayName("all 16 combinations of live and backup states honor IMPORTED > FAILED > ABSENT")
+    void allSixteenFileCombinationsHonorPrecedence(@TempDir Path root) throws IOException {
+        enum State { VALID, ABSENT_FILE, CLEAN_EMPTY, CORRUPT }
+        int caseIndex = 0;
+        for (State liveState : State.values()) {
+            for (State backupState : State.values()) {
+                Path dir = Files.createDirectory(root.resolve("case_" + (caseIndex++)));
+                switch (liveState) {
+                    case VALID -> write(live(dir), legacyPlayerFile(legacyData()));
+                    case CLEAN_EMPTY -> write(live(dir), rewrittenPlayerFile());
+                    case CORRUPT -> writeCorrupt(live(dir));
+                    case ABSENT_FILE -> {}
+                }
+                switch (backupState) {
+                    case VALID -> write(backup(dir), legacyPlayerFile(legacyData()));
+                    case CLEAN_EMPTY -> write(backup(dir), rewrittenPlayerFile());
+                    case CORRUPT -> writeCorrupt(backup(dir));
+                    case ABSENT_FILE -> {}
+                }
+                ForgeCapsMigration.Outcome expected;
+                if (liveState == State.VALID || backupState == State.VALID) {
+                    expected = ForgeCapsMigration.Outcome.IMPORTED;
+                } else if (liveState == State.CORRUPT || backupState == State.CORRUPT) {
+                    expected = ForgeCapsMigration.Outcome.FAILED;
+                } else {
+                    expected = ForgeCapsMigration.Outcome.ABSENT;
+                }
+                PlayerQuestData target = new PlayerQuestData();
+                ForgeCapsMigration.Outcome actual = ForgeCapsMigration.importLegacyData(
+                        dir, PLAYER, target, dev.otectus.mcaquests.support.TestRegistries.datapackLookup());
+                assertEquals(expected, actual,
+                        "live=" + liveState + ", backup=" + backupState);
+                if (expected == ForgeCapsMigration.Outcome.IMPORTED) {
+                    assertLegacyDataPresent(target, liveState + "/" + backupState);
+                } else {
+                    assertTrue(target.isEmpty(), "non-imported outcome must leave target untouched");
+                    assertFalse(target.migratedFromForge());
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("malformed ForgeCaps blob fails without partially mutating the live attachment")
+    void malformedLegacyBlobDoesNotPartiallyMutateLiveData(@TempDir Path playerData) throws IOException {
+        CompoundTag brokenBlob = new CompoundTag();
+        brokenBlob.putInt("schema_version", 99);
+        CompoundTag caps = new CompoundTag();
+        caps.put(QuestAttachments.ID.toString(), brokenBlob);
+        CompoundTag fileRoot = new CompoundTag();
+        fileRoot.putInt("DataVersion", DATA_VERSION_1_20_1);
+        fileRoot.put("ForgeCaps", caps);
+        write(live(playerData), fileRoot);
+
+        PlayerQuestData liveData = new PlayerQuestData();
+        assertEquals(ForgeCapsMigration.Outcome.FAILED,
+                ForgeCapsMigration.importLegacyData(playerData, PLAYER, liveData,
+                        dev.otectus.mcaquests.support.TestRegistries.datapackLookup()));
+        assertTrue(liveData.isEmpty(), "live attachment must remain clean and empty for retry");
+        assertFalse(liveData.migratedFromForge());
     }
 
     // ---------------------------------------------------------------- idempotence and overwrite protection

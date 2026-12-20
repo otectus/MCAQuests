@@ -50,9 +50,7 @@ public record SkillTrainingReward(String skillId, int delta, int fallbackXp) imp
 
     @Override
     public void grant(ServerPlayer player, @Nullable Entity villager, RewardContext context) {
-        if (!RewardEconomyGuard.claimOnce(player, context, "skill:" + skillId)) {
-            return;
-        }
-        grant(player, villager);
+        boolean external = !IntegrationContracts.skillProviders().isEmpty();
+        RewardEconomyGuard.runGuarded(player, context, "skill:" + skillId, external, () -> grant(player, villager));
     }
 }

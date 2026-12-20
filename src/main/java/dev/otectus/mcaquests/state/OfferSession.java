@@ -81,7 +81,19 @@ public final class OfferSession {
      */
     public record Slot(ResourceLocation questId,
                        @Nullable ResolvedTemplate frozenValues,
-                       @Nullable Component voicedOffer) {
+                       @Nullable Component voicedOffer,
+                       @Nullable UUID opportunityId,
+                       int opportunityRevision) {
+
+        public Slot(ResourceLocation questId,
+                    @Nullable ResolvedTemplate frozenValues,
+                    @Nullable Component voicedOffer) {
+            this(questId, frozenValues, voicedOffer, null, 0);
+        }
+
+        public boolean hasOpportunity() {
+            return opportunityId != null;
+        }
     }
 
     public OfferSession(UUID villagerUuid) {
@@ -309,6 +321,10 @@ public final class OfferSession {
             if (slot.voicedOffer() != null) {
                 entry.putString("voiced", NbtComponents.toJsonString(slot.voicedOffer()));
             }
+            if (slot.opportunityId() != null) {
+                entry.putUUID("opportunity", slot.opportunityId());
+                entry.putInt("opportunity_revision", slot.opportunityRevision());
+            }
             list.add(entry);
         }
         tag.put("slots", list);
@@ -365,7 +381,10 @@ public final class OfferSession {
                     voiced = null; // re-voice it live rather than lose the slot
                 }
             }
-            session.slots.add(new Slot(questId, template, voiced));
+            UUID oppId = entry.hasUUID("opportunity") ? entry.getUUID("opportunity") : null;
+            int oppRev = entry.contains("opportunity_revision", Tag.TAG_INT)
+                    ? entry.getInt("opportunity_revision") : 0;
+            session.slots.add(new Slot(questId, template, voiced, oppId, oppRev));
         }
         CompoundTag declined = tag.getCompound("declined");
         declined.getAllKeys().forEach(key -> session.declinedUntil.put(key, declined.getLong(key)));

@@ -73,7 +73,10 @@ public final class QuestNetwork {
     // The handshake requires matching client+server (save data is unaffected).
     // Bumped to 22 — 2.0.0: emergent circumstances, opportunities, interactive branching quest choices,
     // chronicle sync and narrative notifications.
-    private static final String PROTOCOL_VERSION = "24";
+    // 25 is 2.0.3: QuestTurnInC2SPacket appends exact active instance UUID, C2SAcceptOpportunityPacket appends
+    // expectedRevision, C2SSelectQuestChoicePacket inserts expectedNodeId with bounded wire lengths, and
+    // S2CSyncWorldAffairsPacket.OpportunitySummary appends revision, canClaim, and reasonKey.
+    private static final String PROTOCOL_VERSION = "25";
 
     private QuestNetwork() {
     }

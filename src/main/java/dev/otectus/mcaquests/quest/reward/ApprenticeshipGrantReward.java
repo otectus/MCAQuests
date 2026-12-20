@@ -39,9 +39,7 @@ public record ApprenticeshipGrantReward(String categoryId, String rank) implemen
 
     @Override
     public void grant(ServerPlayer player, @Nullable Entity villager, RewardContext context) {
-        if (!RewardEconomyGuard.claimOnce(player, context, "apprenticeship:" + categoryId + ":" + rank)) {
-            return;
-        }
-        grant(player, villager);
+        RewardEconomyGuard.runGuarded(player, context, "apprenticeship:" + categoryId + ":" + rank, false,
+                () -> grant(player, villager));
     }
 }

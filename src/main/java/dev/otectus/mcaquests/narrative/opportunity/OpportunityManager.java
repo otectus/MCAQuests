@@ -40,6 +40,17 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
     public static final OpportunityManager INSTANCE = new OpportunityManager();
     private static boolean bootstrapped;
 
+    public enum TerminalOutcome {
+        SUCCESS, FAILURE, ABANDON, WITHDRAW
+    }
+
+    public record TerminalResult(boolean applied, boolean worldResolved,
+                                 OpportunityStatus status, String reason) {
+        public static TerminalResult noop(OpportunityStatus status, String reason) {
+            return new TerminalResult(false, false, status, reason);
+        }
+    }
+
     public record ClaimResult(boolean accepted, String reason, @Nullable QuestOpportunity opportunity) {
         public static ClaimResult ok(QuestOpportunity opp) { return new ClaimResult(true, "", opp); }
         public static ClaimResult denied(String reason) { return new ClaimResult(false, reason, null); }
@@ -68,6 +79,29 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
                 null);
     }
 
+    /** Single consistent rounded, minimum-one density-adjusted active opportunity cap (MED-12). */
+    public static int effectiveMaxActiveOpportunities(int baseMax, double densityMultiplier) {
+        int safeBase = Math.max(1, baseMax);
+        double safeDensity = Math.max(0.0, densityMultiplier);
+        return Math.max(1, (int) Math.round(safeBase * safeDensity));
+    }
+
+    public static int effectiveMaxActiveOpportunities() {
+        return effectiveMaxActiveOpportunities(
+                McaQuestsConfig.COMMON.maxActiveOpportunitiesPerSettlement.get(),
+                McaQuestsConfig.COMMON.opportunityDensityMultiplier.get());
+    }
+
+    /** Counts ONLY live indexed opportunities for {@code circumstance}'s scope (never archived history). */
+    public static int liveCountForScope(OpportunitySavedData oppData, Circumstance circumstance) {
+        if (oppData == null || circumstance == null) {
+            return 0;
+        }
+        return circumstance.settlementId().isPresent()
+                ? oppData.liveForSettlement(circumstance.dimension(), circumstance.settlementId().getAsInt()).size()
+                : oppData.liveForCircumstance(circumstance.id()).size();
+    }
+
     @Override
     public int onCircumstanceCycle(MinecraftServer server, Circumstance circumstance,
                                    List<StoryArchetypeDefinition> eligibleArchetypes, Random rng, long now) {
@@ -75,18 +109,18 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
             return 0;
         }
         OpportunitySavedData oppData = OpportunitySavedData.get(server);
-        int maxPerSettlement = Math.max(1, (int) Math.round(
-                McaQuestsConfig.COMMON.maxActiveOpportunitiesPerSettlement.get()
-                        * McaQuestsConfig.COMMON.opportunityDensityMultiplier.get()));
-        if (circumstance.settlementId().isPresent()) {
-            int currentCount = oppData.liveForSettlement(circumstance.dimension(), circumstance.settlementId().getAsInt()).size();
-            if (currentCount >= maxPerSettlement) {
-                return 0;
-            }
+        int maxPerSettlement = effectiveMaxActiveOpportunities();
+        if (liveCountForScope(oppData, circumstance) >= maxPerSettlement) {
+            return 0;
         }
 
         List<ScoredArchetype> scored = new ArrayList<>();
         for (StoryArchetypeDefinition def : eligibleArchetypes) {
+            if (oppData.isArchetypeOnCooldown(circumstance.id(), def.id(), now)) {
+                OpportunityTrace.record(new OpportunityTrace.Entry(now, def.id(), circumstance.id(),
+                        circumstance.settlementId(), false, "archetype_cooldown", 0.0, List.of()));
+                continue;
+            }
             boolean allExisting = true;
             for (StoryArchetypeDefinition.OpportunityBlueprint bp : def.opportunities()) {
                 if (!oppData.hasLiveMatch(circumstance.id(), def.id(), bp.approachId())) {
@@ -98,9 +132,7 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
                 continue;
             }
             boolean combatOriented = def.lifestyleTags().contains("combat");
-            int unresolvedCount = circumstance.settlementId().isPresent()
-                    ? oppData.liveForSettlement(circumstance.dimension(), circumstance.settlementId().getAsInt()).size()
-                    : 0;
+            int unresolvedCount = liveCountForScope(oppData, circumstance);
             NarrativeWeights.Context weightCtx = new NarrativeWeights.Context(
                     circumstance.severity(),
                     circumstance.urgency(),
@@ -130,8 +162,7 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
 
         int created = 0;
         for (StoryArchetypeDefinition.OpportunityBlueprint bp : archetype.opportunities()) {
-            if (circumstance.settlementId().isPresent()
-                    && oppData.liveForSettlement(circumstance.dimension(), circumstance.settlementId().getAsInt()).size() >= maxPerSettlement) {
+            if (liveCountForScope(oppData, circumstance) >= maxPerSettlement) {
                 break;
             }
             if (oppData.hasLiveMatch(circumstance.id(), archetype.id(), bp.approachId())) {
@@ -195,6 +226,10 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
                     chosen.breakdown().totalWeight(), chosen.breakdown().breakdown()));
             created++;
         }
+        if (created > 0) {
+            oppData.recordArchetypeCooldown(circumstance.id(), archetype.id(), now, archetype.cooldownTicks());
+            dev.otectus.mcaquests.narrative.WorldAffairsSync.markAllDirty(server);
+        }
         return created;
     }
 
@@ -216,9 +251,6 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
                     retired++;
                 }
             }
-        }
-        if (now % 1200L == 0L) {
-            oppData.pruneTerminal(now, 24000L * 7L);
         }
         return retired;
     }
@@ -242,8 +274,15 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
         if (!opp.status().isLive()) {
             return ClaimResult.denied("opportunity_not_live:" + opp.status().serializedName());
         }
-        if (opp.isExpired(now) && opp.claimedByPlayers().isEmpty()) {
-            retire(server, oppData, opp, OpportunityStatus.EXPIRED, "expired_at_claim", now);
+        Optional<Circumstance> parent = CircumstanceSavedData.get(server).get(opp.circumstanceId());
+        if (parent.isEmpty() || !parent.get().status().isLive()) {
+            retire(server, oppData, opp, OpportunityStatus.RETIRED, "circumstance_closed", now);
+            return ClaimResult.denied("circumstance_closed");
+        }
+        if (opp.isExpired(now)) {
+            if (opp.claimedByPlayers().isEmpty()) {
+                retire(server, oppData, opp, OpportunityStatus.EXPIRED, "expired_at_claim", now);
+            }
             return ClaimResult.denied("opportunity_expired");
         }
         if (!opp.tryClaim(playerId, questInstanceId, now)) {
@@ -263,6 +302,7 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
                 }
             }
         }
+        dev.otectus.mcaquests.narrative.WorldAffairsSync.markAllDirty(server);
         return ClaimResult.ok(opp);
     }
 
@@ -282,6 +322,46 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
         return result.accepted() ? Optional.of(opp.opportunityId()) : Optional.empty();
     }
 
+    /**
+     * Reserves one exact opportunity by UUID and optional expected revision without publishing
+     * claim events or retiring competitive rivals until acceptance commits (HIGH-04, HIGH-05).
+     */
+    public synchronized VillagerOfferReservation reserveExactOpportunity(
+            MinecraftServer server, UUID opportunityId, UUID playerId, @Nullable Integer expectedRevision) {
+        if (server == null || opportunityId == null || playerId == null) {
+            return VillagerOfferReservation.unmatched();
+        }
+        OpportunitySavedData data = OpportunitySavedData.get(server);
+        QuestOpportunity opportunity = data.get(opportunityId).orElse(null);
+        if (opportunity == null) {
+            return new VillagerOfferReservation(true, false, opportunityId, "opportunity_missing");
+        }
+        if (expectedRevision != null && opportunity.revision() != expectedRevision) {
+            return new VillagerOfferReservation(true, false, opportunityId, "revision_conflict");
+        }
+        long now = server.overworld().getGameTime();
+        if (!opportunity.status().isLive()) {
+            return new VillagerOfferReservation(true, false, opportunityId,
+                    "opportunity_not_live:" + opportunity.status().serializedName());
+        }
+        Optional<Circumstance> parent = CircumstanceSavedData.get(server).get(opportunity.circumstanceId());
+        if (parent.isEmpty() || !parent.get().status().isLive()) {
+            retire(server, data, opportunity, OpportunityStatus.RETIRED, "circumstance_closed", now);
+            return new VillagerOfferReservation(true, false, opportunityId, "circumstance_closed");
+        }
+        if (opportunity.isExpired(now)) {
+            if (opportunity.claimedByPlayers().isEmpty()) {
+                retire(server, data, opportunity, OpportunityStatus.EXPIRED, "expired_at_claim", now);
+            }
+            return new VillagerOfferReservation(true, false, opportunityId, "opportunity_expired");
+        }
+        if (!opportunity.tryClaim(playerId, null, now)) {
+            return new VillagerOfferReservation(true, false, opportunityId, "claim_capacity_or_duplicate");
+        }
+        data.markDirty();
+        return new VillagerOfferReservation(true, true, opportunityId, "");
+    }
+
     /** Reserves a matching offer without publishing claim side effects until acceptance commits. */
     public synchronized VillagerOfferReservation reserveForVillagerOffer(
             MinecraftServer server, ServerPlayer player, Entity villager, ResourceLocation questId) {
@@ -290,14 +370,7 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
                 data, villager, villager.getUUID(), questId);
         if (direct.isEmpty()) return VillagerOfferReservation.unmatched();
         QuestOpportunity opportunity = direct.get();
-        long now = server.overworld().getGameTime();
-        if (!opportunity.status().isLive() || opportunity.isExpired(now)
-                || !opportunity.tryClaim(player.getUUID(), null, now)) {
-            return new VillagerOfferReservation(true, false, opportunity.opportunityId(),
-                    "claim_capacity_or_state");
-        }
-        data.markDirty();
-        return new VillagerOfferReservation(true, true, opportunity.opportunityId(), "");
+        return reserveExactOpportunity(server, opportunity.opportunityId(), player.getUUID(), opportunity.revision());
     }
 
     /** Commits the reserved claim and only now publishes events and retires competitive rivals. */
@@ -307,7 +380,7 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
         QuestOpportunity opportunity = data.get(opportunityId).orElse(null);
         if (opportunity == null || !opportunity.claimedByPlayers().contains(playerId)) return false;
         long now = server.overworld().getGameTime();
-        opportunity.attachQuestInstance(questInstanceId, now);
+        opportunity.attachQuestInstance(playerId, questInstanceId, now);
         data.markDirty();
         NeoForge.EVENT_BUS.post(new OpportunityEvent.Claimed(
                 opportunity.opportunityId(), opportunity.archetypeId(), opportunity.circumstanceId(),
@@ -322,6 +395,7 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
                 }
             }
         }
+        dev.otectus.mcaquests.narrative.WorldAffairsSync.markAllDirty(server);
         return true;
     }
 
@@ -336,66 +410,162 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
     }
 
     public synchronized void bindActiveQuestInstance(MinecraftServer server, UUID opportunityId, UUID instanceId) {
+        bindActiveQuestInstance(server, opportunityId, null, instanceId);
+    }
+
+    public synchronized void bindActiveQuestInstance(MinecraftServer server, UUID opportunityId,
+                                                     @Nullable UUID playerId, UUID instanceId) {
         OpportunitySavedData oppData = OpportunitySavedData.get(server);
         oppData.get(opportunityId).ifPresent(opp -> {
-            opp.attachQuestInstance(instanceId, server.overworld().getGameTime());
+            opp.attachQuestInstance(playerId, instanceId, server.overworld().getGameTime());
             oppData.markDirty();
         });
+    }
+
+    /**
+     * Unified terminal dispatch for every player quest copy bound to an opportunity.
+     *
+     * <p>Releases exact {@code (playerId, questInstanceId)} bindings on all outcomes, resolves the
+     * world at most once on the first {@link TerminalOutcome#SUCCESS}, leaves prior cooperative
+     * claimants settleable without a second world advance, and only reopens unexpired rows whose
+     * parent circumstance is still live.
+     */
+    public synchronized TerminalResult onQuestTerminal(MinecraftServer server,
+                                                       @Nullable UUID opportunityId,
+                                                       UUID playerId,
+                                                       @Nullable UUID questInstanceId,
+                                                       ResourceLocation questId,
+                                                       TerminalOutcome outcome) {
+        if (server == null || opportunityId == null || playerId == null || outcome == null) {
+            return TerminalResult.noop(OpportunityStatus.RETIRED, "invalid_args");
+        }
+        OpportunitySavedData oppData = OpportunitySavedData.get(server);
+        CircumstanceSavedData circData = CircumstanceSavedData.get(server);
+        QuestOpportunity opp = oppData.get(opportunityId).orElse(null);
+        if (opp == null) {
+            return TerminalResult.noop(OpportunityStatus.RETIRED, "missing");
+        }
+        long now = server.overworld().getGameTime();
+        boolean parentLive = circData.get(opp.circumstanceId()).map(c -> c.status().isLive()).orElse(false);
+        TerminalResult result = applyTerminalTransition(opp, playerId, questInstanceId, outcome, now, parentLive);
+        if (result.applied()) {
+            oppData.markDirty();
+            dev.otectus.mcaquests.narrative.WorldAffairsSync.markAllDirty(server);
+        }
+        if (result.worldResolved()) {
+            NeoForge.EVENT_BUS.post(new OpportunityEvent.Resolved(
+                    opp.opportunityId(), opp.archetypeId(), opp.circumstanceId(),
+                    opp.dimension(), opp.settlementId(), "completed", playerId, null));
+            CircumstanceManager.advanceOrResolveByOpportunity(server, opp.circumstanceId(),
+                    "opportunity:" + opp.approachId(), playerId, 0.50);
+        }
+        return result;
+    }
+
+    /** Pure state transition core for unit testing and server dispatch alike. */
+    public static TerminalResult applyTerminalTransition(QuestOpportunity opp,
+                                                         UUID playerId,
+                                                         @Nullable UUID questInstanceId,
+                                                         TerminalOutcome outcome,
+                                                         long now,
+                                                         boolean parentLive) {
+        if (opp == null || playerId == null || outcome == null) {
+            return TerminalResult.noop(OpportunityStatus.RETIRED, "invalid_args");
+        }
+        boolean wasLive = opp.status().isLive();
+        return switch (outcome) {
+            case SUCCESS -> {
+                if (wasLive) {
+                    opp.releaseClaim(playerId, questInstanceId, now, parentLive);
+                    opp.closeWithOutcome(QuestOutcome.FULFILLED, "quest_completed", now);
+                    yield new TerminalResult(true, true, opp.status(), "completed");
+                }
+                boolean released = opp.releaseClaim(playerId, questInstanceId, now, parentLive);
+                yield new TerminalResult(released, false, opp.status(), "already_terminal");
+            }
+            case FAILURE -> {
+                boolean released = opp.releaseClaim(playerId, questInstanceId, now, parentLive);
+                if (!wasLive) {
+                    yield new TerminalResult(released, false, opp.status(), "already_terminal");
+                }
+                if (opp.claimedByPlayers().isEmpty()) {
+                    opp.closeWithOutcome(QuestOutcome.FAILED_BROKEN_COMMITMENT, "quest_failed", now);
+                    yield new TerminalResult(true, false, opp.status(), "failed");
+                }
+                yield new TerminalResult(released, false, opp.status(), "claimant_failed_others_active");
+            }
+            case ABANDON, WITHDRAW -> {
+                boolean released = opp.releaseClaim(playerId, questInstanceId, now, parentLive);
+                String reason = outcome == TerminalOutcome.ABANDON ? "abandoned" : "withdrawn";
+                if (!wasLive) {
+                    yield new TerminalResult(released, false, opp.status(), "already_terminal");
+                }
+                yield new TerminalResult(released, false, opp.status(), reason);
+            }
+        };
     }
 
     public synchronized void onQuestCompleted(MinecraftServer server, @Nullable UUID opportunityId,
                                             UUID playerId, ResourceLocation questId) {
-        if (opportunityId == null) {
-            return;
-        }
-        OpportunitySavedData oppData = OpportunitySavedData.get(server);
-        long now = server.overworld().getGameTime();
-        oppData.get(opportunityId).ifPresent(opp -> {
-            if (!opp.status().isLive()) {
-                return;
-            }
-            opp.transitionStatus(OpportunityStatus.COMPLETED, "quest_completed", now);
-            oppData.markDirty();
-            NeoForge.EVENT_BUS.post(new OpportunityEvent.Resolved(
-                    opp.opportunityId(), opp.archetypeId(), opp.circumstanceId(),
-                    opp.dimension(), opp.settlementId(), "completed", playerId, null));
-            // Completing a key opportunity positively advances or resolves the underlying circumstance.
-            CircumstanceManager.advanceOrResolveByOpportunity(server, opp.circumstanceId(),
-                    "opportunity:" + opp.approachId(), playerId, 0.50);
-        });
+        onQuestTerminal(server, opportunityId, playerId, null, questId, TerminalOutcome.SUCCESS);
+    }
+
+    public synchronized void onQuestCompleted(MinecraftServer server, @Nullable UUID opportunityId,
+                                            UUID playerId, @Nullable UUID questInstanceId,
+                                            ResourceLocation questId) {
+        onQuestTerminal(server, opportunityId, playerId, questInstanceId, questId, TerminalOutcome.SUCCESS);
     }
 
     public synchronized void onQuestFailedOrAbandoned(MinecraftServer server, @Nullable UUID opportunityId,
                                                     UUID playerId, boolean abandoned) {
-        if (opportunityId == null) {
-            return;
-        }
-        OpportunitySavedData oppData = OpportunitySavedData.get(server);
-        long now = server.overworld().getGameTime();
-        oppData.get(opportunityId).ifPresent(opp -> {
-            if (!opp.status().isLive()) {
-                return;
-            }
-            opp.releaseClaim(playerId, now);
-            if (!abandoned && opp.claimedByPlayers().isEmpty()) {
-                opp.transitionStatus(OpportunityStatus.FAILED, "quest_failed", now);
-            }
-            oppData.markDirty();
-        });
+        onQuestFailedOrAbandoned(server, opportunityId, playerId, null, abandoned);
+    }
+
+    public synchronized void onQuestFailedOrAbandoned(MinecraftServer server, @Nullable UUID opportunityId,
+                                                    UUID playerId, @Nullable UUID questInstanceId,
+                                                    boolean abandoned) {
+        onQuestTerminal(server, opportunityId, playerId, questInstanceId,
+                ResourceLocation.fromNamespaceAndPath("mcaquests", "unknown"),
+                abandoned ? TerminalOutcome.ABANDON : TerminalOutcome.FAILURE);
+    }
+
+    public synchronized void onQuestWithdrawn(MinecraftServer server, @Nullable UUID opportunityId,
+                                            UUID playerId, @Nullable UUID questInstanceId,
+                                            ResourceLocation questId) {
+        onQuestTerminal(server, opportunityId, playerId, questInstanceId, questId, TerminalOutcome.WITHDRAW);
     }
 
     /**
      * Collects eligible dynamic opportunity QuestDefinitions for villager menus through {@link OfferFilters}.
      */
     public static List<QuestDefinition> collectVillagerOffers(OfferFilters.Pass pass) {
-        if (!McaQuestsConfig.COMMON.enableEmergentNarrative.get()) {
+        java.util.Map<ResourceLocation, QuestOpportunity> map = collectVillagerOpportunityMap(pass);
+        if (map.isEmpty()) {
             return List.of();
+        }
+        List<QuestDefinition> out = new ArrayList<>(map.size());
+        for (ResourceLocation questId : map.keySet()) {
+            QuestDefinitions.resolve(questId).ifPresent(out::add);
+        }
+        return out;
+    }
+
+    /**
+     * Deterministically selects at most one winning local live {@link QuestOpportunity} per quest ID
+     * for {@code pass.villager()}, scoped strictly to this villager or this villager's exact home
+     * settlement (never another settlement in the same dimension, HIGH-05).
+     */
+    public static java.util.Map<ResourceLocation, QuestOpportunity> collectVillagerOpportunityMap(
+            OfferFilters.Pass pass) {
+        if (!McaQuestsConfig.COMMON.enableEmergentNarrative.get()) {
+            return java.util.Map.of();
         }
         MinecraftServer server = pass.player().getServer();
         if (server == null) {
-            return List.of();
+            return java.util.Map.of();
         }
         OpportunitySavedData oppData = OpportunitySavedData.get(server);
+        CircumstanceSavedData circData = CircumstanceSavedData.get(server);
         List<QuestOpportunity> candidates = new ArrayList<>(oppData.liveForGiver(pass.villagerUuid()));
         Optional<Integer> home = McaCompat.getHomeVillageId(pass.villager()).stream().boxed().findFirst();
         if (home.isPresent()) {
@@ -407,43 +577,57 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
             }
         }
         if (candidates.isEmpty()) {
-            return List.of();
+            return java.util.Map.of();
         }
-        List<QuestDefinition> out = new ArrayList<>();
-        Set<ResourceLocation> seenIds = new LinkedHashSet<>();
+        candidates.sort(dev.otectus.mcaquests.quest.OpportunityEligibility.villagerOfferComparator(pass.villagerUuid()));
+        java.util.Map<ResourceLocation, QuestOpportunity> winners = new java.util.LinkedHashMap<>();
         for (QuestOpportunity opp : candidates) {
             if (!opp.discoveryChannel().surfacesOnVillagerMenu()) {
                 continue;
             }
-            if (!opp.canAcceptMoreClaimants(pass.player().getUUID())) {
+            if (!opp.canAcceptMoreClaimants(pass.player().getUUID(), pass.now())) {
                 continue;
             }
-            if (!seenIds.add(opp.questDefinitionId())) {
+            if (circData.get(opp.circumstanceId()).map(c -> !c.status().isLive()).orElse(true)) {
+                continue;
+            }
+            if (winners.containsKey(opp.questDefinitionId())) {
                 continue;
             }
             Optional<QuestDefinition> defOpt = QuestDefinitions.resolve(opp.questDefinitionId());
             if (defOpt.isPresent() && OfferFilters.passes(pass, defOpt.get())) {
-                out.add(defOpt.get());
+                winners.put(opp.questDefinitionId(), opp);
             }
         }
-        return out;
+        return winners;
     }
 
     private static Optional<QuestOpportunity> findMatchingLiveOpportunity(OpportunitySavedData oppData,
                                                                             Entity villager,
                                                                             UUID villagerUuid,
                                                                             ResourceLocation questId) {
+        List<QuestOpportunity> matches = new ArrayList<>();
         for (QuestOpportunity opp : oppData.liveForGiver(villagerUuid)) {
-            if (opp.questDefinitionId().equals(questId)) {
-                return Optional.of(opp);
+            if (opp.questDefinitionId().equals(questId) && opp.discoveryChannel().surfacesOnVillagerMenu()) {
+                matches.add(opp);
             }
         }
-        for (QuestOpportunity opp : oppData.liveForQuest(questId)) {
-            if (opp.giverNpcUuid() == null && opp.dimension().equals(villager.level().dimension().location())) {
-                return Optional.of(opp);
+        java.util.OptionalInt home = McaCompat.getHomeVillageId(villager);
+        if (home.isPresent()) {
+            ResourceLocation dim = villager.level().dimension().location();
+            for (QuestOpportunity opp : oppData.liveForSettlement(dim, home.getAsInt())) {
+                if (opp.giverNpcUuid() == null && opp.questDefinitionId().equals(questId)
+                        && opp.discoveryChannel().surfacesOnVillagerMenu()
+                        && !matches.contains(opp)) {
+                    matches.add(opp);
+                }
             }
         }
-        return Optional.empty();
+        if (matches.isEmpty()) {
+            return Optional.empty();
+        }
+        matches.sort(dev.otectus.mcaquests.quest.OpportunityEligibility.villagerOfferComparator(villagerUuid));
+        return Optional.of(matches.get(0));
     }
 
     @Nullable
@@ -472,9 +656,17 @@ public final class OpportunityManager implements NarrativeDirector.CycleDelegate
                 .filter(r -> r.roleId().equals(bp.giverRole()))
                 .flatMap(r -> r.professionCategories().stream())
                 .toList();
-        for (Entity entity : level.getEntities((Entity) null, box, McaCompat::isMcaVillager)) {
-            if (!McaCompat.isAdult(entity)) {
+        List<Entity> candidates = new ArrayList<>(level.getEntities((Entity) null, box, McaCompat::isMcaVillager));
+        candidates.sort(Comparator.comparing(Entity::getUUID));
+        for (Entity entity : candidates) {
+            if (!entity.isAlive() || !McaCompat.isAdult(entity)) {
                 continue;
+            }
+            if (circumstance.settlementId().isPresent()) {
+                java.util.OptionalInt home = McaCompat.getHomeVillageId(entity);
+                if (home.isEmpty() || home.getAsInt() != circumstance.settlementId().getAsInt()) {
+                    continue;
+                }
             }
             if (roleProfs.isEmpty()) {
                 return entity.getUUID();

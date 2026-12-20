@@ -5532,5 +5532,16 @@
   "mcaquests.townstead.building.status.pre_existing": "%2$s中现有的%1$s在接取任务前就已存在；请建造新的或将其升级。",
   "mcaquests.townstead.building.status.wrong_village": "附近发现的%1$s属于另一个村庄；此任务属于%2$s。",
   "mcaquests.townstead.building.status.census_unavailable": "正在等待读取%s的建筑列表（进度会保留）。",
-  "mcaquests.townstead.building.status.baseline_missing": "此任务在%s的初始建筑快照丢失；请联系管理员检查恢复。"
+  "mcaquests.townstead.building.status.baseline_missing": "此任务在%s的初始建筑快照丢失；请联系管理员检查恢复。",
+  "mcaquests.reward.held_capacity_full": "您的暂存奖励恢复记录已满。请先让服务器管理员处理待定奖励，再提交此任务。",
+  "mcaquests.ui.recovery.changed": "此委托已发生变化。请查看更新后的详情。",
+  "mcaquests.ui.recovery.issuer_unavailable": "任务发布者当前不可用。请在其附近时再回来。",
+  "mcaquests.ui.recovery.intake_closed": "此机会已对新参与者关闭。",
+  "mcaquests.ui.recovery.paused_content": "由于要求已变更，此任务已暂停。",
+  "mcaquests.ui.recovery.stored": "您的奖励已暂存，待背包有空位时发放。",
+  "mcaquests.ui.recovery.review": "有一项奖励需要审核。请联系服务器管理员协助处理。",
+  "mcaquests.ui.recovery.retry_paid": "已向 %3$s 发放暂存奖励 #%1$s（%2$s）。",
+  "mcaquests.ui.recovery.retry_refused": "已拒绝暂存奖励 #%1$s（%2$s）。",
+  "mcaquests.ui.recovery.dismissed": "已忽略暂存奖励 #%1$s（%2$s）。未发放任何奖励。",
+  "mcaquests.ui.recovery.unknown": "此操作当前不可用。"
 }

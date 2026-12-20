@@ -42,10 +42,9 @@ public record ProfessionalRecognitionReward(String categoryId, int amount) imple
 
     @Override
     public void grant(ServerPlayer player, @Nullable Entity villager, RewardContext context) {
-        if (!RewardEconomyGuard.claimOnce(player, context, "recognition:" + categoryId)) {
-            return;
-        }
-        int adjusted = RewardEconomyGuard.clampRealisticAmount(amount, villager, "recognition");
-        QuestCapabilities.get(player).ifPresent(data -> data.addProfessionRecognition(categoryId, adjusted));
+        RewardEconomyGuard.runGuarded(player, context, "recognition:" + categoryId, false, () -> {
+            int adjusted = RewardEconomyGuard.clampRealisticAmount(amount, villager, "recognition");
+            QuestCapabilities.get(player).ifPresent(data -> data.addProfessionRecognition(categoryId, adjusted));
+        });
     }
 }

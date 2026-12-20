@@ -500,6 +500,7 @@ which work whether or not the automatic overlays are on.
 | `pauseCivicSimulationWhenEmpty` | `true` | Pause settlement civic business-clock advancement and remote regional stepping when zero players are connected. |
 | `enableZeroMenuSpotDelivery` | `true` | Allow direct main-hand MCA Gift hand-ins to fulfill matching open town notices without opening a quest acceptance menu first. |
 | `enableBuybackArbitrageGuard` | `true` | Enable datapack and settlement resale guards blocking positive buyback/subsidy arbitrage loops in the same town. |
+| `enablePerfTelemetry` | `false` | Collect opt-in server snapshot, guidance flush, and journal layout telemetry counters inspectable via `/mcaquests debug perf`. |
 
 ---
 

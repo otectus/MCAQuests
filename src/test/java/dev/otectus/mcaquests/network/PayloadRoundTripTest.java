@@ -255,7 +255,7 @@ class PayloadRoundTripTest {
     @Test
     @DisplayName("QuestTurnInC2SPacket round-trips")
     void questTurnIn() {
-        QuestTurnInC2SPacket packet = new QuestTurnInC2SPacket(VILLAGER, QUEST);
+        QuestTurnInC2SPacket packet = new QuestTurnInC2SPacket(VILLAGER, QUEST, OTHER_VILLAGER);
         assertEquals(packet, roundTrip(QuestTurnInC2SPacket.STREAM_CODEC, packet));
     }
 
@@ -477,10 +477,10 @@ class PayloadRoundTripTest {
         C2SRequestWorldAffairsPacket req = new C2SRequestWorldAffairsPacket();
         assertEquals(req, roundTrip(C2SRequestWorldAffairsPacket.STREAM_CODEC, req));
 
-        C2SAcceptOpportunityPacket accept = new C2SAcceptOpportunityPacket(VILLAGER);
+        C2SAcceptOpportunityPacket accept = new C2SAcceptOpportunityPacket(VILLAGER, 4);
         assertEquals(accept, roundTrip(C2SAcceptOpportunityPacket.STREAM_CODEC, accept));
 
-        C2SSelectQuestChoicePacket choice = new C2SSelectQuestChoicePacket("quest-instance", "negotiate");
+        C2SSelectQuestChoicePacket choice = new C2SSelectQuestChoicePacket("quest-instance", "node_a", "negotiate");
         assertEquals(choice, roundTrip(C2SSelectQuestChoicePacket.STREAM_CODEC, choice));
 
         S2CNarrativeNotificationPacket toast = new S2CNarrativeNotificationPacket(
@@ -496,8 +496,8 @@ class PayloadRoundTripTest {
                         60, 75, 2, styled("Shortage"), styled("Granary reserves are low"))),
                 List.of(new S2CSyncWorldAffairsPacket.OpportunitySummary(
                         OTHER_VILLAGER, VILLAGER, QUEST, styled("Relief"), styled("Triggered by shortage"),
-                        "shared_cooperative", "noticeboard", false, "available", OVERWORLD, 7,
-                        styled("Oakvale"), 70, 96000L, true, 1, 4)),
+                        "shared_cooperative", "noticeboard", false, "in_progress", OVERWORLD, 7,
+                        styled("Oakvale"), 70, 96000L, false, 1, 4, 2, true, "")),
                 List.of(new S2CSyncWorldAffairsPacket.PendingQuestChoices(
                         "quest-instance", QUEST, "node_a",
                         List.of(new S2CSyncWorldAffairsPacket.ChoiceEntry(

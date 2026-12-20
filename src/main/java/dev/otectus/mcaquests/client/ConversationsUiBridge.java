@@ -85,7 +85,9 @@ public final class ConversationsUiBridge {
                     handleSpiInvocation(proxy, method.getName(), args, sizedCtor, legacyCtor));
             registry.getClass().getMethod("registerCinematicGuiExtension", spiCls).invoke(registry, provider);
         } catch (Throwable t) {
-            McaQuests.LOGGER.debug("[MCA: Quests] Optional MCA: Conversations UI bridge inactive", t);
+            dev.otectus.mcaquests.compat.CompatRegistry.get().reportFailureOnce(
+                    MOD_ID, dev.otectus.mcaquests.compat.CompatRegistry.loadedModVersion(MOD_ID),
+                    "optional MCA: Conversations UI bridge inactive: " + t.getClass().getSimpleName(), t);
         }
     }
 
@@ -237,11 +239,22 @@ public final class ConversationsUiBridge {
         UUID target = capturedVillagerId;
         capturedScreen.clear();
         capturedVillagerId = null;
-        if (remembered == null || target == null || !target.equals(villagerId)
-                || !GuiTheme.returnToConversation() || !isVillagerLive(villagerId)) {
+        if (!shouldRestoreReturnScreen(remembered, target, villagerId,
+                GuiTheme.returnToConversation(), isVillagerLive(villagerId))) {
             return null;
         }
         return remembered;
+    }
+
+    /** Pure return-screen validation so closed, GC'd, or mismatched screens are never restored. */
+    public static boolean shouldRestoreReturnScreen(@Nullable Object rememberedScreen,
+                                                    @Nullable UUID rememberedVillager,
+                                                    @Nullable UUID requestedVillager,
+                                                    boolean returnEnabled,
+                                                    boolean villagerLive) {
+        return rememberedScreen != null && rememberedVillager != null
+                && rememberedVillager.equals(requestedVillager)
+                && returnEnabled && villagerLive;
     }
 
     public static void clearReturnScreen() {

@@ -136,6 +136,7 @@ public final class MobCompatSurrenderProgress {
         boolean[] anyChanged = {false};
 
         QuestCapabilities.get(cause).ifPresent(data -> {
+            List<QuestGraphEngine.TerminalIntent> graphTerminals = new ArrayList<>();
             for (ActiveQuest active : new ArrayList<>(data.active())) {
                 QuestDefinitions.resolve(active.questId()).ifPresent(base -> {
                     QuestDefinition def = active.resolve(base);
@@ -174,10 +175,12 @@ public final class MobCompatSurrenderProgress {
                         anyChanged[0] = true;
                         if (active.graphState() != null) {
                             QuestGraphEngine.evaluateState(cause, data, active, def);
+                            QuestGraphEngine.collectTerminalIntent(active, def, graphTerminals);
                         }
                     }
                 });
             }
+            QuestGraphEngine.dispatchTerminalIntents(cause, data, graphTerminals);
         });
 
         if (anyChanged[0]) {
@@ -228,6 +231,7 @@ public final class MobCompatSurrenderProgress {
             }
 
             LivingEntity matchEntity = formerActor != null ? formerActor : redeemedPerson;
+            List<QuestGraphEngine.TerminalIntent> graphTerminals = new ArrayList<>();
             for (ActiveQuest active : new ArrayList<>(data.active())) {
                 QuestDefinitions.resolve(active.questId()).ifPresent(base -> {
                     QuestDefinition def = active.resolve(base);
@@ -269,10 +273,12 @@ public final class MobCompatSurrenderProgress {
                         anyChanged[0] = true;
                         if (active.graphState() != null) {
                             QuestGraphEngine.evaluateState(player, data, active, def);
+                            QuestGraphEngine.collectTerminalIntent(active, def, graphTerminals);
                         }
                     }
                 });
             }
+            QuestGraphEngine.dispatchTerminalIntents(player, data, graphTerminals);
         });
 
         if (anyChanged[0]) {

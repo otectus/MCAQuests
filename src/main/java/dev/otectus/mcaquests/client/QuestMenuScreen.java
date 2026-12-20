@@ -366,12 +366,15 @@ public class QuestMenuScreen extends McaQuestsScreen {
                                     new QuestDecisionC2SPacket(data.villagerUuid(), questId, false))));
                 }
                 case READY -> {
-                    actions.add(new FooterSpec(
-                            Component.translatable("mcaquests.button.complete"),
-                            Component.translatable("mcaquests.tooltip.complete"),
-                            CinematicButton.Variant.PRIMARY_CYAN, CinematicTextures.Icon.CHECK, null,
-                            () -> PacketDistributor.sendToServer(
-                                    new QuestTurnInC2SPacket(data.villagerUuid(), questId))));
+                    if (card.instance().isPresent()) {
+                        java.util.UUID instanceId = card.instance().get();
+                        actions.add(new FooterSpec(
+                                Component.translatable("mcaquests.button.complete"),
+                                Component.translatable("mcaquests.tooltip.complete"),
+                                CinematicButton.Variant.PRIMARY_CYAN, CinematicTextures.Icon.CHECK, null,
+                                () -> PacketDistributor.sendToServer(
+                                        new QuestTurnInC2SPacket(data.villagerUuid(), questId, instanceId))));
+                    }
                     if (askable(card)) {
                         actions.add(new FooterSpec(
                                 Component.translatable("mcaquests.button.ask"),
@@ -600,9 +603,9 @@ public class QuestMenuScreen extends McaQuestsScreen {
                                 new QuestDecisionC2SPacket(data.villagerUuid(), active.questId(), true));
                         return true;
                     }
-                    if (active.state() == QuestMenuStatus.READY) {
+                    if (active.state() == QuestMenuStatus.READY && active.instance().isPresent()) {
                         PacketDistributor.sendToServer(
-                                new QuestTurnInC2SPacket(data.villagerUuid(), active.questId()));
+                                new QuestTurnInC2SPacket(data.villagerUuid(), active.questId(), active.instance().get()));
                         return true;
                     }
                 }
@@ -911,9 +914,17 @@ public class QuestMenuScreen extends McaQuestsScreen {
                     addRow(rowY(cardBottom, rows, 0), 150, askButton(card));
                     first = 1;
                 }
+                java.util.Optional<java.util.UUID> instanceOpt = card.instance();
+                McaButton.Builder completeBtn = McaButton.create(Component.translatable("mcaquests.button.complete"),
+                                b -> instanceOpt.ifPresent(id -> PacketDistributor.sendToServer(
+                                        new QuestTurnInC2SPacket(data.villagerUuid(), questId, id))))
+                        .tooltip(instanceOpt.isPresent()
+                                ? Component.translatable("mcaquests.tooltip.complete")
+                                : dev.otectus.mcaquests.quest.RecoveryReasons.translateBare(
+                                        dev.otectus.mcaquests.quest.RecoveryReasons.CHANGED))
+                        .active(instanceOpt.isPresent());
                 addRow(rowY(cardBottom, rows, first),
-                        button("mcaquests.button.complete", "mcaquests.tooltip.complete",
-                                () -> PacketDistributor.sendToServer(new QuestTurnInC2SPacket(data.villagerUuid(), questId))),
+                        completeBtn,
                         abandonButton(card));
             }
             case IN_PROGRESS -> {

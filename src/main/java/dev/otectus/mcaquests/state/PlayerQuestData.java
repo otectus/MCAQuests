@@ -20,8 +20,15 @@ import java.util.UUID;
  */
 public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
 
-    /** Top-level capability save schema version (introduced in 2.0.0; legacy saves load as v1). */
-    public static final int SCHEMA_VERSION = 2;
+    /** Top-level attachment save schema version (v1 legacy, v2 2.0.0, v3 2.0.3 recovery/versioned). */
+    public static final int SCHEMA_VERSION = QuestStateMigration.CURRENT_SCHEMA_VERSION;
+
+    private int loadedSchemaVersion = SCHEMA_VERSION;
+    @javax.annotation.Nullable
+    private CompoundTag preservedIncompatibleRoot;
+    @javax.annotation.Nullable
+    private String incompatibleRootReason;
+    private boolean readOnlyWarningEmitted;
 
     private final List<ActiveQuest> active = new ArrayList<>();
     /** Unreadable entries survive a save for recovery without preventing the player from logging in. */
@@ -33,11 +40,15 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     private final PendingItemRewards pendingItems = new PendingItemRewards();
     private final CompletionReceiptOutbox completionReceipts = new CompletionReceiptOutbox();
     private final ExternalContractLedger externalContracts = new ExternalContractLedger();
+    private final RewardGrantLedger rewardGrants = new RewardGrantLedger();
+    /** Unreadable held-reward entries preserved verbatim for operator inspection (LOW-01). */
+    private final List<CompoundTag> unreadableHeldRewards = new ArrayList<>();
     private final java.util.Set<String> knowledgeFlags = new java.util.LinkedHashSet<>();
     private final java.util.Map<String, Integer> professionRecognition = new java.util.LinkedHashMap<>();
     private final java.util.Map<String, String> apprenticeships = new java.util.LinkedHashMap<>();
     private final java.util.Set<String> tradeAgreements = new java.util.LinkedHashSet<>();
     private final java.util.Set<String> grantedRewardTokens = new java.util.LinkedHashSet<>();
+    private final java.util.Set<UUID> consequenceReceipts = new java.util.LinkedHashSet<>();
     private final java.util.Map<String, dev.otectus.mcaquests.narrative.opportunity.QuestOutcome> questOutcomes = new java.util.LinkedHashMap<>();
     private final java.util.Map<String, Integer> audienceStanding = new java.util.LinkedHashMap<>();
     private final java.util.Set<String> unlockedVerbs = new java.util.LinkedHashSet<>();
@@ -65,6 +76,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public boolean addKnowledgeFlag(String flag) {
+        if (isReadOnlyPreserved()) {
+            return false;
+        }
         if (flag != null && !flag.isBlank() && knowledgeFlags.size() < 512) {
             String key = flag.trim();
             if (key.startsWith("verb:")) {
@@ -86,6 +100,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public int addProfessionRecognition(String categoryId, int delta) {
+        if (isReadOnlyPreserved()) {
+            return professionRecognitionScore(categoryId);
+        }
         if (categoryId == null || categoryId.isBlank() || delta == 0) {
             return professionRecognitionScore(categoryId);
         }
@@ -107,6 +124,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void grantApprenticeship(String categoryId, String rank) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         if (categoryId != null && !categoryId.isBlank() && apprenticeships.size() < 64) {
             apprenticeships.put(categoryId.trim(), rank == null ? "apprentice" : rank.trim());
         }
@@ -122,15 +142,30 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void addTradeAgreement(String agreementId) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         if (agreementId != null && !agreementId.isBlank() && tradeAgreements.size() < 128) {
             tradeAgreements.add(agreementId.trim());
         }
     }
 
+    /** Read-only check against legacy reward idempotency tokens without mutating or evicting. */
+    public boolean hasRewardTokenPaid(String token) {
+        return token != null && !token.isBlank() && grantedRewardTokens.contains(token);
+    }
+
     /** Idempotency ledger token preventing duplicate one-time reward payouts per quest copy. */
     public boolean markRewardTokenPaid(String token) {
+        if (isReadOnlyPreserved()) {
+            return false;
+        }
         if (token == null || token.isBlank()) {
             return true;
+        }
+        // Check existing membership BEFORE any eviction so a boundary entry can never be evicted and re-admitted.
+        if (grantedRewardTokens.contains(token)) {
+            return false;
         }
         if (grantedRewardTokens.size() >= 512) {
             var it = grantedRewardTokens.iterator();
@@ -142,8 +177,48 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         return grantedRewardTokens.add(token);
     }
 
+    /** Bounded per-player idempotent receipts for delivered delayed personal consequences (HIGH-10 / T1.6). */
+    public static final int SOFT_MAX_CONSEQUENCE_RECEIPTS = 1024;
+
+    public java.util.Set<UUID> consequenceReceipts() {
+        return java.util.Collections.unmodifiableSet(consequenceReceipts);
+    }
+
+    public boolean hasConsequenceReceipt(UUID id) {
+        return id != null && consequenceReceipts.contains(id);
+    }
+
+    public boolean recordConsequenceReceipt(UUID id) {
+        if (isReadOnlyPreserved() || id == null) {
+            return false;
+        }
+        return consequenceReceipts.add(id);
+    }
+
+    /** Prunes oldest receipts above the soft cap while keeping every live world-store UUID pinned. */
+    public void pruneConsequenceReceipts(java.util.Set<UUID> pinnedLiveIds) {
+        if (isReadOnlyPreserved() || consequenceReceipts.size() <= SOFT_MAX_CONSEQUENCE_RECEIPTS) {
+            return;
+        }
+        java.util.Set<UUID> pinned = pinnedLiveIds == null ? java.util.Set.of() : pinnedLiveIds;
+        var it = consequenceReceipts.iterator();
+        while (it.hasNext() && consequenceReceipts.size() > SOFT_MAX_CONSEQUENCE_RECEIPTS) {
+            UUID candidate = it.next();
+            if (!pinned.contains(candidate)) {
+                it.remove();
+            }
+        }
+    }
+
+    public RewardGrantLedger rewardGrants() {
+        return rewardGrants;
+    }
+
     /** Records one of the six explicit 2.0.0 terminal outcomes per quest/instance key. */
     public void recordQuestOutcome(String key, dev.otectus.mcaquests.narrative.opportunity.QuestOutcome outcome) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         if (key != null && !key.isBlank() && outcome != null) {
             if (questOutcomes.size() >= 512 && !questOutcomes.containsKey(key)) {
                 var it = questOutcomes.keySet().iterator();
@@ -170,6 +245,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public int addAudienceStanding(String audienceKey, int delta) {
+        if (isReadOnlyPreserved()) {
+            return audienceStanding(audienceKey);
+        }
         if (audienceKey == null || audienceKey.isBlank() || delta == 0) {
             return audienceStanding(audienceKey);
         }
@@ -182,6 +260,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void setAudienceStanding(String audienceKey, int value) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         if (audienceKey != null && !audienceKey.isBlank() && (audienceStanding.size() < 256 || audienceStanding.containsKey(audienceKey))) {
             audienceStanding.put(audienceKey, Math.max(-1000, Math.min(10000, value)));
         }
@@ -201,6 +282,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public boolean unlockVerb(String verbId) {
+        if (isReadOnlyPreserved()) {
+            return false;
+        }
         if (verbId != null && !verbId.isBlank() && unlockedVerbs.size() < 128) {
             return unlockedVerbs.add(verbId.trim());
         }
@@ -391,6 +475,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void setSelection(GuidanceSelection chosen) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         selection = chosen == null ? GuidanceSelection.AUTO : chosen;
     }
 
@@ -399,6 +486,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void setAutoAdvance(boolean value) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         autoAdvance = value;
     }
 
@@ -494,11 +584,17 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void add(ActiveQuest quest) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         active.add(quest);
         markActiveIndexDirty();
     }
 
     public void remove(ActiveQuest quest) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         active.remove(quest);
         markActiveIndexDirty();
         if (selection.matches(quest)) {
@@ -558,11 +654,20 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         }
         boolean found = false;
         for (ActiveQuest quest : active) {
+            // Graph-bearing quests must evaluate on the 1 Hz pass even when they carry no polling objective classes (HIGH-06).
+            if (quest.graphState() != null) {
+                found = true;
+                break;
+            }
             var baseOpt = dev.otectus.mcaquests.quest.situation.QuestDefinitions.resolve(quest.questId());
             if (baseOpt.isEmpty()) {
                 continue;
             }
             var resolved = quest.resolve(baseOpt.get());
+            if (resolved.narrativeMeta().flatMap(dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta::graph).isPresent()) {
+                found = true;
+                break;
+            }
             for (var objective : resolved.objectives()) {
                 if (objective instanceof dev.otectus.mcaquests.api.PollingObjective
                         || objective instanceof dev.otectus.mcaquests.quest.objective.VisitBiomeObjective
@@ -648,22 +753,84 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         return java.util.Collections.unmodifiableList(heldRewards);
     }
 
-    public void holdReward(HeldQuestReward held) {
-        heldRewards.add(held);
-        while (heldRewards.size() > HeldQuestReward.MAX_PER_PLAYER) {
-            heldRewards.remove(0);
+    /** Schema version that was last decoded (or attempted) for this player state. */
+    public int loadedSchemaVersion() {
+        return loadedSchemaVersion;
+    }
+
+    /** True when a future or invalid root was quarantined read-only to prevent silent data loss. */
+    public boolean isReadOnlyPreserved() {
+        return preservedIncompatibleRoot != null;
+    }
+
+    /** Diagnostic reason why this state was quarantined read-only, if any. */
+    public Optional<String> incompatibleRootReason() {
+        return Optional.ofNullable(incompatibleRootReason);
+    }
+
+    /** True once per load when this state is quarantined read-only, so login emits a single operator warning. */
+    public boolean consumeReadOnlyWarning() {
+        if (preservedIncompatibleRoot == null || readOnlyWarningEmitted) {
+            return false;
         }
+        readOnlyWarningEmitted = true;
+        return true;
+    }
+
+    /** True when the player's held-reward ledger can accept {@code additionalNeeded} rows without evicting debt. */
+    public boolean canHoldRewards(int additionalNeeded) {
+        if (isReadOnlyPreserved()) {
+            return false;
+        }
+        int needed = Math.max(0, additionalNeeded);
+        return heldRewards.size() + unreadableHeldRewards.size() + needed <= HeldQuestReward.MAX_PER_PLAYER;
+    }
+
+    /** Records a held reward if within capacity; never silently evicts older outstanding debts (MED-16). */
+    public boolean tryHoldReward(HeldQuestReward held) {
+        if (isReadOnlyPreserved() || held == null) {
+            return false;
+        }
+        if (heldRewards.size() + unreadableHeldRewards.size() >= HeldQuestReward.MAX_PER_PLAYER) {
+            dev.otectus.mcaquests.McaQuests.LOGGER.warn(
+                    "[MCA: Quests] Refusing to hold additional reward '{}' ({}): held-reward ledger is full ({}/{}); existing debts preserved.",
+                    held.questId(), held.rewardType(), heldRewards.size(), HeldQuestReward.MAX_PER_PLAYER);
+            return false;
+        }
+        heldRewards.add(held);
+        return true;
+    }
+
+    public void holdReward(HeldQuestReward held) {
+        tryHoldReward(held);
+    }
+
+    public java.util.List<CompoundTag> unreadableHeldRewards() {
+        return java.util.Collections.unmodifiableList(unreadableHeldRewards);
     }
 
     public java.util.Optional<HeldQuestReward> removeHeldReward(int index) {
+        if (isReadOnlyPreserved()) {
+            return java.util.Optional.empty();
+        }
         return index >= 0 && index < heldRewards.size()
                 ? java.util.Optional.of(heldRewards.remove(index)) : java.util.Optional.empty();
     }
 
     public void copyFrom(PlayerQuestData other) {
+        if (other.isReadOnlyPreserved()) {
+            clearLiveState();
+            this.preservedIncompatibleRoot = other.preservedIncompatibleRoot.copy();
+            this.incompatibleRootReason = other.incompatibleRootReason;
+            this.loadedSchemaVersion = other.loadedSchemaVersion;
+            this.readOnlyWarningEmitted = other.readOnlyWarningEmitted;
+            this.migratedFromForge = other.migratedFromForge;
+            return;
+        }
         // Player cloning must not share mutable objective/offer state with the dead entity,
         // and must preserve in-memory receipt durability flags rather than treating cloned saves as disk-flushed.
-        load(other.save(), false);
+        HolderLookup.Provider lookup = ServerRegistries.provider().orElse(net.minecraft.core.RegistryAccess.EMPTY);
+        load(lookup, other.save(lookup), false);
         migratedFromForge = other.migratedFromForge;
     }
 
@@ -675,7 +842,8 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
      * Forge blob could overwrite anything.
      */
     public boolean isEmpty() {
-        return active.isEmpty()
+        return preservedIncompatibleRoot == null
+                && active.isEmpty()
                 && unreadableActive.isEmpty()
                 && pendingItems.isEmpty()
                 && history.isEmpty()
@@ -685,6 +853,8 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
                 && !completionReceipts.shouldSave()
                 && externalContracts.isEmpty()
                 && heldRewards.isEmpty()
+                && unreadableHeldRewards.isEmpty()
+                && rewardGrants.isEmpty()
                 && GuidanceSelection.AUTO.equals(selection)
                 && knownPlaces.isEmpty()
                 && knowledgeFlags.isEmpty()
@@ -692,6 +862,7 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
                 && apprenticeships.isEmpty()
                 && tradeAgreements.isEmpty()
                 && grantedRewardTokens.isEmpty()
+                && consequenceReceipts.isEmpty()
                 && questOutcomes.isEmpty()
                 && audienceStanding.isEmpty()
                 && unlockedVerbs.isEmpty()
@@ -732,6 +903,16 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public CompoundTag save() {
+        return save(ServerRegistries.provider().orElse(net.minecraft.core.RegistryAccess.EMPTY));
+    }
+
+    public CompoundTag save(HolderLookup.Provider registries) {
+        if (preservedIncompatibleRoot != null) {
+            return preservedIncompatibleRoot.copy();
+        }
+        HolderLookup.Provider lookup = registries != null
+                ? registries
+                : ServerRegistries.provider().orElse(net.minecraft.core.RegistryAccess.EMPTY);
         CompoundTag tag = new CompoundTag();
         tag.putInt("schema_version", SCHEMA_VERSION);
         ListTag list = new ListTag();
@@ -744,13 +925,17 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         tag.put("titles", titles.save());
         tag.put("stats", stats.save());
         tag.put("offers", offers.save());
-        if (!pendingItems.isEmpty()) { tag.put("pending_items", pendingItems.save()); }
+        if (!pendingItems.isEmpty()) { tag.put("pending_items", pendingItems.save(lookup)); }
         if (completionReceipts.shouldSave()) { tag.put("completion_receipts", completionReceipts.save()); }
         if (!externalContracts.isEmpty()) { tag.put("external_contracts", externalContracts.save()); }
-        if (!heldRewards.isEmpty()) {
+        if (!heldRewards.isEmpty() || !unreadableHeldRewards.isEmpty()) {
             ListTag held = new ListTag();
             heldRewards.forEach(entry -> held.add(entry.save()));
+            unreadableHeldRewards.forEach(raw -> held.add(raw.copy()));
             tag.put("held_rewards", held);
+        }
+        if (!rewardGrants.isEmpty()) {
+            tag.put("grant_rows", rewardGrants.save());
         }
         // Written only when something is tracked, so a save that never used the feature is byte-for-byte
         // what it was — the same discipline ActiveQuest applies to its own optional fields.
@@ -785,6 +970,11 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
             ListTag tokens = new ListTag();
             grantedRewardTokens.forEach(t -> tokens.add(net.minecraft.nbt.StringTag.valueOf(t)));
             tag.put("reward_tokens", tokens);
+        }
+        if (!consequenceReceipts.isEmpty()) {
+            ListTag receipts = new ListTag();
+            consequenceReceipts.forEach(id -> receipts.add(net.minecraft.nbt.StringTag.valueOf(id.toString())));
+            tag.put("consequence_receipts", receipts);
         }
         if (!questOutcomes.isEmpty()) {
             CompoundTag outcomesTag = new CompoundTag();
@@ -827,11 +1017,194 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void load(CompoundTag tag) {
-        load(tag, true);
+        load(ServerRegistries.provider().orElse(net.minecraft.core.RegistryAccess.EMPTY), tag, true);
     }
 
     public void load(CompoundTag tag, boolean fromDisk) {
-        int loadedSchema = tag.contains("schema_version", Tag.TAG_INT) ? tag.getInt("schema_version") : 1;
+        load(ServerRegistries.provider().orElse(net.minecraft.core.RegistryAccess.EMPTY), tag, fromDisk);
+    }
+
+    public void load(HolderLookup.Provider registries, CompoundTag tag, boolean fromDisk) {
+        loadChecked(registries, tag, fromDisk, false, -1);
+    }
+
+    /**
+     * Loads a legacy 1.20.1 Forge capability payload into scratch state using the player file's
+     * {@code DataVersion} and {@code registries}. Returns false without mutating live fields if
+     * the root is unsupported or throws during decoding.
+     */
+    boolean loadLegacyForgeChecked(HolderLookup.Provider registries, CompoundTag tag, int legacyDataVersion) {
+        QuestStateMigration.Inspection inspection = QuestStateMigration.inspectRoot(tag);
+        if (!inspection.isSupported()) {
+            return false;
+        }
+        PlayerQuestData scratch = new PlayerQuestData();
+        try {
+            scratch.decodeSupported(inspection.status(), inspection.rawVersion(), registries, tag, true, true, legacyDataVersion);
+        } catch (RuntimeException failure) {
+            dev.otectus.mcaquests.McaQuests.LOGGER.error(
+                    "[MCA: Quests] Legacy Forge quest data decode threw; refusing partial adoption.", failure);
+            return false;
+        }
+        adoptFrom(scratch, true);
+        return true;
+    }
+
+    /**
+     * Validates and decodes {@code tag} into scratch state before replacing live fields.
+     *
+     * @return true when a supported v1/v2/v3 root was decoded and adopted; false when a future or
+     *         malformed root was quarantined read-only for preservation.
+     */
+    public boolean loadChecked(HolderLookup.Provider registries, CompoundTag tag, boolean fromDisk) {
+        return loadChecked(registries, tag, fromDisk, false, -1);
+    }
+
+    private boolean loadChecked(HolderLookup.Provider registries, CompoundTag tag, boolean fromDisk,
+                                boolean legacyForge, int legacyDataVersion) {
+        QuestStateMigration.Inspection inspection = QuestStateMigration.inspectRoot(tag);
+        if (!inspection.isSupported()) {
+            quarantineIncompatibleRoot(tag, inspection.rawVersion(), inspection.diagnostic());
+            return false;
+        }
+        PlayerQuestData scratch = new PlayerQuestData();
+        try {
+            scratch.decodeSupported(inspection.status(), inspection.rawVersion(), registries, tag,
+                    fromDisk, legacyForge, legacyDataVersion);
+        } catch (RuntimeException failure) {
+            quarantineIncompatibleRoot(tag, inspection.rawVersion(),
+                    "decode_exception:" + failure.getClass().getSimpleName());
+            return false;
+        }
+        adoptFrom(scratch, fromDisk);
+        return true;
+    }
+
+    private void quarantineIncompatibleRoot(@javax.annotation.Nullable CompoundTag tag, int rawVersion, String reason) {
+        clearLiveState();
+        this.preservedIncompatibleRoot = tag == null ? new CompoundTag() : tag.copy();
+        this.incompatibleRootReason = reason;
+        this.loadedSchemaVersion = rawVersion;
+        this.readOnlyWarningEmitted = false;
+        dev.otectus.mcaquests.McaQuests.LOGGER.warn(
+                "[MCA: Quests] Quarantining player quest data read-only ({}; loaded schema={}, supported=1..{}); "
+                        + "original payload will be preserved unchanged on save and mutations are disabled.",
+                reason, rawVersion, SCHEMA_VERSION);
+    }
+
+    private void clearLiveState() {
+        active.clear();
+        unreadableActive.clear();
+        markActiveIndexDirty();
+        history.load(new CompoundTag());
+        titles.load(new CompoundTag());
+        stats.load(new CompoundTag());
+        offers.load(new CompoundTag());
+        pendingItems.load(net.minecraft.core.RegistryAccess.EMPTY, new CompoundTag());
+        completionReceipts.load(new CompoundTag(), false);
+        externalContracts.load(new CompoundTag(), false);
+        heldRewards.clear();
+        unreadableHeldRewards.clear();
+        rewardGrants.clear();
+        selection = GuidanceSelection.AUTO;
+        autoAdvance = true;
+        guidanceNotice = false;
+        knownPlaces.load(new CompoundTag());
+        knowledgeFlags.clear();
+        professionRecognition.clear();
+        apprenticeships.clear();
+        tradeAgreements.clear();
+        grantedRewardTokens.clear();
+        consequenceReceipts.clear();
+        questOutcomes.clear();
+        audienceStanding.clear();
+        unlockedVerbs.clear();
+        mutedInvitationCategories.clear();
+        invitationQuietUntilDay = -1L;
+        invitationCloseContactsOnly = false;
+        cachedHeritage = "";
+        lastSeenBusinessDay = -1L;
+    }
+
+    void adoptFrom(PlayerQuestData scratch, boolean fromDisk) {
+        this.preservedIncompatibleRoot = null;
+        this.incompatibleRootReason = null;
+        this.readOnlyWarningEmitted = false;
+        this.loadedSchemaVersion = scratch.loadedSchemaVersion;
+        this.active.clear();
+        this.active.addAll(scratch.active);
+        this.unreadableActive.clear();
+        scratch.unreadableActive.forEach(entry -> this.unreadableActive.add(entry.copy()));
+        this.markActiveIndexDirty();
+        this.history.copyFrom(scratch.history);
+        this.titles.load(scratch.titles.save());
+        this.stats.load(scratch.stats.save());
+        this.offers.load(scratch.offers.save());
+        this.pendingItems.copyFrom(scratch.pendingItems);
+        this.completionReceipts.load(scratch.completionReceipts.save(), fromDisk);
+        this.externalContracts.load(scratch.externalContracts.save(), fromDisk);
+        this.heldRewards.clear();
+        this.heldRewards.addAll(scratch.heldRewards);
+        this.unreadableHeldRewards.clear();
+        scratch.unreadableHeldRewards.forEach(raw -> this.unreadableHeldRewards.add(raw.copy()));
+        this.rewardGrants.copyFrom(scratch.rewardGrants);
+        this.selection = scratch.selection;
+        this.autoAdvance = scratch.autoAdvance;
+        this.guidanceNotice = scratch.guidanceNotice;
+        this.knownPlaces.load(scratch.knownPlaces.save());
+        this.knowledgeFlags.clear();
+        this.knowledgeFlags.addAll(scratch.knowledgeFlags);
+        this.professionRecognition.clear();
+        this.professionRecognition.putAll(scratch.professionRecognition);
+        this.apprenticeships.clear();
+        this.apprenticeships.putAll(scratch.apprenticeships);
+        this.tradeAgreements.clear();
+        this.tradeAgreements.addAll(scratch.tradeAgreements);
+        this.grantedRewardTokens.clear();
+        this.grantedRewardTokens.addAll(scratch.grantedRewardTokens);
+        this.consequenceReceipts.clear();
+        this.consequenceReceipts.addAll(scratch.consequenceReceipts);
+        this.questOutcomes.clear();
+        this.questOutcomes.putAll(scratch.questOutcomes);
+        this.audienceStanding.clear();
+        this.audienceStanding.putAll(scratch.audienceStanding);
+        this.unlockedVerbs.clear();
+        this.unlockedVerbs.addAll(scratch.unlockedVerbs);
+        this.mutedInvitationCategories.clear();
+        this.mutedInvitationCategories.addAll(scratch.mutedInvitationCategories);
+        this.invitationQuietUntilDay = scratch.invitationQuietUntilDay;
+        this.invitationCloseContactsOnly = scratch.invitationCloseContactsOnly;
+        this.cachedHeritage = scratch.cachedHeritage;
+        this.lastSeenBusinessDay = scratch.lastSeenBusinessDay;
+    }
+
+    private void decodeSupported(QuestStateMigration.RootStatus status, int rawVersion,
+                                 HolderLookup.Provider registries, CompoundTag tag,
+                                 boolean fromDisk, boolean legacyForge, int legacyDataVersion) {
+        this.loadedSchemaVersion = rawVersion;
+        switch (status) {
+            case VALID_V1 -> {
+                decodeV1Fields(registries, tag, fromDisk, legacyForge, legacyDataVersion);
+                decodeV2Fields(tag);
+            }
+            case VALID_V2 -> {
+                decodeV1Fields(registries, tag, fromDisk, legacyForge, legacyDataVersion);
+                decodeV2Fields(tag);
+            }
+            case VALID_V3 -> {
+                decodeV1Fields(registries, tag, fromDisk, legacyForge, legacyDataVersion);
+                decodeV2Fields(tag);
+                decodeV3Fields(tag);
+            }
+            default -> throw new IllegalStateException("Unsupported schema status: " + status);
+        }
+    }
+
+    private void decodeV1Fields(HolderLookup.Provider registries, CompoundTag tag, boolean fromDisk,
+                                boolean legacyForge, int legacyDataVersion) {
+        HolderLookup.Provider lookup = registries != null
+                ? registries
+                : ServerRegistries.provider().orElse(net.minecraft.core.RegistryAccess.EMPTY);
         active.clear();
         unreadableActive.clear();
         markActiveIndexDirty();
@@ -850,17 +1223,40 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         titles.load(tag.getCompound("titles")); // absent on pre-0.7.0 saves -> empty
         stats.load(tag.getCompound("stats")); // absent on pre-1.0.0 saves -> empty
         offers.load(tag.getCompound("offers")); // absent on pre-1.4.3 saves -> empty, so offers redraw
-        pendingItems.load(tag.getCompound("pending_items"));
+        if (legacyForge) {
+            pendingItems.loadLegacyForge(lookup, tag.getCompound("pending_items"), legacyDataVersion);
+        } else {
+            pendingItems.load(lookup, tag.getCompound("pending_items"));
+        }
         completionReceipts.load(tag.getCompound("completion_receipts"), fromDisk);
         externalContracts.load(tag.getCompound("external_contracts"), fromDisk); // absent before 1.9.1 -> none
         heldRewards.clear();
+        unreadableHeldRewards.clear();
         ListTag held = tag.getList("held_rewards", Tag.TAG_COMPOUND); // absent before 1.7.0 -> none held
         for (int i = 0; i < held.size(); i++) {
-            HeldQuestReward.load(held.getCompound(i)).ifPresent(heldRewards::add);
+            CompoundTag rawHeld = held.getCompound(i);
+            Optional<HeldQuestReward> parsed = HeldQuestReward.load(rawHeld);
+            if (parsed.isPresent()) {
+                heldRewards.add(parsed.get());
+            } else if (!rawHeld.isEmpty()) {
+                unreadableHeldRewards.add(rawHeld.copy());
+            }
         }
         // Absent on pre-1.5.0 saves -> nothing tracked, and the next quest accepted picks itself up.
         autoAdvance = !tag.getBoolean("guidance_no_auto_advance");
         knownPlaces.load(tag.getCompound("known_places")); // absent before 1.9.0 -> nothing recorded yet
+        Optional<GuidanceSelection> saved = tag.contains("guidance", Tag.TAG_COMPOUND)
+                ? GuidanceSelection.load(tag.getCompound("guidance")) : Optional.empty();
+        if (saved.isPresent()) {
+            selection = saved.get();
+        } else {
+            selection = migrateSelection(TrackedQuest.load(tag.getCompound("tracked")), !active.isEmpty()
+                    || !unreadableActive.isEmpty());
+            guidanceNotice = selection.mode() == dev.otectus.mcaquests.quest.guidance.GuidanceMode.OFF;
+        }
+    }
+
+    private void decodeV2Fields(CompoundTag tag) {
         unlockedVerbs.clear();
         knowledgeFlags.clear();
         if (tag.contains("knowledge_flags", Tag.TAG_LIST)) {
@@ -891,6 +1287,7 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
             }
         }
         grantedRewardTokens.clear();
+        consequenceReceipts.clear();
         if (tag.contains("reward_tokens", Tag.TAG_LIST)) {
             ListTag tokens = tag.getList("reward_tokens", Tag.TAG_STRING);
             for (int i = 0; i < tokens.size(); i++) {
@@ -930,33 +1327,43 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
         cachedHeritage = tag.contains("cached_heritage", Tag.TAG_STRING) ? tag.getString("cached_heritage") : "";
         lastSeenBusinessDay = tag.contains("last_seen_business_day", Tag.TAG_LONG)
                 ? tag.getLong("last_seen_business_day") : -1L;
-        Optional<GuidanceSelection> saved = tag.contains("guidance", Tag.TAG_COMPOUND)
-                ? GuidanceSelection.load(tag.getCompound("guidance")) : Optional.empty();
-        if (saved.isPresent()) {
-            selection = saved.get();
-        } else {
-            selection = migrateSelection(TrackedQuest.load(tag.getCompound("tracked")), !active.isEmpty()
-                    || !unreadableActive.isEmpty());
-            guidanceNotice = selection.mode() == dev.otectus.mcaquests.quest.guidance.GuidanceMode.OFF;
+    }
+
+    private void decodeV3Fields(CompoundTag tag) {
+        rewardGrants.clear();
+        if (tag.contains("grant_rows", Tag.TAG_LIST)) {
+            rewardGrants.load(tag.getList("grant_rows", Tag.TAG_COMPOUND));
+        }
+        consequenceReceipts.clear();
+        if (tag.contains("consequence_receipts", Tag.TAG_LIST)) {
+            ListTag receipts = tag.getList("consequence_receipts", Tag.TAG_STRING);
+            for (int i = 0; i < receipts.size(); i++) {
+                try {
+                    consequenceReceipts.add(UUID.fromString(receipts.getString(i)));
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
         }
     }
 
     /**
-     * PORT: the attachment serialiser, wrapping the unchanged {@link #save()} so the 1.20.1 payload is
-     * written byte-for-byte and only the migration marker is added around it. {@code provider} is
-     * unused — nothing here stores registry-bound data; see {@link NbtComponents} for the one place a
-     * 1.21 API wanted a lookup.
+     * PORT: the attachment serialiser threads {@code provider} through {@link #save(HolderLookup.Provider)}
+     * so registry-bound stack components save cleanly while keeping {@link #save()} marker-free for
+     * legacy Forge blob comparisons. Quarantined future/invalid roots are returned verbatim.
      */
     @Override
     public CompoundTag serializeNBT(HolderLookup.Provider provider) {
-        CompoundTag tag = save();
+        if (preservedIncompatibleRoot != null) {
+            return preservedIncompatibleRoot.copy();
+        }
+        CompoundTag tag = save(provider);
         tag.putBoolean("migrated_from_forge", migratedFromForge);
         return tag;
     }
 
     @Override
     public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
-        load(tag);
-        migratedFromForge = tag.getBoolean("migrated_from_forge"); // absent on Forge-era saves -> false
+        migratedFromForge = tag != null && tag.getBoolean("migrated_from_forge");
+        load(provider, tag, true);
     }
 }

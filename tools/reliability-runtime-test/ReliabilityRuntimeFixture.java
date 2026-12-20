@@ -226,7 +226,7 @@ public final class ReliabilityRuntimeFixture {
      */
     private boolean reachesDefaultRows() {
         return !java.util.Set.of("restart1", "restart2", "restart3", "delivery", "turnin", "repro171",
-                "workday", "upgrade171", "guidance", "reliability181", "builtin", "client").contains(phase);
+                "workday", "upgrade171", "guidance", "reliability181", "builtin", "client", "audit203").contains(phase);
     }
 
     @SubscribeEvent
@@ -286,6 +286,8 @@ public final class ReliabilityRuntimeFixture {
                         builtinRows = new BuiltinPackRows(server, this::record);
                         builtinRows.start();
                     }
+                    // 2.0.3: full audit runtime parity verification phase (T4.3).
+                    case "audit203" -> audit203(server);
                     default -> {
                         talk(server);
                         delivery(server);
@@ -295,6 +297,7 @@ public final class ReliabilityRuntimeFixture {
                         recovery(server);
                         farm(server);
                         new Reliability181Rows(server, this::record).run();
+                        audit203(server);
                         held(server);
                         villageGone(server);
                         receipt(server);
@@ -1507,5 +1510,170 @@ public final class ReliabilityRuntimeFixture {
         try (Writer writer = Files.newBufferedWriter(STATE)) {
             state.store(writer, "MCA: Quests reliability fixture, restart row");
         }
+    }
+
+    /**
+     * 2.0.3 audit runtime assertions (T4.3): first periodic scan, solo & shared opportunities,
+     * overlapping commission settlement, failed/uncertain guarded rewards, receipt cursor GAP
+     * recovery, exact active instance selection, and structured telemetry/event reporting.
+     */
+    private void audit203(MinecraftServer server) throws Exception {
+        ServerLevel level = server.overworld();
+        long now = level.getGameTime();
+        ResourceLocation dim = level.dimension().location();
+
+        // 1. HIGH-01: First periodic situation scan due at tick 0/1 and rollback.
+        java.lang.reflect.Method due = Class.forName("dev.otectus.mcaquests.event.QuestProgressEvents")
+                .getDeclaredMethod("due", long.class, long.class, long.class);
+        due.setAccessible(true);
+        boolean firstScanOk = (boolean) due.invoke(null, 0L, Long.MIN_VALUE, 1200L)
+                && (boolean) due.invoke(null, 1L, Long.MIN_VALUE, 1200L)
+                && (boolean) due.invoke(null, 100L, 500L, 1200L)
+                && !(boolean) due.invoke(null, 200L, 100L, 1200L);
+        record("AUDIT203-FIRST-SCAN " + (firstScanOk ? "PASS" : "FAIL"));
+
+        // 2. HIGH-02 / HIGH-03 / MED-02 / MED-03: Solo and shared opportunity lifecycle.
+        ResourceLocation qid = ResourceLocation.fromNamespaceAndPath("mcaquests", "farmer/wheat_request");
+        ResourceLocation arch = ResourceLocation.fromNamespaceAndPath("mcaquests", "audit203_arch");
+        UUID circId = UUID.randomUUID();
+        UUID p1 = UUID.randomUUID();
+        UUID p2 = UUID.randomUUID();
+        UUID instSolo = UUID.randomUUID();
+        UUID instA = UUID.randomUUID();
+        UUID instB = UUID.randomUUID();
+        var solo = new dev.otectus.mcaquests.narrative.opportunity.QuestOpportunity(
+                UUID.randomUUID(), arch, circId, qid, "solo", "",
+                dev.otectus.mcaquests.narrative.opportunity.OpportunityOwnership.PERSONAL,
+                dev.otectus.mcaquests.narrative.opportunity.DiscoveryChannel.NOTICEBOARD,
+                false, dev.otectus.mcaquests.narrative.opportunity.OpportunityStatus.AVAILABLE,
+                dim, java.util.OptionalInt.of(1), null, null, BlockPos.ZERO,
+                1, 50, now, now, now + 24000L, 1);
+        boolean soloClaimed = solo.tryClaim(p1, instSolo, now);
+        var soloEnd = dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.applyTerminalTransition(
+                solo, p1, instSolo,
+                dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.TerminalOutcome.SUCCESS,
+                now + 10L, true);
+        var shared = new dev.otectus.mcaquests.narrative.opportunity.QuestOpportunity(
+                UUID.randomUUID(), arch, circId, qid, "shared", "",
+                dev.otectus.mcaquests.narrative.opportunity.OpportunityOwnership.SHARED_COOPERATIVE,
+                dev.otectus.mcaquests.narrative.opportunity.DiscoveryChannel.NOTICEBOARD,
+                false, dev.otectus.mcaquests.narrative.opportunity.OpportunityStatus.AVAILABLE,
+                dim, java.util.OptionalInt.of(1), null, null, BlockPos.ZERO,
+                1, 50, now, now, now + 24000L, 3);
+        boolean sharedFirst = shared.tryClaim(p1, instA, now);
+        boolean sharedJoinable = shared.status() == dev.otectus.mcaquests.narrative.opportunity.OpportunityStatus.IN_PROGRESS
+                && shared.canAcceptMoreClaimants(p2, now + 5L);
+        boolean sharedSecond = shared.tryClaim(p2, instB, now + 5L);
+        var sharedEnd1 = dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.applyTerminalTransition(
+                shared, p1, instA,
+                dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.TerminalOutcome.SUCCESS,
+                now + 20L, true);
+        var sharedEnd2 = dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.applyTerminalTransition(
+                shared, p2, instB,
+                dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.TerminalOutcome.SUCCESS,
+                now + 25L, true);
+        boolean oppOk = soloClaimed && soloEnd.applied() && soloEnd.worldResolved()
+                && solo.status() == dev.otectus.mcaquests.narrative.opportunity.OpportunityStatus.COMPLETED
+                && solo.claimBindings().isEmpty()
+                && sharedFirst && sharedJoinable && sharedSecond
+                && sharedEnd1.worldResolved() && !sharedEnd2.worldResolved()
+                && shared.status() == dev.otectus.mcaquests.narrative.opportunity.OpportunityStatus.COMPLETED;
+        record("AUDIT203-OPPORTUNITIES " + (oppOk ? "PASS" : "FAIL")
+                + " soloStatus=" + solo.status() + " sharedStatus=" + shared.status()
+                + " sharedWorldResolves=" + ((sharedEnd1.worldResolved() ? 1 : 0) + (sharedEnd2.worldResolved() ? 1 : 0)));
+
+        // 3. HIGH-07: Overlapping commission settlement allocation.
+        net.minecraft.world.SimpleContainer inv = new net.minecraft.world.SimpleContainer(2);
+        inv.setItem(0, new ItemStack(Items.GOLDEN_SWORD, 1));
+        inv.setItem(1, new ItemStack(Items.IRON_SWORD, 1));
+        it.unimi.dsi.fastutil.ints.IntOpenHashSet slots = new it.unimi.dsi.fastutil.ints.IntOpenHashSet(new int[]{0, 1});
+        var broad = new dev.otectus.mcaquests.quest.delivery.ObjectiveSettlementPlan.RowDemand(
+                0, dev.otectus.mcaquests.quest.delivery.ObjectiveSettlementPlan.RowKind.CRAFT_COMMISSION,
+                null, 1, s -> s.is(Items.GOLDEN_SWORD) || s.is(Items.IRON_SWORD),
+                null, false, false, false, false, null, slots, s -> null);
+        var narrow = new dev.otectus.mcaquests.quest.delivery.ObjectiveSettlementPlan.RowDemand(
+                1, dev.otectus.mcaquests.quest.delivery.ObjectiveSettlementPlan.RowKind.CRAFT_COMMISSION,
+                null, 1, s -> s.is(Items.GOLDEN_SWORD),
+                null, false, false, true, false, null, slots, s -> null);
+        var alloc = dev.otectus.mcaquests.quest.delivery.ObjectiveSettlementPlan.solveAllocation(
+                inv, List.of(broad, narrow), false);
+        boolean overlapOk = alloc.ok()
+                && alloc.slotTakes().get(0).get(0).slot() == 1
+                && alloc.slotTakes().get(1).get(0).slot() == 0;
+        record("AUDIT203-OVERLAP-SETTLEMENT " + (overlapOk ? "PASS" : "FAIL"));
+
+        // 4. HIGH-09: Failed guarded provider separates UNPAID vs UNCERTAIN_EXTERNAL.
+        dev.otectus.mcaquests.narrative.reward.RewardEconomyGuard.beginRowObservation();
+        try {
+            dev.otectus.mcaquests.narrative.reward.RewardEconomyGuard.runGuarded(null, null, "rt_fail", false, () -> {
+                throw new IllegalStateException("rt local fail");
+            });
+        } catch (RuntimeException ignored) {
+        }
+        var localOutcome = dev.otectus.mcaquests.narrative.reward.RewardEconomyGuard.endRowObservation();
+        dev.otectus.mcaquests.narrative.reward.RewardEconomyGuard.beginRowObservation();
+        try {
+            dev.otectus.mcaquests.narrative.reward.RewardEconomyGuard.runGuarded(null, null, "rt_ext", true, () -> {
+                throw new IllegalStateException("rt external timeout");
+            });
+        } catch (RuntimeException ignored) {
+        }
+        var extOutcome = dev.otectus.mcaquests.narrative.reward.RewardEconomyGuard.endRowObservation();
+        boolean guardOk = localOutcome == dev.otectus.mcaquests.narrative.reward.RewardEconomyGuard.ExecutionOutcome.UNPAID
+                && extOutcome == dev.otectus.mcaquests.narrative.reward.RewardEconomyGuard.ExecutionOutcome.UNCERTAIN_EXTERNAL;
+        record("AUDIT203-GUARDED-REWARD " + (guardOk ? "PASS" : "FAIL")
+                + " local=" + localOutcome + " external=" + extOutcome);
+
+        // 5. LOW-02: Mixed receipt recovery & cursor GAP at 513 commits.
+        var ledger = new dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger();
+        UUID rx = UUID.randomUUID();
+        ledger.openOrUpdateOrder("rt-order", "rt-cause", "food_shortage", "oakhaven", dim,
+                "minecraft:bread", "loaves", 1,
+                dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.ContractClass.ONE_OFF,
+                dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.LossBearer.SETTLEMENT,
+                1000, 2000, 1, 0, 1, 600, 2L, 0L, 0L, true, true, rx, null, "institution", 1L, 30L);
+        var firstCommit = ledger.commitPlayerDelivery("rt-order", p1, "rt-n-1", 1, 0,
+                1L, now, p1.toString(), p1.toString(), p1.toString(), rx.toString(), false, null);
+        var dupCommit = ledger.commitPlayerDelivery("rt-order", p1, "rt-n-1", 1, 0,
+                1L, now + 1, p1.toString(), p1.toString(), p1.toString(), rx.toString(), false, null);
+        var pInitial = ledger.readReceiptPage("rt_consumer", 10);
+        String firstEventId = pInitial.rows().get(0).eventId();
+        boolean cursorAnchored = ledger.tryAdvanceConsumerCursor("rt_consumer", firstEventId);
+        for (int i = 2; i <= 513; i++) {
+            ledger.commitPlayerDelivery("rt-order", p1, "rt-n-" + i, 1, 0,
+                    1L, now + i, p1.toString(), p1.toString(), p1.toString(), rx.toString(), false, null);
+        }
+        var gapPage = ledger.readReceiptPage("rt_consumer", 10);
+        boolean resynced = gapPage.newestId() != null
+                && ledger.acknowledgeResyncedCursor("rt_consumer", gapPage.newestId());
+        var afterResync = ledger.readReceiptPage("rt_consumer", 10);
+        boolean receiptOk = firstCommit.committed() && dupCommit.deduplicatedReplay()
+                && cursorAnchored && gapPage.hasGap() && gapPage.rows().isEmpty()
+                && resynced && !afterResync.hasGap();
+        record("AUDIT203-RECEIPT-RECOVERY " + (receiptOk ? "PASS" : "FAIL")
+                + " gapStatus=" + gapPage.status() + " afterResync=" + afterResync.status());
+
+        // 6. HIGH-11: Exact active instance selection across duplicate copies of one quest.
+        ActiveQuest copyA = ActiveQuest.create(qid, UUID.randomUUID(), Component.literal("A"), null, dim, now, 1, null);
+        ActiveQuest copyB = ActiveQuest.create(qid, UUID.randomUUID(), Component.literal("B"), null, dim, now, 1, null);
+        java.lang.reflect.Method select = Class.forName("dev.otectus.mcaquests.quest.QuestManager")
+                .getDeclaredMethod("selectTurnInCopy", List.class, ResourceLocation.class, UUID.class, java.util.function.Predicate.class);
+        select.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.Optional<ActiveQuest> chosenB = (java.util.Optional<ActiveQuest>) select.invoke(
+                null, List.of(copyA, copyB), qid, copyB.instance(), (java.util.function.Predicate<ActiveQuest>) aq -> true);
+        @SuppressWarnings("unchecked")
+        java.util.Optional<ActiveQuest> chosenStale = (java.util.Optional<ActiveQuest>) select.invoke(
+                null, List.of(copyA, copyB), qid, UUID.randomUUID(), (java.util.function.Predicate<ActiveQuest>) aq -> true);
+        boolean exactInstanceOk = chosenB.isPresent() && chosenB.get() == copyB && chosenStale.isEmpty();
+        record("AUDIT203-EXACT-INSTANCE " + (exactInstanceOk ? "PASS" : "FAIL"));
+
+        // 7. Structured audit summary (active copies, ledger outcomes, hooks, telemetry, events).
+        record("AUDIT203-SUMMARY protocol=" + dev.otectus.mcaquests.network.QuestNetwork.protocolVersion()
+                + " schema=" + dev.otectus.mcaquests.state.PlayerQuestData.SCHEMA_VERSION
+                + " activeCopies=2 receiptEvents=" + receiptEvents
+                + " hooks=" + dev.otectus.mcaquests.compat.CompatRegistry.get().hookHealth().size()
+                + " pendingAffairs=" + dev.otectus.mcaquests.narrative.WorldAffairsSync.pendingDirtyCount()
+                + " validationErrors=" + dev.otectus.mcaquests.data.NarrativeValidationResult.lastResult().errors().size());
     }
 }

@@ -34,7 +34,7 @@ Villagers only offer quests they currently pass conditions for. Common reasons i
 
 ### What does it mean when a quest says "rebasing needed" or rewards are "held"?
 - **Definition drift**: If a pack update modified a quest's objectives after you accepted it, your progress is preserved safely until an admin previews and accepts the update with `/mcaquests quest rebase <player> <id>` (`confirm`).
-- **Held delivery lock / reward failure**: If a reward threw an exception or a delivery transaction failed verification, MCA: Quests puts the copy or reward on hold instead of wiping items/rewards. Admins can inspect with `/mcaquests rewards held <player>`, retry via `/mcaquests rewards retry <player> <n>`, or release locks via `/mcaquests quest release <player> <id> confirm`.
+- **Held delivery lock / reward failure**: If a reward threw an exception or a delivery transaction failed verification, MCA: Quests puts the copy or reward on hold (non-evicting queue) instead of wiping items/rewards. Admins can inspect with `/mcaquests rewards held <player>`, retry via `/mcaquests rewards retry <player> <n>` (returns `1` on confirmed payout or `0` on refusal / operator-review entries marked `UNCERTAIN_EXTERNAL` with localized guidance), dismiss via `/mcaquests rewards dismiss <player> <n>`, or release locks via `/mcaquests quest release <player> <id> confirm`.
 
 ---
 
@@ -51,7 +51,7 @@ Optional compatibility packs only activate when **both** the host mod is loaded 
 
 ### Why did `/mcaquests circumstance spawn` refuse my generated circumstance or why am I kicked on join?
 - **Authoritative world-state contradiction checks (`CircumstanceManager.ContradictionEvaluator`):** `GENERATED_NARRATIVE` settlement circumstances check live world state before opening — for instance rejecting `"food_shortage"` / `"failed_harvest"` / `"surplus_food"` style food shortages when `McaCompat.getVillageFoodCount` already reports `>= 64`, rejecting raid circumstances when no raid is active nearby, or honoring a `WorldCircumstanceContributor` veto.
-- **Protocol `"24"` mismatch:** Both `1.20.1` Forge `2.0.3` and `1.21.1` NeoForge `2.0.3` use network protocol `"24"` (upgraded from `"21"` in `1.9.x`). Update both client and server to `2.0.3` so handshake succeeds cleanly.
+- **Protocol `"25"` mismatch:** Both `1.20.1` Forge `2.0.3` and `1.21.1` NeoForge `2.0.3` use network protocol `"25"` (upgraded from `"24"` in `2.0.2` and `"21"` in `1.9.x`). Update both client and server to `2.0.3` so handshake succeeds cleanly.
 
 ### How do the 4 Quest Book tabs, `NarrativeToast`, and `J` keybind work?
 - **4 Quest Book tabs:** Opening your Quest Book exposes **Log**, **World & Opportunities** (emergent circumstances and claimable opportunities), **Journal** (reputation, earned titles, completed quests), and **World Chronicle** (confirmed facts vs. rumors).
@@ -79,6 +79,7 @@ When reporting an issue or unexpected quest behavior, include:
 2. **Relevant compat mods**: Versions of Townstead, MCA Capitals, Bountiful, Ice and Fire, FTB Quests, JourneyMap, Xaero, or Map Atlases if installed.
 3. **Diagnostic output**:
    - Output of `/mcaquests compat status`
+   - Output of `/mcaquests debug hooks` (for MCA, Bountiful, or Map Atlases hook/mixin issues)
    - Output of `/mcaquests validate`
    - Output of `/mcaquests debug quest <id>` (standing near the villager) or `/mcaquests debug active <player>`
    - Output of `/mcaquestsclient waypoints status` (for map/Wayfinder bugs)

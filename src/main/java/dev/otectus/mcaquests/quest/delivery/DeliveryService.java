@@ -79,6 +79,10 @@ public final class DeliveryService {
      */
     private static boolean inFlight;
 
+    static boolean isInFlight() {
+        return inFlight;
+    }
+
     /**
      * Request ids already served, newest last.
      *

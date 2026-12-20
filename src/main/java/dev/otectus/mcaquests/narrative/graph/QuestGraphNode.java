@@ -46,7 +46,9 @@ public record QuestGraphNode(
     }
 
     public static final Codec<QuestGraphNode> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.STRING.fieldOf("id").forGetter(QuestGraphNode::nodeId),
+            dev.otectus.mcaquests.network.QuestWireLimits.boundedRequiredCodec(
+                    dev.otectus.mcaquests.network.QuestWireLimits.MAX_NODE_ID_CHARS, "node.id")
+                    .fieldOf("id").forGetter(QuestGraphNode::nodeId),
             StrictCodecs.strictOptional(Codec.STRING, "title_key", "").forGetter(QuestGraphNode::titleKey),
             StrictCodecs.strictOptional(Codec.STRING, "summary_key", "").forGetter(QuestGraphNode::summaryKey),
             StrictCodecs.strictOptional(Codec.STRING, "execution_mode", "sequential")

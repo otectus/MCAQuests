@@ -16,6 +16,8 @@ public final class McaDialogueHookProbe {
     private static final Map<String, String> OUTCOMES = new LinkedHashMap<>();
     private static volatile boolean applied;
     private static volatile boolean observed;
+    private static volatile String loadedVersion = "";
+    private static volatile String failedDescriptor = "";
 
     private McaDialogueHookProbe() {
     }
@@ -48,13 +50,40 @@ public final class McaDialogueHookProbe {
         return observed;
     }
 
+    public static void loadedVersion(String version) {
+        loadedVersion = version == null ? "" : version;
+    }
+
+    public static String loadedVersion() {
+        return loadedVersion;
+    }
+
+    public static void failedDescriptor(String descriptor) {
+        failedDescriptor = descriptor == null ? "" : descriptor;
+    }
+
+    public static String failedDescriptor() {
+        return failedDescriptor;
+    }
+
+    public static String activeFallback() {
+        return applied ? "none" : "interact_event_fallback";
+    }
+
     public static synchronized String describe() {
         if (OUTCOMES.isEmpty()) {
             return "not evaluated (MCA's interaction handler has not loaded yet)";
         }
         StringBuilder out = new StringBuilder();
+        if (!loadedVersion.isEmpty()) {
+            out.append("version=").append(loadedVersion).append("; ");
+        }
+        if (!failedDescriptor.isEmpty() && !applied) {
+            out.append("failedDescriptor=").append(failedDescriptor).append("; ");
+        }
+        out.append("fallback=").append(activeFallback()).append("; ");
         OUTCOMES.forEach((target, outcome) -> {
-            if (out.length() > 0) {
+            if (out.length() > 0 && out.charAt(out.length() - 1) != ' ') {
                 out.append("; ");
             }
             out.append(target).append(' ').append(outcome);
@@ -66,6 +95,8 @@ public final class McaDialogueHookProbe {
         OUTCOMES.clear();
         applied = false;
         observed = false;
+        loadedVersion = "";
+        failedDescriptor = "";
     }
 
     /** The package root, which is what tells the four variants apart. */

@@ -71,8 +71,10 @@ public final class VillageEconomy {
             if (!people.isEmpty()) {
                 var first = dev.otectus.mcaquests.compat.McaVillagerRef.of(people.get(0));
                 var deputy = people.size() > 1 ? dev.otectus.mcaquests.compat.McaVillagerRef.of(people.get(1)) : null;
-                order.setReceivers(first.uuid(), deputy == null ? null : deputy.uuid());
-                order.setReceiverNames(first.displayName().getString(), deputy == null ? "" : deputy.displayName().getString());
+                order.setReceiversWithNames(
+                        first.uuid(), first.displayName().getString(),
+                        deputy == null ? null : deputy.uuid(),
+                        deputy == null ? "" : deputy.displayName().getString());
                 ledger.setDirty();
             }
         }

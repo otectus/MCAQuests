@@ -66,16 +66,22 @@ public final class BountifulMixinPlugin implements IMixinConfigPlugin {
             BountifulHookProbe.skipped("Bountiful is not installed");
             return false;
         }
+        String ver = bountifulVersion();
+        if (!ver.isEmpty()) {
+            BountifulHookProbe.loadedVersion(ver);
+        }
         ClassNode target;
         try {
             target = classNodeOf(targetClassName);
         } catch (Throwable t) {
             // Could not read the class at all: not "the method is absent" but "we do not know", which
             // is the one outcome worth surfacing as a failure.
+            BountifulHookProbe.failedDescriptor(CASH_IN_METHOD + CASH_IN_DESCRIPTOR);
             BountifulHookProbe.fail("could not read " + targetClassName + ": " + t);
             return false;
         }
         if (target == null || findCashIn(target) == null) {
+            BountifulHookProbe.failedDescriptor(CASH_IN_METHOD + CASH_IN_DESCRIPTOR);
             BountifulHookProbe.skipped(CASH_IN_METHOD + " is absent or has a different signature");
             return false;
         }
@@ -192,6 +198,21 @@ public final class BountifulMixinPlugin implements IMixinConfigPlugin {
             return LoadingModList.get().getModFileById(BountifulBridge.MOD_ID) != null;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    private static String bountifulVersion() {
+        try {
+            var file = LoadingModList.get().getModFileById(BountifulBridge.MOD_ID);
+            if (file == null) {
+                return "";
+            }
+            return file.getMods().stream()
+                    .filter(m -> BountifulBridge.MOD_ID.equals(m.getModId()))
+                    .map(m -> m.getVersion().toString())
+                    .findFirst().orElse("");
+        } catch (Throwable t) {
+            return "";
         }
     }
 

@@ -7,6 +7,7 @@ import dev.otectus.mcaquests.api.integration.NpcAutonomyDelegate;
 import dev.otectus.mcaquests.narrative.circumstance.Circumstance;
 import dev.otectus.mcaquests.narrative.circumstance.CircumstanceManager;
 import dev.otectus.mcaquests.narrative.circumstance.CircumstanceSavedData;
+import dev.otectus.mcaquests.narrative.director.DirectorBudget;
 import dev.otectus.mcaquests.narrative.director.NarrativeDirector;
 import dev.otectus.mcaquests.narrative.director.StoryArchetypeDefinition;
 import dev.otectus.mcaquests.narrative.director.StoryArchetypeRegistry;
@@ -18,19 +19,46 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 /**
  * Bounded NPC autonomy coordinator. Prefers {@link NpcAutonomyDelegate} physical execution when a
  * companion mod supports it; otherwise runs deterministic, lightweight abstract off-screen endeavors
- * without ever force-loading chunks or fabricating physical item/death state.
+ * without ever force-loading chunks or fabricating physical item/death state (MED-13, MED-14).
  */
 public final class NpcAutonomyEngine implements NarrativeDirector.CycleDelegate {
 
+    public enum OffscreenTimeMode {
+        PAUSE_UNLOADED("pause_unloaded"),
+        ELAPSED_CAPPED("elapsed_capped"),
+        FULL_REALTIME("full_realtime");
+
+        private final String serializedName;
+
+        OffscreenTimeMode(String serializedName) {
+            this.serializedName = serializedName;
+        }
+
+        public String serializedName() {
+            return serializedName;
+        }
+    }
+
+    public enum ConclusionDisposition {
+        FAILED,
+        PARTIAL_PROGRESS,
+        RESOLVED
+    }
+
     public static final NpcAutonomyEngine INSTANCE = new NpcAutonomyEngine();
+    private static final Set<String> WARNED_BAD_MODES = ConcurrentHashMap.newKeySet();
     private static boolean bootstrapped;
 
     private NpcAutonomyEngine() {
@@ -44,6 +72,30 @@ public final class NpcAutonomyEngine implements NarrativeDirector.CycleDelegate 
         NarrativeDirector.registerDelegate(INSTANCE);
     }
 
+    /**
+     * Validates {@code offscreenTimeMode} against the three lowercase modes, warning once per bad
+     * value and falling back to {@link OffscreenTimeMode#ELAPSED_CAPPED} (MED-13).
+     */
+    public static OffscreenTimeMode parseOffscreenTimeMode(@Nullable String raw) {
+        if (raw != null) {
+            for (OffscreenTimeMode mode : OffscreenTimeMode.values()) {
+                if (mode.serializedName().equals(raw)) {
+                    return mode;
+                }
+            }
+        }
+        String key = raw == null ? "<null>" : raw;
+        if (WARNED_BAD_MODES.add(key)) {
+            McaQuests.LOGGER.warn("[MCA: Quests] Invalid narrative.offscreenTimeMode '{}'; expected "
+                    + "'pause_unloaded', 'elapsed_capped', or 'full_realtime'. Using 'elapsed_capped'.", key);
+        }
+        return OffscreenTimeMode.ELAPSED_CAPPED;
+    }
+
+    public static void clearWarningsForTest() {
+        WARNED_BAD_MODES.clear();
+    }
+
     @Override
     public int onAutonomyCycle(MinecraftServer server, long now, int budget) {
         if (!McaQuestsConfig.COMMON.enableNpcAutonomy.get() || budget <= 0) {
@@ -52,8 +104,11 @@ public final class NpcAutonomyEngine implements NarrativeDirector.CycleDelegate 
         int actions = 0;
         NpcAutonomySavedData autonomyData = NpcAutonomySavedData.get(server);
         CircumstanceSavedData circData = CircumstanceSavedData.get(server);
+        boolean offscreenEnabled = McaQuestsConfig.COMMON.enableOffscreenSimulation.get();
+        OffscreenTimeMode timeMode = parseOffscreenTimeMode(McaQuestsConfig.COMMON.offscreenTimeMode.get());
+        long autonomyInterval = Math.max(20L, DirectorBudget.autonomyIntervalTicks());
 
-        // 1. Advance existing due endeavors within tick budget.
+        // 1. Advance existing endeavors within tick budget.
         for (NpcEndeavor endeavor : autonomyData.active()) {
             if (actions >= budget) {
                 break;
@@ -65,11 +120,15 @@ public final class NpcAutonomyEngine implements NarrativeDirector.CycleDelegate 
                 actions++;
                 continue;
             }
-            if (!shouldProgressOffscreen(server, endeavor.simulationMode(), circOpt.get())) {
-                continue;
+            Circumstance circ = circOpt.get();
+            boolean anchorLoaded = isAnchorLoadedWithoutLoading(server, circ);
+            if (endeavor.advanceSample(now, anchorLoaded, timeMode, offscreenEnabled, autonomyInterval)) {
+                autonomyData.markDirty();
             }
-            if (endeavor.isDueAt(now)) {
-                concludeEndeavor(server, autonomyData, circData, circOpt.get(), endeavor, now);
+            boolean canConclude = endeavor.simulationMode() == SimulationMode.PHYSICAL_DELEGATED
+                    || (offscreenEnabled && (timeMode != OffscreenTimeMode.PAUSE_UNLOADED || anchorLoaded));
+            if (canConclude && endeavor.isDueAt(now)) {
+                concludeEndeavor(server, autonomyData, circData, circ, endeavor, now);
                 actions++;
             }
         }
@@ -84,7 +143,8 @@ public final class NpcAutonomyEngine implements NarrativeDirector.CycleDelegate 
                 if (!c.isLive() || autonomyData.hasActiveForCircumstance(c.id())) {
                     continue;
                 }
-                if (!shouldProgressOffscreen(server, SimulationMode.ABSTRACT_OFFSCREEN, c)) {
+                boolean anchorLoaded = isAnchorLoadedWithoutLoading(server, c);
+                if (!canStartAbstractOrPhysical(offscreenEnabled, timeMode, anchorLoaded)) {
                     continue;
                 }
                 StoryArchetypeDefinition match = findAutonomousArchetype(c, now);
@@ -122,6 +182,7 @@ public final class NpcAutonomyEngine implements NarrativeDirector.CycleDelegate 
                         rule.successChance(),
                         rule.outcomeTag(),
                         rule.severityDelta());
+                endeavor.initializeSampling(now, anchorLoaded);
                 autonomyData.put(endeavor);
                 actions++;
             }
@@ -130,22 +191,31 @@ public final class NpcAutonomyEngine implements NarrativeDirector.CycleDelegate 
         return actions;
     }
 
+    private static boolean canStartAbstractOrPhysical(boolean offscreenEnabled,
+                                                      OffscreenTimeMode timeMode,
+                                                      boolean anchorLoaded) {
+        if (!offscreenEnabled) {
+            return !IntegrationContracts.autonomyDelegates().isEmpty();
+        }
+        if (timeMode == OffscreenTimeMode.PAUSE_UNLOADED && !anchorLoaded) {
+            return !IntegrationContracts.autonomyDelegates().isEmpty();
+        }
+        return true;
+    }
+
     private static void concludeEndeavor(MinecraftServer server, NpcAutonomySavedData autonomyData,
                                          CircumstanceSavedData circData, Circumstance c,
                                          NpcEndeavor endeavor, long now) {
         long seed = server.overworld().getSeed() ^ endeavor.endeavorId().getMostSignificantBits() ^ now;
         boolean succeeded = new Random(seed).nextDouble() <= endeavor.successChance();
-        endeavor.markCompleted(succeeded, now);
+        ConclusionDisposition disposition = applyEndeavorConclusion(
+                c, endeavor, succeeded, now,
+                () -> CircumstanceManager.resolve(server, c.id(), endeavor.outcomeTag(), endeavor.npcUuid()),
+                () -> circData.markUpdated(c));
         autonomyData.markDirty();
 
-        if (succeeded) {
-            int sevDelta = -Math.max(15, Math.abs(endeavor.severityDelta()));
-            c.applyDelta(50, sevDelta, -10, now);
-            if (c.progress() >= 100 || c.severity() <= 15) {
-                CircumstanceManager.resolve(server, c.id(), endeavor.outcomeTag(), endeavor.npcUuid());
-            } else {
-                circData.markUpdated(c);
-            }
+        // MED-14: Publish CIRCUMSTANCE_RESOLVED strictly and ONLY if authoritative resolve succeeded!
+        if (disposition == ConclusionDisposition.RESOLVED) {
             NarrativeEventBus.publish(server, NarrativeEvent.builder(NarrativeEventTypes.CIRCUMSTANCE_RESOLVED.id())
                     .sourceModId(McaQuests.MOD_ID)
                     .authoritative(true)
@@ -157,25 +227,52 @@ public final class NpcAutonomyEngine implements NarrativeDirector.CycleDelegate 
                     .put("resolved_by", "npc_autonomy:" + endeavor.simulationMode().serializedName())
                     .dedupeKey("npc_autonomy:" + endeavor.endeavorId())
                     .build());
+        } else if (disposition == ConclusionDisposition.PARTIAL_PROGRESS) {
+            NarrativeEventBus.publish(server, NarrativeEvent.builder(NarrativeEventTypes.CIRCUMSTANCE_PROGRESSED.id())
+                    .sourceModId(McaQuests.MOD_ID)
+                    .authoritative(true)
+                    .gameTime(now)
+                    .dimension(c.dimension())
+                    .settlementId(c.settlementId())
+                    .addNpc(endeavor.npcUuid())
+                    .put("circumstance_id", c.id().toString())
+                    .put("progress", String.valueOf(c.progress()))
+                    .put("severity", String.valueOf(c.severity()))
+                    .dedupeKey("npc_autonomy_progress:" + endeavor.endeavorId())
+                    .build());
         }
     }
 
-    private static boolean shouldProgressOffscreen(MinecraftServer server, SimulationMode mode, Circumstance c) {
-        if (mode == SimulationMode.PHYSICAL_DELEGATED) {
-            return true;
+    /**
+     * Pure outcome decision separating failure, partial progress, and authoritative terminal
+     * resolution so {@code CIRCUMSTANCE_RESOLVED} is never published for a still-live circumstance (MED-14).
+     */
+    public static ConclusionDisposition applyEndeavorConclusion(
+            Circumstance c, NpcEndeavor endeavor, boolean succeeded, long now,
+            BooleanSupplier authoritativeResolve, Runnable onPartialUpdate) {
+        endeavor.markCompleted(succeeded, now);
+        if (!succeeded) {
+            return ConclusionDisposition.FAILED;
         }
-        if (!McaQuestsConfig.COMMON.enableOffscreenSimulation.get()) {
+        int sevDelta = -Math.max(15, Math.abs(endeavor.severityDelta()));
+        c.applyDelta(50, sevDelta, -10, now);
+        if (c.progress() >= 100 || c.severity() <= 15) {
+            if (authoritativeResolve.getAsBoolean()) {
+                return ConclusionDisposition.RESOLVED;
+            }
+            return ConclusionDisposition.PARTIAL_PROGRESS;
+        }
+        onPartialUpdate.run();
+        return ConclusionDisposition.PARTIAL_PROGRESS;
+    }
+
+    /** Samples loaded state strictly via {@link ServerLevel#isLoaded} without ever loading a chunk. */
+    private static boolean isAnchorLoadedWithoutLoading(MinecraftServer server, Circumstance c) {
+        if (c.anchorPos() == null) {
             return false;
         }
-        String timeMode = McaQuestsConfig.COMMON.offscreenTimeMode.get();
-        if ("pause_unloaded".equalsIgnoreCase(timeMode)) {
-            if (c.anchorPos() == null) {
-                return false;
-            }
-            ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, c.dimension()));
-            return level != null && level.isLoaded(c.anchorPos());
-        }
-        return true;
+        ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, c.dimension()));
+        return level != null && level.isLoaded(c.anchorPos());
     }
 
     private static StoryArchetypeDefinition findAutonomousArchetype(Circumstance c, long now) {

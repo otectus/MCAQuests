@@ -2,19 +2,27 @@ package dev.otectus.mcaquests.compat;
 
 import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.compat.bountiful.BountifulCompat;
+import dev.otectus.mcaquests.compat.bountiful.BountifulHookProbe;
 import dev.otectus.mcaquests.compat.capitals.CapitalsCompat;
 import dev.otectus.mcaquests.compat.iceandfire.IceAndFireCompat;
+import dev.otectus.mcaquests.compat.mca.McaBinding;
+import dev.otectus.mcaquests.compat.mca.McaDialogueHookProbe;
+import dev.otectus.mcaquests.compat.mca.McaGiftHookProbe;
+import dev.otectus.mcaquests.compat.mca.McaHandles;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The one place that knows which optional mods are installed and what they give us.
@@ -36,8 +44,35 @@ public final class CompatRegistry {
 
     private static final CompatRegistry INSTANCE = new CompatRegistry();
 
+    /**
+     * Operator-facing health summary for an optional mixin or integration hook (HV-01).
+     */
+    public record HookHealth(
+            String providerId,
+            String hookId,
+            String status,
+            String detectedRoot,
+            String loadedVersion,
+            String failedDescriptor,
+            String activeFallback) {
+
+        public String formatLine() {
+            StringBuilder sb = new StringBuilder()
+                    .append(providerId).append('/').append(hookId)
+                    .append(" status=").append(status)
+                    .append(" root=").append(detectedRoot.isEmpty() ? "-" : detectedRoot)
+                    .append(" version=").append(loadedVersion.isEmpty() ? "-" : loadedVersion)
+                    .append(" fallback=").append(activeFallback.isEmpty() ? "none" : activeFallback);
+            if (!failedDescriptor.isEmpty()) {
+                sb.append(" failed=").append(failedDescriptor);
+            }
+            return sb.toString();
+        }
+    }
+
     private volatile Map<String, CompatProvider> providers = Map.of();
     private volatile int reprobeCount;
+    private final Map<String, String> reportedFailures = new ConcurrentHashMap<>();
 
     private CompatRegistry() {
     }
@@ -134,13 +169,144 @@ public final class CompatRegistry {
             try {
                 provider.reprobe(access);
             } catch (Throwable t) {
-                McaQuests.LOGGER.warn("[MCA: Quests] Compat provider '{}' failed to re-probe ({}); its "
-                        + "previous answers are kept.", provider.id(), cause, t);
+                reportFailureOnce(provider.id(), loadedModVersion(provider.id()),
+                        "reprobe failed (" + cause + "): " + t.getClass().getSimpleName(), t);
             }
         }
         reprobeCount++;
         McaQuests.LOGGER.debug("[MCA: Quests] Re-probed {} compat provider(s) after {}.",
                 providers.size(), cause);
+    }
+
+    /**
+     * Records and logs a failure at most once per {@code (providerId, version)} pair so repeated
+     * reloads or frames cannot spam the server log (HV-01). Returns {@code true} only on the first
+     * report for that key.
+     */
+    public boolean reportFailureOnce(String providerId, @Nullable String version,
+                                     String reason, @Nullable Throwable cause) {
+        String normProvider = providerId == null ? "unknown" : providerId;
+        String normVersion = (version == null || version.isBlank()) ? "unknown" : version;
+        String key = normProvider + "@" + normVersion;
+        String safeReason = reason == null ? "unknown failure" : reason;
+        if (reportedFailures.putIfAbsent(key, safeReason) != null) {
+            return false;
+        }
+        if (cause != null) {
+            McaQuests.LOGGER.warn("[MCA: Quests] Compat '{}' (version {}): {}",
+                    normProvider, normVersion, safeReason, cause);
+        } else {
+            McaQuests.LOGGER.warn("[MCA: Quests] Compat '{}' (version {}): {}",
+                    normProvider, normVersion, safeReason);
+        }
+        return true;
+    }
+
+    public Optional<String> cachedFailure(String providerId, @Nullable String version) {
+        String normProvider = providerId == null ? "unknown" : providerId;
+        String normVersion = (version == null || version.isBlank()) ? "unknown" : version;
+        return Optional.ofNullable(reportedFailures.get(normProvider + "@" + normVersion));
+    }
+
+    public void clearFailureCacheForTest() {
+        reportedFailures.clear();
+    }
+
+    /** Returns the installed mod version string for {@code modId}, or {@code "-"} when unavailable. */
+    public static String loadedModVersion(String modId) {
+        if (modId == null || modId.isBlank()) {
+            return "-";
+        }
+        try {
+            ModList list = ModList.get();
+            if (list == null) {
+                return "-";
+            }
+            return list.getModContainerById(modId)
+                    .map(c -> c.getModInfo().getVersion().toString())
+                    .orElse("-");
+        } catch (Throwable t) {
+            return "-";
+        }
+    }
+
+    /** Collects the unified optional-hook health table from preflight/post-apply probes (HV-01). */
+    public List<HookHealth> hookHealth() {
+        List<HookHealth> out = new ArrayList<>(5);
+        McaBinding.Resolution mcaRes = McaHandles.resolution();
+        String mcaRoot = mcaRes.root() == null ? "-" : mcaRes.root();
+        String mcaVer = !McaGiftHookProbe.loadedVersion().isEmpty()
+                ? McaGiftHookProbe.loadedVersion()
+                : (!McaDialogueHookProbe.loadedVersion().isEmpty()
+                        ? McaDialogueHookProbe.loadedVersion()
+                        : loadedModVersion("mca"));
+        String giftStatus = McaGiftHookProbe.applied() ? "APPLIED"
+                : (!McaGiftHookProbe.failedDescriptor().isEmpty() ? "FAILED"
+                        : (McaGiftHookProbe.mcaPresent() || mcaRes.status() != McaBinding.Status.ABSENT
+                                ? "NOT_APPLIED" : "ABSENT"));
+        out.add(new HookHealth("mca", "gift_delivery", giftStatus, mcaRoot, mcaVer,
+                McaGiftHookProbe.applied() ? "" : McaGiftHookProbe.failedDescriptor(),
+                McaGiftHookProbe.activeFallback()));
+
+        String dialogueStatus = McaDialogueHookProbe.wasObserved() ? "OBSERVED"
+                : (McaDialogueHookProbe.applied() ? "APPLIED"
+                        : (!McaDialogueHookProbe.failedDescriptor().isEmpty() ? "FAILED"
+                                : (mcaRes.status() != McaBinding.Status.ABSENT ? "NOT_APPLIED" : "ABSENT")));
+        out.add(new HookHealth("mca", "dialogue_signal", dialogueStatus, mcaRoot, mcaVer,
+                McaDialogueHookProbe.applied() ? "" : McaDialogueHookProbe.failedDescriptor(),
+                McaDialogueHookProbe.activeFallback()));
+
+        BountifulHookProbe.State bState = BountifulHookProbe.state();
+        String bVer = !BountifulHookProbe.loadedVersion().isEmpty()
+                ? BountifulHookProbe.loadedVersion() : loadedModVersion("bountiful");
+        String bFailed = bState == BountifulHookProbe.State.APPLIED ? ""
+                : (!BountifulHookProbe.failedDescriptor().isEmpty()
+                        ? BountifulHookProbe.failedDescriptor() : BountifulHookProbe.reason());
+        out.add(new HookHealth("bountiful", "cash_in", bState.name(), "-", bVer, bFailed,
+                bState == BountifulHookProbe.State.APPLIED ? "none" : "data_only"));
+
+        appendMapAtlasesHookHealth(out);
+        return List.copyOf(out);
+    }
+
+    /**
+     * Reads Map Atlases hook state reflectively so {@code CompatRegistry} never statically links
+     * {@code compat/mapatlases/} (NoMapAtlasesStaticLinkTest / HV-01).
+     */
+    private void appendMapAtlasesHookHealth(List<HookHealth> out) {
+        String loadedVer = loadedModVersion("map_atlases");
+        String atlasBranch = "-";
+        boolean screenApplied = false;
+        boolean handApplied = false;
+        String screenFailed = "";
+        String handFailed = "";
+        try {
+            Class<?> cls = Class.forName("dev.otectus.mcaquests.compat." + "mapatlases" + ".AtlasHookState");
+            String probeVer = String.valueOf(cls.getMethod("loadedVersion").invoke(null));
+            if (!probeVer.isEmpty()) {
+                loadedVer = probeVer;
+            }
+            String branch = String.valueOf(cls.getMethod("detectedBranch").invoke(null));
+            if (!branch.isEmpty()) {
+                atlasBranch = branch;
+            }
+            screenApplied = Boolean.TRUE.equals(cls.getMethod("applied").invoke(null));
+            handApplied = Boolean.TRUE.equals(cls.getMethod("handApplied").invoke(null));
+            String fd = String.valueOf(cls.getMethod("failedDescriptor").invoke(null));
+            String sf = String.valueOf(cls.getMethod("failure").invoke(null));
+            screenFailed = !fd.isEmpty() ? fd : sf;
+            handFailed = String.valueOf(cls.getMethod("handFailure").invoke(null));
+        } catch (Throwable ignored) {
+            // Leave defaults when the optional class cannot be queried.
+        }
+        String screenStatus = screenApplied ? "APPLIED" : ("-".equals(loadedVer) ? "ABSENT" : "DISABLED");
+        out.add(new HookHealth("map_atlases", "screen_overlay", screenStatus, atlasBranch, loadedVer,
+                screenApplied || "-".equals(loadedVer) ? "" : screenFailed,
+                screenApplied ? "none" : "vanilla_waypoint_fallback"));
+        String handStatus = handApplied ? "APPLIED" : ("-".equals(loadedVer) ? "ABSENT" : "DISABLED");
+        out.add(new HookHealth("map_atlases", "hand_overlay", handStatus, atlasBranch, loadedVer,
+                handApplied || "-".equals(loadedVer) ? "" : handFailed,
+                handApplied ? "none" : "screen_only"));
     }
 
     /** How many times {@link #reprobeAll} has run. Diagnostics and tests only. */
@@ -152,6 +318,7 @@ public final class CompatRegistry {
     public synchronized void clearForTest() {
         providers = Map.of();
         reprobeCount = 0;
+        reportedFailures.clear();
     }
 
     /** Every provider whose status is worth mentioning, for a one-line startup summary. */

@@ -39,9 +39,15 @@ class WorldAffairsPacketsTest {
         var opp = new S2CSyncWorldAffairsPacket.OpportunitySummary(
                 oid, cid, ResourceLocation.fromNamespaceAndPath("mcaquests", "farmer/wheat_request"),
                 Component.literal("Wheat Request"), Component.literal("Driven by: Food Shortage"),
-                "shared_cooperative", "noticeboard", false, "available",
+                "shared_cooperative", "noticeboard", false, "in_progress",
                 ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"), 7, Component.literal("Oakvale"),
-                70, 96000L, true, 1, 4);
+                70, 96000L, false, 1, 4, 3, true, "");
+        var deniedOpp = new S2CSyncWorldAffairsPacket.OpportunitySummary(
+                UUID.randomUUID(), cid, ResourceLocation.fromNamespaceAndPath("mcaquests", "farmer/wheat_request"),
+                Component.literal("Closed Request"), Component.literal("Driven by: Food Shortage"),
+                "personal", "noticeboard", false, "claimed",
+                ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"), 7, Component.literal("Oakvale"),
+                50, 96000L, false, 1, 1, 4, false, "mcaquests.ui.recovery.intake_closed");
         var choices = new S2CSyncWorldAffairsPacket.PendingQuestChoices(
                 "inst-1", ResourceLocation.fromNamespaceAndPath("shortage_arc", "emergency_grain_shipment"), "assess_blight",
                 List.of(
@@ -54,7 +60,7 @@ class WorldAffairsPacketsTest {
                 "notable", "confirmed_fact", "agriculture", Component.literal("Saved the harvest"), "mcaquests");
 
         S2CSyncWorldAffairsPacket msg = new S2CSyncWorldAffairsPacket(
-                List.of(circ), List.of(opp), List.of(choices), List.of(record));
+                List.of(circ), List.of(opp, deniedOpp), List.of(choices), List.of(record));
 
         RegistryFriendlyByteBuf b = buf();
         S2CSyncWorldAffairsPacket.STREAM_CODEC.encode(b, msg);
@@ -63,9 +69,13 @@ class WorldAffairsPacketsTest {
 
         assertEquals(1, decoded.circumstances().size());
         assertEquals(cid, decoded.circumstances().get(0).id());
-        assertEquals(1, decoded.opportunities().size());
+        assertEquals(2, decoded.opportunities().size());
         assertEquals(oid, decoded.opportunities().get(0).opportunityId());
-        assertTrue(decoded.opportunities().get(0).claimedByMe());
+        assertEquals(3, decoded.opportunities().get(0).revision());
+        assertTrue(decoded.opportunities().get(0).canClaim());
+        assertEquals("", decoded.opportunities().get(0).reasonKey());
+        assertFalse(decoded.opportunities().get(1).canClaim());
+        assertEquals("mcaquests.ui.recovery.intake_closed", decoded.opportunities().get(1).reasonKey());
         assertEquals(1, decoded.pendingChoices().size());
         assertEquals(2, decoded.pendingChoices().get(0).choices().size());
         assertFalse(decoded.pendingChoices().get(0).choices().get(1).available());
@@ -83,15 +93,19 @@ class WorldAffairsPacketsTest {
 
         UUID oppId = UUID.randomUUID();
         RegistryFriendlyByteBuf b2 = buf();
-        C2SAcceptOpportunityPacket.STREAM_CODEC.encode(b2, new C2SAcceptOpportunityPacket(oppId));
-        assertEquals(oppId, C2SAcceptOpportunityPacket.STREAM_CODEC.decode(b2).opportunityId());
+        C2SAcceptOpportunityPacket.STREAM_CODEC.encode(b2, new C2SAcceptOpportunityPacket(oppId, 7));
+        var c2 = C2SAcceptOpportunityPacket.STREAM_CODEC.decode(b2);
         assertEquals(0, b2.readableBytes());
+        assertEquals(oppId, c2.opportunityId());
+        assertEquals(7, c2.expectedRevision());
 
         RegistryFriendlyByteBuf b3 = buf();
-        C2SSelectQuestChoicePacket.STREAM_CODEC.encode(b3, new C2SSelectQuestChoicePacket("inst-9", "negotiate_ration"));
+        C2SSelectQuestChoicePacket.STREAM_CODEC.encode(b3,
+                new C2SSelectQuestChoicePacket("inst-9", "assess_blight", "negotiate_ration"));
         var c3 = C2SSelectQuestChoicePacket.STREAM_CODEC.decode(b3);
         assertEquals(0, b3.readableBytes());
         assertEquals("inst-9", c3.instanceKey());
+        assertEquals("assess_blight", c3.expectedNodeId());
         assertEquals("negotiate_ration", c3.choiceId());
 
         RegistryFriendlyByteBuf b4 = buf();

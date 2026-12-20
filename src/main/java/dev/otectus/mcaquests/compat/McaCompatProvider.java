@@ -67,10 +67,11 @@ public final class McaCompatProvider implements CompatProvider {
     @Override
     public List<Component> diagnostics() {
         McaBinding.Resolution resolution = McaHandles.resolution();
-        List<Component> lines = new ArrayList<>(2);
+        List<Component> lines = new ArrayList<>(3);
         String root = resolution.root();
+        String version = CompatRegistry.loadedModVersion("mca");
         lines.add(Component.translatable("mcaquests.command.compat.status.version",
-                "-", root == null ? "?" : root));
+                version, root == null ? "?" : root));
         List<String> unresolved = resolution.unresolvedRequired();
         if (!unresolved.isEmpty()) {
             lines.add(Component.translatable("mcaquests.command.compat.status.unresolved",

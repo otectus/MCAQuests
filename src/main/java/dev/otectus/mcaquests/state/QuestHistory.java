@@ -34,6 +34,9 @@ public final class QuestHistory {
         COMPLETED, FAILED, ABANDONED, DECLINED
     }
 
+    /** Soft limit above which oversized histories schedule amortized expiry scans and expose diagnostics. */
+    public static final int SOFT_COOLDOWN_CAP = 1024;
+
     private final Map<String, Long> cooldownUntil = new HashMap<>();
     private final Map<String, Integer> completions = new HashMap<>();
     // Per-quest counts for non-completion outcomes (FAILED / ABANDONED), keyed "<quest>|<OUTCOME>".
@@ -42,6 +45,8 @@ public final class QuestHistory {
     private final Map<String, Integer> completionsByGiver = new HashMap<>();
     // Per-giver non-completion outcomes, keyed "<quest>|<villager>|<OUTCOME>".
     private final Map<String, Integer> outcomesByGiver = new HashMap<>();
+    /** Transient clock for amortized expiry scans of oversized live cooldown tables. */
+    private long lastExpiryScanTick = Long.MIN_VALUE;
     /**
      * The Townstead calendar period each {@code repeat: period} quest was last completed in, keyed
      * "<quest>" for global scope and "<quest>|<villager>" for giver scope (spec §5.6).
@@ -111,18 +116,24 @@ public final class QuestHistory {
         return until == null || now >= until ? Optional.empty() : Optional.of(until - now);
     }
 
+    /** Pure setter: stores {@code gameTime} as the cooldown deadline without treating it as the current clock. */
     public void setCooldownUntil(ResourceLocation quest, UUID villager, long gameTime) {
         cooldownUntil.put(key(quest, villager), gameTime);
-        if (cooldownUntil.size() > 1024) {
-            prune(gameTime, 1024, 2048);
-        }
     }
 
     /**
-     * Bounds historical cooldown and per-giver outcome maps without touching global {@link #completions}
-     * counts or permanent {@code ONCE} completion locks ({@code Long.MAX_VALUE}). Returns count removed.
+     * Stores {@code untilGameTime} as the cooldown deadline and, when the table exceeds the soft cap,
+     * removes only finite deadlines that have already expired at the real current clock {@code now}.
      */
-    public int prune(long now, int maxCooldownEntries, int maxGiverOutcomeEntries) {
+    public void setCooldownUntil(ResourceLocation quest, UUID villager, long untilGameTime, long now) {
+        cooldownUntil.put(key(quest, villager), untilGameTime);
+        if (cooldownUntil.size() > SOFT_COOLDOWN_CAP) {
+            expireAt(now);
+        }
+    }
+
+    /** Removes only finite cooldown deadlines at or before {@code now}; never drops live or permanent locks. */
+    public int expireAt(long now) {
         int removed = 0;
         var cdIt = cooldownUntil.entrySet().iterator();
         while (cdIt.hasNext()) {
@@ -132,41 +143,39 @@ public final class QuestHistory {
                 removed++;
             }
         }
-        if (maxCooldownEntries > 0 && cooldownUntil.size() > maxCooldownEntries) {
-            List<Map.Entry<String, Long>> finite = new java.util.ArrayList<>();
-            for (Map.Entry<String, Long> e : cooldownUntil.entrySet()) {
-                if (e.getValue() != Long.MAX_VALUE) {
-                    finite.add(e);
-                }
-            }
-            finite.sort(Map.Entry.comparingByValue());
-            int toDrop = Math.min(finite.size(), cooldownUntil.size() - maxCooldownEntries);
-            for (int i = 0; i < toDrop; i++) {
-                if (cooldownUntil.remove(finite.get(i).getKey()) != null) {
-                    removed++;
-                }
-            }
-        }
-        if (maxGiverOutcomeEntries > 0) {
-            removed += trimMap(completionsByGiver, maxGiverOutcomeEntries);
-            removed += trimMap(outcomesByGiver, maxGiverOutcomeEntries);
-        }
+        lastExpiryScanTick = now;
         return removed;
     }
 
-    private static int trimMap(Map<String, Integer> map, int maxEntries) {
-        if (map.size() <= maxEntries) {
+    /** Runs an amortized expiry scan at most once per {@code intervalTicks} when this history is oversized. */
+    public int maybeExpireAt(long now, long intervalTicks) {
+        if (!isOversized()) {
             return 0;
         }
-        int excess = map.size() - maxEntries;
-        int removed = 0;
-        var it = map.entrySet().iterator();
-        while (it.hasNext() && removed < excess) {
-            it.next();
-            it.remove();
-            removed++;
+        long safeInterval = Math.max(1L, intervalTicks);
+        if (lastExpiryScanTick != Long.MIN_VALUE && now >= lastExpiryScanTick
+                && now - lastExpiryScanTick < safeInterval) {
+            return 0;
         }
-        return removed;
+        return expireAt(now);
+    }
+
+    /** True when live/permanent cooldown entries currently exceed the soft cap (diagnostic indicator). */
+    public boolean isOversized() {
+        return cooldownUntil.size() > SOFT_COOLDOWN_CAP;
+    }
+
+    public int cooldownEntryCount() {
+        return cooldownUntil.size();
+    }
+
+    /**
+     * Removes only finite expired cooldowns at or before {@code now}. Preserves all unexpired finite
+     * cooldowns, permanent {@code ONCE} locks ({@code Long.MAX_VALUE}), global completions, and
+     * per-giver eligibility counters even above soft limits.
+     */
+    public int prune(long now, int maxCooldownEntries, int maxGiverOutcomeEntries) {
+        return expireAt(now);
     }
 
     /** Records a completion globally only. Prefer {@link #recordCompletion(ResourceLocation, UUID)}. */

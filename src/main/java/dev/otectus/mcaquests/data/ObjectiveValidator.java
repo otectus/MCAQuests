@@ -250,6 +250,12 @@ public final class ObjectiveValidator {
             warnEmptyTag(where, RegistryKind.ITEM, cure.cureItem().tag().map(TagKey::location), warnings);
         } else if (objective instanceof DeliverToVillagerObjective deliver) {
             warnEmptyTag(where, RegistryKind.ITEM, deliver.item().tag().map(TagKey::location), warnings);
+        } else if (objective instanceof dev.otectus.mcaquests.quest.objective.CraftCommissionObjective craft) {
+            warnEmptyTag(where, RegistryKind.ITEM, craft.target().tag().map(TagKey::location), warnings);
+        } else if (objective instanceof dev.otectus.mcaquests.quest.objective.ProfessionCommissionObjective prof) {
+            warnEmptyTag(where, RegistryKind.ITEM, prof.target().tag().map(TagKey::location), warnings);
+        } else if (objective instanceof dev.otectus.mcaquests.quest.objective.InstallAtSiteObjective install) {
+            warnEmptyTag(where, RegistryKind.BLOCK, install.block().tag().map(TagKey::location), warnings);
         } else if (objective instanceof BreakBlockObjective breakBlock) {
             warnEmptyTag(where, RegistryKind.BLOCK, breakBlock.target().tag().map(TagKey::location), warnings);
         } else if (objective instanceof PlaceBlockObjective place) {
@@ -294,6 +300,16 @@ public final class ObjectiveValidator {
         }
         if (objective instanceof ItemDeliveryObjective delivery) {
             return Optional.of("item " + BuiltInRegistries.ITEM.getKey(delivery.item()));
+        }
+        if (objective instanceof dev.otectus.mcaquests.quest.objective.CraftCommissionObjective craft
+                && !craft.consume()) {
+            return craft.target().item().map(item -> "item " + BuiltInRegistries.ITEM.getKey(item))
+                    .or(() -> craft.target().tag().map(tag -> "tag " + tag.location()));
+        }
+        if (objective instanceof dev.otectus.mcaquests.quest.objective.ProfessionCommissionObjective prof
+                && !prof.consume()) {
+            return prof.target().item().map(item -> "item " + BuiltInRegistries.ITEM.getKey(item))
+                    .or(() -> prof.target().tag().map(tag -> "tag " + tag.location()));
         }
         return Optional.empty();
     }

@@ -1,13 +1,21 @@
 # MCA: Quests 2.0.3 Save & Datapack Migration Guide
 
-**Applies to:** Upgrading existing `1.9.x` (`1.20.1` Forge or `1.21.1` NeoForge, protocol `"21"`) worlds and custom datapacks to **MCA: Quests `2.0.3`** (protocol `"24"`).
+**Applies to:** Upgrading existing `1.9.x` or `2.0.0`–`2.0.2` (`1.20.1` Forge or `1.21.1` NeoForge) worlds and custom datapacks to **MCA: Quests `2.0.3`** (protocol `"25"`, player schema `3`).
 
 > [!WARNING]
-> Always take a full backup of `<world>/` before upgrading an active modded server across a major version. Clients and servers must match on protocol `"24"`.
+> Always take a full backup of `<world>/` before upgrading an active modded server. Clients and servers must match on protocol `"25"`.
 
 ## From 2.0.2
 
-Back up the world and replace all Quests jars together. Protocol 23 clients lack the objective icon and original index fields. No config reset, quest abandonment or routine rebase is needed.
+Back up the world and replace all Quests jars together. Protocol `25` carries exact active quest instance turn-ins, optimistic opportunity revisions with server-authoritative claimability, node-bound branching choices, and objective semantics. No config reset, quest abandonment, or routine rebase is needed.
+
+### Pre-Upgrade Rollback Procedure
+
+Never downgrade the only copy of a migrated world. Before upgrading a production server to `2.0.3`:
+
+1. Stop the server cleanly (`/stop`) and archive a complete backup copy of `<world>/` (including `playerdata/`, Overworld `data/mcaquests_*.dat`, and all dimension folders), `config/`, and installed mod JARs.
+2. Test `2.0.3` on a copy first. If you need to roll back, stop the server, preserve the candidate world separately for diagnostics, restore the exact pre-upgrade `<world>/` directory, `config/`, and prior MCA: Quests JARs, then restart.
+3. Future-schema safety: if a player save written by a newer schema (`schema_version > 3`) is ever loaded by `2.0.3`, the player record enters read-only quarantine (preserving the raw root NBT verbatim without silent data loss) until a compatible version runs.
 
 New journeys save the departure position and dimension. Old armed journeys stay armed. If departure is uncertain, step outside the arrival radius and return to the assigned site. A finished visit stays complete. Existing shift time, deposits and deadlines stay with the active copy. The first scheduled-work reading after load establishes a baseline.
 
@@ -17,10 +25,10 @@ Use `/mcaquests debug active <player> <instance>` to check a live assignment. Re
 
 ## 1. World & Player Save Migration (`v1` -> `2.0.0`)
 
-### Player Capability / Attachment Data (`PlayerQuestData.SCHEMA_VERSION = 2`)
+### Player Capability / Attachment Data (`PlayerQuestData.SCHEMA_VERSION = 3`)
 
-- Existing `1.x` player saves (`schema_version = 1` or absent) load cleanly into `PlayerQuestData` with zero destructive resets (including automatic one-way `ForgeCaps` → `neoforge:attachments` migration via `ForgeCapsMigration` when moving a `1.20.1` Forge save onto `1.21.1` NeoForge):
-  - Active quests (`active`), completion history (`history`), titles (`titles`), stats (`stats`), offer sessions (`offers`), pending items (`pending_items`), external contracts (`external_contracts`), completion receipts (`completion_receipts`), held rewards (`held_rewards`), and Wayfinder selection (`guidance` / `known_places`) all preserve intact.
+- Existing `1.x` and `2.0.0–2.0.2` player saves (`schema_version` absent, `1`, or `2`) migrate cleanly and idempotently via `QuestStateMigration` into schema `3` with zero destructive resets (including hardened one-way `ForgeCaps` → `neoforge:attachments` migration via `ForgeCapsMigration` when moving a `1.20.1` Forge save onto `1.21.1` NeoForge, where a failed legacy file read paired with an absent sibling stays retryable rather than permanently marked absent):
+  - Active quests (`active`), completion history (`history`), titles (`titles`), stats (`stats`), offer sessions (`offers`), pending items (`pending_items`, including preserved `unresolved_stacks` when an optional modded item cannot currently decode), external contracts (`external_contracts`), completion receipts (`completion_receipts`), held rewards (`held_rewards`), reward grant ledger (`reward_grants`), consequence delivery receipts (`consequence_receipts`), and Wayfinder selection (`guidance` / `known_places`) all preserve intact.
   - New `2.0.0` optional fields (`knowledge_flags`, `profession_recognition`, `apprenticeships`, `trade_agreements`, `reward_tokens`) and per-quest `ActiveQuest.graphState` are omitted on serialization until used and default to empty/null when absent on disk.
   - Unreadable active quest compounds are preserved verbatim in `unreadableActive` (instead of dropped) with a warning in `latest.log`.
 
@@ -64,6 +72,6 @@ MCA: Quests `2.0.0` ensures removing optional companion mods never corrupts worl
 
 ---
 
-## 4. Network Protocol Change (`"21"` -> `"24"`)
+## 4. Network Protocol Change (`"21"` -> `"25"`)
 
-`QuestNetwork.PROTOCOL_VERSION` bumped from `"21"` (`1.9.x`) to `"23"` (`2.0.2`) across all `40` network packets/payloads (adding `33..39`: `S2CSyncWorldAffairsPacket`, `C2SRequestWorldAffairsPacket`, `C2SAcceptOpportunityPacket`, `C2SSelectQuestChoicePacket`, `S2CNarrativeNotificationPacket`, `S2COpenNoticeBoardPacket`, `S2CReturnSummaryPacket`). Version `2.0.3` adds the objective semantic and definition index to the existing card payload. Use protocol `"24"` on both ends.
+`QuestNetwork.PROTOCOL_VERSION` is `"25"` across all `40` network packets/payloads in matching registration order on Forge and NeoForge. Version `2.0.3` appends exact active instance UUIDs to `QuestTurnInC2SPacket`, optimistic revisions to `C2SAcceptOpportunityPacket`, bounded `expectedNodeId` to `C2SSelectQuestChoicePacket`, and server-authoritative `(revision, canClaim, reasonKey)` to `S2CSyncWorldAffairsPacket.OpportunitySummary`. Use protocol `"25"` on both client and server.

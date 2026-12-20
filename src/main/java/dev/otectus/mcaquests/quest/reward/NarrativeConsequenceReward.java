@@ -57,27 +57,29 @@ public record NarrativeConsequenceReward(
     @Override
     public void grant(ServerPlayer player, @Nullable Entity villager, RewardContext context) {
         MinecraftServer server = player.getServer();
-        if (server == null || !RewardEconomyGuard.claimOnce(player, context, "consequence:" + outcomeTag)) {
+        if (server == null) {
             return;
         }
-        CircumstanceSavedData data = CircumstanceSavedData.get(server);
-        long now = server.overworld().getGameTime();
-        for (Circumstance c : data.allLive()) {
-            if (circumstanceType.isPresent() && !c.typeId().equals(circumstanceType.get())) {
-                continue;
+        RewardEconomyGuard.runGuarded(player, context, "consequence:" + outcomeTag, true, () -> {
+            CircumstanceSavedData data = CircumstanceSavedData.get(server);
+            long now = server.overworld().getGameTime();
+            for (Circumstance c : data.allLive()) {
+                if (circumstanceType.isPresent() && !c.typeId().equals(circumstanceType.get())) {
+                    continue;
+                }
+                if (context.villageId().isPresent()
+                        && c.settlementId().isPresent()
+                        && c.settlementId().getAsInt() != context.villageId().getAsInt()) {
+                    continue;
+                }
+                c.applyDelta(progressDelta, severityDelta, -5, now);
+                if (c.progress() >= 100 || c.severity() <= 10) {
+                    CircumstanceManager.resolve(server, c.id(), outcomeTag, player.getUUID());
+                } else {
+                    data.markUpdated(c);
+                }
+                break;
             }
-            if (context.villageId().isPresent()
-                    && c.settlementId().isPresent()
-                    && c.settlementId().getAsInt() != context.villageId().getAsInt()) {
-                continue;
-            }
-            c.applyDelta(progressDelta, severityDelta, -5, now);
-            if (c.progress() >= 100 || c.severity() <= 10) {
-                CircumstanceManager.resolve(server, c.id(), outcomeTag, player.getUUID());
-            } else {
-                data.markUpdated(c);
-            }
-            break;
-        }
+        });
     }
 }

@@ -13,8 +13,8 @@ MCA: Quests registers one server/admin command tree (`/mcaquests`) for quest man
 | Command | Perm | Effect |
 | :--- | :---: | :--- |
 | `/mcaquests list` | 2 | Lists all loaded quest IDs in `QuestRegistry` (counts depend on enabled packs and optional compat mods). |
-| `/mcaquests validate` | 3 | Validates all loaded quests, narrative graphs (DAG cycles & reachability), circumstance types, archetypes, dialogue templates, progression chains, Townstead content, registry IDs, and translation keys; prints unavailable optional content, errors, and warnings. |
-| `/mcaquests reload` | 3 | Reloads datapack definitions in-place, runs Townstead achievability checks, and rechecks/syncs FTB Quests editor IDs for online players. Note: does **not** reload `mcaquests-common.toml`. |
+| `/mcaquests validate` | 3 | Validates all loaded quests, narrative graphs (DAG cycles, reachability, `128`-char ID bounds, strict enums), circumstance types, archetypes, dialogue templates, progression chains, Townstead content, registry IDs, and translation keys; prints a deterministic pack-grouped `NarrativeValidationResult` summary (including paused active copy counts, errors, and warnings). |
+| `/mcaquests reload` | 3 | Reloads datapack definitions atomically via `NarrativeReloadBatch` (strict rollback on error when `strictJsonValidation = true`; lenient quarantine otherwise), prints the same pack-grouped validation summary as `/mcaquests validate`, runs Townstead achievability checks, and rechecks/syncs FTB Quests editor IDs for online players. Note: does **not** reload `mcaquests-common.toml`. |
 | `/mcaquests export-schema` | 3 | Exports `example_quest.json` into `config/mcaquests/example_quest.json` AND all `7` draft-2020-12 JSON schemas (`quest`, `situation`, `circumstance_type`, `profession_category`, `story_archetype`, `narrative_dialogue`, `quest_graph`) into `config/mcaquests/schemas/`. |
 
 ---
@@ -39,7 +39,9 @@ All `/mcaquests debug` subcommands require permission level `2` and target the e
 | Command | Effect |
 | :--- | :--- |
 | `/mcaquests debug villager` | Inspects the nearest MCA villager within `10` blocks: UUID, profession, relationship/hearts, active quest state, and chain availability. |
-| `/mcaquests debug mca` | Reports the resolved MCA Reborn package root and conversation hook route (`McaDialogueHookProbe`). Useful for diagnosing mod-loader or sibling-mod dialogue conflicts. |
+| `/mcaquests debug mca` | Reports the resolved MCA Reborn package root, conversation hook route (`McaDialogueHookProbe`), and MCA hook health. Useful for diagnosing mod-loader or sibling-mod dialogue conflicts. |
+| `/mcaquests debug hooks` | Reports optional mixin and integration hook health (detected branch, loaded version, probe outcome, and active fallback path) across MCA, Bountiful, and Map Atlases. |
+| `/mcaquests debug perf [reset]` | Displays (or resets) opt-in server snapshot, guidance flush, and client journal layout cache telemetry counters when `enablePerfTelemetry = true`. |
 | `/mcaquests debug delivery` | Inspects item-delivery state for the executor: active delivery objective status, persistent ledger counts, MCA Gift hook status (`McaGiftHookProbe`), and the nearest eligible recipient. |
 | `/mcaquests debug quest <id>` | Evaluates every condition and eligibility rule for quest `<id>` against the nearest MCA villager within `10` blocks, explaining exactly why it is or is not being offered. |
 | `/mcaquests debug guidance` | Prints the executor's current Wayfinder guidance mode, every active objective's next action, execution status, location hint status, queued rewards, and remembered whereabouts or portals. |
@@ -79,8 +81,8 @@ If a quest reward throws an exception or fails validation at turn-in, it is safe
 | Command | Perm | Effect |
 | :--- | :---: | :--- |
 | `/mcaquests rewards held <player>` | 2 | Lists all held quest rewards waiting for `<player>` by 1-based index. |
-| `/mcaquests rewards retry <player> <n>` | 3 | Retries paying out held reward entry `#n` for `<player>`. |
-| `/mcaquests rewards dismiss <player> <n>` | 3 | Discards held reward entry `#n` without paying it. |
+| `/mcaquests rewards retry <player> <n>` | 3 | Retries paying out held reward entry `#n` for `<player>`. Returns `1` on confirmed payment or `0` on refusal/operator-review entries. |
+| `/mcaquests rewards dismiss <player> <n>` | 3 | Discards held reward entry `#n` without paying it. Returns `1` on dismissal or `0` if not found. |
 
 ### Escort Release
 
@@ -174,7 +176,8 @@ Commands below clearly separate read-only `[DIAGNOSTIC]` commands (perm `2`), `[
 | `/mcaquests npc profile <uuid>` | 2 | `[DIAGNOSTIC]` | Prints lazy derived NPC identity, profession, home settlement, active autonomous endeavor, motivations, and memory count. |
 | `/mcaquests history list [limit]` | 2 | `[DIAGNOSTIC]` | Lists the latest `[limit]` (default `15`, `1..100`) `WorldHistorySavedData` records (`significance`, `reliability`, category, key). |
 | `/mcaquests history compact` | 3 | `[MUTATION]` | Forces compaction of older lower-significance chronicle records into settlement era summaries. |
-| `/mcaquests repair narrative` | 3 | `[MUTATION]` | Retires orphaned live opportunities whose parent circumstance or quest definition disappeared and resets invalid active graph node pointers. |
+| `/mcaquests repair narrative` | 3 | `[MUTATION]` | Retires orphaned live opportunities whose parent circumstance or quest definition disappeared and quarantines broken active graph state non-destructively (auto-restoring when the definition returns). |
+| `/mcaquests repair claims [preview\|confirm]` | 3 | `[DIAGNOSTIC]` / `[MUTATION]` | Previews (`preview`, default) or closes (`confirm`) expired unclaimed opportunities while preserving expired rows that still hold active claimants. |
 
 ---
 

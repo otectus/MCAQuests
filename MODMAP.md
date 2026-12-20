@@ -30,7 +30,7 @@ dev.otectus.mcaquests.api.guide                      13 files
 dev.otectus.mcaquests.api.integration                18 files
 dev.otectus.mcaquests.api.narrative                  6 files
 dev.otectus.mcaquests.block                          3 files
-dev.otectus.mcaquests.client                         47 files
+dev.otectus.mcaquests.client                         48 files
 dev.otectus.mcaquests.client.gui                     7 files
 dev.otectus.mcaquests.client.gui.cinematic           11 files
 dev.otectus.mcaquests.client.map                     11 files
@@ -55,7 +55,8 @@ dev.otectus.mcaquests.compat.reputation              5 files
 dev.otectus.mcaquests.compat.runic                   5 files
 dev.otectus.mcaquests.compat.townstead               4 files
 dev.otectus.mcaquests.compat.townstead.v1            4 files
-dev.otectus.mcaquests.data                           36 files
+dev.otectus.mcaquests.data                           38 files
+dev.otectus.mcaquests.debug                          1 file
 dev.otectus.mcaquests.event                          13 files
 dev.otectus.mcaquests.mixin                          5 files
 dev.otectus.mcaquests.mixin.compat                   1 file
@@ -84,18 +85,18 @@ dev.otectus.mcaquests.narrative.simulation           3 files
 dev.otectus.mcaquests.narrative.social               6 files
 dev.otectus.mcaquests.narrative.succession           4 files
 dev.otectus.mcaquests.narrative.traditions           1 file
-dev.otectus.mcaquests.network                        55 files
+dev.otectus.mcaquests.network                        56 files
 dev.otectus.mcaquests.profession                     2 files
 dev.otectus.mcaquests.project                        21 files
 dev.otectus.mcaquests.project.data                   3 files
 dev.otectus.mcaquests.project.objective              18 files
 dev.otectus.mcaquests.project.scope                  3 files
 dev.otectus.mcaquests.project.state                  7 files
-dev.otectus.mcaquests.quest                          34 files
+dev.otectus.mcaquests.quest                          37 files
 dev.otectus.mcaquests.quest.condition                7 files
 dev.otectus.mcaquests.quest.condition.composite      3 files
 dev.otectus.mcaquests.quest.condition.leaf           63 files
-dev.otectus.mcaquests.quest.delivery                 6 files
+dev.otectus.mcaquests.quest.delivery                 7 files
 dev.otectus.mcaquests.quest.dialogue                 3 files
 dev.otectus.mcaquests.quest.escort                   3 files
 dev.otectus.mcaquests.quest.external                 1 file
@@ -115,7 +116,7 @@ dev.otectus.mcaquests.quest.townstead                3 files
 dev.otectus.mcaquests.quest.turnin                   1 file
 dev.otectus.mcaquests.quest.village                  1 file
 dev.otectus.mcaquests.sound                          1 file
-dev.otectus.mcaquests.state                          27 files
+dev.otectus.mcaquests.state                          29 files
 ```
 
 ## Registered content (4 entries)
@@ -187,19 +188,18 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
 
-2.0.2 (full Forge `1.20.1` parity on NeoForge `1.21.1` — `21.1.268`, MCA `7.8.2`, Protocol `"23"`,
-`40` payloads): server-authoritative `CircumstanceSavedData`, staggered `NarrativeDirector`, bounded
-`NarrativeEventBus`, `OpportunityManager`, DAG `QuestGraphEngine`, `WorldHistoryService`, `NpcAutonomyEngine`,
-Runecraft Living Economy & Civic modules (`NoticeBoardBlock`, `NoticeBoardScreen`, `ReturnSummaryScreen`,
-`BusinessClockSavedData`, `RegionalSimulationEngine`, `OrderSettlementLedger`), full `MCA: Kingdoms` integration
-(`compat/KingdomIntegration`, `quest/kingdom/*`, `InstitutionalCommissionBridge`, `ExternalMapPoint`),
-Townstead building/situation/lifecycle hardening (`LegacySyntheticBuildingVerifier`, `TriStateCondition`,
-`TownsteadBuildingAssessment`, `/mcaquests compat townstead buildings`, `/mcaquests repair ... accept-building`),
-4-tab Quest Book UI + Cinematic theme, MCA: Mob Compatibility `0.4.2` quests/objectives, Runecraft RPG &
-Immersive Crafting bridges, `FutureIntegrationContracts` SPIs, MCA: Conversations `2.0.2` UI/presence handoff &
-sized Cinematic icons, `282` bundled quests, `sounds.json`, and `5,513`-key 4-locale parity (`docs/ARCHITECTURE_2_0.md`, `docs/PORT_PARITY.md`).
+2.0.3 (full Forge `1.20.1` parity on NeoForge `1.21.1` — `21.1.268`, MCA `7.8.2`, Protocol `"25"`,
+Schema `v3`, `40` payloads): full 39-finding reliability, persistence, eligibility, lifecycle,
+content-validation, protocol, and UI audit hardening (`QuestStateMigration` v3 + read-only quarantine,
+hardened 16-state `ForgeCapsMigration` + `unresolved_stacks`, `RewardGrantLedger`,
+`ObjectiveSettlementPlan` exact bipartite allocation, `OpportunityEligibility`,
+`TargetDeathReconciler`, `NarrativeReloadBatch` + `NarrativeValidationResult`, `QuestWireLimits`,
+`RecoveryReasons`, `JournalLayoutKey` O(1) cache, `PerfTelemetry` + `/mcaquests debug perf`,
+`/mcaquests debug hooks`, coalesced `WorldAffairsSync`, exact-instance `QuestTurnInC2SPacket`, and
+`5,545`-key 4-locale parity — see `docs/ARCHITECTURE_2_0.md`, `docs/PORT_PARITY.md`).
 
 ## Roadmap
 

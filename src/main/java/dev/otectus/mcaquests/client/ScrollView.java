@@ -40,6 +40,12 @@ public final class ScrollView {
         scroll = (int) Math.max(0L, Math.min(maxScroll(), (long) scroll + dy));
     }
 
+    /** Sets the scroll offset directly, clamped to the current content bounds. */
+    public void setScroll(int value) {
+        this.scroll = value;
+        clampScroll();
+    }
+
     public int top() {
         return top;
     }

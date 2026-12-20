@@ -255,6 +255,7 @@ public final class McaQuestsConfig {
         public final ModConfigSpec.BooleanValue pauseCivicSimulationWhenEmpty;
         public final ModConfigSpec.BooleanValue enableZeroMenuSpotDelivery;
         public final ModConfigSpec.BooleanValue enableBuybackArbitrageGuard;
+        public final ModConfigSpec.BooleanValue enablePerfTelemetry;
 
         Common(ModConfigSpec.Builder b) {
             b.push("quests");
@@ -965,6 +966,9 @@ public final class McaQuestsConfig {
             enableBuybackArbitrageGuard = b.comment(
                     "Block profitable same-settlement buyback and subsidized resale arbitrage loops on open orders.")
                     .define("enableBuybackArbitrageGuard", true);
+            enablePerfTelemetry = b.comment(
+                    "Collect opt-in snapshot, tick-flush, and journal layout counters for /mcaquests debug perf (default false).")
+                    .define("enablePerfTelemetry", false);
             b.pop();
         }
     }

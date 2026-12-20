@@ -206,6 +206,61 @@ public record CraftCommissionObjective(
     }
 
     /**
+     * Full non-mutating eligibility predicate shared between readiness, progress display, and
+     * {@code ObjectiveSettlementPlan}.
+     */
+    public boolean matchesCandidate(@javax.annotation.Nullable ServerPlayer player, ItemStack stack) {
+        if (!matchesItemAndProvenance(stack)) {
+            return false;
+        }
+        if (trackAsHeirloom) {
+            var provenance = ItemQualityRegistry.inspectProvenance(stack);
+            if (stack.getCount() != 1 || provenance.reproduction()) {
+                return false;
+            }
+            UUID artifact = provenance.artifactUuid();
+            if (artifact != null && (player == null || player.getServer() == null
+                    || !HeirloomLedgerSavedData.get(player.getServer()).verifyGenuineArtifact(stack, false))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Records heirloom claim/registration and custody stage ONLY after an inventory transaction has
+     * committed and been verified.
+     */
+    public void recordHeirloomAfterCommit(ServerPlayer player, List<ItemStack> consumedStacks,
+                                          @javax.annotation.Nullable UUID owner, String ownerName) {
+        if (!trackAsHeirloom || player == null || player.getServer() == null || consumedStacks.isEmpty()) {
+            return;
+        }
+        MinecraftServer server = player.getServer();
+        HeirloomLedgerSavedData heirlooms = HeirloomLedgerSavedData.get(server);
+        long now = server.overworld().getGameTime();
+        for (ItemStack stack : consumedStacks) {
+            if (stack == null || stack.isEmpty()) {
+                continue;
+            }
+            var snap = ItemQualityRegistry.inspectProvenance(stack);
+            UUID artifact = snap.artifactUuid();
+            if (artifact != null) {
+                heirlooms.claimGenuineHandIn(stack);
+            } else {
+                artifact = heirlooms.registerCommission(stack,
+                        snap.makerUuid() != null ? snap.makerUuid() : player.getUUID(),
+                        snap.makerName() != null ? snap.makerName() : player.getGameProfile().getName(),
+                        OptionalInt.empty(), now, snap.inscriptionLines()).artifactUuid();
+            }
+            if (owner != null) {
+                heirlooms.recordStage(artifact, HeirloomLedgerSavedData.LifecycleStage.SERVICE,
+                        owner, ownerName, OptionalInt.empty(), now, "mcaquests.heirloom.stage.custody");
+            }
+        }
+    }
+
+    /**
      * Non-destructive mismatch explanation for any held/carried candidate item so faulty/failed/copied
      * items are explained clearly without consuming or confiscating them.
      */
@@ -235,22 +290,23 @@ public record CraftCommissionObjective(
         int total = 0;
         var seen = new java.util.HashSet<UUID>();
         Inventory inv = player.getInventory();
-        ItemQualityRegistry.CraftSpec regSpec = spec.toRegistrySpec();
         for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (consume && !InventoryTransfer.isDefaultSourceSlot(i)) {
+                continue; // consuming commissions use the same hotbar + main-inventory policy as turn-in
+            }
             ItemStack stack = inv.getItem(i);
-            if (!stack.isEmpty() && target.matches(stack)
-                    && ItemQualityRegistry.diagnoseMismatch(stack, regSpec).isEmpty()) {
-                if (trackAsHeirloom) {
-                    var provenance = ItemQualityRegistry.inspectProvenance(stack);
-                    if (stack.getCount() != 1 || provenance.reproduction()) continue;
-                    UUID artifact = provenance.artifactUuid();
-                    if (artifact != null && (player.getServer() == null || !HeirloomLedgerSavedData.get(player.getServer()).verifyGenuineArtifact(stack, false)
-                            || !seen.add(artifact))) continue;
+            if (!matchesCandidate(player, stack)) {
+                continue;
+            }
+            if (trackAsHeirloom) {
+                UUID artifact = ItemQualityRegistry.inspectProvenance(stack).artifactUuid();
+                if (artifact != null && !seen.add(artifact)) {
+                    continue;
                 }
-                total += stack.getCount();
-                if (total >= count) {
-                    return count;
-                }
+            }
+            total += stack.getCount();
+            if (total >= count) {
+                return count;
             }
         }
         return total;
@@ -273,41 +329,32 @@ public record CraftCommissionObjective(
         if (!isSatisfied(player, progress)) {
             return;
         }
-        MinecraftServer server = player.getServer();
-        HeirloomLedgerSavedData heirlooms = server != null && trackAsHeirloom
-                ? HeirloomLedgerSavedData.get(server) : null;
-        ItemQualityRegistry.CraftSpec regSpec = spec.toRegistrySpec();
         Inventory inv = player.getInventory();
+        java.util.List<ItemStack> takenStacks = new java.util.ArrayList<>();
+        var seen = new java.util.HashSet<UUID>();
         int remaining = count;
         for (int i = 0; i < inv.getContainerSize() && remaining > 0; i++) {
-            ItemStack stack = inv.getItem(i);
-            if (!stack.isEmpty() && target.matches(stack)
-                    && ItemQualityRegistry.diagnoseMismatch(stack, regSpec).isEmpty()) {
-                if (heirlooms != null) {
-                    var snap = ItemQualityRegistry.inspectProvenance(stack);
-                    if (stack.getCount() != 1 || snap.reproduction()) continue;
-                    UUID artifact = snap.artifactUuid();
-                    if (snap.artifactUuid() != null) {
-                        if (!heirlooms.claimGenuineHandIn(stack)) continue;
-                    } else {
-                        artifact = heirlooms.registerCommission(stack,
-                                snap.makerUuid() != null ? snap.makerUuid() : player.getUUID(),
-                                snap.makerName() != null ? snap.makerName() : player.getGameProfile().getName(),
-                                OptionalInt.empty(),
-                                server.overworld().getGameTime(),
-                                snap.inscriptionLines()).artifactUuid();
-                    }
-                    if (owner != null) {
-                        heirlooms.recordStage(artifact, HeirloomLedgerSavedData.LifecycleStage.SERVICE,
-                                owner, ownerName, OptionalInt.empty(), server.overworld().getGameTime(),
-                                "mcaquests.heirloom.stage.custody");
-                    }
-                }
-                int take = Math.min(remaining, stack.getCount());
-                stack.shrink(take);
-                remaining -= take;
+            if (!InventoryTransfer.isDefaultSourceSlot(i)) {
+                continue;
             }
+            ItemStack stack = inv.getItem(i);
+            if (!matchesCandidate(player, stack)) {
+                continue;
+            }
+            if (trackAsHeirloom) {
+                UUID artifact = ItemQualityRegistry.inspectProvenance(stack).artifactUuid();
+                if (artifact != null && !seen.add(artifact)) {
+                    continue;
+                }
+            }
+            int take = Math.min(remaining, stack.getCount());
+            ItemStack copy = stack.copy();
+            copy.setCount(take);
+            takenStacks.add(copy);
+            stack.shrink(take);
+            remaining -= take;
         }
+        recordHeirloomAfterCommit(player, takenStacks, owner, ownerName);
     }
 
     @Override

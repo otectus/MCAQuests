@@ -728,7 +728,11 @@ public final class McaBinding {
     /** A one-line human-readable summary, for {@code /mcaquests debug mca}. */
     public static String describe() {
         Resolution resolution = McaHandles.resolution();
+        String ver = !McaGiftHookProbe.loadedVersion().isEmpty()
+                ? McaGiftHookProbe.loadedVersion()
+                : dev.otectus.mcaquests.compat.CompatRegistry.loadedModVersion("mca");
         return "status=" + resolution.status()
+                + " version=" + ver
                 + " root=" + (resolution.root() == null ? "<none>" : resolution.root())
                 + " members=" + MANIFEST.size()
                 + " missingRequired=" + resolution.unresolvedRequired()

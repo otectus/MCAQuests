@@ -6,10 +6,19 @@ public final class AtlasHookState {
     private static volatile String failure = "atlas hooks not installed";
     private static volatile boolean handApplied, handViewport, handRendered;
     private static volatile String handFailure = "held atlas hook not installed";
+    private static volatile String loadedVersion = "";
+    private static volatile String detectedBranch = "";
+    private static volatile String failedDescriptor = "";
     private AtlasHookState() { }
     public static boolean preflight() { return preflight; }
     public static boolean applied() { return applied; }
     public static String failure() { return failure; }
+    public static void loadedVersion(String version) { loadedVersion = version == null ? "" : version; }
+    public static String loadedVersion() { return loadedVersion; }
+    public static void detectedBranch(String branch) { detectedBranch = branch == null ? "" : branch; }
+    public static String detectedBranch() { return detectedBranch; }
+    public static void failedDescriptor(String desc) { failedDescriptor = desc == null ? "" : desc; }
+    public static String failedDescriptor() { return failedDescriptor; }
     public static void preflightPassed() { preflight = true; failure = "awaiting transformation"; }
     public static void appliedSuccessfully() { applied = true; failure = ""; }
     public static void failed(String reason) { applied = false; failure = reason; }

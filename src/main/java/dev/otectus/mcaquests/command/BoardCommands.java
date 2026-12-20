@@ -183,8 +183,8 @@ final class BoardCommands {
                 retirement.executePeacefulRetirement(key, retiree, order.primaryReceiverName(), pupil,
                         order.deputyReceiverName(), "pantry", transfer.circleRankOfRecipient(), day);
                 PublicOfficeTransfer.transferOffice(ledger, "pantry", retiree, pupil);
-                order.setReceivers(pupil, null);
-                order.setReceiverNames(order.deputyReceiverName(), "");
+                order.setReceiversWithNames(pupil, order.deputyReceiverName(), null, "");
+                ledger.setDirty();
                 PupilSkillsTransfer.passTechniquesToPupil(server, retiree, pupil, List.of("baking"), now);
                 return message(player, "successor", order.primaryReceiverName());
             }

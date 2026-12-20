@@ -105,8 +105,12 @@ public class QuestLogScreen extends McaQuestsScreen {
 
     private List<QuestLogEntry> rendered = List.of();
     private List<ProjectLogEntry> renderedProjects = List.of();
-    private List<String> renderedLayout = List.of();
+    @Nullable
+    private JournalLayoutKey renderedLayoutKey;
+    private boolean affairsRequested;
     private final Map<ControlKey, AbstractWidget> controls = new LinkedHashMap<>();
+    private final Map<String, AbstractWidget> actionWidgets = new LinkedHashMap<>();
+    private final List<JournalLayoutKey.RowBand> classicRowBands = new ArrayList<>();
 
     @Nullable
     private final Screen parent;
@@ -288,10 +292,16 @@ public class QuestLogScreen extends McaQuestsScreen {
     @Override
     protected void init() {
         super.init();
+        if (!affairsRequested) {
+            affairsRequested = true;
+            PacketDistributor.sendToServer(new dev.otectus.mcaquests.network.C2SRequestWorldAffairsPacket());
+        }
         rendered = ClientQuestData.active();
         renderedNotices = ClientGuidanceData.notices();
         renderedProjects = ClientProjectData.projects();
         controls.clear();
+        actionWidgets.clear();
+        classicRowBands.clear();
 
         if (GuiTheme.isCinematic()) {
             int titleW = this.font != null ? this.font.width(this.title) : 90;
@@ -301,14 +311,16 @@ public class QuestLogScreen extends McaQuestsScreen {
             view.setViewport(journalLayout.detailViewport().y(), journalLayout.detailViewport().bottom());
             listView.setViewport(journalLayout.listViewport().y(), journalLayout.listViewport().bottom());
             initCinematic();
-            renderedLayout = layoutSignature();
+            renderedLayoutKey = computeLayoutKey();
+            dev.otectus.mcaquests.debug.PerfTelemetry.recordJournalLayoutRecompute();
             return;
         }
 
         journalLayout = null;
         searchBox = null;
-        renderedLayout = layoutSignature();
         initClassic();
+        renderedLayoutKey = computeLayoutKey();
+        dev.otectus.mcaquests.debug.PerfTelemetry.recordJournalLayoutRecompute();
     }
 
     private void initCinematic() {
@@ -610,13 +622,17 @@ public class QuestLogScreen extends McaQuestsScreen {
             y += CardText.height(this.font, joinRewards(entry.rewards()), w) + 6;
         }
 
-        List<ChoiceEntry> choices = ClientWorldAffairsData.choicesFor(entry.instanceKey());
-        if (!choices.isEmpty()) {
+        var pendingChoicesOpt = ClientWorldAffairsData.pendingChoicesFor(entry.instanceKey());
+        List<ChoiceEntry> choices = pendingChoicesOpt.map(
+                dev.otectus.mcaquests.network.S2CSyncWorldAffairsPacket.PendingQuestChoices::choices).orElse(List.of());
+        String expectedNodeId = pendingChoicesOpt.map(
+                dev.otectus.mcaquests.network.S2CSyncWorldAffairsPacket.PendingQuestChoices::currentNodeId).orElse("");
+        if (!choices.isEmpty() && !expectedNodeId.isBlank()) {
             y += 18; // Decisions ribbon
             for (ChoiceEntry choice : choices) {
                 CinematicButton choiceBtn = CinematicButton.create(choice.label(),
                                 b -> PacketDistributor.sendToServer(
-                                        new C2SSelectQuestChoicePacket(entry.instanceKey(), choice.choiceId())))
+                                        new C2SSelectQuestChoicePacket(entry.instanceKey(), expectedNodeId, choice.choiceId())))
                         .variant(CinematicButton.Variant.PRIMARY_CYAN)
                         .icon(CinematicTextures.Icon.BRANCH_FORK)
                         .active(choice.available())
@@ -625,6 +641,8 @@ public class QuestLogScreen extends McaQuestsScreen {
                         .bounds(vp.x() + 4, view.screenY(y), Math.min(200, w), 20)
                         .build();
                 addScrolledWidget(choiceBtn, y, 20);
+                actionWidgets.put(JournalLayoutKey.actionId("choice", entry.instanceKey(),
+                        expectedNodeId + ":" + choice.choiceId()), choiceBtn);
                 y += 23;
             }
         }
@@ -793,7 +811,9 @@ public class QuestLogScreen extends McaQuestsScreen {
                     .tooltip(Component.translatable(tracked ? "mcaquests.tooltip.untrack" : "mcaquests.tooltip.track"))
                     .build();
             addControl(entry, Control.TRACK, track, buttonY);
-            y += entryHeight(entry) + CARD_GAP;
+            int cardH = entryHeight(entry);
+            classicRowBands.add(new JournalLayoutKey.RowBand(entry.instanceKey(), y, cardH));
+            y += cardH + CARD_GAP;
         }
         projectButtons(y);
         view.setContentHeight(y + projectsHeight(filteredProjects));
@@ -931,7 +951,9 @@ public class QuestLogScreen extends McaQuestsScreen {
                 area.setTooltip(Tooltip.create(areaTooltip));
                 addControl(entry, Control.AREA, area, buttonY);
             }
-            y += entryHeight(entry) + CARD_GAP;
+            int cardH = entryHeight(entry);
+            classicRowBands.add(new JournalLayoutKey.RowBand(entry.instanceKey(), y, cardH));
+            y += cardH + CARD_GAP;
         }
         projectButtons(y);
         view.setContentHeight(y + projectsHeight(renderedProjects));
@@ -1080,42 +1102,93 @@ public class QuestLogScreen extends McaQuestsScreen {
     private void addControl(QuestLogEntry entry, Control control, AbstractWidget widget, int contentY) {
         addScrolledWidget(widget, contentY, ABANDON_H);
         controls.put(new ControlKey(entry.villagerUuid(), entry.questId(), control), widget);
+        actionWidgets.put(JournalLayoutKey.actionId("quest", entry.instanceKey(), control.name()), widget);
     }
 
     @Override
     public void tick() {
         super.tick();
-        List<String> layout = layoutSignature();
-        if (!java.util.Objects.equals(rendered, ClientQuestData.active())
-                || !java.util.Objects.equals(renderedProjects, ClientProjectData.projects())
-                || renderedMode != ClientGuidanceData.mode()
-                || !renderedLayout.equals(layout)) {
-            ControlKey focused = focusedControl();
-            boolean searchFocused = searchBox != null && searchBox.widget().isFocused();
-            rebuildWidgets();
-            if (searchFocused && searchBox != null) {
-                setFocused(searchBox.widget());
-            } else {
-                restoreFocus(focused);
-            }
+        JournalLayoutKey currentKey = computeLayoutKey();
+        if (currentKey.equals(renderedLayoutKey)) {
+            dev.otectus.mcaquests.debug.PerfTelemetry.recordJournalLayoutHit();
+            return;
+        }
+        boolean splitPane = journalLayout != null && journalLayout.splitPane();
+        List<JournalLayoutKey.RowBand> bands = splitPane ? splitRowBands() : classicRowBands;
+        JournalLayoutKey.ScrollAnchor anchor = JournalLayoutKey.ScrollAnchor.capture(
+                bands, splitPane ? listView.scroll() : view.scroll());
+        int priorDetailScroll = view.scroll();
+        String focusedAction = focusedActionId();
+        ControlKey focused = focusedControl();
+        boolean searchFocused = searchBox != null && searchBox.widget().isFocused();
+        dev.otectus.mcaquests.debug.PerfTelemetry.recordJournalRebuild();
+        rebuildWidgets();
+        boolean newSplitPane = journalLayout != null && journalLayout.splitPane();
+        if (newSplitPane) {
+            listView.setScroll(anchor.resolve(splitRowBands(), listView.maxScroll()));
+            view.setScroll(priorDetailScroll);
+        } else {
+            view.setScroll(anchor.resolve(classicRowBands, view.maxScroll()));
+        }
+        if (searchFocused && searchBox != null) {
+            setFocused(searchBox.widget());
+        } else if (focusedAction != null && actionWidgets.containsKey(focusedAction)) {
+            setFocused(actionWidgets.get(focusedAction));
+        } else {
+            restoreFocus(focused);
         }
     }
 
-    private List<String> layoutSignature() {
-        List<String> signature = new ArrayList<>(rendered.size() + 6);
-        signature.add("mode=" + ClientGuidanceData.mode());
-        signature.add("primary=" + ClientGuidanceData.primaryTask().map(task -> task.instanceKey()).orElse(""));
-        signature.add("map=" + ClientMapWaypointRegistry.bestPinSupport());
-        signature.add("projects=" + projectsHeight(renderedProjects));
-        signature.add("notices=" + ClientGuidanceData.notices().stream().map(Component::getString).toList());
-        signature.add("sel=" + String.valueOf(selectedInstanceKey));
-        for (QuestLogEntry entry : rendered) {
-            signature.add(entry.villagerUuid() + "/" + entry.questId() + "="
-                    + drawableDestination(entry).isPresent()
-                    + "/choices=" + ClientWorldAffairsData.choicesFor(entry.instanceKey()).size()
-                    + "/height=" + entryHeight(entry));
+    private List<JournalLayoutKey.RowBand> splitRowBands() {
+        List<JournalLayoutKey.RowBand> out = new ArrayList<>(listHitboxes.size());
+        for (ListHitbox hb : listHitboxes) {
+            out.add(new JournalLayoutKey.RowBand(hb.instanceKey(), hb.contentY(), hb.height()));
         }
-        return signature;
+        return out;
+    }
+
+    private JournalLayoutKey computeLayoutKey() {
+        List<QuestLogEntry> liveQuests = ClientQuestData.active();
+        List<String> keys = new ArrayList<>(liveQuests.size());
+        int noticeAndDestHash = 1;
+        for (Component notice : ClientGuidanceData.notices()) {
+            noticeAndDestHash = 31 * noticeAndDestHash + notice.getString().hashCode();
+        }
+        for (QuestLogEntry entry : liveQuests) {
+            keys.add(entry.instanceKey());
+            noticeAndDestHash = 31 * noticeAndDestHash + (drawableDestination(entry).isPresent() ? 1 : 0);
+        }
+        String languageCode = this.minecraft != null && this.minecraft.getLanguageManager() != null
+                ? this.minecraft.getLanguageManager().getSelected() : "";
+        return new JournalLayoutKey(
+                ClientRevision.number(),
+                ClientWorldAffairsData.affairsRevision(),
+                languageCode,
+                (int) Math.round(GuiTheme.scaleFactor() * 100.0),
+                this.width,
+                this.height,
+                GuiTheme.isCinematic(),
+                filterMode.name(),
+                sortMode.name(),
+                searchQuery,
+                selectedInstanceKey == null ? "" : selectedInstanceKey,
+                ClientGuidanceData.mode().name(),
+                ClientGuidanceData.primaryTask().map(task -> task.instanceKey()).orElse(""),
+                String.valueOf(ClientMapWaypointRegistry.bestPinSupport()),
+                showContext(),
+                noticeAndDestHash,
+                ClientWorldAffairsData.choicesHashFor(keys));
+    }
+
+    @Nullable
+    private String focusedActionId() {
+        GuiEventListener focused = getFocused();
+        for (Map.Entry<String, AbstractWidget> entry : actionWidgets.entrySet()) {
+            if (entry.getValue() == focused) {
+                return entry.getKey();
+            }
+        }
+        return null;
     }
 
     @Nullable

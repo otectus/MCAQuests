@@ -80,13 +80,14 @@ MCA: Quests separates **bringing goods**, **showing goods**, **crafting/catching
 ### Important rules for deliveries
 
 1. **Main inventory & hotbar only (plus Numismatic Overhaul purse coins):** Every delivery and turn-in draws **only from your main inventory and hotbar** — worn armor, your offhand slot, and modded backpacks/pouches are never searched or consumed silently. As of `1.9.2`, when **Numismatic Overhaul** is installed and a quest asks for its coins (`bronze_coin`, `silver_coin`, `gold_coin`), `NumismaticPurseBridge` also counts and debits coins stored in your player purse seamlessly alongside physical coin stacks.
-2. **Plain stacks first:** Delivery selection prefers plain, unenchanted, unnamed stacks over named or enchanted gear.
-3. **Using MCA's native Gift button (`enableMcaGiftDelivery`):**
+2. **Atomic multi-objective turn-in (`2.0.3`):** `ObjectiveSettlementPlan` validates all objective proofs and item costs up front before removing any item from your inventory, and Protocol `"25"` turn-in packets target the exact active quest instance (`instanceKey` / `giverUuid`) so sibling copies with the same quest ID can never be turned in by accident.
+3. **Plain stacks first:** Delivery selection prefers plain, unenchanted, unnamed stacks over named or enchanted gear.
+4. **Using MCA's native Gift button (`enableMcaGiftDelivery`):**
    - While holding the requested item, open MCA's interaction menu and choose **Gift**.
    - One item is paid per Gift to the named recipient.
    - An item paid toward a quest delivery does **not** also count as an ordinary MCA gift (preventing double rewards from one item). Gifts that no active quest asks for keep MCA's normal behavior.
    - If you hold **multiple active quests asking the same villager for the same item**, MCA's Gift action refuses to guess which quest you meant; open the **Quests** menu and use the **delivery chooser** buttons at the top of the screen to pick the exact quest.
-4. **Legacy right-click delivery (`legacyInteractDelivery`):** Off by default since 1.6.5 so a normal click to talk doesn't accidentally hand over goods. When enabled in config, right-clicking the recipient transfers the payload through the same validated transaction.
+5. **Legacy right-click delivery (`legacyInteractDelivery`):** Off by default since 1.6.5 so a normal click to talk doesn't accidentally hand over goods. When enabled in config, right-clicking the recipient transfers the payload through the same validated transaction.
 
 ---
 
@@ -137,15 +138,16 @@ Open the **World & Opportunities** tab (`OpportunitiesScreen`) in your Quest Boo
 
 - **5 ownership modes (`OpportunityOwnership`):**
   1. `personal` — Claimed privately by one player.
-  2. `shared_cooperative` — Multiple players can join together (up to `maxParticipants`, default `maxCooperativeParticipants = 4`).
+  2. `shared_cooperative` — Multiple players can join together (up to `maxParticipants`, default `maxCooperativeParticipants = 4`); in `2.0.3`, additional eligible players can click **Join** while the opportunity is already `IN_PROGRESS`.
   3. `settlement_exclusive` — First qualified player in the settlement claims the sole slot.
   4. `faction_exclusive` — Reserved for one player or aligned faction member.
   5. `competitive` — Multiple players compete to resolve the opportunity; completing or claiming an exclusive `competing_group` retires rival sibling opportunities atomically.
+- **Server-authoritative claim state (`2.0.3`):** The **World & Opportunities** screen renders disabled button reasons directly from server-computed `canClaim` / `claimBlockedReasonKey` metadata and sends the seen `revision` on claim so stale clicks fail gracefully instead of colliding.
 - **6 discovery channels (`DiscoveryChannel`):** `direct_offer` (villager menu), `conversation` (dialogue prompts), `noticeboard` (Opportunities tab), `correspondence` (mail/commissions), `exploration` (field/ruin discoveries withheld until explored), and `autonomous_rumor`.
 
 ### Branching quest graphs (`QuestGraphEngine`)
 
 Quests with an optional `narrative.graph` (`QuestGraphDefinition`) advance across a validated Directed Acyclic Graph:
-- **Interactive decisions (`NarrativeChoice`):** When an active node offers choices, **Quest Details** (`QuestDetailScreen`) renders interactive decision buttons (`C2SSelectQuestChoicePacket`), optionally gated by `QuestCondition`s or `SkillCheckSpec` (`require` or `advantage` modes).
+- **Interactive decisions (`NarrativeChoice`):** When an active node offers choices, **Quest Details** (`QuestDetailScreen`) renders interactive decision buttons (`C2SSelectQuestChoicePacket`, bound to `expectedNodeId` in Protocol `"25"`), optionally gated by `QuestCondition`s or `SkillCheckSpec` (`require` or `advantage` modes). Reaching a terminal `failure` node or choice fails the quest via `QuestFailedEvent.Reason.GRAPH_FAILED` instead of granting completion rewards (`2.0.3`).
 - **Dynamic substitutions (`ObjectiveSubstitutionRule`):** If a linked circumstance shifts state mid-quest (for example a crisis resolves before you arrive), `ObjectiveSubstitutionRule` automatically swaps objectives to match the new world situation.
-- **Delayed consequences (`DelayedConsequenceSavedData`):** Choices and transitions can schedule persisted delayed consequences (`delay_ticks > 0`) that fire across server restarts and dimension changes, updating circumstances, reputation, knowledge flags, or `WorldHistoryService`.
+- **Delayed consequences (`DelayedConsequenceSavedData`):** Choices and transitions can schedule persisted delayed consequences (`delay_ticks > 0`) that fire across server restarts and dimension changes, splitting world execution from personal login delivery (`consequence_receipts`) so offline participants still receive their reputation, knowledge flags, and notifications on reconnect (`2.0.3`).

@@ -10,8 +10,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
- * Client to server (protocol 22): asks for a fresh bounded world-affairs snapshot when opening
- * Opportunities, Chronicle, or branching quest details.
+ * Client to server (protocol 25): asks for a fresh bounded world-affairs snapshot when opening
+ * Opportunities, Chronicle, or branching quest details, gated by the shared request budget.
  */
 public record C2SRequestWorldAffairsPacket() implements CustomPacketPayload {
 
@@ -34,9 +34,11 @@ public record C2SRequestWorldAffairsPacket() implements CustomPacketPayload {
     }
 
     public static void handle(C2SRequestWorldAffairsPacket msg, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer sender) || !PacketRequests.allow(sender)) {
+        if (!(context.player() instanceof ServerPlayer sender)
+                || !PacketRequests.allow(sender)
+                || sender.isRemoved()) {
             return;
         }
-        WorldAffairsSync.sendTo(sender);
+        WorldAffairsSync.markDirty(sender);
     }
 }

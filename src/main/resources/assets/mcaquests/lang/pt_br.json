@@ -5532,5 +5532,16 @@
   "mcaquests.townstead.building.status.pre_existing": "O %1$s existente em %2$s é anterior a esta missão; construa um novo ou melhore-o.",
   "mcaquests.townstead.building.status.wrong_village": "O %1$s encontrado por perto pertence a outra vila; esta missão pertence a %2$s.",
   "mcaquests.townstead.building.status.census_unavailable": "Aguardando leitura das construções em %s (o progresso é mantido).",
-  "mcaquests.townstead.building.status.baseline_missing": "Esta missão perdeu seu registro inicial de construções em %s; peça a um operador para inspecioná-la."
+  "mcaquests.townstead.building.status.baseline_missing": "Esta missão perdeu seu registro inicial de construções em %s; peça a um operador para inspecioná-la.",
+  "mcaquests.reward.held_capacity_full": "Seu registro de recompensas retidas está cheio. Peça a um operador do servidor para resolver as recompensas pendentes antes de entregar esta missão.",
+  "mcaquests.ui.recovery.changed": "Esta oferta mudou. Revise os detalhes atualizados.",
+  "mcaquests.ui.recovery.issuer_unavailable": "O remetente da missão está indisponível. Volte quando ele estiver por perto.",
+  "mcaquests.ui.recovery.intake_closed": "Esta oportunidade está fechada para novos participantes.",
+  "mcaquests.ui.recovery.paused_content": "Esta missão está pausada porque seus requisitos mudaram.",
+  "mcaquests.ui.recovery.stored": "Sua recompensa está guardada até você ter espaço.",
+  "mcaquests.ui.recovery.review": "Uma recompensa precisa de revisão. Peça ajuda a um operador do servidor.",
+  "mcaquests.ui.recovery.retry_paid": "Recompensa retida #%s (%s) paga a %s.",
+  "mcaquests.ui.recovery.retry_refused": "Recompensa retida #%s recusada (%s).",
+  "mcaquests.ui.recovery.dismissed": "Recompensa retida #%s descartada (%s). Nada foi pago.",
+  "mcaquests.ui.recovery.unknown": "Esta ação não está disponível no momento."
 }

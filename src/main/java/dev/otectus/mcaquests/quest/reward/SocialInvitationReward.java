@@ -46,18 +46,18 @@ public record SocialInvitationReward(String activityType, String messageKey) imp
 
     @Override
     public void grant(ServerPlayer player, @Nullable Entity villager, RewardContext context) {
-        if (!RewardEconomyGuard.claimOnce(player, context, "social_invite:" + activityType)) {
-            return;
-        }
-        boolean delegated = false;
-        for (SocialActivityProvider provider : IntegrationContracts.socialProviders()) {
-            if (provider.scheduleInvitation(player, context.giverUuid(), activityType, 200L)) {
-                delegated = true;
+        boolean external = !IntegrationContracts.socialProviders().isEmpty();
+        RewardEconomyGuard.runGuarded(player, context, "social_invite:" + activityType, external, () -> {
+            boolean delegated = false;
+            for (SocialActivityProvider provider : IntegrationContracts.socialProviders()) {
+                if (provider.scheduleInvitation(player, context.giverUuid(), activityType, 200L)) {
+                    delegated = true;
+                }
             }
-        }
-        QuestCapabilities.get(player).ifPresent(data -> data.addKnowledgeFlag("invited:" + activityType));
-        if (!delegated) {
-            player.sendSystemMessage(Component.translatable(messageKey, activityType));
-        }
+            QuestCapabilities.get(player).ifPresent(data -> data.addKnowledgeFlag("invited:" + activityType));
+            if (!delegated) {
+                player.sendSystemMessage(Component.translatable(messageKey, activityType));
+            }
+        });
     }
 }

@@ -68,6 +68,9 @@ public final class CompatCommands {
                         capability.evidence().name().toLowerCase(Locale.ROOT)), false);
             }
         }
+        for (CompatRegistry.HookHealth hook : registry.hookHealth()) {
+            source.sendSuccess(() -> Component.literal("  [hook] " + hook.formatLine()), false);
+        }
         return registry.providers().size();
     }
 

@@ -177,8 +177,11 @@ public final class McaScreenButtons {
         Button quests = Button.builder(
                         Component.translatable(QUESTS_BUTTON),
                         b -> {
-                            ConversationsUiBridge.captureReturnScreen(
-                                    net.minecraft.client.Minecraft.getInstance().screen, villagerUuid);
+                            Screen current = net.minecraft.client.Minecraft.getInstance().screen;
+                            if (!isActionableScreen(screen, current)) {
+                                return;
+                            }
+                            ConversationsUiBridge.captureReturnScreen(current, villagerUuid);
                             ConversationsUiBridge.cancelPendingQuestCapture(villagerUuid);
                             PacketDistributor.sendToServer(new OpenQuestMenuC2SPacket(villagerUuid));
                         })
@@ -188,6 +191,11 @@ public final class McaScreenButtons {
         lists.mcaquests$getRenderables().add(quests);
         lists.mcaquests$getChildren().add(quests);
         lists.mcaquests$getNarratables().add(quests);
+    }
+
+    /** True only when the clicked button still belongs to the currently active screen (not closed/replaced). */
+    public static boolean isActionableScreen(@Nullable Object ownerScreen, @Nullable Object currentScreen) {
+        return ownerScreen != null && ownerScreen == currentScreen;
     }
 
     /**

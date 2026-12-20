@@ -1,6 +1,6 @@
-# Public Integration & Extension API (`2.0.0`)
+# Public Integration & Extension API (`2.0.3`)
 
-MCA: Quests exposes a strict compile-only API surface (`apiJar`, un-obfuscated Official/Mojmap signatures, zero mod resources) under `dev.otectus.mcaquests.api.**` alongside documented domain read-model types verified by `ApiJarClosureTest` and `verifyApiJar`.
+MCA: Quests exposes a strict compile-only API surface (`apiJar`, un-obfuscated Official/Mojmap signatures, zero mod resources) under `dev.otectus.mcaquests.api.**` alongside documented domain read-model types (including `RewardGrantLedger` and `QuestManager.OpportunityAcceptResult` in `2.0.3`) verified by `ApiJarClosureTest` and `verifyApiJar`.
 
 > [!IMPORTANT]
 > Companion mods must treat `mcaquests-<version>-api.jar` (`1.20.1` Forge) or `mcaquests-neoforge-<version>-api.jar` (`1.21.1` NeoForge) as `compileOnly`. Never shadow or shade `dev.otectus.mcaquests.*` classes into an add-on jar, and never statically link optional integration internals.
@@ -56,9 +56,9 @@ Companion mods register adapters idempotently across **16 SPI interfaces** (`Int
 
 All lifecycle events post on `MinecraftForge.EVENT_BUS` (`1.20.1` Forge) or `NeoForge.EVENT_BUS` (`1.21.1` NeoForge):
 
-- **Quest Lifecycle:** `QuestAcceptedEvent`, `QuestDeclinedEvent`, `QuestReadyEvent`, `QuestCompletedEvent`, `QuestAbandonedEvent`, `QuestFailedEvent`, `QuestWithdrawnEvent`, `QuestCompletionReceiptReadyEvent`
-- **2.0.0 Branching & World Narrative:**
-  - `CircumstanceEvent` (`Opened`, `Escalated`, `Resolved`, `Expired`)
+- **Quest Lifecycle:** `QuestAcceptedEvent`, `QuestDeclinedEvent`, `QuestReadyEvent`, `QuestCompletedEvent`, `QuestAbandonedEvent`, `QuestFailedEvent` (including `Reason.GRAPH_FAILED` in `2.0.3`), `QuestWithdrawnEvent`, `QuestCompletionReceiptReadyEvent`
+- **2.0.0+ Branching & World Narrative:**
+  - `CircumstanceEvent` (`Opened`, `Escalated`, `Resolved`, `Expired`) and `NarrativeEventTypes.CIRCUMSTANCE_PROGRESSED` (`2.0.3`)
   - `OpportunityEvent` (`Created`, `Claimed`, `Retired`)
   - `QuestChoiceSelectedEvent`
   - `StoryNodeTransitionEvent`
@@ -69,8 +69,7 @@ All lifecycle events post on `MinecraftForge.EVENT_BUS` (`1.20.1` Forge) or `Neo
 
 ## 4. Client Read Model (`McaQuestsClientApi` & `api.client.*`)
 
-All existing `1.8.2` / `1.9.0` methods (`revision()`, `revisionNumber()`, `activeQuests()`, `archive()`, `projects()`, `tracked()`, `quest(key)`, `track(key)`, `untrack()`, `openQuestLog(key)`) remain backwards compatible (`VERSION = 1`).
-`2.0.0` adds three immutable client snapshot helpers synced from `S2CSyncWorldAffairsPacket`:
+All existing `1.8.2` / `1.9.0` methods (`revision()`, `revisionNumber()`, `activeQuests()`, `archive()`, `projects()`, `tracked()`, `quest(key)`, `track(key)`, `untrack()`, `openQuestLog(key)`) and `2.0.0` `ClientOpportunityView` / `ClientChronicleView` / `ClientChoiceView` record signatures remain backwards compatible (`VERSION = 1`). Under Protocol `"25"`, internal sync payloads also carry server-authoritative `canClaim` / `claimBlockedReasonKey` / `revision` metadata for opportunity UI controls and `expectedNodeId` bindings for branching choice packets.
 
 - `McaQuestsClientApi.opportunities()` -> `List<ClientOpportunityView>` (available/claimed emergent opportunities with parent circumstance ID, settlement ID/name, ownership, discovery channel, informal invitation flag, claim counts)
 - `McaQuestsClientApi.chronicle()` -> `List<ClientChronicleView>` (recent world chronicle summaries tagged by `reliability` `"verified_fact"` vs `"rumor"`, `significance`, category, game time)
@@ -81,6 +80,6 @@ All existing `1.8.2` / `1.9.0` methods (`revision()`, `revisionNumber()`, `activ
 ## 5. Registry, Dialogue & External Contract APIs
 
 - `dev.otectus.mcaquests.api.McaQuestsApi` — Register custom `QuestObjectiveType`, `QuestRewardType`, `QuestConditionType`, read completion receipts, and inspect active quest status.
-- `dev.otectus.mcaquests.api.ExternalContractApi` (`contractVersion = 1`) — File server-authoritative frozen delivery contracts (`start`, `deliveries`, `acknowledgeDelivery`, `status`, `cancel`, `failQuest`, `rewardProgress`, `adoptConsumer`).
+- `dev.otectus.mcaquests.api.ExternalContractApi` (`contractVersion = 1`) — File server-authoritative frozen delivery contracts (`start`, `deliveries`, `acknowledgeDelivery`, `status`, `cancel`, `failQuest`, `rewardProgress`, `adoptConsumer`). In `2.0.3`, `OrderSettlementLedger.pollReceiptsSince(cursor, limit)` returns a `ReceiptPage` tagged `Status.OK` or `Status.GAP` when pruning evicted older receipts so consumers can resync explicitly.
 - `dev.otectus.mcaquests.api.QuestDialogueHooks` & `QuestDialogueResolver` — Supply voiced or context-aware villager quest lines with graceful datapack fallback.
 - `dev.otectus.mcaquests.api.guide.*` — Custom `ObjectiveGuideProvider` support integrating into HUD tracker, 3D Wayfinder markers, map overlays, and Action Lens.

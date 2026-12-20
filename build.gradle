@@ -1091,6 +1091,7 @@ def apiReadModel = [
         'dev/otectus/mcaquests/narrative/graph/TransitionTrigger',
         'dev/otectus/mcaquests/narrative/graph/ActiveGraphState',
         'dev/otectus/mcaquests/narrative/opportunity/QuestOutcome',
+        'dev/otectus/mcaquests/state/RewardGrantLedger',
 ]
 def apiExports = apiReadModel
 

@@ -37,51 +37,71 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
 
     private static final Gson GSON = new GsonBuilder().create();
     private static final String DIRECTORY = "mcaquests/quests";
+    @javax.annotation.Nullable
+    private final NarrativeReloadBatch batch;
 
     public QuestDataLoader() {
+        this(null);
+    }
+
+    QuestDataLoader(@javax.annotation.Nullable NarrativeReloadBatch batch) {
         super(GSON, DIRECTORY);
+        this.batch = batch;
     }
 
     @SubscribeEvent
     public static void onAddReloadListener(AddReloadListenerEvent event) {
-        event.addListener(new QuestDataLoader());
-        event.addListener(new CircumstanceTypeLoader());
-        event.addListener(new ProfessionCategoryLoader());
-        event.addListener(new StoryArchetypeLoader());
-        event.addListener(new NarrativeDialogueLoader());
+        NarrativeReloadBatch batch = new NarrativeReloadBatch();
+        event.addListener(new QuestDataLoader(batch));
+        event.addListener(new CircumstanceTypeLoader(batch));
+        event.addListener(new ProfessionCategoryLoader(batch));
+        event.addListener(new StoryArchetypeLoader(batch));
+        event.addListener(new NarrativeDialogueLoader(batch));
     }
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
-        // enableDefaultQuestPack: an owner who wants only their own content gets only their
-        // own content. A datapack that overrides a bundled file keeps its override.
+        NarrativeReloadBatch.QuestStage stage = parseStage(files, manager);
+        if (batch != null) {
+            batch.submitQuests(stage);
+            return;
+        }
+        NarrativeReloadBatch.publishQuestsStandalone(stage, McaQuestsConfig.COMMON.strictJsonValidation.get());
+    }
+
+    static NarrativeReloadBatch.QuestStage parseStage(Map<ResourceLocation, JsonElement> files,
+                                                      @javax.annotation.Nullable ResourceManager manager) {
         Map<ResourceLocation, JsonElement> unfiltered = files;
         files = BuiltinPack.filter(files, manager, DIRECTORY);
-        // What the switch skipped, by file id and declared id, so a copy a player still holds can say it is
-        // paused because the built-in content is off rather than blaming an optional mod (1.8.0).
         java.util.Set<ResourceLocation> switchedOff = new java.util.LinkedHashSet<>();
+        List<NarrativeValidationResult.Diagnostic> diagnostics = new ArrayList<>();
         if (files != unfiltered) {
             for (Map.Entry<ResourceLocation, JsonElement> entry : unfiltered.entrySet()) {
                 if (!files.containsKey(entry.getKey())) {
                     switchedOff.add(entry.getKey());
-                    declaredId(entry.getValue()).ifPresent(switchedOff::add);
+                    ResourceLocation declared = declaredId(entry.getValue()).orElse(entry.getKey());
+                    switchedOff.add(declared);
+                    String pack = manager == null ? "bundled" : UnavailableContent.sourceOf(manager, DIRECTORY, entry.getKey());
+                    diagnostics.add(new NarrativeValidationResult.Diagnostic(
+                            NarrativeValidationResult.Severity.INFO,
+                            NarrativeValidationResult.Category.DISABLED_BUILTIN,
+                            pack, "quest", declared, "", "skipped because enableDefaultQuestPack is false"));
                 }
             }
         }
-        boolean strict = McaQuestsConfig.COMMON.strictJsonValidation.get();
         Map<ResourceLocation, QuestDefinition> loaded = new LinkedHashMap<>();
         Map<ResourceLocation, String> quarantined = new LinkedHashMap<>();
+        java.util.Set<ResourceLocation> failedParseIds = new java.util.LinkedHashSet<>();
         List<String> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         Map<ResourceLocation, ResourceLocation> fileOf = new LinkedHashMap<>();
+        Map<ResourceLocation, String> sources = new LinkedHashMap<>();
         Map<String, Integer> absentMods = new java.util.TreeMap<>();
         UnavailableContent.Collector unavailable = new UnavailableContent.Collector(UnavailableContent.Kind.QUEST);
 
         for (Map.Entry<ResourceLocation, JsonElement> entry : files.entrySet()) {
             ResourceLocation fileId = entry.getKey();
-            // The message is captured before it is reported: a quest that could not be parsed is
-            // quarantined under the namespace its error blamed, which is what lets the quest log tell
-            // a player "this needs content from X" instead of "unknown quest". See QuestRegistry.
+            String pack = manager == null ? "unknown" : UnavailableContent.sourceOf(manager, DIRECTORY, fileId);
             String[] failure = new String[1];
             Optional<String> newerFormat = FormatVersion.refusal(entry.getValue());
             newerFormat.ifPresent(message -> failure[0] = message);
@@ -94,89 +114,76 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
                         .flatMap(IntegrationRequirements::unavailable);
                 if (missingCap.isPresent()) {
                     ResourceLocation declared = declaredId(entry.getValue()).orElse(fileId);
-                    unavailable.add(declared, missingCap.get(),
-                            UnavailableContent.sourceOf(manager, DIRECTORY, fileId),
-                            parseTitle(entry.getValue(), declared));
+                    unavailable.add(declared, missingCap.get(), pack, parseTitle(entry.getValue(), declared));
+                    diagnostics.add(new NarrativeValidationResult.Diagnostic(
+                            NarrativeValidationResult.Severity.INFO,
+                            NarrativeValidationResult.Category.OPTIONAL_ABSENCE,
+                            pack, "quest", declared, "conditions", missingCap.get().describe()));
                     quarantined.remove(fileId);
                     quarantined.remove(declared);
                     continue;
                 }
-                // Content for an optional mod that is not installed is excluded, not malformed (1.7.0);
-                // anything else that failed to parse is an error, as it always was.
                 boolean absentMod = OptionalModNamespaces.excludedForAbsentMod(failure[0], absentMods);
-                if (!absentMod && failure[0] != null) {
-                    recordError(errors, strict, "Quest '" + fileId + "': " + failure[0]);
+                ResourceLocation declared = declaredId(entry.getValue()).orElse(fileId);
+                if (absentMod) {
+                    diagnostics.add(new NarrativeValidationResult.Diagnostic(
+                            NarrativeValidationResult.Severity.INFO,
+                            NarrativeValidationResult.Category.OPTIONAL_ABSENCE,
+                            pack, "quest", declared, "", failure[0] == null ? "optional mod absent" : failure[0]));
+                } else if (failure[0] != null) {
+                    String msg = "Quest '" + fileId + "': " + failure[0];
+                    errors.add(msg);
+                    McaQuests.LOGGER.error("[MCA: Quests] {}", msg);
+                    diagnostics.add(new NarrativeValidationResult.Diagnostic(
+                            NarrativeValidationResult.Severity.ERROR,
+                            NarrativeValidationResult.Category.SYNTAX_ERROR,
+                            pack, "quest", declared, "", failure[0]));
+                    failedParseIds.add(fileId);
+                    failedParseIds.add(declared);
                 }
                 String namespace = absentMod ? OptionalModNamespaces.absentOptionalNamespace(failure[0])
                         : offendingNamespace(failure[0]);
                 quarantined.put(fileId, namespace);
-                // Datapacks may declare an id different from the resource path. Active saves refer
-                // to that declared id, so retain both names for suspension diagnostics.
                 declaredId(entry.getValue()).ifPresent(id -> quarantined.put(id, namespace));
                 logQuarantine(fileId, namespace);
                 continue;
             }
             QuestDefinition def = parsed.get();
             if (loaded.containsKey(def.id())) {
-                recordError(errors, strict, "Duplicate quest id '" + def.id() + "' (from " + fileId + ")");
+                String msg = "Duplicate quest id '" + def.id() + "' (from " + fileId + ")";
+                errors.add(msg);
+                McaQuests.LOGGER.error("[MCA: Quests] {}", msg);
+                diagnostics.add(new NarrativeValidationResult.Diagnostic(
+                        NarrativeValidationResult.Severity.ERROR,
+                        NarrativeValidationResult.Category.VALIDATION_ERROR,
+                        pack, "quest", def.id(), "id", "duplicate quest id from " + fileId));
                 continue;
             }
             warnOnHeartsRange(def);
             loaded.put(def.id(), def);
             fileOf.put(def.id(), fileId);
+            if (manager != null) {
+                sources.put(def.id(), pack);
+            }
         }
 
-        // Content for an optional mod this installation cannot play is kept out of the registry
-        // entirely, not loaded and then hidden: nothing offers, assigns or chains into it. A copy a
-        // player already accepted finds its descriptor and shows as paused (IntegrationRequirements).
-        // This is a supported outcome, never a validation error, strict mode included.
         Map<ResourceLocation, QuestDefinition> excluded = new LinkedHashMap<>();
         loaded.values().removeIf(def -> IntegrationRequirements.unavailable(def).map(why -> {
-            unavailable.add(def.id(), why, UnavailableContent.sourceOf(manager, DIRECTORY, fileOf.get(def.id())),
+            String pack = manager == null ? "unknown"
+                    : UnavailableContent.sourceOf(manager, DIRECTORY, fileOf.get(def.id()));
+            unavailable.add(def.id(), why, pack,
                     def.titleOverride().map(text -> text.resolve()).orElseGet(() -> net.minecraft.network.chat.Component.translatable(def.titleKey())));
+            diagnostics.add(new NarrativeValidationResult.Diagnostic(
+                    NarrativeValidationResult.Severity.INFO,
+                    NarrativeValidationResult.Category.OPTIONAL_ABSENCE,
+                    pack, "quest", def.id(), "conditions", why.describe()));
             excluded.put(def.id(), def);
             return true;
         }).orElse(false));
 
-        // Everything above this point reported through recordError, which logs as it goes. The
-        // validators below append straight to the list, so their findings were counted in the summary
-        // line and never printed — a real error reading as an unexplained "with 1 error(s)".
-        int alreadyLogged = errors.size();
-        QuestChainValidator.validate(loaded, excluded, errors, warnings);
-        TemplateValidator.validate(loaded, errors);
-        FailureValidator.validate(loaded, errors);
-        ObjectiveValidator.validate(loaded, errors, warnings);
-        NarrativeContentValidator.validateQuests(loaded, errors, warnings);
-        GuidanceValidator.validate(loaded, warnings);
-        AgeEligibilityValidator.validate(loaded, warnings);
-        warnOnRewardless(loaded, warnings);
-        warnOnProjectOnlyRewards(loaded, warnings);
-        // An error since 1.7.0 (a warning outside strict mode from 1.4.3): outside strict mode the quest
-        // is skipped at load rather than offered for a relative who may not exist.
-        TargetGateValidator.enforce(loaded, errors, warnings, strict);
-        errors.subList(alreadyLogged, errors.size())
-                .forEach(e -> McaQuests.LOGGER.error("[MCA: Quests] {}", e));
-        if (strict && !errors.isEmpty()) {
-            throw new QuestValidationException(errors.get(errors.size() - 1));
-        }
-
-        loaded.keySet().forEach(quarantined::remove);
-        excluded.keySet().forEach(quarantined::remove);
-        unavailable.publish();
-        OptionalModNamespaces.report("quest", absentMods);
-        // Which pack won each file, once per reload: a bundled upgrade must not be applied to a quest a
-        // datapack has overridden under the same id (1.8.0, BundledObjectiveMigrations).
-        Map<ResourceLocation, String> sources = new LinkedHashMap<>();
-        if (manager != null) {
-            loaded.keySet().forEach(id -> sources.put(id, UnavailableContent.sourceOf(manager, DIRECTORY, fileOf.get(id))));
-        }
-        loaded.keySet().forEach(switchedOff::remove);
-        QuestRegistry.replaceAll(loaded, errors, warnings, quarantined, sources, switchedOff);
-        warnings.stream()
-                .filter(w -> !isSuppressedBundledAnyRelativeWarning(w, fileOf, manager))
-                .forEach(w -> McaQuests.LOGGER.warn("[MCA: Quests] {}", w));
-        McaQuests.LOGGER.info("Loaded {} MCA quest(s) with {} error(s), {} warning(s).",
-                loaded.size(), errors.size(), warnings.size());
+        return new NarrativeReloadBatch.QuestStage(
+                loaded, fileOf, sources, excluded, quarantined, switchedOff, failedParseIds,
+                absentMods, unavailable, errors, warnings, diagnostics, manager);
     }
 
     private static Optional<QuestCondition> parseConditions(JsonElement element) {
@@ -207,8 +214,8 @@ public final class QuestDataLoader extends SimpleJsonResourceReloadListener {
         return Component.translatable("mcaquests.quest." + id.getPath().replace('/', '.') + ".title");
     }
 
-    private static boolean isSuppressedBundledAnyRelativeWarning(String warning, Map<ResourceLocation, ResourceLocation> fileOf,
-                                                                 ResourceManager manager) {
+    static boolean isSuppressedBundledAnyRelativeWarning(String warning, Map<ResourceLocation, ResourceLocation> fileOf,
+                                                         ResourceManager manager) {
         if (McaQuestsConfig.COMMON.debugLogging.get() || !warning.contains("targets 'any' relative")
                 || !warning.startsWith("Quest '")) {
             return false;

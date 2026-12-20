@@ -133,12 +133,23 @@ public final class QuestProgressEvents {
     @SubscribeEvent
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            QuestCapabilities.get(player).ifPresent(data -> {
+                if (data.consumeReadOnlyWarning()) {
+                    McaQuests.LOGGER.warn("[MCA: Quests] Player {} ({}) has read-only quarantined quest data ({}); "
+                                    + "mutations are disabled until the server runs a compatible version or the save is repaired.",
+                            player.getGameProfile().getName(), player.getUUID(),
+                            data.incompatibleRootReason().orElse("unknown"));
+                }
+            });
             // Before the log is synced, so a quest whose giver died while this player was offline is
             // already gone from it rather than appearing for a moment and then vanishing.
             dev.otectus.mcaquests.narrative.economy.SpotDeliveryBridge.recoverOnLogin(player);
+            dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.deliverPendingPersonalConsequences(player);
             reconcileDeadGivers(player);
+            dev.otectus.mcaquests.quest.TargetDeathReconciler.reconcileOnLogin(player);
             dev.otectus.mcaquests.quest.guide.GuideProgressEvaluator.evaluateRetroactive(player);
             dev.otectus.mcaquests.compat.runic.RunicRacesCompat.syncPlayerHeritage(player);
+            QuestManager.reconcileLegacyBoardIssuersOnLogin(player);
             QuestManager.reconcilePlayerProfessionsOnLogin(player);
             SituationManager.reconcileFailedCopies(player);
             if (player.getServer() != null) {
@@ -440,14 +451,12 @@ public final class QuestProgressEvents {
     }
 
     /**
-     * When any entity dies, fail (or reset) {@code protect_entity} objectives whose target it was.
-     * Runs for every online player so a quest fails even if the protected villager died to something
-     * other than the player. Collects-then-acts so completion never mutates {@code active()} mid-loop.
+     * Unified death handler for bound {@code protect_entity} and engaged staged {@code escort_entity}
+     * targets through {@link dev.otectus.mcaquests.quest.TargetDeathReconciler} (MED-05, MED-06).
      */
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void onProtectedDeath(LivingDeathEvent event) {
         LivingEntity dead = event.getEntity();
-        // Protect targets are always MCA villagers; skip the common case (any mob dying) cheaply.
         if (dead.level().isClientSide() || !McaCompat.isMcaVillager(dead)) {
             return;
         }
@@ -457,87 +466,8 @@ public final class QuestProgressEvents {
         }
         ServerLevel level = (ServerLevel) dead.level();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            QuestCapabilities.get(player).ifPresent(data -> failProtectQuestsFor(player, data, dead, level));
-        }
-    }
-
-    private static void failProtectQuestsFor(ServerPlayer player, PlayerQuestData data,
-                                             LivingEntity dead, ServerLevel level) {
-        List<ActiveQuest> toFail = new ArrayList<>();
-        for (ActiveQuest active : data.active()) {
-            QuestDefinitions.resolve(active.questId()).ifPresent(base -> {
-                List<QuestObjective> objectives = active.resolve(base).objectives();
-                for (int i = 0; i < objectives.size(); i++) {
-                    if (objectives.get(i) instanceof ProtectEntityObjective protect) {
-                        ObjectiveProgress progress = active.progress(i);
-                        if (progress.elapsedTicks() < protect.durationTicks()
-                                && protect.matchesTarget(dead, player, active, progress, level)) {
-                            if (protect.failOnDeath()) {
-                                toFail.add(active);
-                            } else {
-                                progress.resetElapsed();
-                            }
-                        }
-                    }
-                }
-            });
-        }
-        for (ActiveQuest active : toFail) {
-            QuestDefinitions.resolve(active.questId()).ifPresent(base ->
-                    QuestManager.failQuest(player, active, active.resolve(base),
-                            QuestFailedEvent.Reason.PROTECT_TARGET_DIED, dead, data));
-        }
-        if (!toFail.isEmpty()) {
-            player.sendSystemMessage(Component.translatable("mcaquests.message.protect_target_died"));
-        }
-    }
-
-    /**
-     * When an MCA villager dies, fail any <em>engaged</em> staged escort whose locked escortee it was — i.e.
-     * the player had already reached the escortee and the escort had truly begun. A still-waiting (Phase A)
-     * escortee is held invulnerable and cannot reach here; the {@code engaged} guard also makes a forced
-     * ({@code /kill}) Phase-A death a no-op, per the design.
-     */
-    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
-    public static void onEscortTargetDeath(LivingDeathEvent event) {
-        LivingEntity dead = event.getEntity();
-        if (dead.level().isClientSide() || !McaCompat.isMcaVillager(dead)) {
-            return;
-        }
-        MinecraftServer server = dead.getServer();
-        if (server == null) {
-            return;
-        }
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            QuestCapabilities.get(player).ifPresent(data -> failEscortQuestsFor(player, data, dead));
-        }
-    }
-
-    private static void failEscortQuestsFor(ServerPlayer player, PlayerQuestData data, LivingEntity dead) {
-        UUID deadId = dead.getUUID();
-        List<ActiveQuest> toFail = new ArrayList<>();
-        for (ActiveQuest active : data.active()) {
-            QuestDefinitions.resolve(active.questId()).ifPresent(base -> {
-                List<QuestObjective> objectives = active.resolve(base).objectives();
-                for (int i = 0; i < objectives.size(); i++) {
-                    if (objectives.get(i) instanceof EscortEntityObjective escort && escort.isStaged()) {
-                        ObjectiveProgress progress = active.progress(i);
-                        if (progress.count() < 1 && progress.extra().getBoolean("engaged")
-                                && deadId.equals(progress.targetUuid())) {
-                            toFail.add(active);
-                        }
-                    }
-                }
-            });
-        }
-        // Pass null (not the dead escortee) so the heart penalty lands on the giver via resolveGiver.
-        for (ActiveQuest active : toFail) {
-            QuestDefinitions.resolve(active.questId()).ifPresent(base ->
-                    QuestManager.failQuest(player, active, active.resolve(base),
-                            QuestFailedEvent.Reason.ESCORT_TARGET_DIED, null, data));
-        }
-        if (!toFail.isEmpty()) {
-            player.sendSystemMessage(Component.translatable("mcaquests.message.escort_target_died"));
+            QuestCapabilities.get(player).ifPresent(data ->
+                    dev.otectus.mcaquests.quest.TargetDeathReconciler.onOnlineVillagerDeath(player, data, dead, level));
         }
     }
 
@@ -644,10 +574,12 @@ public final class QuestProgressEvents {
         QuestManager.forgetLogDigest(event.getEntity().getUUID());
         HighlightService.forget(event.getEntity().getUUID());
         GuidanceService.forgetSession(event.getEntity().getUUID());
-        // The two throttle stamps below are per player and were never cleared, so a long-running server
-        // kept one entry per player who had ever logged in.
+        dev.otectus.mcaquests.narrative.WorldAffairsSync.clearPlayer(event.getEntity().getUUID());
+        // The per-player throttle stamps and wake flags must be cleared on logout so a long-running
+        // server never retains dead UUIDs or leaks wakes into a later session.
         lastTownsteadPoll.remove(event.getEntity().getUUID());
         lastBankedRetryDay.remove(event.getEntity().getUUID());
+        WOKEN.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -661,6 +593,7 @@ public final class QuestProgressEvents {
             // in the Nether with the overworld's waypoints on their map.
             GuidanceService.markDirty(player);
             dev.otectus.mcaquests.quest.JournalService.markDirty(player.getUUID());
+            dev.otectus.mcaquests.narrative.WorldAffairsSync.markDirty(player);
         }
     }
 
@@ -679,6 +612,7 @@ public final class QuestProgressEvents {
             GuidanceService.forget(player.getUUID());
             GuidanceService.markDirty(player);
             dev.otectus.mcaquests.quest.JournalService.markDirty(player.getUUID());
+            dev.otectus.mcaquests.narrative.WorldAffairsSync.markDirty(player);
         }
     }
 
@@ -695,10 +629,13 @@ public final class QuestProgressEvents {
         dev.otectus.mcaquests.quest.escort.EscortMovement.expire(event.getServer());
         // The journal's counterpart: standing, titles and the archive, pushed once per marked player.
         dev.otectus.mcaquests.quest.JournalService.flushDirty(event.getServer());
+        // Coalesced world-affairs snapshot flush: at most one full snapshot per dirty player per tick (MED-07, HV-03).
+        dev.otectus.mcaquests.narrative.WorldAffairsSync.flushDirty(event.getServer());
         // Bound a synchronized wave of logins, reloads or 1 Hz polls. Finish one player's snapshot
         // atomically, then yield after four milliseconds. New marks wait behind older work.
         int pending = GuidanceService.pendingUpdates();
         if (pending == 0) return;
+        long telemetryStart = dev.otectus.mcaquests.debug.PerfTelemetry.startTimer();
         long started = System.nanoTime();
         for (int i = 0; i < pending; i++) {
             if (i > 0 && System.nanoTime() - started >= 4_000_000L) break;
@@ -710,6 +647,7 @@ public final class QuestProgressEvents {
                 highlightTargets(player, level);
             }
         }
+        dev.otectus.mcaquests.debug.PerfTelemetry.recordGuidanceFlush(telemetryStart);
     }
 
     /**
@@ -733,6 +671,17 @@ public final class QuestProgressEvents {
     @SubscribeEvent
     public static void onServerStoppedCleanupEscorts(net.neoforged.neoforge.event.server.ServerStoppedEvent event) {
         dev.otectus.mcaquests.quest.escort.EscortMovement.clearAll();
+        dev.otectus.mcaquests.narrative.WorldAffairsSync.clearSessionState();
+        resetSchedulingState();
+    }
+
+    static void resetSchedulingState() {
+        cadenceServer = null;
+        lastSituationScan = Long.MIN_VALUE;
+        lastProjectPoll = Long.MIN_VALUE;
+        lastTownsteadPoll.clear();
+        lastBankedRetryDay.clear();
+        WOKEN.clear();
     }
 
     @SubscribeEvent
@@ -817,6 +766,9 @@ public final class QuestProgressEvents {
             boolean townsteadDue = townsteadPollDue(player, level);
             pollActiveObjectivesSinglePass(player, playerData, level, townsteadDue);
         }
+        if (playerData != null && playerData.history().isOversized()) {
+            playerData.history().maybeExpireAt(level.getGameTime(), 1200L);
+        }
         accrueSuspendedTime(player);
         QuestManager.reconcileLoadedGiverProfessions(player);
         checkFailureTriggers(player);
@@ -840,6 +792,7 @@ public final class QuestProgressEvents {
      */
     private static void pollActiveObjectivesSinglePass(ServerPlayer player, PlayerQuestData data,
                                                        ServerLevel level, boolean townsteadDue) {
+        List<dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.TerminalIntent> graphTerminals = new ArrayList<>();
         for (ActiveQuest active : new ArrayList<>(data.active())) {
             QuestDefinitions.resolve(active.questId()).ifPresent(base -> {
                 QuestDefinition def = active.resolve(base);
@@ -900,15 +853,24 @@ public final class QuestProgressEvents {
                 if (active.graphState() != null
                         || def.narrativeMeta().flatMap(dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta::graph).isPresent()) {
                     dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.evaluateState(player, data, active, def);
+                    dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.collectTerminalIntent(
+                            active, def, graphTerminals);
                 }
             });
         }
+        if (!graphTerminals.isEmpty()) {
+            dev.otectus.mcaquests.narrative.graph.QuestGraphEngine.dispatchTerminalIntents(
+                    player, data, graphTerminals);
+        }
     }
 
+    /** Server instance owning the cadence clocks; switching worlds resets both sentinels cleanly. */
+    @javax.annotation.Nullable
+    private static Object cadenceServer;
     /** Game time of the last server-wide situation scan, so the per-player tick runs it only once per interval. */
     private static long lastSituationScan = Long.MIN_VALUE;
-    /** Sibling of {@link #lastSituationScan} for the project sweep; see {@link #due}. */
-    private static long lastProjectPoll;
+    /** Sibling of {@link #lastSituationScan} for the project sweep; initialized to the same sentinel. */
+    private static long lastProjectPoll = Long.MIN_VALUE;
 
     /**
      * Runs the periodic situation detector sweep at most once per {@code situationDetectionIntervalTicks},
@@ -924,12 +886,37 @@ public final class QuestProgressEvents {
             return;
         }
         long now = server.overworld().getGameTime();
-        if (!due(now, lastSituationScan, McaQuestsConfig.COMMON.situationDetectionIntervalTicks.get())) {
+        if (!tryAcquireSituationScan(server, now, McaQuestsConfig.COMMON.situationDetectionIntervalTicks.get())) {
             return;
         }
-        lastSituationScan = now;
         SituationDetectors.scan(server);
         SituationManager.tick(server);
+    }
+
+    static boolean tryAcquireSituationScan(Object serverScope, long now, long interval) {
+        ensureCadenceScope(serverScope);
+        if (!due(now, lastSituationScan, interval)) {
+            return false;
+        }
+        lastSituationScan = now;
+        return true;
+    }
+
+    static boolean tryAcquireProjectPoll(Object serverScope, long now, long interval) {
+        ensureCadenceScope(serverScope);
+        if (!due(now, lastProjectPoll, interval)) {
+            return false;
+        }
+        lastProjectPoll = now;
+        return true;
+    }
+
+    private static void ensureCadenceScope(Object serverScope) {
+        if (cadenceServer != serverScope) {
+            cadenceServer = serverScope;
+            lastSituationScan = Long.MIN_VALUE;
+            lastProjectPoll = Long.MIN_VALUE;
+        }
     }
 
     /** Game time each player's Townstead objectives were last read, so the interval is honoured per player. */
@@ -943,14 +930,23 @@ public final class QuestProgressEvents {
      * turn and leave a quest sitting still.
      */
     private static boolean townsteadPollDue(ServerPlayer player, ServerLevel level) {
-        long now = level.getGameTime();
-        Long last = lastTownsteadPoll.get(player.getUUID());
-        boolean woken = WOKEN.remove(player.getUUID()) && last != null && due(now, last, WAKE_FLOOR_TICKS);
-        if (last != null && !woken && !due(now, last, McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get())) {
-            return false;
+        return townsteadPollDue(player.getUUID(), level.getGameTime(),
+                McaQuestsConfig.COMMON.townsteadPollIntervalTicks.get());
+    }
+
+    static boolean townsteadPollDue(UUID playerId, long now, long interval) {
+        Long last = lastTownsteadPoll.get(playerId);
+        if (last == null || due(now, last, interval)) {
+            WOKEN.remove(playerId); // normal pass satisfied any pending wake
+            lastTownsteadPoll.put(playerId, now);
+            return true;
         }
-        lastTownsteadPoll.put(player.getUUID(), now);
-        return true;
+        if (WOKEN.contains(playerId) && due(now, last, WAKE_FLOOR_TICKS)) {
+            WOKEN.remove(playerId); // consume wake only when it actually runs
+            lastTownsteadPoll.put(playerId, now);
+            return true;
+        }
+        return false;
     }
 
     /** Players whose Townstead objectives asked to be looked at sooner than their interval (1.8.2). */
@@ -964,20 +960,30 @@ public final class QuestProgressEvents {
      * a village of hungry residents cannot turn the throttle off.
      */
     public static void wakeTownsteadPoll(ServerPlayer player) {
-        WOKEN.add(player.getUUID());
+        wakeTownsteadPoll(player.getUUID());
+    }
+
+    static void wakeTownsteadPoll(UUID playerId) {
+        WOKEN.add(playerId);
+    }
+
+    static boolean hasPendingTownsteadWake(UUID playerId) {
+        return WOKEN.contains(playerId);
+    }
+
+    static void forgetTownsteadPlayerState(UUID playerId) {
+        lastTownsteadPoll.remove(playerId);
+        lastBankedRetryDay.remove(playerId);
+        WOKEN.remove(playerId);
     }
 
     /**
-     * Whether a server-wide pass is due, tolerating world time that has gone <em>backwards</em>.
-     *
-     * <p>These guards are static and survive a world change, so in single-player, loading a younger
-     * world leaves {@code last} in that world's future: a plain {@code now - last >= interval} then
-     * reads negative and the pass silently never runs again until the new world catches up, which for a
-     * fresh world means effectively never. Treating any backwards jump as "due" resets it on the first
-     * tick instead.
+     * Whether a server-wide pass is due, handling the {@link Long#MIN_VALUE} uninitialized sentinel
+     * without signed overflow and tolerating world time that has gone <em>backwards</em>.
      */
-    private static boolean due(long now, long last, long interval) {
-        return now < last || now - last >= interval;
+    static boolean due(long now, long last, long interval) {
+        long safeInterval = Math.max(1L, interval);
+        return last == Long.MIN_VALUE || now < last || now - last >= safeInterval;
     }
 
     /**
@@ -994,10 +1000,9 @@ public final class QuestProgressEvents {
             return;
         }
         long now = server.overworld().getGameTime();
-        if (!due(now, lastProjectPoll, McaQuestsConfig.COMMON.townsteadProjectPollIntervalTicks.get())) {
+        if (!tryAcquireProjectPoll(server, now, McaQuestsConfig.COMMON.townsteadProjectPollIntervalTicks.get())) {
             return;
         }
-        lastProjectPoll = now;
         ProjectManager.pollProjects(server);
     }
 
@@ -1247,12 +1252,17 @@ public final class QuestProgressEvents {
     public static void onItemCrafted(PlayerEvent.ItemCraftedEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             ItemStack crafted = event.getCrafting();
+            boolean[] credited = {false};
             forActiveObjectives(player, CraftItemObjective.class,
                     (objective, progress) -> {
                         if (objective.matches(crafted)) {
                             progress.add(crafted.getCount());
+                            credited[0] = true;
                         }
                     });
+            if (credited[0]) {
+                QuestManager.settleProgress(player);
+            }
         }
     }
 

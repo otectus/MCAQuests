@@ -223,19 +223,39 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
                 .flatMap(graph -> graph.node(active.graphState().currentNodeId()));
     }
 
+    /** Queued negative terminal graph outcome dispatched strictly outside active-quest iteration (HIGH-12). */
+    public record TerminalIntent(ActiveQuest active, QuestDefinition def, OutcomeKind outcome) {
+    }
+
     /**
      * Evaluates dynamic objective substitutions and automatic branch transitions for an active quest.
      */
     public static boolean evaluateState(ServerPlayer player, PlayerQuestData data,
                                         ActiveQuest active, QuestDefinition def) {
-        Optional<QuestGraphDefinition> graphOpt = def.narrativeMeta().flatMap(QuestNarrativeMeta::graph);
+        if (data == null || data.isReadOnlyPreserved() || active == null || def == null || active.rewardClaimed()) {
+            return false;
+        }
         ActiveGraphState state = active.graphState();
-        if (graphOpt.isEmpty() || state == null) {
+        if (state == null) {
+            return false;
+        }
+        if (active.isGraphQuarantined()) {
+            if (!active.tryRestoreGraphRecovery(def)) {
+                return false;
+            }
+        }
+        Optional<QuestGraphDefinition> graphOpt = def.narrativeMeta().flatMap(QuestNarrativeMeta::graph);
+        if (graphOpt.isEmpty()) {
+            active.setGraphRecovery(new ActiveQuest.GraphRecovery(state.currentNodeId(), "missing_graph", ""));
             return false;
         }
         QuestGraphDefinition graph = graphOpt.get();
         Optional<QuestGraphNode> nodeOpt = graph.node(state.currentNodeId());
         if (nodeOpt.isEmpty()) {
+            active.setGraphRecovery(new ActiveQuest.GraphRecovery(state.currentNodeId(), "missing_node", ""));
+            return false;
+        }
+        if (QuestManager.isSuspended(player, def, active)) {
             return false;
         }
         MinecraftServer server = player.getServer();
@@ -302,10 +322,19 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
             if (!transitionTriggered(tr, node, player, active, def, state, context, linkedCirc, now)) {
                 continue;
             }
+            Optional<QuestGraphNode> nextNode = graph.node(tr.targetNodeId());
+            int neededDelayed = countDelayed(tr.consequences())
+                    + nextNode.map(n -> countDelayed(n.entryConsequences())).orElse(0);
+            if (server != null && neededDelayed > 0
+                    && !DelayedConsequenceSavedData.get(server).canSchedule(neededDelayed)) {
+                McaQuests.LOGGER.warn("[MCA: Quests] Delayed consequence queue full ({}/{}); deferring transition {} -> {} on '{}'",
+                        DelayedConsequenceSavedData.get(server).size(), DelayedConsequenceSavedData.MAX_PENDING,
+                        state.currentNodeId(), tr.targetNodeId(), def.id());
+                return changed;
+            }
             String fromNode = state.currentNodeId();
             changed |= captureTransitionSelection(tr, node, player, active, def);
             state.transitionTo(tr.targetNodeId(), now);
-            Optional<QuestGraphNode> nextNode = graph.node(tr.targetNodeId());
             if (nextNode.isPresent()) {
                 if (!nextNode.get().choices().isEmpty()) {
                     state.setChoicePending(true);
@@ -326,18 +355,133 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
     }
 
     /**
+     * Evaluates every active graph-bearing quest for {@code player} once and dispatches any terminal
+     * {@code FAILURE} or {@code ABANDONED} outcomes strictly outside active iteration (HIGH-06, HIGH-12).
+     */
+    public static boolean evaluateAndDispatchAll(ServerPlayer player, PlayerQuestData data) {
+        if (player == null || data == null || data.isReadOnlyPreserved()) {
+            return false;
+        }
+        boolean anyChanged = false;
+        List<TerminalIntent> terminals = new java.util.ArrayList<>();
+        for (ActiveQuest active : new java.util.ArrayList<>(data.active())) {
+            if (active.graphState() == null) {
+                continue;
+            }
+            QuestDefinition base = dev.otectus.mcaquests.quest.situation.QuestDefinitions
+                    .resolve(active.questId()).orElse(null);
+            if (base == null) {
+                if (!active.isGraphQuarantined()) {
+                    active.setGraphRecovery(new ActiveQuest.GraphRecovery(
+                            active.graphState().currentNodeId(), "missing_definition", ""));
+                }
+                continue;
+            }
+            QuestDefinition def = active.resolve(base);
+            anyChanged |= evaluateState(player, data, active, def);
+            collectTerminalIntent(active, def, terminals);
+        }
+        if (!terminals.isEmpty()) {
+            anyChanged |= dispatchTerminalIntents(player, data, terminals) > 0;
+        }
+        if (anyChanged) {
+            dev.otectus.mcaquests.narrative.WorldAffairsSync.markDirty(player);
+        }
+        return anyChanged;
+    }
+
+    /** Queues {@code active} for terminal dispatch when its graph reached FAILURE or ABANDONED. */
+    public static void collectTerminalIntent(ActiveQuest active, QuestDefinition def,
+                                             List<TerminalIntent> out) {
+        if (active == null || def == null || active.graphState() == null || active.isGraphQuarantined()
+                || active.rewardClaimed()) {
+            return;
+        }
+        OutcomeKind outcome = active.graphState().resolvedOutcome();
+        if (outcome == OutcomeKind.FAILURE || outcome == OutcomeKind.ABANDONED) {
+            out.add(new TerminalIntent(active, def, outcome));
+        }
+    }
+
+    /** Dispatches queued terminal graph outcomes safely outside live iteration (HIGH-12). */
+    public static int dispatchTerminalIntents(ServerPlayer player, PlayerQuestData data,
+                                              List<TerminalIntent> intents) {
+        if (player == null || data == null || intents == null || intents.isEmpty()) {
+            return 0;
+        }
+        int dispatched = 0;
+        for (TerminalIntent intent : intents) {
+            if (dispatchTerminalOutcome(player, data, intent.active(), intent.def(), intent.outcome())) {
+                dispatched++;
+            }
+        }
+        return dispatched;
+    }
+
+    public static boolean dispatchTerminalOutcome(ServerPlayer player, PlayerQuestData data,
+                                                  ActiveQuest active, QuestDefinition def, OutcomeKind outcome) {
+        if (player == null || data == null || active == null || !data.active().contains(active)
+                || active.rewardClaimed()) {
+            return false;
+        }
+        Entity giver = QuestManager.resolveGiver(player, active);
+        if (outcome == OutcomeKind.FAILURE) {
+            return QuestManager.tryFailQuest(player, active, def,
+                    dev.otectus.mcaquests.api.event.QuestFailedEvent.Reason.GRAPH_FAILED, giver, data);
+        }
+        if (outcome == OutcomeKind.ABANDONED) {
+            boolean removed = QuestManager.abandon(player, active, giver, data);
+            if (removed) {
+                QuestManager.syncLog(player);
+            }
+            return removed;
+        }
+        return false;
+    }
+
+    /**
      * Applies an explicit branching choice chosen by {@code player} on the current node.
      */
     public static ChoiceResult selectChoice(ServerPlayer player, PlayerQuestData data,
                                             ActiveQuest active, QuestDefinition def, String choiceId) {
-        Optional<QuestGraphDefinition> graphOpt = def.narrativeMeta().flatMap(QuestNarrativeMeta::graph);
+        return selectChoice(player, data, active, def, null, choiceId);
+    }
+
+    /**
+     * Server-authoritative choice handler binding instance membership, expected node ID, execution
+     * gate, suspension, institutional validation, and immediate negative terminal dispatch (MED-08, HIGH-12).
+     */
+    public static ChoiceResult selectChoice(ServerPlayer player, PlayerQuestData data,
+                                            ActiveQuest active, QuestDefinition def,
+                                            @Nullable String expectedNodeId, String choiceId) {
+        if (data == null || data.isReadOnlyPreserved()) {
+            return ChoiceResult.denied("read_only_save");
+        }
+        if (active == null || def == null || !data.active().contains(active)) {
+            return ChoiceResult.denied("not_active");
+        }
+        if (active.rewardClaimed()) {
+            return ChoiceResult.denied("already_claimed");
+        }
         ActiveGraphState state = active.graphState();
-        if (graphOpt.isEmpty() || state == null) {
+        if (state == null) {
+            return ChoiceResult.denied("no_graph");
+        }
+        if (active.isGraphQuarantined() && !active.tryRestoreGraphRecovery(def)) {
+            return ChoiceResult.denied("graph_paused");
+        }
+        Optional<QuestGraphDefinition> graphOpt = def.narrativeMeta().flatMap(QuestNarrativeMeta::graph);
+        if (graphOpt.isEmpty()) {
+            active.setGraphRecovery(new ActiveQuest.GraphRecovery(state.currentNodeId(), "missing_graph", ""));
             return ChoiceResult.denied("no_graph");
         }
         QuestGraphDefinition graph = graphOpt.get();
+        if (expectedNodeId != null && !expectedNodeId.isBlank() && !expectedNodeId.equals(state.currentNodeId())) {
+            return ChoiceResult.denied("node_mismatch");
+        }
         Optional<QuestGraphNode> nodeOpt = graph.node(state.currentNodeId());
         if (nodeOpt.isEmpty()) {
+            active.setGraphRecovery(new ActiveQuest.GraphRecovery(state.currentNodeId(), "missing_node", ""));
             return ChoiceResult.denied("missing_node");
         }
         QuestGraphNode node = nodeOpt.get();
@@ -352,6 +496,26 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
         if (chosen == null) {
             return ChoiceResult.denied("unknown_choice");
         }
+        if (player == null) {
+            return ChoiceResult.denied("no_player");
+        }
+        if (QuestManager.reconcileActiveQuestGiverProfession(player, active, data, true)) {
+            return ChoiceResult.denied("profession_invalid");
+        }
+        if (QuestManager.isSuspended(player, def, active)) {
+            return ChoiceResult.denied("quest_suspended");
+        }
+        if (active.isInstitutional()) {
+            Entity issuer = QuestManager.resolveGiver(player, active);
+            if (issuer == null) {
+                return ChoiceResult.denied("issuer_unavailable");
+            }
+            String refusal = dev.otectus.mcaquests.quest.InstitutionalCommissionBridge.validate(
+                    player, issuer, active.questId(), active.institutionalBinding(), true);
+            if (!refusal.isEmpty()) {
+                return ChoiceResult.denied("institutional_refused:" + refusal);
+            }
+        }
         Entity giver = QuestManager.resolveGiver(player, active);
         QuestContext context = new QuestContext(player, giver != null ? giver : player, data, def.id());
         if (chosen.requiredCondition().isPresent() && !chosen.requiredCondition().get().test(context)) {
@@ -365,13 +529,21 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
             }
         }
         MinecraftServer server = player.getServer();
+        Optional<QuestGraphNode> nextNodeOpt = chosen.nextNodeId().isBlank()
+                ? Optional.empty() : graph.node(chosen.nextNodeId());
+        int neededDelayed = countDelayed(chosen.consequences())
+                + nextNodeOpt.map(n -> countDelayed(n.entryConsequences())).orElse(0);
+        if (server != null && neededDelayed > 0
+                && !DelayedConsequenceSavedData.get(server).canSchedule(neededDelayed)) {
+            return ChoiceResult.denied("consequence_queue_full");
+        }
         long now = ((ServerLevel) player.level()).getGameTime();
         String fromNode = state.currentNodeId();
         state.recordChoice(fromNode, chosen.choiceId());
 
         if (!chosen.nextNodeId().isBlank()) {
             state.transitionTo(chosen.nextNodeId(), now);
-            graph.node(chosen.nextNodeId()).ifPresent(next -> {
+            nextNodeOpt.ifPresent(next -> {
                 if (!next.choices().isEmpty()) {
                     state.setChoicePending(true);
                 }
@@ -396,7 +568,14 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
                         player, giver, def, fromNode, chosen.nextNodeId(), "player_choice"));
             }
         }
-        return ChoiceResult.ok(state.currentNodeId(), state.resolvedOutcome());
+        OutcomeKind finalOutcome = state.resolvedOutcome();
+        if (finalOutcome == OutcomeKind.FAILURE || finalOutcome == OutcomeKind.ABANDONED) {
+            dispatchTerminalOutcome(player, data, active, def, finalOutcome);
+        } else if (finalOutcome.isPositiveCompletion()
+                && def.turnIn().mode() == dev.otectus.mcaquests.quest.TurnInMode.SELF_COMPLETE) {
+            QuestManager.settleProgress(player);
+        }
+        return ChoiceResult.ok(state.currentNodeId(), finalOutcome);
     }
 
     /**
@@ -440,23 +619,141 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
 
     @Override
     public void onDelayedConsequences(MinecraftServer server, long now, int budget) {
+        int remaining = Math.min(Math.max(0, budget), DelayedConsequenceSavedData.MAX_BATCH);
+        if (remaining == 0 || server == null) {
+            return;
+        }
         DelayedConsequenceSavedData saved = DelayedConsequenceSavedData.get(server);
-        List<DelayedConsequenceSavedData.Entry> due = saved.popDue(now, budget);
-        for (DelayedConsequenceSavedData.Entry entry : due) {
-            executeConsequenceSpec(server, entry.playerUuid(), entry.questId(),
-                    entry.circumstanceId(), entry.settlementId(), entry.dimension(), entry.spec(), now);
+        List<DelayedConsequenceSavedData.Entry> dueWorld = saved.selectDueForWorld(now, remaining);
+        for (DelayedConsequenceSavedData.Entry entry : dueWorld) {
+            if (!saved.markWorldApplying(entry.id())) {
+                continue;
+            }
+            remaining--;
+            try {
+                executeWorldConsequence(server, entry.id(), entry.playerUuid(), entry.questId(),
+                        entry.circumstanceId(), entry.settlementId(), entry.dimension(), entry.spec(), now);
+            } catch (Throwable t) {
+                saved.markWorldReview(entry.id());
+                McaQuests.LOGGER.error("[MCA: Quests] Delayed world consequence {} for '{}' threw; "
+                        + "retained in REVIEW without automatic replay.", entry.id(), entry.questId(), t);
+                continue;
+            }
+            Optional<DelayedConsequenceSavedData.Entry> afterWorld = saved.markWorldDone(entry.id());
+            if (afterWorld.isPresent() && afterWorld.get().hasPersonalEffects() && !afterWorld.get().personalDone()) {
+                ServerPlayer online = server.getPlayerList().getPlayer(entry.playerUuid());
+                if (online != null) {
+                    deliverPersonalConsequence(online, saved, afterWorld.get());
+                }
+            }
+        }
+        if (remaining > 0) {
+            List<DelayedConsequenceSavedData.Entry> readyPersonal = saved.selectOnlineWaiting(
+                    uuid -> server.getPlayerList().getPlayer(uuid) != null, remaining);
+            for (DelayedConsequenceSavedData.Entry entry : readyPersonal) {
+                ServerPlayer online = server.getPlayerList().getPlayer(entry.playerUuid());
+                if (online != null) {
+                    deliverPersonalConsequence(online, saved, entry);
+                }
+            }
         }
     }
 
-    public static void applyConsequences(@Nullable MinecraftServer server, ServerPlayer player,
-                                         ActiveQuest active, List<NarrativeConsequenceSpec> specs, long now) {
+    /** Delivers any due delayed personal consequences that arrived while {@code player} was offline (HIGH-10). */
+    public static int deliverPendingPersonalConsequences(ServerPlayer player) {
+        if (player == null || player.getServer() == null) {
+            return 0;
+        }
+        DelayedConsequenceSavedData saved = DelayedConsequenceSavedData.get(player.getServer());
+        List<DelayedConsequenceSavedData.Entry> waiting = saved.pendingPersonalFor(player.getUUID());
+        int delivered = 0;
+        for (DelayedConsequenceSavedData.Entry entry : waiting) {
+            if (deliverPersonalConsequence(player, saved, entry)) {
+                delivered++;
+            }
+        }
+        dev.otectus.mcaquests.state.QuestCapabilities.get(player).ifPresent(data ->
+                data.pruneConsequenceReceipts(saved.liveIdsForPlayer(player.getUUID())));
+        return delivered;
+    }
+
+    private static boolean deliverPersonalConsequence(ServerPlayer player,
+                                                      DelayedConsequenceSavedData saved,
+                                                      DelayedConsequenceSavedData.Entry entry) {
+        PlayerQuestData data = dev.otectus.mcaquests.state.QuestCapabilities.get(player).orElse(null);
+        if (data == null || data.isReadOnlyPreserved()) {
+            return false;
+        }
+        return deliverPersonalToData(data, saved, entry, () -> {
+            if (!entry.spec().messageKey().isBlank()) {
+                player.sendSystemMessage(Component.translatable(entry.spec().messageKey()));
+            }
+        });
+    }
+
+    /**
+     * Pure personal-phase durability step shared by runtime delivery and unit tests.
+     * Applies knowledge + records receipt on {@code data}, verifies state before acknowledging in
+     * {@code saved}, and runs best-effort {@code notifyAction} only for first-time delivery.
+     */
+    public static boolean deliverPersonalToData(PlayerQuestData data,
+                                                DelayedConsequenceSavedData saved,
+                                                DelayedConsequenceSavedData.Entry entry,
+                                                @Nullable Runnable notifyAction) {
+        if (data == null || data.isReadOnlyPreserved() || saved == null || entry == null) {
+            return false;
+        }
+        if (data.hasConsequenceReceipt(entry.id())) {
+            // World store lagged behind player save (or duplicate login): acknowledge without replaying.
+            saved.acknowledgePersonal(entry.id());
+            return false;
+        }
+        String flag = entry.spec().addKnowledgeFlag();
+        if (!flag.isBlank()) {
+            data.addKnowledgeFlag(flag);
+            if (!data.hasKnowledgeFlag(flag)) {
+                return false; // could not verify personal state (e.g. flag cap); retain entry in world store
+            }
+        }
+        if (!data.recordConsequenceReceipt(entry.id()) || !data.hasConsequenceReceipt(entry.id())) {
+            return false;
+        }
+        saved.acknowledgePersonal(entry.id());
+        if (notifyAction != null) {
+            notifyAction.run();
+        }
+        return true;
+    }
+
+    public static int countDelayed(List<NarrativeConsequenceSpec> specs) {
+        if (specs == null || specs.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (NarrativeConsequenceSpec spec : specs) {
+            if (spec != null && spec.delayTicks() > 0L) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public static boolean applyConsequences(@Nullable MinecraftServer server, ServerPlayer player,
+                                            ActiveQuest active, List<NarrativeConsequenceSpec> specs, long now) {
         if (specs == null || specs.isEmpty() || server == null) {
-            return;
+            return true;
+        }
+        DelayedConsequenceSavedData delayedStore = DelayedConsequenceSavedData.get(server);
+        int delayedNeeded = countDelayed(specs);
+        if (delayedNeeded > 0 && !delayedStore.canSchedule(delayedNeeded)) {
+            McaQuests.LOGGER.warn("[MCA: Quests] Refusing {} delayed consequence(s) for '{}': queue at capacity ({}/{})",
+                    delayedNeeded, active.questId(), delayedStore.size(), DelayedConsequenceSavedData.MAX_PENDING);
+            return false;
         }
         UUID circId = resolveLinkedCircumstance(server, active).map(Circumstance::id).orElse(null);
         for (NarrativeConsequenceSpec spec : specs) {
             if (spec.delayTicks() > 0L) {
-                DelayedConsequenceSavedData.get(server).schedule(new DelayedConsequenceSavedData.Entry(
+                delayedStore.trySchedule(new DelayedConsequenceSavedData.Entry(
                         UUID.randomUUID(),
                         player.getUUID(),
                         active.questId(),
@@ -466,15 +763,30 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
                         now + spec.delayTicks(),
                         spec));
             } else {
-                executeConsequenceSpec(server, player.getUUID(), active.questId(), circId,
+                UUID immediateId = UUID.randomUUID();
+                executeWorldConsequence(server, immediateId, player.getUUID(), active.questId(), circId,
                         active.villageId(), active.dimension(), spec, now);
+                if (!spec.addKnowledgeFlag().isBlank() || !spec.messageKey().isBlank()) {
+                    PlayerQuestData data = dev.otectus.mcaquests.state.QuestCapabilities.get(player).orElse(null);
+                    if (data != null && !data.isReadOnlyPreserved()) {
+                        if (!spec.addKnowledgeFlag().isBlank()) {
+                            data.addKnowledgeFlag(spec.addKnowledgeFlag());
+                        }
+                        data.recordConsequenceReceipt(immediateId);
+                        if (!spec.messageKey().isBlank()) {
+                            player.sendSystemMessage(Component.translatable(spec.messageKey()));
+                        }
+                    }
+                }
             }
         }
+        return true;
     }
 
-    private static void executeConsequenceSpec(MinecraftServer server, UUID playerUuid, ResourceLocation questId,
-                                               @Nullable UUID circumstanceId, OptionalInt settlementId,
-                                               ResourceLocation dimension, NarrativeConsequenceSpec spec, long now) {
+    private static void executeWorldConsequence(MinecraftServer server, UUID entryId, UUID playerUuid,
+                                                ResourceLocation questId, @Nullable UUID circumstanceId,
+                                                OptionalInt settlementId, ResourceLocation dimension,
+                                                NarrativeConsequenceSpec spec, long now) {
         if (circumstanceId != null
                 && (spec.circumstanceProgressDelta() != 0 || spec.circumstanceSeverityDelta() != 0)) {
             CircumstanceSavedData data = CircumstanceSavedData.get(server);
@@ -514,20 +826,9 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
                             .builder(server, playerUuid, dimension, settlementId.getAsInt(),
                                     dev.otectus.mcaquests.quest.reputation.QuestReputation.SOURCE)
                             .delta(spec.reputationDelta())
-                            .dedupeKey("graph_consequence:" + questId + ":" + playerUuid + ":"
-                                    + spec.outcomeTag())
+                            .dedupeKey("graph_consequence:" + entryId)
                             .context("quest", questId.toString())
                             .build());
-        }
-        ServerPlayer player = server.getPlayerList().getPlayer(playerUuid);
-        if (player != null) {
-            if (!spec.addKnowledgeFlag().isBlank()) {
-                dev.otectus.mcaquests.state.QuestCapabilities.get(player).ifPresent(d ->
-                        d.addKnowledgeFlag(spec.addKnowledgeFlag()));
-            }
-            if (!spec.messageKey().isBlank()) {
-                player.sendSystemMessage(Component.translatable(spec.messageKey()));
-            }
         }
     }
 
@@ -656,8 +957,20 @@ public final class QuestGraphEngine implements NarrativeDirector.CycleDelegate {
     private static boolean enterNode(ServerPlayer player, ActiveQuest active, QuestDefinition def,
                                      QuestGraphNode node, long now) {
         ActiveGraphState state = active.graphState();
-        if (state == null || !state.markNodeEntered(node.nodeId())) return false;
-        applyConsequences(player.getServer(), player, active, node.entryConsequences(), now);
+        if (state == null || state.wasNodeEntered(node.nodeId())) {
+            return false;
+        }
+        int neededDelayed = countDelayed(node.entryConsequences());
+        if (player != null && player.getServer() != null && neededDelayed > 0
+                && !DelayedConsequenceSavedData.get(player.getServer()).canSchedule(neededDelayed)) {
+            return false;
+        }
+        if (!state.markNodeEntered(node.nodeId())) return false;
+        if (player != null) {
+            QuestManager.freezeNodeRewards(player.getRandom(), def, active, node);
+            applyConsequences(player.getServer(), player, active, node.entryConsequences(), now);
+            dev.otectus.mcaquests.narrative.WorldAffairsSync.markDirty(player);
+        }
         for (int index : activeObjectiveIndices(def, active)) {
             JourneyActivation.start(player, active, def, index);
         }

@@ -232,6 +232,43 @@ public final class OrderSettlementLedger extends SavedData {
             this.deputyReceiverId = deputy;
             this.revision++;
         }
+
+        /**
+         * Atomically updates primary and deputy receiver IDs together with their display names and
+         * advances the order revision once (MED-18 / T2.2).
+         */
+        public void setReceiversWithNames(@Nullable UUID primary, String primaryName,
+                                          @Nullable UUID deputy, String deputyName) {
+            this.primaryReceiverId = primary;
+            this.primaryReceiverName = primary == null || primaryName == null ? "" : primaryName;
+            this.deputyReceiverId = deputy;
+            this.deputyReceiverName = deputy == null || deputyName == null ? "" : deputyName;
+            this.revision++;
+        }
+
+        /**
+         * Reconciles a deceased primary or deputy receiver atomically: promotes a live deputy with
+         * their exact name and clears the deputy slot; clears a dead primary when no deputy exists
+         * so the next local observation can select a qualified resident.
+         */
+        public boolean onReceiverDeceased(UUID deceasedId) {
+            if (deceasedId == null) {
+                return false;
+            }
+            if (deceasedId.equals(primaryReceiverId)) {
+                if (deputyReceiverId != null && !deputyReceiverId.equals(deceasedId)) {
+                    setReceiversWithNames(deputyReceiverId, deputyReceiverName, null, "");
+                } else {
+                    setReceiversWithNames(null, "", null, "");
+                }
+                return true;
+            }
+            if (deceasedId.equals(deputyReceiverId)) {
+                setReceiversWithNames(primaryReceiverId, primaryReceiverName, null, "");
+                return true;
+            }
+            return false;
+        }
         public String obligationAnchor() { return obligationAnchor; }
         public long expiresBusinessDay() { return expiresBusinessDay; }
         public String solvedElsewhereBy() { return solvedElsewhereBy; }
@@ -1034,28 +1071,151 @@ public final class OrderSettlementLedger extends SavedData {
         return Optional.ofNullable(receiptsByEventId.get(eventId));
     }
 
-    public synchronized List<DeliverySettledReceipt> readReceiptsSince(String consumerId, int limit) {
-        String cursor = consumerId == null ? "" : consumerCursors.getOrDefault(consumerId, "");
-        boolean pastCursor = cursor.isEmpty();
-        List<DeliverySettledReceipt> out = new ArrayList<>();
-        for (DeliverySettledReceipt r : receipts) {
-            if (!pastCursor) {
-                if (r.eventId().equals(cursor)) {
-                    pastCursor = true;
-                }
-                continue;
-            }
-            out.add(r);
-            if (out.size() >= Math.max(1, limit)) break;
+    public enum ReceiptPageStatus {
+        OK,
+        GAP
+    }
+
+    /**
+     * Explicit paged receipt result so consumers can distinguish "caught up" from an evicted cursor
+     * past {@link #MAX_RECEIPTS} without triggering implicit replay (LOW-02 / T3.4).
+     */
+    public record ReceiptPage(
+            ReceiptPageStatus status,
+            @Nullable String oldestId,
+            @Nullable String newestId,
+            List<DeliverySettledReceipt> rows,
+            String diagnostic) {
+
+        public boolean hasGap() {
+            return status == ReceiptPageStatus.GAP;
         }
-        return out;
+    }
+
+    private final Map<String, String> lastCursorGaps = new LinkedHashMap<>();
+
+    public synchronized ReceiptPage readReceiptPage(String consumerId, int limit) {
+        String oldestId = receipts.isEmpty() ? null : receipts.get(0).eventId();
+        String newestId = receipts.isEmpty() ? null : receipts.get(receipts.size() - 1).eventId();
+        String cursor = consumerId == null ? "" : consumerCursors.getOrDefault(consumerId, "");
+        int pageCap = Math.max(1, limit);
+
+        if (cursor.isEmpty()) {
+            if (consumerId != null) {
+                lastCursorGaps.remove(consumerId);
+            }
+            List<DeliverySettledReceipt> out = new ArrayList<>(Math.min(pageCap, receipts.size()));
+            for (int i = 0; i < receipts.size() && out.size() < pageCap; i++) {
+                out.add(receipts.get(i));
+            }
+            return new ReceiptPage(ReceiptPageStatus.OK, oldestId, newestId, Collections.unmodifiableList(out), "");
+        }
+
+        int cursorIdx = indexOfReceipt(cursor);
+        if (cursorIdx < 0) {
+            String diag = "Receipt cursor '" + cursor + "' for consumer '" + consumerId
+                    + "' was evicted or is unknown (retained range: "
+                    + (oldestId == null ? "<empty>" : oldestId + ".." + newestId)
+                    + "); explicit baseline resync required.";
+            if (consumerId != null) {
+                String prev = lastCursorGaps.put(consumerId, diag);
+                if (!diag.equals(prev)) {
+                    dev.otectus.mcaquests.McaQuests.LOGGER.warn("[MCA: Quests] {}", diag);
+                }
+            }
+            return new ReceiptPage(ReceiptPageStatus.GAP, oldestId, newestId, List.of(), diag);
+        }
+
+        if (consumerId != null) {
+            lastCursorGaps.remove(consumerId);
+        }
+        List<DeliverySettledReceipt> out = new ArrayList<>(Math.min(pageCap, Math.max(0, receipts.size() - cursorIdx - 1)));
+        for (int i = cursorIdx + 1; i < receipts.size() && out.size() < pageCap; i++) {
+            out.add(receipts.get(i));
+        }
+        return new ReceiptPage(ReceiptPageStatus.OK, oldestId, newestId, Collections.unmodifiableList(out), "");
+    }
+
+    /**
+     * Legacy incremental reader. Delegates to {@link #readReceiptPage(String, int)} and surfaces
+     * evicted-cursor gaps through {@link #lastCursorGap(String)} and a single warning log instead
+     * of replaying or silently stalling (LOW-02).
+     */
+    public synchronized List<DeliverySettledReceipt> readReceiptsSince(String consumerId, int limit) {
+        return new ArrayList<>(readReceiptPage(consumerId, limit).rows());
+    }
+
+    public synchronized Optional<String> lastCursorGap(String consumerId) {
+        return consumerId == null ? Optional.empty() : Optional.ofNullable(lastCursorGaps.get(consumerId));
+    }
+
+    /**
+     * Advances a consumer cursor strictly forward to a known retained receipt ID. Rejects unknown
+     * IDs, evicted cursors awaiting resync, and backwards positions (LOW-02).
+     */
+    public synchronized boolean tryAdvanceConsumerCursor(String consumerId, String lastProcessedEventId) {
+        if (consumerId == null || consumerId.isBlank()
+                || lastProcessedEventId == null || lastProcessedEventId.isBlank()) {
+            return false;
+        }
+        int targetIdx = indexOfReceipt(lastProcessedEventId);
+        if (targetIdx < 0) {
+            return false;
+        }
+        String current = consumerCursors.getOrDefault(consumerId, "");
+        if (!current.isEmpty()) {
+            int currentIdx = indexOfReceipt(current);
+            if (currentIdx < 0) {
+                return false;
+            }
+            if (targetIdx < currentIdx) {
+                return false;
+            }
+        }
+        consumerCursors.put(consumerId, lastProcessedEventId);
+        lastCursorGaps.remove(consumerId);
+        setDirty();
+        return true;
+    }
+
+    /**
+     * Recovers a consumer cursor after a {@link ReceiptPageStatus#GAP} once the consumer confirms
+     * its reconciled baseline ({@code null}/blank resets to start of retained window; otherwise must
+     * match a retained receipt ID).
+     */
+    public synchronized boolean acknowledgeResyncedCursor(String consumerId, @Nullable String baselineEventId) {
+        if (consumerId == null || consumerId.isBlank()) {
+            return false;
+        }
+        if (baselineEventId == null || baselineEventId.isBlank()) {
+            consumerCursors.remove(consumerId);
+            lastCursorGaps.remove(consumerId);
+            setDirty();
+            return true;
+        }
+        if (indexOfReceipt(baselineEventId) < 0) {
+            return false;
+        }
+        consumerCursors.put(consumerId, baselineEventId);
+        lastCursorGaps.remove(consumerId);
+        setDirty();
+        return true;
     }
 
     public synchronized void advanceConsumerCursor(String consumerId, String lastProcessedEventId) {
-        if (consumerId != null && !consumerId.isBlank() && lastProcessedEventId != null && !lastProcessedEventId.isBlank()) {
-            consumerCursors.put(consumerId, lastProcessedEventId);
-            setDirty();
+        tryAdvanceConsumerCursor(consumerId, lastProcessedEventId);
+    }
+
+    private int indexOfReceipt(String eventId) {
+        if (eventId == null || eventId.isEmpty() || !receiptsByEventId.containsKey(eventId)) {
+            return -1;
         }
+        for (int i = 0; i < receipts.size(); i++) {
+            if (receipts.get(i).eventId().equals(eventId)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     public synchronized String consumerCursor(String consumerId) {

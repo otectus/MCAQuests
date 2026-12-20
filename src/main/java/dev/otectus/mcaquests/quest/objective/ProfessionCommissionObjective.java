@@ -65,6 +65,20 @@ public record ProfessionCommissionObjective(
         return count;
     }
 
+    /** Non-mutating item eligibility predicate shared with {@code ObjectiveSettlementPlan}. */
+    public boolean matchesCandidate(@javax.annotation.Nullable ServerPlayer player, ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !target.matches(stack)) {
+            return false;
+        }
+        boolean checkProps = McaQuestsConfig.COMMON.enableProfessionCommissions.get();
+        if (!checkProps) {
+            return true;
+        }
+        return propertyRequirement.matches(stack,
+                player == null ? null : player.getUUID(),
+                player == null ? "" : player.getGameProfile().getName());
+    }
+
     @Override
     public int current(ServerPlayer player, ObjectiveProgress progress) {
         if (player == null) {
@@ -72,12 +86,12 @@ public record ProfessionCommissionObjective(
         }
         int total = 0;
         Inventory inv = player.getInventory();
-        boolean checkProps = McaQuestsConfig.COMMON.enableProfessionCommissions.get();
-        String playerName = player.getGameProfile().getName();
         for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (consume && !InventoryTransfer.isDefaultSourceSlot(i)) {
+                continue;
+            }
             ItemStack stack = inv.getItem(i);
-            if (!stack.isEmpty() && target.matches(stack)
-                    && (!checkProps || propertyRequirement.matches(stack, player.getUUID(), playerName))) {
+            if (matchesCandidate(player, stack)) {
                 total += stack.getCount();
                 if (total >= count) {
                     return count;
@@ -99,12 +113,12 @@ public record ProfessionCommissionObjective(
         }
         int remaining = count;
         Inventory inv = player.getInventory();
-        boolean checkProps = McaQuestsConfig.COMMON.enableProfessionCommissions.get();
-        String playerName = player.getGameProfile().getName();
         for (int i = 0; i < inv.getContainerSize() && remaining > 0; i++) {
+            if (!InventoryTransfer.isDefaultSourceSlot(i)) {
+                continue;
+            }
             ItemStack stack = inv.getItem(i);
-            if (!stack.isEmpty() && target.matches(stack)
-                    && (!checkProps || propertyRequirement.matches(stack, player.getUUID(), playerName))) {
+            if (matchesCandidate(player, stack)) {
                 int take = Math.min(remaining, stack.getCount());
                 stack.shrink(take);
                 remaining -= take;

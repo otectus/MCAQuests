@@ -147,7 +147,13 @@ public record StoryArchetypeDefinition(
                         .forGetter(TailBlock::autonomousResolution),
                 StrictCodecs.strictOptional(Codec.STRING.listOf(), "consequences", List.of())
                         .forGetter(TailBlock::consequences),
-                StrictCodecs.strictOptional(Codec.LONG, "cooldown_ticks", 24000L)
+                StrictCodecs.strictOptional(
+                        Codec.LONG.flatXmap(
+                                v -> v < 0L
+                                        ? com.mojang.serialization.DataResult.error(() -> "cooldown_ticks must be >= 0 (got " + v + ")")
+                                        : com.mojang.serialization.DataResult.success(v),
+                                com.mojang.serialization.DataResult::success),
+                        "cooldown_ticks", 24000L)
                         .forGetter(TailBlock::cooldownTicks),
                 StrictCodecs.strictOptional(Codec.intRange(1, 3), "narrative_complexity_min", 1)
                         .forGetter(TailBlock::narrativeComplexityMin)

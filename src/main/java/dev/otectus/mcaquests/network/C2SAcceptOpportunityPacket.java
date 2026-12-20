@@ -15,9 +15,10 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.UUID;
 
 /**
- * Client to server (protocol 22): accepts a live emergent opportunity server-authoritatively.
+ * Client to server (protocol 25): accepts a live emergent opportunity server-authoritatively with
+ * optimistic revision matching and shared request-budget protection (HIGH-03, MED-01, MED-02 / T4.1).
  */
-public record C2SAcceptOpportunityPacket(UUID opportunityId) implements CustomPacketPayload {
+public record C2SAcceptOpportunityPacket(UUID opportunityId, int expectedRevision) implements CustomPacketPayload {
 
     public static final Type<C2SAcceptOpportunityPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(McaQuests.MOD_ID, "accept_opportunity"));
@@ -32,26 +33,36 @@ public record C2SAcceptOpportunityPacket(UUID opportunityId) implements CustomPa
 
     public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeUUID(this.opportunityId);
+        buf.writeVarInt(this.expectedRevision);
     }
 
     public static C2SAcceptOpportunityPacket decode(RegistryFriendlyByteBuf buf) {
-        return new C2SAcceptOpportunityPacket(buf.readUUID());
+        return new C2SAcceptOpportunityPacket(buf.readUUID(), buf.readVarInt());
     }
 
     public static void handle(C2SAcceptOpportunityPacket msg, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer sender)
-                || !PacketRequests.allow(sender)
-                || msg.opportunityId == null) {
+        if (!(context.player() instanceof ServerPlayer sender) || !PacketRequests.allow(sender)) {
             return;
         }
-        boolean accepted = QuestManager.acceptOpportunity(sender, msg.opportunityId);
-        WorldAffairsSync.sendTo(sender);
+        if (!sender.isAlive() || sender.isRemoved() || sender.isSpectator()) {
+            return;
+        }
+        if (msg.opportunityId == null || msg.expectedRevision <= 0) {
+            WorldAffairsSync.markDirty(sender);
+            return;
+        }
+        QuestManager.OpportunityAcceptResult eval = QuestManager.acceptOpportunity(
+                sender, msg.opportunityId, msg.expectedRevision);
+        boolean accepted = eval.eligible();
+        WorldAffairsSync.markDirty(sender);
         Component title = Component.translatable(accepted
                 ? "mcaquests.toast.narrative.opportunity_accepted"
                 : "mcaquests.toast.narrative.opportunity_unavailable");
-        Component body = Component.translatable(accepted
-                ? "mcaquests.toast.narrative.opportunity_accepted.body"
-                : "mcaquests.toast.narrative.opportunity_unavailable.body");
+        Component body = accepted
+                ? Component.translatable("mcaquests.toast.narrative.opportunity_accepted.body")
+                : (eval.reasonKey().isBlank()
+                        ? Component.translatable("mcaquests.toast.narrative.opportunity_unavailable.body")
+                        : dev.otectus.mcaquests.quest.RecoveryReasons.translateBare(eval.reasonKey()));
         PacketDistributor.sendToPlayer(sender,
                 new S2CNarrativeNotificationPacket(title, body, accepted ? "choice" : "info"));
     }

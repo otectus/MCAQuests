@@ -1341,6 +1341,7 @@ public final class ProjectManager {
         if (!enabled() || player.getServer() == null) {
             return;
         }
+        long telemetryStart = dev.otectus.mcaquests.debug.PerfTelemetry.startTimer();
         ProjectSavedData data = ProjectSavedData.get(player.getServer());
         UUID uuid = player.getUUID();
         List<ProjectLogEntry> entries = new ArrayList<>();
@@ -1371,6 +1372,7 @@ public final class ProjectManager {
                             ? Optional.of(Component.translatable("mcaquests.project.paused.definition_changed"))
                             : Optional.empty())));
         }
+        dev.otectus.mcaquests.debug.PerfTelemetry.recordProjectSync(telemetryStart);
         PacketDistributor.sendToPlayer(player, new ProjectLogSyncS2CPacket(entries));
     }
 

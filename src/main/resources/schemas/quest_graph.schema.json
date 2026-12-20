@@ -5,7 +5,7 @@
   "type": "object",
   "required": ["entry", "nodes"],
   "properties": {
-    "entry": { "type": "string", "minLength": 1 },
+    "entry": { "type": "string", "minLength": 1, "maxLength": 128 },
     "allow_dynamic_substitution": { "type": "boolean", "default": true },
     "nodes": {
       "type": "array",
@@ -14,10 +14,10 @@
         "type": "object",
         "required": ["id"],
         "properties": {
-          "id": { "type": "string", "minLength": 1 },
+          "id": { "type": "string", "minLength": 1, "maxLength": 128 },
           "title_key": { "type": "string" },
           "summary_key": { "type": "string" },
-          "execution_mode": { "type": "string", "enum": ["sequential", "parallel", "optional"], "default": "sequential" },
+          "execution_mode": { "type": "string", "enum": ["sequential", "parallel", "optional_side"], "default": "sequential" },
           "objective_mode": { "type": "string", "enum": ["all", "any", "weighted"], "default": "all" },
           "required_count": { "type": "integer", "minimum": 0, "default": 0 },
           "objective_indices": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
@@ -27,7 +27,7 @@
               "type": "object",
               "required": ["id", "label_key"],
               "properties": {
-                "id": { "type": "string" },
+                "id": { "type": "string", "minLength": 1, "maxLength": 128 },
                 "label_key": { "type": "string" },
                 "tooltip_key": { "type": "string" },
                 "condition": { "type": "object" },
@@ -42,8 +42,8 @@
                     "fail_tag": { "type": "string" }
                   }
                 },
-                "next_node": { "type": "string" },
-                "outcome": { "type": "string", "enum": ["none", "success", "partial_success", "negotiated", "failed", "abandoned", "circumstance_obsolete"], "default": "none" },
+                "next_node": { "type": "string", "maxLength": 128 },
+                "outcome": { "type": "string", "enum": ["none", "success", "partial_success", "negotiated", "failure", "abandoned"], "default": "none" },
                 "consequences": { "type": "array", "items": { "$ref": "#/$defs/consequence" } }
               }
             }
@@ -54,7 +54,7 @@
               "type": "object",
               "required": ["target"],
               "properties": {
-                "target": { "type": "string" },
+                "target": { "type": "string", "minLength": 1, "maxLength": 128 },
                 "trigger": { "type": "string", "enum": ["all_required_complete", "any_objective_complete", "objective_complete", "time_elapsed", "circumstance_changed", "condition_met", "player_choice"], "default": "all_required_complete" },
                 "priority": { "type": "integer", "default": 0 },
                 "elapsed_ticks": { "type": "integer", "minimum": 0, "default": 0 },
@@ -80,7 +80,7 @@
               }
             }
           },
-          "terminal_outcome": { "type": "string", "enum": ["none", "success", "partial_success", "negotiated", "failed", "abandoned", "circumstance_obsolete"], "default": "none" },
+          "terminal_outcome": { "type": "string", "enum": ["none", "success", "partial_success", "negotiated", "failure", "abandoned"], "default": "none" },
           "consequences": { "type": "array", "items": { "$ref": "#/$defs/consequence" } },
           "outcome_rewards": { "type": "array", "items": { "type": "object" } },
           "complete_dialogue_key": { "type": "string" }

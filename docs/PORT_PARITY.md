@@ -4,24 +4,25 @@ Every difference between this port and the Forge 1.20.1 tree at `../../MCAQuests
 family rule is that this tree mirrors every change made there; anything that does not is listed here as
 **pending** (owed, not yet ported), **not ported** (a recorded decision), or a **loader adaptation** (the
 same behaviour, built the way 1.21.1 and NeoForge require). Compiled from a file-level comparison of
-both working trees through `2.0.2` (updated 2026-12-16).
+both working trees through `2.0.3` (updated 2026-12-20).
 
 ## Numbers
 
 | | Forge 1.20.1 | This port |
 |---|---|---|
-| `mod_version` | `2.0.2` | `2.0.2` |
-| Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"23"` (channel with `40` packet registrations) | `"23"` (`40` `CustomPacketPayload` codecs: `18` C2S, `22` S2C) |
+| `mod_version` | `2.0.3` | `2.0.3` |
+| Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"25"` (channel with `40` packet registrations) | `"25"` (`40` `CustomPacketPayload` codecs: `18` C2S, `22` S2C) |
+| Player save schema (`PlayerQuestData.SCHEMA_VERSION`) | `3` (idempotent `QuestStateMigration`, read-only quarantine for `> 3`) | `3` (idempotent `QuestStateMigration`, read-only quarantine for `> 3`, 16-state `ForgeCapsMigration`) |
 | Townstead API pin (`townstead_api_commit`) | `c0c1634` (`0.8.0+1.20.1` `api.v1`) | `32499d7` (`0.8.1` `api.v1`, verified on `0.8.1+1.21.1`) |
 | MCA range | `[7.6,8)` | `[7.7,8)` (verified through `7.8.2+1.21.1`, 5-version probe fleet) |
 | FTB Quests pin / range | `2001.4.22` (`[2001.4,)`) | `2101.1.41` (`[2101.1.37,)`, boolean `Reward#claim`) |
 | Vendored sibling APIs | `mcareputation 0.6.1`, `mcacrime 0.7.5` | `mcareputation 0.6.6`, `mcacrime 0.9.7` (`libs/api/`, checksum-verified) |
 | Bundled quests (`quests/` excl. `external/contract.json`) | `282` | `282` |
-| Shipped locales | 4 (`5,513` keys each) | 4 (`5,513` keys each — 100% key and value parity with Forge) |
+| Shipped locales | 4 (`5,545` keys each) | 4 (`5,545` keys each — 100% key and value parity with Forge) |
 
 ## Features the port does not have
 
-**None.** As of the `2.0.2` full-parity update, every Forge `1.20.1` gameplay system, Runecraft Living Economy & Civic module, Notice Board block/screen, Return Summary, audio cue, MCA: Kingdoms integration (`compat/KingdomIntegration`, `quest/kingdom/*`, `InstitutionalCommissionBridge`, `FactionStandingReward`, `ExternalMapPoint` / `ExternalMapPointsS2CPacket`), Townstead building/situation/lifecycle hardening (`TownsteadEvaluation`, `LegacySyntheticBuildingVerifier`, `TriStateCondition`, `TownsteadBuildingAssessment`), datapack definition (`282` quests), and translation key (`5,513` keys across 4 locales) is implemented using native NeoForge `1.21.1` mechanisms. Only loader-specific implementation classes differ (`QuestAttachments` vs capabilities, `BountyStackCashInMixin` vs `BountyDataCashInMixin`, `CustomPacketPayload` vs `SimpleChannel`, singular datapack directories).
+**None.** As of the `2.0.3` full-audit & parity update, every Forge `1.20.1` gameplay system, Protocol `"25"` networking contract (`40` packets), Schema `v3` save/migration contract (`QuestStateMigration`, read-only future-schema quarantine, `RewardGrantLedger`, `unresolved_stacks`), Runecraft Living Economy & Civic module, Notice Board block/screen, Return Summary, audio cue, MCA: Kingdoms integration (`compat/KingdomIntegration`, `quest/kingdom/*`, `InstitutionalCommissionBridge`, `FactionStandingReward`, `ExternalMapPoint` / `ExternalMapPointsS2CPacket`), Townstead building/situation/lifecycle hardening (`TownsteadEvaluation`, `LegacySyntheticBuildingVerifier`, `TriStateCondition`, `TownsteadBuildingAssessment`), datapack definition (`282` quests), and translation key (`5,545` keys across 4 locales) is implemented using native NeoForge `1.21.1` mechanisms. Only loader-specific implementation classes differ (`QuestAttachments` vs capabilities, `BountyStackCashInMixin` vs `BountyDataCashInMixin`, `CustomPacketPayload` vs `SimpleChannel`, singular datapack directories).
 
 ## Loader adaptations (same behaviour, different mechanism)
 
@@ -226,3 +227,12 @@ Achieved 100% feature, API, content, localization, UI, and test parity between F
 - **MCA: Kingdoms & External Map Points**: Ported `compat/KingdomIntegration`, `compat/KingdomCompatProvider`, `compat/KingdomNarrativeBridge`, `quest/kingdom/*`, `quest/InstitutionalCommissionBridge`, `quest/condition/KingdomStandingCondition`, `quest/condition/InstitutionalServiceAvailableCondition`, `quest/reward/FactionStandingReward`, `state/KingdomBindingSnapshot`, `state/CivicBuildingBinding`, `api/ExternalMapPoint`, `network/ExternalMapPointsS2CPacket`, `kingdom_lifecycle.schema.json`, and `build.gradle` `apiReadModel` closure.
 - **Networking (`PROTOCOL_VERSION = "23"`)**: Added `ExternalMapPointsS2CPacket`, `S2COpenNoticeBoardPacket`, and `S2CReturnSummaryPacket` (`CustomPacketPayload` + `StreamCodec<RegistryFriendlyByteBuf, ...>` using `NetComponents`) to `QuestNetwork` (`40` payloads total: `18` C2S + `22` S2C) and `ClientPayloadHandlers`.
 - **Data, Locales & Tests**: Mirrored all `282` bundled quests, `5,513` identical locale keys across all 4 languages, `mobcompat_quests` updates, updated cinematic textures, Townstead building/situation/lifecycle hardening (`LegacySyntheticBuildingVerifier`, `TriStateCondition`, `TownsteadBuildingAssessment`, 4 new Townstead regression test suites, and `/mcaquests compat townstead buildings` + `/mcaquests repair ... accept-building`), and all 18 remaining Forge audit tests (`LivelihoodsVerbsAndFieldworkTest` adapted to immutable `DataComponents.CUSTOM_DATA` / `CustomData.update`).
+
+## 2.0.3 Full Audit & Cross-Loader Parity Update
+
+Resolved all 39 audit findings (`HIGH-01`..`HIGH-13`, `MED-01`..`MED-20`, `LOW-01`..`LOW-06`) and all 4 High-Value Improvements (`HV-01`..`HV-04`) identically across Forge `1.20.1` and NeoForge `1.21.1`, verified by `LoaderContractParityTest` and `52/52` live dedicated-server reliability fixture assertions on both loaders:
+
+- **Persistence & Migration (`PlayerQuestData.SCHEMA_VERSION = 3`)**: Added `QuestStateMigration`, read-only future-schema quarantine, `PendingItemRewards.unresolved_stacks` (with DataFixer conversion on NeoForge), and NeoForge's 16-combination `IMPORTED > FAILED > ABSENT` `ForgeCapsMigration` matrix.
+- **Scheduling, Ownership & Settlement**: Fixed `QuestProgressEvents.due` overflow on `Long.MIN_VALUE`, `QuestHistory` cooldown pruning, and Townstead wake cleanup; removed NeoForge's erroneous `onQuestFailedOrAbandoned` call on solo completion (`HIGH-02`) and unified `OpportunityManager.onQuestTerminal`; added `OpportunityEligibility`, `ObjectiveSettlementPlan` (exact bipartite allocation + heirloom uniqueness), `RewardGrantLedger` + `RewardEconomyGuard.runGuarded` (`UNPAID` vs `UNCERTAIN_EXTERNAL` `REVIEW`), and non-evicting split `DelayedConsequenceSavedData` + `consequence_receipts`.
+- **Lifecycle, Validation & Server Bounds**: Added `TargetDeathReconciler` + `DeadGiversData.target_watches`, `QuestFailedEvent.Reason.GRAPH_FAILED`, `ActiveQuest.GraphRecovery` quarantine, `CompatRegistry.HookHealth` + `/mcaquests debug hooks`, atomic 5-registry `NarrativeReloadBatch` + `NarrativeValidationResult`, `QuestWireLimits`, independent `1200`-tick maintenance intervals, live-only opportunity caps + persisted `archetype_cooldowns`, distinct `offscreenTimeMode` accrual + `CIRCUMSTANCE_PROGRESSED`, bounded 16-stack `ItemRewardDelivery.flush`, and `OrderSettlementLedger.ReceiptPage` (`OK`/`GAP`).
+- **Protocol `"25"`, Coalesced UI Sync & Telemetry**: Coordinated protocol bump to `"25"` (`QuestTurnInC2SPacket` exact `instance`, `C2SAcceptOpportunityPacket` `expectedRevision`, `C2SSelectQuestChoicePacket` bounded `expectedNodeId`, `OpportunitySummary` `revision`/`canClaim`/`reasonKey`), shared `PacketRequests` rate budget on all C2S narrative handlers, coalesced `WorldAffairsSync` (<= 1 snapshot/player/tick), `ClientWorldAffairsData.samePendingChoices`, `JournalLayoutKey` O(1) cache with `ScrollAnchor` & action-ID focus recovery, `RecoveryReasons` across all `5,545` keys in 4 locales, and opt-in `enablePerfTelemetry` + `/mcaquests debug perf`.
