@@ -713,6 +713,18 @@ public final class QuestProgressEvents {
         }
     }
 
+    @SubscribeEvent
+    public static void onServerStoppedCleanupEscorts(net.minecraftforge.event.server.ServerStoppedEvent event) {
+        dev.otectus.mcaquests.quest.escort.EscortMovement.clearAll();
+    }
+
+    @SubscribeEvent
+    public static void onLevelUnloadCleanupEscorts(net.minecraftforge.event.level.LevelEvent.Unload event) {
+        if (!event.getLevel().isClientSide()) {
+            dev.otectus.mcaquests.quest.escort.EscortMovement.clearForLevel(event.getLevel());
+        }
+    }
+
     /** Opens a {@code villager_death} situation when an MCA villager with a home village dies (0.8.0). */
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void onVillagerDeathSituation(LivingDeathEvent event) {

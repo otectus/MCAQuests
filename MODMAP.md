@@ -197,6 +197,7 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
 
 2.0.2 (Forge `1.20.1`, Protocol `"23"`): Emergent Storytelling & Living World baseline (`CircumstanceManager`, `NarrativeEventBus`, staggered `NarrativeDirector`, dynamic `QuestOpportunity`, DAG `QuestGraphEngine`, `WorldHistoryService`, `NpcMotivationEngine`, `NpcAutonomyEngine`) expanded with MCA: Mob Compatibility `0.4.0+` deep integration (`MobCompatBridge`, `mobcompat_quests`), illustrated Cinematic Quest UI theme & sized MCA: Conversations `2.0.2` header integration, Runecraft Living Economy & Civic modules (`BusinessClockSavedData`, `RegionalSimulationEngine`, `OrderSettlementLedger`, `EpistemicLedgerSavedData`, `NoticeBoardBlock` + `S2COpenNoticeBoardPacket` / `S2CReturnSummaryPacket`), `EconomyMarketContract`/`ItemProvenanceContract`/`BlockPermissionContract` SPIs, `/mcaquests repair claims` & `/mcaquests debug economy|simulation`, Townstead building/situation/lifecycle hardening (`LegacySyntheticBuildingVerifier`, `TriStateCondition`, `TownsteadBuildingAssessment`, `/mcaquests compat townstead buildings`, `/mcaquests repair ... accept-building`), and complete `5,513`-key 4-locale parity (`LocaleParityTest`, `CinematicPaletteContrastTest`).
