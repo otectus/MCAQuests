@@ -4,22 +4,30 @@ All notable changes to **MCA: Quests** are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.3] - 2026-12-19
+## [2.0.3] - 2026-12-20
 
-Upgrade the server and all clients together. Protocol 24 carries objective semantics and original row indices.
+Upgrade the server and all clients together. Protocol 25 carries exact active quest instance turn-ins, optimistic opportunity revisions with server-authoritative claimability, node-bound branching choices, and objective semantics.
 
 ### Changed
 - First Workday tracks the resident's assigned station separately from cumulative scheduled work. Travel records departure at activation and can recover old saves without resetting deposits.
 - Local escorts can visit destinations in sequence. The surveyor and elder use this policy. Wilderness escort settings still apply elsewhere.
-- Classic and Cinematic have new icon sets, clearer rewards and updated quest sheet layouts.
+- Classic and Cinematic have new icon sets, clearer rewards, cached journal layouts, scroll/focus preservation on live updates, and localized recovery explanations across all shipped locales.
+- Player save schema updated to version `3` with automatic non-destructive migration, preserved raw unknown stacks, and read-only protection for newer save schemas.
 
 ### Added
 - `exclude_entity_tags` on `mcaquests:kill_entity`. A target carrying one of these `/tag` tags does not count. Quests without the field behave as before.
 - `mcaquests:workstation_craft`, an objective for work finished at an Immersive workstation.
+- `/mcaquests debug hooks` reporting optional mixin/integration probe status and active fallbacks.
+- Opt-in `enablePerfTelemetry` config toggle (default `false`) and `/mcaquests debug perf [reset]` for inspecting server snapshot/flush timings and client journal layout cache stats.
+- Preview/confirm safety on `/mcaquests repair claims` (`preview` and `confirm`) and pack-grouped deterministic diagnostics in `/mcaquests validate` and `/mcaquests reload`.
 
 ### Fixed
+- **Scheduling, cooldowns, and maintenance:** Fixed the first periodic situation scan never triggering on new worlds, fixed large quest histories pruning live cooldowns early, cleared Townstead wake flags cleanly on logout/stop, and decoupled archive maintenance from exact tick multiples.
+- **Opportunities and multiplayer ownership:** Fixed World Affairs board acceptance to honor full quest eligibility, settlement scope, live recipient binding, and optimistic revisions; kept shared cooperative work joinable after the first claim until full or closed; unified terminal claim release across completion, failure, abandonment, and withdrawal; enforced live-only capacity caps and archetype cooldowns.
+- **Exact turn-in, overlapping commissions, and rewards:** Bound ordinary quest turn-ins to the exact selected active copy; solved overlapping delivery/commission demands and unique heirloom items in one validated allocation; frozen base and branch node rewards now share idempotent recovery with non-evicting held queues, operator review for uncertain external payouts, and accurate command return codes on retry/dismissal.
+- **Branching graphs, offline consequences, and death reconciliation:** Graph quests now advance without requiring unrelated polling objectives, dispatch terminal `FAILURE`/`ABANDONED` outcomes cleanly, bind choices to the displayed node, preserve branch state in quarantine instead of discarding it during repair, deliver delayed personal consequences on login without evicting queued world consequences, and reconcile online/offline target deaths and notice-board receiver succession accurately.
+- **Datapack validation, NPC autonomy, payouts, and UI sync:** Reloads now validate and swap all narrative registries atomically with bounded UTF-16 identifier limits; `offscreenTimeMode` (`pause_unloaded`, `elapsed_capped`, `full_realtime`) applies distinct chunk-safe time accrual and emits resolution events only on real resolution; pending item reward delivery bounds per-tick queue work fairly; receipt consumers receive explicit `GAP` notices when cursors age past retention; Forge narrative packets share the request rate budget; World Affairs sync coalesces to at most one update per dirty player per tick and keeps open journals, detail pages, and boards in sync without per-tick card re-measurement.
 - Carried goods can be ready for delivery while still owed. Show remains available until the intended recipient acknowledges a proof.
-- Branch decisions govern progress, payment and visible alternatives. Graph entry effects run on entry. Failed commission validation releases new opportunity reservations.
 - Townstead holds count observed intervals and round partial seconds up for the goal. Missing data and offline gaps grant no time.
 - **Quest tracker over the boss bars on small or heavily scaled screens (`client/QuestHudOverlay`):** The tracker now wraps to the lane beside the boss bars and hotbar. Screens at least 600 GUI pixels wide are unchanged.
 - Institutional commissions could only pay emeralds. One that pays in the server's configured quest currency (`rewards.currency`) was refused without a message. Both are now accepted.

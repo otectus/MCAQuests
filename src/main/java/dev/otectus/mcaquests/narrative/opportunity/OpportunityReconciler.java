@@ -162,16 +162,9 @@ public final class OpportunityReconciler {
             if (!order.isOpen()) {
                 continue;
             }
-            if (villagerUuid.equals(order.primaryReceiverId())) {
-                UUID deputy = order.deputyReceiverId();
-                if (deputy != null) {
-                    order.setReceivers(deputy, null);
-                    ledgerDirty = true;
-                    touched++;
-                }
-            } else if (villagerUuid.equals(order.deputyReceiverId())) {
-                order.setReceivers(order.primaryReceiverId(), null);
+            if (order.onReceiverDeceased(villagerUuid)) {
                 ledgerDirty = true;
+                touched++;
             }
         }
         if (ledgerDirty) {

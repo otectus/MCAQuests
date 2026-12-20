@@ -18,6 +18,19 @@ public enum NodeExecutionMode {
         return serializedName;
     }
 
+    public static boolean isSupportedName(String name) {
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+        String norm = name.trim().toLowerCase(java.util.Locale.ROOT);
+        for (NodeExecutionMode v : values()) {
+            if (v.serializedName.equals(norm)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static NodeExecutionMode byName(String name) {
         if (name == null) {
             return SEQUENTIAL;

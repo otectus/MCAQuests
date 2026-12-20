@@ -82,7 +82,11 @@ public class QuestDetailScreen extends McaQuestsScreen {
     private boolean shownFocused;
     private GuidanceMode shownMode = GuidanceMode.AUTO;
     private String shownPrimaryKey = "";
+    @Nullable
+    private dev.otectus.mcaquests.network.S2CSyncWorldAffairsPacket.PendingQuestChoices shownPendingChoices;
+    private String shownChoiceNodeId = "";
     private List<ChoiceEntry> shownChoices = List.of();
+    private final java.util.Map<String, net.minecraft.client.gui.components.AbstractWidget> actionWidgets = new java.util.LinkedHashMap<>();
     private int cursor;
     private int ticks;
 
@@ -123,7 +127,11 @@ public class QuestDetailScreen extends McaQuestsScreen {
         shownMode = ClientGuidanceData.mode();
         shownPrimaryKey = ClientGuidanceData.primaryTask().map(TaskGuide::instanceKey).orElse("");
         shownFocused = shownMode == GuidanceMode.FOCUS && shownPrimaryKey.equals(instanceKey);
-        shownChoices = ClientWorldAffairsData.choicesFor(instanceKey);
+        var pendingOpt = ClientWorldAffairsData.pendingChoicesFor(instanceKey);
+        shownPendingChoices = pendingOpt.orElse(null);
+        shownChoiceNodeId = pendingOpt.map(dev.otectus.mcaquests.network.S2CSyncWorldAffairsPacket.PendingQuestChoices::currentNodeId).orElse("");
+        shownChoices = pendingOpt.map(dev.otectus.mcaquests.network.S2CSyncWorldAffairsPacket.PendingQuestChoices::choices).orElse(List.of());
+        actionWidgets.clear();
         rows.clear();
         cursor = 0;
         if (shownTask != null) {
@@ -196,7 +204,8 @@ public class QuestDetailScreen extends McaQuestsScreen {
                 detail.recent().forEach(line -> text(line, 4, objCol));
             }
         }
-        if (!shownChoices.isEmpty()) {
+        if (!shownChoices.isEmpty() && !shownChoiceNodeId.isBlank()) {
+            final String nodeIdForChoice = shownChoiceNodeId;
             gap(4);
             heading("mcaquests.detail.section.decisions");
             for (ChoiceEntry choice : shownChoices) {
@@ -205,7 +214,7 @@ public class QuestDetailScreen extends McaQuestsScreen {
                 if (cinematic) {
                     CinematicButton choiceBtn = CinematicButton.create(choice.label(),
                                     b -> QuestNetwork.CHANNEL.sendToServer(
-                                            new C2SSelectQuestChoicePacket(instanceKey, choice.choiceId())))
+                                            new C2SSelectQuestChoicePacket(instanceKey, nodeIdForChoice, choice.choiceId())))
                             .variant(CinematicButton.Variant.PRIMARY_CYAN)
                             .icon(CinematicTextures.Icon.BRANCH_FORK)
                             .active(choice.available())
@@ -214,10 +223,11 @@ public class QuestDetailScreen extends McaQuestsScreen {
                                     ? choice.unavailableReason() : choice.tooltip())
                             .build();
                     addScrolledWidget(choiceBtn, cursor, bh);
+                    actionWidgets.put(JournalLayoutKey.actionId("choice", nodeIdForChoice, choice.choiceId()), choiceBtn);
                 } else {
                     McaButton choiceBtn = McaButton.create(choice.label(),
                                     b -> QuestNetwork.CHANNEL.sendToServer(
-                                            new C2SSelectQuestChoicePacket(instanceKey, choice.choiceId())))
+                                            new C2SSelectQuestChoicePacket(instanceKey, nodeIdForChoice, choice.choiceId())))
                             .style(McaButton.Style.COMPACT)
                             .bounds(contentLeft() + PAD + 4, view.screenY(cursor), bw, bh)
                             .tooltip(!choice.available() && !choice.unavailableReason().getString().isEmpty()
@@ -225,6 +235,7 @@ public class QuestDetailScreen extends McaQuestsScreen {
                             .build();
                     choiceBtn.active = choice.available();
                     addScrolledWidget(choiceBtn, cursor, bh);
+                    actionWidgets.put(JournalLayoutKey.actionId("choice", nodeIdForChoice, choice.choiceId()), choiceBtn);
                 }
                 cursor += bh + 3;
                 if (!choice.tooltip().getString().isEmpty()) {
@@ -536,16 +547,36 @@ public class QuestDetailScreen extends McaQuestsScreen {
         GuidanceMode nowMode = ClientGuidanceData.mode();
         String nowPrimaryKey = ClientGuidanceData.primaryTask().map(TaskGuide::instanceKey).orElse("");
         boolean nowFocused = nowMode == GuidanceMode.FOCUS && nowPrimaryKey.equals(instanceKey);
-        List<ChoiceEntry> nowChoices = ClientWorldAffairsData.choicesFor(instanceKey);
+        var nowPending = ClientWorldAffairsData.pendingChoicesFor(instanceKey).orElse(null);
         // Rebuilt when what the page says has changed, not every time a packet arrives: a moving
         // target resends the same page with a new position once a second, and rebuilding the widgets
         // on each would take the keyboard focus away from whoever is tabbing through them.
         if (!sameText(detail, shownDetail) || !sameSummary(current, shownTask)
                 || nowFocused != shownFocused || nowMode != shownMode
                 || !nowPrimaryKey.equals(shownPrimaryKey)
-                || !nowChoices.equals(shownChoices)) {
+                || !ClientWorldAffairsData.samePendingChoices(shownPendingChoices, nowPending)) {
+            int priorScroll = view.scroll();
+            String focusedId = focusedActionId();
             rebuildWidgets();
+            view.setScroll(priorScroll);
+            if (focusedId != null) {
+                var restored = actionWidgets.get(focusedId);
+                if (restored != null) {
+                    setFocused(restored);
+                }
+            }
         }
+    }
+
+    @Nullable
+    private String focusedActionId() {
+        var focused = getFocused();
+        for (var entry : actionWidgets.entrySet()) {
+            if (entry.getValue() == focused) {
+                return entry.getKey();
+            }
+        }
+        return null;
     }
 
     private static boolean sameSummary(@Nullable TaskGuide a, @Nullable TaskGuide b) {

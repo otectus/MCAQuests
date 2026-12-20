@@ -117,39 +117,96 @@ public final class ItemRewardDelivery {
 
     static boolean flush(PendingItemRewards pending, IItemHandler inventory,
                          Function<ResourceLocation, Item> resolve, long tick) {
-        int budget = pending.takeStackBudget(tick, STACKS_PER_PASS, STACKS_PER_PASS);
-        if (budget <= 0) { return false; }
-        boolean changed = false;
-        // NBT-bearing stacks first: they were retained whole and cannot be rebuilt from an id.
-        if (pending.hasStacks()) {
-            for (ItemStack stack : pending.drainStacks()) {
-                if (budget <= 0) { pending.addStack(stack); continue; }
-                ItemStack remainder = ItemHandlerHelper.insertItemStacked(inventory, stack, false);
-                if (remainder.getCount() < stack.getCount()) { changed = true; }
-                budget--;
-                if (!remainder.isEmpty()) { pending.addStack(remainder); }
-            }
-            if (budget <= 0) { return changed; }
+        if (pending.remainingStackBudget(tick, STACKS_PER_PASS) <= 0) {
+            return false;
         }
-        for (var entry : pending.nextBatch(STACKS_PER_PASS).entrySet()) {
-            ResourceLocation id = entry.getKey();
-            Item item = resolve.apply(id);
-            if (item == null) { continue; }
-            ItemStack sample = new ItemStack(item);
-            if (sample.isEmpty()) { continue; }
-            long remaining = entry.getValue();
-            while (remaining > 0 && budget > 0) {
-                int offered = (int) Math.min(remaining, Math.max(1, sample.getMaxStackSize()));
-                ItemStack stack = new ItemStack(item, offered);
-                ItemStack remainder = ItemHandlerHelper.insertItemStacked(inventory, stack, false);
-                int delivered = offered - remainder.getCount();
-                if (delivered <= 0) { break; }
-                pending.delivered(id, delivered);
-                remaining -= delivered;
-                budget--;
-                changed = true;
+        boolean changed = false;
+        int blockedExactInPass = 0;
+        int blockedNumericInPass = 0;
+        int exactSweepCap = pending.stackCount();
+        int numericSweepCap = pending.amountCount();
+
+        while (pending.remainingStackBudget(tick, STACKS_PER_PASS) > 0) {
+            boolean exactEligible = pending.hasStacks() && blockedExactInPass < Math.max(1, exactSweepCap);
+            boolean numericEligible = pending.hasAmounts() && blockedNumericInPass < Math.max(1, numericSweepCap);
+            if (!exactEligible && !numericEligible) {
+                break;
             }
-            if (budget == 0) { break; }
+            boolean doNumeric;
+            if (exactEligible && numericEligible) {
+                doNumeric = pending.nextPreferNumeric();
+            } else {
+                doNumeric = numericEligible;
+            }
+
+            if (!doNumeric) {
+                ItemStack head = pending.peekStack();
+                if (head == null) {
+                    continue;
+                }
+                if (head.isEmpty()) {
+                    pending.removeHeadStack(head);
+                    exactSweepCap = Math.min(exactSweepCap, pending.stackCount());
+                    continue;
+                }
+                if (pending.takeStackBudget(tick, 1, STACKS_PER_PASS) <= 0) {
+                    break;
+                }
+                ItemStack remainder = ItemHandlerHelper.insertItemStacked(inventory, head.copy(), false);
+                if (remainder.getCount() < head.getCount()) {
+                    changed = true;
+                    blockedExactInPass = 0;
+                } else {
+                    blockedExactInPass++;
+                }
+                if (remainder.isEmpty()) {
+                    pending.removeHeadStack(head);
+                    exactSweepCap = pending.stackCount();
+                } else {
+                    pending.rotateHeadStack(head, remainder);
+                }
+            } else {
+                ResourceLocation id = pending.peekAmountId();
+                if (id == null) {
+                    continue;
+                }
+                long remaining = pending.amountOf(id);
+                if (remaining <= 0L) {
+                    pending.delivered(id, 0L);
+                    numericSweepCap = pending.amountCount();
+                    continue;
+                }
+                if (pending.takeStackBudget(tick, 1, STACKS_PER_PASS) <= 0) {
+                    break;
+                }
+                Item item = resolve.apply(id);
+                if (item == null) {
+                    pending.rotateAmount(id);
+                    blockedNumericInPass++;
+                    continue;
+                }
+                ItemStack sample = new ItemStack(item);
+                if (sample.isEmpty()) {
+                    pending.rotateAmount(id);
+                    blockedNumericInPass++;
+                    continue;
+                }
+                int offered = (int) Math.min(remaining, Math.max(1, sample.getMaxStackSize()));
+                ItemStack remainder = ItemHandlerHelper.insertItemStacked(inventory, new ItemStack(item, offered), false);
+                int delivered = offered - remainder.getCount();
+                if (delivered > 0) {
+                    pending.delivered(id, delivered);
+                    changed = true;
+                    blockedNumericInPass = 0;
+                    if (pending.amountOf(id) > 0L && delivered < offered) {
+                        pending.rotateAmount(id);
+                    }
+                    numericSweepCap = pending.amountCount();
+                } else {
+                    pending.rotateAmount(id);
+                    blockedNumericInPass++;
+                }
+            }
         }
         return changed;
     }

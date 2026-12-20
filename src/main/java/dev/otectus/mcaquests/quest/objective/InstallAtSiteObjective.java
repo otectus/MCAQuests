@@ -182,10 +182,20 @@ public record InstallAtSiteObjective(
 
     @Override
     public void consumeOnTurnIn(ServerPlayer player, ObjectiveProgress progress) {
+        applySiteEffect(player, null, progress);
+    }
+
+    /** Applies owed site mitigation cleanly on final turn-in for the resolved settlement key. */
+    public void applySiteEffect(ServerPlayer player, @javax.annotation.Nullable ActiveQuest active,
+                                ObjectiveProgress progress) {
         if (player == null || player.getServer() == null || !isSatisfied(player, progress)) {
             return;
         }
-        recordSiteMitigation(player.getServer(), settlementId, mitigatesCauseCategory,
+        String key = settlementId;
+        if ((key == null || key.isBlank()) && active != null && active.villageId().isPresent()) {
+            key = active.dimension() + "|" + active.villageId().getAsInt();
+        }
+        recordSiteMitigation(player.getServer(), key, mitigatesCauseCategory,
                 player.getServer().overworld().getGameTime());
     }
 

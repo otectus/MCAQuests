@@ -8,8 +8,8 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 /**
- * Client to server (protocol 22): asks for a fresh bounded world-affairs snapshot when opening
- * Opportunities, Chronicle, or branching quest details.
+ * Client to server (protocol 25): asks for a fresh bounded world-affairs snapshot when opening
+ * Opportunities, Chronicle, or branching quest details, gated by the shared request budget (MED-01).
  */
 public record C2SRequestWorldAffairsPacket() {
 
@@ -22,10 +22,10 @@ public record C2SRequestWorldAffairsPacket() {
 
     public static void handle(C2SRequestWorldAffairsPacket msg, Supplier<NetworkEvent.Context> ctx) {
         NetworkEvent.Context context = ctx.get();
-        context.enqueueWork(() -> {
+        PacketRequests.enqueue(context, () -> {
             ServerPlayer sender = context.getSender();
-            if (sender != null) {
-                WorldAffairsSync.sendTo(sender);
+            if (sender != null && !sender.isRemoved()) {
+                WorldAffairsSync.markDirty(sender);
             }
         });
         context.setPacketHandled(true);

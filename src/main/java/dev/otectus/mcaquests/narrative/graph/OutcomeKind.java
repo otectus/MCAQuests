@@ -31,6 +31,19 @@ public enum OutcomeKind {
         return this == SUCCESS || this == PARTIAL_SUCCESS || this == NEGOTIATED;
     }
 
+    public static boolean isSupportedName(String name) {
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+        String norm = name.trim().toLowerCase(java.util.Locale.ROOT);
+        for (OutcomeKind v : values()) {
+            if (v.serializedName.equals(norm)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static OutcomeKind byName(String name) {
         if (name == null) {
             return NONE;

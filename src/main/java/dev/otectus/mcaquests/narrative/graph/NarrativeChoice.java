@@ -23,12 +23,17 @@ public record NarrativeChoice(
         List<NarrativeConsequenceSpec> consequences) {
 
     public static final Codec<NarrativeChoice> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.STRING.fieldOf("id").forGetter(NarrativeChoice::choiceId),
+            dev.otectus.mcaquests.network.QuestWireLimits.boundedRequiredCodec(
+                    dev.otectus.mcaquests.network.QuestWireLimits.MAX_CHOICE_ID_CHARS, "choice.id")
+                    .fieldOf("id").forGetter(NarrativeChoice::choiceId),
             Codec.STRING.fieldOf("label_key").forGetter(NarrativeChoice::labelKey),
             StrictCodecs.strictOptional(Codec.STRING, "tooltip_key", "").forGetter(NarrativeChoice::tooltipKey),
             StrictCodecs.strictOptional(ConditionTypes.CODEC, "condition").forGetter(NarrativeChoice::requiredCondition),
             StrictCodecs.strictOptional(SkillCheckSpec.CODEC, "skill_check").forGetter(NarrativeChoice::skillCheck),
-            StrictCodecs.strictOptional(Codec.STRING, "next_node", "").forGetter(NarrativeChoice::nextNodeId),
+            StrictCodecs.strictOptional(
+                    dev.otectus.mcaquests.network.QuestWireLimits.boundedOptionalCodec(
+                            dev.otectus.mcaquests.network.QuestWireLimits.MAX_NODE_ID_CHARS, "choice.next_node"),
+                    "next_node", "").forGetter(NarrativeChoice::nextNodeId),
             StrictCodecs.strictOptional(Codec.STRING, "outcome", "none").forGetter(NarrativeChoice::outcomeName),
             StrictCodecs.strictOptional(NarrativeConsequenceSpec.CODEC.listOf(), "consequences", List.of())
                     .forGetter(NarrativeChoice::consequences)

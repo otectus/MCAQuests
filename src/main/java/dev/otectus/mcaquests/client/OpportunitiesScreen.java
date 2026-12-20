@@ -49,9 +49,12 @@ public class OpportunitiesScreen extends McaQuestsScreen {
 
     private Filter activeFilter = Filter.ALL;
     private boolean snapshotRequested;
+    private long renderedAffairsRevision = -1L;
     private List<CircumstanceSummary> renderedCircumstances = List.of();
     private List<OpportunitySummary> renderedOpportunities = List.of();
     private final List<OpportunitySummary> filteredOpportunities = new ArrayList<>();
+    private final java.util.Map<String, AbstractWidget> actionWidgets = new java.util.LinkedHashMap<>();
+    private final List<JournalLayoutKey.RowBand> rowBands = new ArrayList<>();
 
     public OpportunitiesScreen() {
         super(Component.translatable("mcaquests.screen.opportunities.title"));
@@ -100,8 +103,11 @@ public class OpportunitiesScreen extends McaQuestsScreen {
             snapshotRequested = true;
             QuestNetwork.CHANNEL.sendToServer(new C2SRequestWorldAffairsPacket());
         }
+        renderedAffairsRevision = ClientWorldAffairsData.affairsRevision();
         renderedCircumstances = ClientWorldAffairsData.circumstances();
         renderedOpportunities = ClientWorldAffairsData.opportunities();
+        actionWidgets.clear();
+        rowBands.clear();
 
         addBookTabs(BookTab.OPPORTUNITIES);
 
@@ -125,6 +131,7 @@ public class OpportunitiesScreen extends McaQuestsScreen {
                         .bounds(fx, fy, w, 16)
                         .build();
                 addRenderableWidget(btn);
+                actionWidgets.put(JournalLayoutKey.actionId("filter", filter.name(), "select"), btn);
             } else {
                 McaButton btn = McaButton.create(label, b -> {
                             activeFilter = filter;
@@ -134,6 +141,7 @@ public class OpportunitiesScreen extends McaQuestsScreen {
                         .build();
                 btn.active = !selected;
                 addRenderableWidget(btn);
+                actionWidgets.put(JournalLayoutKey.actionId("filter", filter.name(), "select"), btn);
             }
             fx += w + 3;
         }
@@ -165,30 +173,43 @@ public class OpportunitiesScreen extends McaQuestsScreen {
                     : ("shared_cooperative".equals(opp.ownership())
                     ? Component.translatable("mcaquests.button.join")
                     : Component.translatable("mcaquests.button.accept"));
-            boolean full = opp.claimCount() >= Math.max(1, opp.maxParticipants()) && !opp.claimedByMe();
-            boolean active = !opp.claimedByMe() && !full && "available".equals(opp.status());
+            // MED-02: server-authoritative eligibility drives Join/Accept availability directly so
+            // shared cooperative work stays joinable while IN_PROGRESS until capacity/intake closes.
+            boolean active = opp.canClaim();
+            Component tooltip = active
+                    ? Component.translatable("mcaquests.tooltip.accept_opportunity")
+                    : dev.otectus.mcaquests.quest.RecoveryReasons.translateBare(
+                            opp.reasonKey().isBlank()
+                                    ? dev.otectus.mcaquests.quest.RecoveryReasons.INTAKE_CLOSED
+                                    : opp.reasonKey());
             AbstractWidget acceptBtn = cinematic
                     ? CinematicButton.create(label, b ->
-                                    QuestNetwork.CHANNEL.sendToServer(new C2SAcceptOpportunityPacket(opp.opportunityId())))
+                                    QuestNetwork.CHANNEL.sendToServer(
+                                            new C2SAcceptOpportunityPacket(opp.opportunityId(), opp.revision())))
                             .variant(active ? CinematicButton.Variant.PRIMARY_CYAN : CinematicButton.Variant.SECONDARY_BRONZE)
                             .icon(opp.claimedByMe() ? CinematicTextures.Icon.CHECK : null)
                             .active(active)
                             .bounds(contentRight() - CARD_PAD - ACTION_W, view.screenY(buttonY), ACTION_W, ACTION_H)
-                            .tooltip(Component.translatable("mcaquests.tooltip.accept_opportunity"))
+                            .tooltip(tooltip)
                             .build()
-                    : buildClassicAccept(label, opp, buttonY, active);
+                    : buildClassicAccept(label, opp, buttonY, active, tooltip);
             addScrolledWidget(acceptBtn, buttonY, ACTION_H);
-            y += opportunityHeight(opp) + CARD_GAP;
+            actionWidgets.put(JournalLayoutKey.actionId("opp", opp.opportunityId().toString(), "claim"), acceptBtn);
+            int cardH = opportunityHeight(opp);
+            rowBands.add(new JournalLayoutKey.RowBand(opp.opportunityId().toString(), y, cardH));
+            y += cardH + CARD_GAP;
         }
         view.setContentHeight(y);
     }
 
-    private McaButton buildClassicAccept(Component label, OpportunitySummary opp, int buttonY, boolean active) {
+    private McaButton buildClassicAccept(Component label, OpportunitySummary opp, int buttonY,
+                                         boolean active, Component tooltip) {
         McaButton btn = McaButton.create(label, b ->
-                        QuestNetwork.CHANNEL.sendToServer(new C2SAcceptOpportunityPacket(opp.opportunityId())))
+                        QuestNetwork.CHANNEL.sendToServer(
+                                new C2SAcceptOpportunityPacket(opp.opportunityId(), opp.revision())))
                 .style(McaButton.Style.COMPACT)
                 .bounds(contentRight() - CARD_PAD - ACTION_W, view.screenY(buttonY), ACTION_W, 12)
-                .tooltip(Component.translatable("mcaquests.tooltip.accept_opportunity"))
+                .tooltip(tooltip)
                 .build();
         btn.active = active;
         return btn;
@@ -220,15 +241,29 @@ public class OpportunitiesScreen extends McaQuestsScreen {
     @Override
     public void tick() {
         super.tick();
-        if (renderedCircumstances != ClientWorldAffairsData.circumstances()
-                || renderedOpportunities != ClientWorldAffairsData.opportunities()) {
-            Component focused = getFocused() instanceof AbstractWidget w ? w.getMessage() : null;
+        if (renderedAffairsRevision != ClientWorldAffairsData.affairsRevision()) {
+            JournalLayoutKey.ScrollAnchor anchor = JournalLayoutKey.ScrollAnchor.capture(rowBands, view.scroll());
+            String focusedId = focusedActionId();
             rebuildWidgets();
-            if (focused != null) {
-                children().stream().filter(c -> c instanceof AbstractWidget w && w.getMessage().equals(focused))
-                        .findFirst().ifPresent(this::setFocused);
+            view.setScroll(anchor.resolve(rowBands, view.maxScroll()));
+            if (focusedId != null) {
+                AbstractWidget restored = actionWidgets.get(focusedId);
+                if (restored != null) {
+                    setFocused(restored);
+                }
             }
         }
+    }
+
+    @javax.annotation.Nullable
+    private String focusedActionId() {
+        var focused = getFocused();
+        for (var entry : actionWidgets.entrySet()) {
+            if (entry.getValue() == focused) {
+                return entry.getKey();
+            }
+        }
+        return null;
     }
 
     private int circumstancesHeight() {

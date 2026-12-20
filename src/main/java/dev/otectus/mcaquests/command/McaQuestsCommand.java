@@ -197,6 +197,12 @@ public final class McaQuestsCommand {
                                 .executes(McaQuestsCommand::debugVillager))
                         .then(Commands.literal("mca")
                                 .executes(McaQuestsCommand::debugMca))
+                        .then(Commands.literal("hooks")
+                                .executes(McaQuestsCommand::debugHooks))
+                        .then(Commands.literal("perf")
+                                .executes(McaQuestsCommand::debugPerf)
+                                .then(Commands.literal("reset")
+                                        .executes(McaQuestsCommand::debugPerfReset)))
                         .then(Commands.literal("delivery")
                                 .executes(McaQuestsCommand::debugDelivery))
                         .then(Commands.literal("quest")
@@ -1054,8 +1060,24 @@ public final class McaQuestsCommand {
 
     private static int validateQuests(CommandContext<CommandSourceStack> ctx) {
         reportUnavailableContent(ctx);
-        var errors = QuestRegistry.lastErrors();
+        var validation = dev.otectus.mcaquests.data.NarrativeValidationResult.lastResult();
+        int pausedCopies = dev.otectus.mcaquests.data.NarrativeValidationResult
+                .countPausedLiveCopies(ctx.getSource().getServer());
+        for (String line : validation.formatSummaryLines(pausedCopies)) {
+            ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+        }
+        var errors = new java.util.ArrayList<>(QuestRegistry.lastErrors());
+        for (String errLine : validation.errorMessages()) {
+            if (!errors.contains(errLine)) {
+                errors.add(errLine);
+            }
+        }
         var warnings = new java.util.ArrayList<>(QuestRegistry.lastWarnings());
+        for (String warnLine : validation.warningMessages()) {
+            if (!warnings.contains(warnLine)) {
+                warnings.add(warnLine);
+            }
+        }
         // Progression cross-refs are computed here (after all datapacks loaded) since runtime fails safe.
         warnings.addAll(dev.otectus.mcaquests.data.ProgressionValidator.collectWarnings(QuestRegistry.all()));
         // Achievability against the *running* Townstead: the only place a quest that parses perfectly
@@ -1118,9 +1140,16 @@ public final class McaQuestsCommand {
         src.sendSuccess(() -> Component.literal("Reloading datapacks (quests)..."), true);
         server.reloadResources(server.getPackRepository().getSelectedIds())
                 .thenRunAsync(() -> {
+                    var validation = dev.otectus.mcaquests.data.NarrativeValidationResult.lastResult();
+                    int pausedCopies = dev.otectus.mcaquests.data.NarrativeValidationResult
+                            .countPausedLiveCopies(server);
+                    for (String line : validation.formatSummaryLines(pausedCopies)) {
+                        src.sendSuccess(() -> Component.literal(line), true);
+                    }
                     src.sendSuccess(() -> Component.literal(
                             "Quests reloaded: " + QuestRegistry.size() + " loaded, "
-                                    + QuestRegistry.lastErrors().size() + " error(s)."), true);
+                                    + validation.errors().size() + " error(s), "
+                                    + pausedCopies + " paused active copy(ies)."), true);
                     // Every loader has swapped by the time this callback runs, so this is the one point
                     // after a reload where the achievability pass can see all three registries at once.
                     dev.otectus.mcaquests.data.TownsteadAchievabilityReport.run();
@@ -1263,26 +1292,34 @@ public final class McaQuestsCommand {
         return held.size();
     }
 
-    /** Pays one held reward again, if its definition is unchanged since it failed (1.7.0). */
+    /** Pays one held reward again, if its definition is unchanged since it failed (1.7.0, LOW-06). */
     private static int rewardsRetry(CommandContext<CommandSourceStack> ctx) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
         int index = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "n") - 1;
-        Component result = QuestManager.retryHeldReward(target, index);
-        ctx.getSource().sendSuccess(() -> result, true);
-        return 1;
+        QuestManager.RetryResult result = QuestManager.retryHeldRewardDetailed(target, index);
+        if (result.paid()) {
+            ctx.getSource().sendSuccess(result::message, true);
+            return 1;
+        }
+        ctx.getSource().sendFailure(result.message());
+        return 0;
     }
 
-    /** Drops one held reward without paying it (1.7.0). */
+    /** Drops one held reward without paying it (1.7.0, LOW-06). */
     private static int rewardsDismiss(CommandContext<CommandSourceStack> ctx) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
         int index = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "n") - 1;
         java.util.Optional<dev.otectus.mcaquests.state.HeldQuestReward> removed = QuestCapabilities.get(target)
                 .flatMap(data -> data.removeHeldReward(index));
-        ctx.getSource().sendSuccess(() -> Component.literal(removed
-                .map(entry -> "Dismissed held reward #" + (index + 1) + " (" + entry.questId() + ") of "
-                        + target.getScoreboardName() + ". Nothing was paid.")
-                .orElse("No held reward #" + (index + 1) + " for " + target.getScoreboardName() + ".")), true);
-        return removed.isPresent() ? 1 : 0;
+        if (removed.isPresent()) {
+            var entry = removed.get();
+            ctx.getSource().sendSuccess(() -> Component.translatable("mcaquests.ui.recovery.dismissed",
+                    index + 1, entry.questId().toString()), true);
+            return 1;
+        }
+        ctx.getSource().sendFailure(Component.translatable("mcaquests.ui.recovery.retry_refused",
+                index + 1, "not_found"));
+        return 0;
     }
 
     /**
@@ -1317,6 +1354,37 @@ public final class McaQuestsCommand {
                 : "interaction-event fallback (empty hand, not sneaking)")
                 + " | hook: " + dev.otectus.mcaquests.compat.mca.McaDialogueHookProbe.describe();
         ctx.getSource().sendSuccess(() -> Component.literal(conversations), false);
+        for (dev.otectus.mcaquests.compat.CompatRegistry.HookHealth hook
+                : dev.otectus.mcaquests.compat.CompatRegistry.get().hookHealth()) {
+            if ("mca".equals(hook.providerId())) {
+                ctx.getSource().sendSuccess(() -> Component.literal("Hook health: " + hook.formatLine()), false);
+            }
+        }
+        return 1;
+    }
+
+    private static int debugHooks(CommandContext<CommandSourceStack> ctx) {
+        var hooks = dev.otectus.mcaquests.compat.CompatRegistry.get().hookHealth();
+        ctx.getSource().sendSuccess(() -> Component.literal("Optional hook health (" + hooks.size() + "):"), false);
+        for (dev.otectus.mcaquests.compat.CompatRegistry.HookHealth hook : hooks) {
+            ctx.getSource().sendSuccess(() -> Component.literal(" - " + hook.formatLine()), false);
+        }
+        return hooks.size();
+    }
+
+    private static int debugPerf(CommandContext<CommandSourceStack> ctx) {
+        String report = dev.otectus.mcaquests.debug.PerfTelemetry.formatReport(
+                dev.otectus.mcaquests.quest.guidance.GuidanceService.pendingUpdates(),
+                dev.otectus.mcaquests.narrative.WorldAffairsSync.pendingDirtyCount());
+        for (String line : report.split("\n")) {
+            ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+        }
+        return 1;
+    }
+
+    private static int debugPerfReset(CommandContext<CommandSourceStack> ctx) {
+        dev.otectus.mcaquests.debug.PerfTelemetry.reset();
+        ctx.getSource().sendSuccess(() -> Component.literal("Reset MCA: Quests performance telemetry counters."), false);
         return 1;
     }
 

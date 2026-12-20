@@ -72,7 +72,10 @@ public final class QuestNetwork {
     // quest or nothing; and GuideDetailRequestC2SPacket, GuideDetailS2CPacket, ProgressAckS2CPacket,
     // InspectTargetC2SPacket, InspectResultS2CPacket and QuestHintC2SPacket are new. A 1.8 client would
     // read a task guide as the old destination record, so client and server must match.
-    private static final String PROTOCOL_VERSION = "24";
+    // 25 is 2.0.3: QuestTurnInC2SPacket appends exact active instance UUID, C2SAcceptOpportunityPacket appends
+    // expectedRevision, C2SSelectQuestChoicePacket inserts expectedNodeId with bounded wire lengths, and
+    // S2CSyncWorldAffairsPacket.OpportunitySummary appends revision, canClaim, and reasonKey.
+    private static final String PROTOCOL_VERSION = "25";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(McaQuests.MOD_ID, "main"),

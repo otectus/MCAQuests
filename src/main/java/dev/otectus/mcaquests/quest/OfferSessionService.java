@@ -246,11 +246,16 @@ public final class OfferSessionService {
         // menu, so it survives.
         long epoch = refreshTicks <= 0 ? 0L : now / refreshTicks;
         long seed = offerSeed(pass.player(), session.villagerUuid(), epoch);
+        java.util.Map<ResourceLocation, dev.otectus.mcaquests.narrative.opportunity.QuestOpportunity> oppMap =
+                binding == null
+                        ? dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.collectVillagerOpportunityMap(pass)
+                        : java.util.Map.of();
         List<QuestDefinition> pool = offerablePool(pass, session, now, allowedQuestIds, binding);
         List<QuestDefinition> chosen = QuestManager.selectOffers(pass, pool, seed);
         List<OfferSession.Slot> slots = new ArrayList<>();
         for (QuestDefinition def : chosen) {
-            freeze(pass, def).ifPresent(slots::add);
+            dev.otectus.mcaquests.narrative.opportunity.QuestOpportunity linked = oppMap.get(def.id());
+            freeze(pass, def, linked).ifPresent(slots::add);
         }
         session.redraw(slots, now, QuestRegistry.generation(), seed, allowedQuestIds, binding);
     }
@@ -295,6 +300,20 @@ public final class OfferSessionService {
         if (session.isDeclined(slot.questId(), now)) {
             return false;
         }
+        if (slot.hasOpportunity()) {
+            if (!OpportunityEligibility.isSlotOpportunityStillValid(
+                    pass.player().getServer(), pass.player().getUUID(), pass.villager(),
+                    slot.opportunityId(), slot.opportunityRevision(), now)) {
+                return false;
+            }
+        } else if (session.institutionalBinding().isEmpty()) {
+            // Redraw unprovenanced legacy slots when an explicit local opportunity currently governs this id.
+            var localOpps = dev.otectus.mcaquests.narrative.opportunity.OpportunityManager
+                    .collectVillagerOpportunityMap(pass);
+            if (localOpps.containsKey(slot.questId())) {
+                return false;
+            }
+        }
         return QuestDefinitions.resolve(slot.questId())
                 .map(def -> {
                     if (slot.frozenValues() != null && def.template().isPresent()) {
@@ -337,8 +356,12 @@ public final class OfferSessionService {
         // Perturbed by how many slots are filled, so a refusal draws something other than the card that
         // was already sitting next to it, yet the same world state still gives the same replacement.
         long seed = session.seed() + 31L * (session.slots().size() + 1);
+        java.util.Map<ResourceLocation, dev.otectus.mcaquests.narrative.opportunity.QuestOpportunity> oppMap =
+                session.institutionalBinding().isEmpty()
+                        ? dev.otectus.mcaquests.narrative.opportunity.OpportunityManager.collectVillagerOpportunityMap(pass)
+                        : java.util.Map.of();
         for (QuestDefinition def : QuestManager.selectReplacementCandidates(pass, pool, usedGroups, seed)) {
-            Optional<OfferSession.Slot> frozen = freeze(pass, def);
+            Optional<OfferSession.Slot> frozen = freeze(pass, def, oppMap.get(def.id()));
             if (frozen.isPresent()) {
                 return frozen;
             }
@@ -380,7 +403,8 @@ public final class OfferSessionService {
      * <p>Empty when a template's variables cannot be resolved right now (an empty pool, an unparsable
      * substitution) — exactly as the pre-session code skipped such a card.
      */
-    private static Optional<OfferSession.Slot> freeze(OfferFilters.Pass pass, QuestDefinition def) {
+    private static Optional<OfferSession.Slot> freeze(OfferFilters.Pass pass, QuestDefinition def,
+                                                      @Nullable dev.otectus.mcaquests.narrative.opportunity.QuestOpportunity linkedOpportunity) {
         ServerPlayer player = pass.player();
         Entity villager = pass.villager();
         ResolvedTemplate values = null;
@@ -405,7 +429,9 @@ public final class OfferSessionService {
         }
         Component fallback = resolved.dialogueOr(QuestDefinition.OFFER, resolved.title(resolver), resolver);
         Component voiced = QuestDialogueHooks.resolve(player, villager, resolved, QuestDefinition.OFFER, fallback);
-        return Optional.of(new OfferSession.Slot(def.id(), values, voiced));
+        UUID oppId = linkedOpportunity == null ? null : linkedOpportunity.opportunityId();
+        int oppRev = linkedOpportunity == null ? 0 : linkedOpportunity.revision();
+        return Optional.of(new OfferSession.Slot(def.id(), values, voiced, oppId, oppRev));
     }
 
     // ---------------------------------------------------------------- rendering

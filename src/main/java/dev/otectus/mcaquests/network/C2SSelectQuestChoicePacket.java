@@ -17,24 +17,35 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Client to server (protocol 22): submits an interactive player decision on a branching quest node.
+ * Client to server (protocol 25): submits an interactive player decision bound to one active quest
+ * instance and its displayed graph node, gated by the shared request budget (MED-01, MED-08, MED-10).
  */
-public record C2SSelectQuestChoicePacket(String instanceKey, String choiceId) {
+public record C2SSelectQuestChoicePacket(String instanceKey, String expectedNodeId, String choiceId) {
 
     public static void encode(C2SSelectQuestChoicePacket msg, FriendlyByteBuf buf) {
-        buf.writeUtf(msg.instanceKey, 256);
-        buf.writeUtf(msg.choiceId, 128);
+        buf.writeUtf(msg.instanceKey, QuestWireLimits.MAX_INSTANCE_KEY_CHARS);
+        buf.writeUtf(msg.expectedNodeId, QuestWireLimits.MAX_NODE_ID_CHARS);
+        buf.writeUtf(msg.choiceId, QuestWireLimits.MAX_CHOICE_ID_CHARS);
     }
 
     public static C2SSelectQuestChoicePacket decode(FriendlyByteBuf buf) {
-        return new C2SSelectQuestChoicePacket(buf.readUtf(256), buf.readUtf(128));
+        return new C2SSelectQuestChoicePacket(
+                buf.readUtf(QuestWireLimits.MAX_INSTANCE_KEY_CHARS),
+                buf.readUtf(QuestWireLimits.MAX_NODE_ID_CHARS),
+                buf.readUtf(QuestWireLimits.MAX_CHOICE_ID_CHARS));
     }
 
     public static void handle(C2SSelectQuestChoicePacket msg, Supplier<NetworkEvent.Context> ctx) {
         NetworkEvent.Context context = ctx.get();
-        context.enqueueWork(() -> {
+        PacketRequests.enqueue(context, () -> {
             ServerPlayer sender = context.getSender();
-            if (sender == null || msg.instanceKey.isBlank() || msg.choiceId.isBlank()) {
+            if (sender == null || !sender.isAlive() || sender.isRemoved() || sender.isSpectator()) {
+                return;
+            }
+            if (!QuestWireLimits.isValidRequiredId(msg.instanceKey, QuestWireLimits.MAX_INSTANCE_KEY_CHARS)
+                    || !QuestWireLimits.isValidRequiredId(msg.expectedNodeId, QuestWireLimits.MAX_NODE_ID_CHARS)
+                    || !QuestWireLimits.isValidRequiredId(msg.choiceId, QuestWireLimits.MAX_CHOICE_ID_CHARS)) {
+                WorldAffairsSync.markDirty(sender);
                 return;
             }
             QuestCapabilities.get(sender).ifPresent(data -> {
@@ -46,16 +57,18 @@ public record C2SSelectQuestChoicePacket(String instanceKey, String choiceId) {
                     }
                 }
                 if (target == null) {
+                    WorldAffairsSync.markDirty(sender);
                     return;
                 }
                 Optional<QuestDefinition> defOpt = QuestDefinitions.resolve(target.questId());
                 if (defOpt.isEmpty()) {
+                    WorldAffairsSync.markDirty(sender);
                     return;
                 }
                 QuestGraphEngine.ChoiceResult res = QuestGraphEngine.selectChoice(
-                        sender, data, target, defOpt.get(), msg.choiceId);
+                        sender, data, target, defOpt.get(), msg.expectedNodeId, msg.choiceId);
                 QuestManager.syncLog(sender);
-                WorldAffairsSync.sendTo(sender);
+                WorldAffairsSync.markDirty(sender);
                 if (!res.accepted()) {
                     sender.displayClientMessage(Component.translatable("mcaquests.ui.choice.denied"), true);
                 } else if (res.outcome().isTerminal()) {

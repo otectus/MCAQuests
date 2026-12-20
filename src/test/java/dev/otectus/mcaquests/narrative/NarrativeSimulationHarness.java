@@ -309,7 +309,10 @@ public final class NarrativeSimulationHarness {
     }
 
     private void advanceDelayedConsequences() {
-        for (DelayedConsequenceSavedData.Entry entry : delayed.popDue(gameTime, 16)) {
+        for (DelayedConsequenceSavedData.Entry entry : delayed.selectDueForWorld(gameTime, 16)) {
+            if (!delayed.markWorldApplying(entry.id())) {
+                continue;
+            }
             if (entry.circumstanceId() != null) {
                 circumstances.get(entry.circumstanceId()).ifPresent(c -> {
                     if (c.isLive()) {
@@ -323,6 +326,8 @@ public final class NarrativeSimulationHarness {
                     }
                 });
             }
+            delayed.markWorldDone(entry.id());
+            delayed.acknowledgePersonal(entry.id());
         }
     }
 

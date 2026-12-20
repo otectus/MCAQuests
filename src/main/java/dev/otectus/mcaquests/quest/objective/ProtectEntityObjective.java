@@ -100,6 +100,10 @@ public record ProtectEntityObjective(VillagerTarget villager, int durationTicks,
         if (target.isEmpty() || !target.get().isAlive()) {
             return; // unloaded/absent — pause, do not fail (death is handled on LivingDeathEvent)
         }
+        if (player.getServer() != null) {
+            dev.otectus.mcaquests.state.DeadGiversData.get(player.getServer())
+                    .watchTarget(active.instance(), target.get().getUUID(), active.startGameTime());
+        }
         if (requireNearPlayer && !ObjectiveSupport.withinRadius(target.get(), player, nearRadius)) {
             return;
         }

@@ -121,7 +121,7 @@ class NarrativePerformanceBenchmarkTest {
                     OpportunityOwnership.SHARED_COOPERATIVE.serializedName(),
                     DiscoveryChannel.NOTICEBOARD.serializedName(), false, OpportunityStatus.AVAILABLE.serializedName(),
                     NarrativeSimulationHarness.OVERWORLD, i, Component.literal("Settlement " + i),
-                    50, 96000L, false, 0, 4));
+                    50, 96000L, false, 0, 4, 1, true, ""));
         }
         List<S2CSyncWorldAffairsPacket.ChronicleSummary> wh = new ArrayList<>();
         for (int i = 0; i < 48; i++) {

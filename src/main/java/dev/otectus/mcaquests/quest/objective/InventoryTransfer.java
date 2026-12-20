@@ -253,6 +253,77 @@ public final class InventoryTransfer {
         }
 
         /**
+         * Reserves {@code count} units from one exact source {@code slot}, simulating insertion into
+         * {@code destination} when non-null. Used by {@code ObjectiveSettlementPlan} after solving
+         * cross-row overlapping slot allocation.
+         */
+        public boolean reserveExactSlot(int slot, int count, @Nullable Container destination) {
+            if (!valid || committed || count < 0 || destination == source) {
+                return valid = false;
+            }
+            if (count == 0) {
+                return true;
+            }
+            Snapshot from = snapshot(source);
+            if (slot < 0 || slot >= from.planned.size()) {
+                return valid = false;
+            }
+            ItemStack stack = from.planned.get(slot);
+            if (stack.isEmpty() || stack.getCount() < count) {
+                return valid = false;
+            }
+            Snapshot to = destination == null ? null : snapshot(destination);
+            ItemStack payload = stack.copy();
+            payload.setCount(count);
+            if (to != null && insert(destination, to.planned, payload) != 0) {
+                return valid = false;
+            }
+            stack.shrink(count);
+            return true;
+        }
+
+        /**
+         * Reserves {@code count} units of {@code coinItem} strictly from the player's Numismatic purse,
+         * simulating destination insertion when non-null.
+         */
+        public boolean reservePurse(Item coinItem, int count, @Nullable Container destination) {
+            if (!valid || committed || count < 0 || destination == source) {
+                return valid = false;
+            }
+            if (count == 0) {
+                return true;
+            }
+            if (purseOwner == null || coinItem == null) {
+                return valid = false;
+            }
+            OptionalLong unit = NumismaticPurseBridge.unitBronzeValue(coinItem);
+            if (unit.isEmpty()) {
+                return valid = false;
+            }
+            long unitBronze = unit.getAsLong();
+            long availableBronze = Math.max(0L, NumismaticPurseBridge.balance(purseOwner) - plannedPurseDebitBronze);
+            long neededBronze = (long) count * unitBronze;
+            if (availableBronze < neededBronze) {
+                return valid = false;
+            }
+            Snapshot to = destination == null ? null : snapshot(destination);
+            if (to != null) {
+                int leftToMint = count;
+                int maxStack = Math.max(1, coinItem.getMaxStackSize());
+                while (leftToMint > 0) {
+                    int chunk = Math.min(leftToMint, maxStack);
+                    if (insert(destination, to.planned, new ItemStack(coinItem, chunk)) != 0) {
+                        return valid = false;
+                    }
+                    leftToMint -= chunk;
+                }
+            }
+            plannedPurseDebitBronze = (Long.MAX_VALUE - plannedPurseDebitBronze < neededBronze)
+                    ? Long.MAX_VALUE : plannedPurseDebitBronze + neededBronze;
+            return true;
+        }
+
+        /**
          * Fails without mutation if any inventory changed after planning. Runs on the server thread.
          *
          * <p>Returns {@code true} only when the writes are verified: after every write and every

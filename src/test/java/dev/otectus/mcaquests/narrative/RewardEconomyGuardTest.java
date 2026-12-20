@@ -46,4 +46,17 @@ class RewardEconomyGuardTest {
         assertEquals(15, RewardEconomyGuard.clampRealisticAmount(15, null, "currency"));
         assertEquals(0, RewardEconomyGuard.clampRealisticAmount(-5, null, "currency"));
     }
+
+    @Test
+    @DisplayName("re-marking oldest token at 512 capacity returns false without evicting and re-admitting")
+    void duplicateCheckHappensBeforeCapEviction() {
+        PlayerQuestData data = new PlayerQuestData();
+        for (int i = 0; i < 512; i++) {
+            assertTrue(data.markRewardTokenPaid("token-" + i));
+        }
+        assertTrue(data.hasRewardTokenPaid("token-0"));
+        assertFalse(data.markRewardTokenPaid("token-0"),
+                "re-checking the oldest token at exact 512 capacity must still report already paid");
+        assertTrue(data.hasRewardTokenPaid("token-0"));
+    }
 }

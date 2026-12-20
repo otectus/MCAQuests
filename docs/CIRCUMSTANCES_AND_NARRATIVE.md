@@ -1,6 +1,6 @@
 # Circumstances, Narrative Director & Emergent Storytelling
 
-MCA: Quests `2.0.0` separates **what is happening in the world** (`Circumstance`), **what a player can get involved in** (`QuestOpportunity`), and **how an accepted quest unfolds** (`QuestDefinition` + optional `QuestGraphDefinition`).
+MCA: Quests (`2.0.0`–`2.0.3`) separates **what is happening in the world** (`Circumstance`), **what a player can get involved in** (`QuestOpportunity`), and **how an accepted quest unfolds** (`QuestDefinition` + optional `QuestGraphDefinition`).
 
 ---
 
@@ -28,7 +28,7 @@ In `CircumstanceManager.openOrUpdatePure(...)`, `GENERATED_NARRATIVE` settlement
 1. **Live states (`isLive() == true`):** `EMERGING`, `ACTIVE`, `ESCALATING`, `RESOLVING`.
 2. **Terminal states (`isTerminal() == true`):** `RESOLVED`, `EXPIRED`, `RETIRED`.
 
-When `enableCircumstanceEscalation = true`, unresolved live circumstances check stage transition rules defined in `circumstances/*.json` (`from_stage`, `to_stage`, `min_elapsed_ticks`, `min_severity`, `severity_delta`, `urgency_delta`, `consequence_tags`) and emit `CircumstanceEvent.Escalated` / `CircumstanceEvent.Resolved` on resolution or expiry.
+When `enableCircumstanceEscalation = true`, unresolved live circumstances check stage transition rules defined in `circumstances/*.json` (`from_stage`, `to_stage`, `min_elapsed_ticks`, `min_severity`, `severity_delta`, `urgency_delta`, `consequence_tags`) and emit `CircumstanceEvent.Escalated` / `CircumstanceEvent.Resolved` on resolution or expiry. As of `2.0.3`, non-terminal progress updates publish `mcaquests:circumstance_progressed` rather than prematurely emitting `mcaquests:circumstance_resolved`.
 
 ---
 
@@ -37,7 +37,8 @@ When `enableCircumstanceEscalation = true`, unresolved live circumstances check 
 `NarrativeDirector` runs in two staggered rhythms on the server tick thread:
 
 1. **Every server tick (`tick(MinecraftServer)`):** Drains up to `maxEventsPerTick` (`32`) queued events from `NarrativeEventBus` and fires up to `16` due entries from `DelayedConsequenceSavedData`.
-2. **Every `narrativeCycleIntervalTicks` (`200` ticks = 10s):** Processes up to `maxCircumstancesEvaluatedPerCycle` (`16`) live circumstances round-robin across `evaluationCursor`, evaluates eligible `story_archetypes/*.json`, spawns bounded `QuestOpportunity` records, retires stale/expired opportunities, and every `npcAutonomyIntervalTicks` (`600` ticks = 30s) invokes `NpcAutonomyEngine` up to `maxAutonomyActionsPerCycle` (`6`).
+2. **Independent maintenance deadline (`1200` ticks):** Runs opportunity expiry and claim-binding cleanup on its own monotonic schedule regardless of `narrativeCycleIntervalTicks`, so raising the director interval never stalls expiry maintenance (`2.0.3`).
+3. **Every `narrativeCycleIntervalTicks` (`200` ticks = 10s):** Processes up to `maxCircumstancesEvaluatedPerCycle` (`16`) live circumstances round-robin across `evaluationCursor`, evaluates eligible `story_archetypes/*.json`, enforces live-only opportunity caps and persisted `archetype_cooldowns` in `OpportunitySavedData` (negative `cooldown_ticks` are rejected at datapack load), spawns bounded `QuestOpportunity` records, and every `npcAutonomyIntervalTicks` (`600` ticks = 30s) invokes `NpcAutonomyEngine` up to `maxAutonomyActionsPerCycle` (`6`).
 
 ### Multi-Factor Narrative Weighting (`NarrativeWeights`)
 
@@ -68,22 +69,24 @@ An opportunity (`QuestOpportunity`) connects a parent `Circumstance` to a concre
 
 | Property | Values / Semantics |
 | :--- | :--- |
-| **Ownership (`OpportunityOwnership`)** | `personal`, `shared_cooperative` (up to `maxParticipants`, default `maxCooperativeParticipants = 4`), `settlement_exclusive`, `faction_exclusive`, `competitive` |
+| **Ownership (`OpportunityOwnership`)** | `personal`, `shared_cooperative` (up to `maxParticipants`, default `maxCooperativeParticipants = 4`; additional players may **Join** while `IN_PROGRESS` until full), `settlement_exclusive`, `faction_exclusive`, `competitive` |
 | **Discovery (`DiscoveryChannel`)** | `direct_offer` (villager menu), `conversation` (chat/informal prompt), `noticeboard` (Opportunities UI), `correspondence` (mail/commissions), `exploration` (ruin/field discovery, withheld from board until explored), `autonomous_rumor` |
+| **Claim Integrity (`2.0.3`)** | Server-side `OpportunityEligibility` evaluates `canClaim` / `claimBlockedReasonKey`, enforces optimistic `revision` matching on `C2SAcceptOpportunityPacket`, persists `claim_bindings` (`player -> (questId, giverUuid)`), and reconciles `COMPLETE`, `FAIL`, `ABANDON`, and `EXPIRE` uniformly through `onQuestTerminal`. |
 | **Competing Siblings** | Assigning the same `competing_group` retires rival opportunities cleanly as soon as an exclusive/competitive claim wins. |
-| **Dynamic Retirement** | When a parent circumstance resolves (by player action, another villager, or autonomous NPC action) or expires, linked `AVAILABLE` opportunities automatically transition to `RETIRED`. |
+| **Dynamic Retirement** | When a parent circumstance resolves (by player action, another villager, or autonomous NPC action) or expires, linked `AVAILABLE` opportunities automatically transition to `RETIRED`; expired opportunities with active claimants remain protected until those claimants finish. |
 
 ---
 
 ## 4. Branching Quest Graphs (`QuestGraphEngine`)
 
-Quests may declare an optional `narrative.graph` (`QuestGraphDefinition`) structured as a validated Directed Acyclic Graph (cycles rejected by `QuestGraphDefinition#validate` at datapack reload):
+Quests may declare an optional `narrative.graph` (`QuestGraphDefinition`) structured as a validated Directed Acyclic Graph (iterative cycle detection, terminal reachability, `128`-char UTF-16 node/choice ID limits via `QuestWireLimits`, and strict enum validation in `QuestGraphDefinition#validate` at datapack reload):
 
-- **Execution modes:** `sequential`, `parallel`, `optional`.
-- **Objective completion modes:** `all`, `any_n` (`required_count`), `choice_gated`.
-- **Player choices (`NarrativeChoice`):** Surfaced dynamically in `QuestDetailScreen` (`C2SSelectQuestChoicePacket`), optionally gated on `QuestCondition` or `SkillCheckSpec` (`check_mode`: `require` or `advantage`).
+- **Execution modes (`NodeExecutionMode`):** `sequential`, `parallel`, `optional_side`.
+- **Objective completion modes (`ObjectiveMode`):** `all`, `any` (`required_count`), `weighted`.
+- **Player choices (`NarrativeChoice`):** Surfaced dynamically in `QuestDetailScreen` (`C2SSelectQuestChoicePacket`, bound to `expectedNodeId` in Protocol `"25"` so stale clicks on earlier nodes are rejected cleanly), optionally gated on `QuestCondition` or `SkillCheckSpec` (`check_mode`: `require` or `advantage`).
 - **Dynamic substitutions (`ObjectiveSubstitutionRule`):** Automatically swaps active objectives when linked circumstance status/type or quest conditions shift mid-quest (for example switching from urgent relief to post-crisis recovery).
-- **Outcomes (`OutcomeKind`):** `NONE`, `FULL_SUCCESS`, `PARTIAL_SUCCESS`, `NEGOTIATED_RESOLUTION`, `ALTERNATE_SUCCESS`, `FAILURE`, `CANCELLED`.
+- **Outcomes (`OutcomeKind`):** `none`, `success`, `partial_success`, `negotiated`, `failure`, `abandoned`. Terminal `failure` nodes or choices fail the active quest via `QuestFailedEvent.Reason.GRAPH_FAILED` rather than awarding completion payouts (`2.0.3`).
+- **Non-destructive quarantine (`2.0.3`):** If a datapack reload removes a referenced graph node or quest graph definition, active player progress is quarantined in `ActiveQuest.graphRecovery` and restores automatically if the definition returns.
 
 ---
 
@@ -96,9 +99,9 @@ Quests may declare an optional `narrative.graph` (`QuestGraphDefinition`) struct
 ### Bounded NPC Autonomy (`NpcAutonomyEngine`)
 
 - Prefers external physical delegates (`NpcAutonomyDelegate`) when loaded (`SimulationMode.PHYSICAL_DELEGATED`).
-- Otherwise schedules deterministic `NpcEndeavor` timers (`SimulationMode.ABSTRACT_OFFSCREEN`) gated on `offscreenTimeMode`:
-  - `pause_unloaded`: waits until settlement anchor chunks are loaded (never force-loads chunks).
-  - `elapsed_capped`: allows bounded abstract resolution after configured elapsed time.
+- Otherwise schedules deterministic `NpcEndeavor` timers (`SimulationMode.ABSTRACT_OFFSCREEN`) gated on `offscreenTimeMode` (persisting `elapsed_eligible`, `last_sample`, and `was_loaded` with zero forced chunk loads in all modes):
+  - `pause_unloaded`: freezes endeavor progress while settlement anchor chunks are unloaded, resuming once loaded.
+  - `elapsed_capped`: accrues bounded offscreen progress up to the configured cap while unloaded, preventing instant multi-day catch-up spikes.
   - `full_realtime`: advances unconditionally against server game time.
 - On completion, `NpcAutonomyEngine` adjusts circumstance progress/severity cleanly without fabricating physical chest/inventory transfers or forced villager deaths.
 

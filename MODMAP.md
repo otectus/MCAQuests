@@ -31,7 +31,7 @@ dev.otectus.mcaquests.api.guide                      13 files
 dev.otectus.mcaquests.api.integration                18 files
 dev.otectus.mcaquests.api.narrative                  6 files
 dev.otectus.mcaquests.block                          3 files
-dev.otectus.mcaquests.client                         47 files
+dev.otectus.mcaquests.client                         48 files
 dev.otectus.mcaquests.client.gui                     7 files
 dev.otectus.mcaquests.client.gui.cinematic           11 files
 dev.otectus.mcaquests.client.map                     11 files
@@ -56,7 +56,8 @@ dev.otectus.mcaquests.compat.reputation              5 files
 dev.otectus.mcaquests.compat.runic                   5 files
 dev.otectus.mcaquests.compat.townstead               4 files
 dev.otectus.mcaquests.compat.townstead.v1            4 files
-dev.otectus.mcaquests.data                           36 files
+dev.otectus.mcaquests.data                           38 files
+dev.otectus.mcaquests.debug                          1 file
 dev.otectus.mcaquests.event                          13 files
 dev.otectus.mcaquests.mixin                          5 files
 dev.otectus.mcaquests.mixin.compat                   1 file
@@ -85,18 +86,18 @@ dev.otectus.mcaquests.narrative.simulation           3 files
 dev.otectus.mcaquests.narrative.social               6 files
 dev.otectus.mcaquests.narrative.succession           4 files
 dev.otectus.mcaquests.narrative.traditions           1 file
-dev.otectus.mcaquests.network                        53 files
+dev.otectus.mcaquests.network                        54 files
 dev.otectus.mcaquests.profession                     2 files
 dev.otectus.mcaquests.project                        21 files
 dev.otectus.mcaquests.project.data                   3 files
 dev.otectus.mcaquests.project.objective              18 files
 dev.otectus.mcaquests.project.scope                  3 files
 dev.otectus.mcaquests.project.state                  7 files
-dev.otectus.mcaquests.quest                          34 files
+dev.otectus.mcaquests.quest                          37 files
 dev.otectus.mcaquests.quest.condition                7 files
 dev.otectus.mcaquests.quest.condition.composite      3 files
 dev.otectus.mcaquests.quest.condition.leaf           63 files
-dev.otectus.mcaquests.quest.delivery                 6 files
+dev.otectus.mcaquests.quest.delivery                 7 files
 dev.otectus.mcaquests.quest.dialogue                 3 files
 dev.otectus.mcaquests.quest.escort                   3 files
 dev.otectus.mcaquests.quest.external                 1 file
@@ -116,7 +117,7 @@ dev.otectus.mcaquests.quest.townstead                3 files
 dev.otectus.mcaquests.quest.turnin                   1 file
 dev.otectus.mcaquests.quest.village                  1 file
 dev.otectus.mcaquests.sound                          1 file
-dev.otectus.mcaquests.state                          25 files
+dev.otectus.mcaquests.state                          27 files
 ```
 
 ## Registered content (6 entries)
@@ -198,20 +199,21 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
 
-2.0.2 (Forge `1.20.1`, Protocol `"23"`): Emergent Storytelling & Living World baseline (`CircumstanceManager`, `NarrativeEventBus`, staggered `NarrativeDirector`, dynamic `QuestOpportunity`, DAG `QuestGraphEngine`, `WorldHistoryService`, `NpcMotivationEngine`, `NpcAutonomyEngine`) expanded with MCA: Mob Compatibility `0.4.0+` deep integration (`MobCompatBridge`, `mobcompat_quests`), illustrated Cinematic Quest UI theme & sized MCA: Conversations `2.0.2` header integration, Runecraft Living Economy & Civic modules (`BusinessClockSavedData`, `RegionalSimulationEngine`, `OrderSettlementLedger`, `EpistemicLedgerSavedData`, `NoticeBoardBlock` + `S2COpenNoticeBoardPacket` / `S2CReturnSummaryPacket`), `EconomyMarketContract`/`ItemProvenanceContract`/`BlockPermissionContract` SPIs, `/mcaquests repair claims` & `/mcaquests debug economy|simulation`, Townstead building/situation/lifecycle hardening (`LegacySyntheticBuildingVerifier`, `TriStateCondition`, `TownsteadBuildingAssessment`, `/mcaquests compat townstead buildings`, `/mcaquests repair ... accept-building`), and complete `5,513`-key 4-locale parity (`LocaleParityTest`, `CinematicPaletteContrastTest`).
+2.0.3 (Forge `1.20.1`, Protocol `"25"`, Schema `v3`): Full 39-finding reliability, persistence, eligibility, lifecycle, content-validation, protocol, and UI audit hardening across Forge `1.20.1` and NeoForge `1.21.1` (`QuestStateMigration` v3 + read-only quarantine, `RewardGrantLedger`, `ObjectiveSettlementPlan` exact bipartite allocation, `OpportunityEligibility`, `TargetDeathReconciler`, `NarrativeReloadBatch` + `NarrativeValidationResult`, `QuestWireLimits`, `RecoveryReasons`, `JournalLayoutKey` O(1) cache, `PerfTelemetry` + `/mcaquests debug perf`, `/mcaquests debug hooks`, coalesced `WorldAffairsSync`, exact-instance `QuestTurnInC2SPacket`, and `5,545`-key 4-locale parity).
 
 ## Roadmap
 
 - [x] Milestones I–VI implemented and verified on `1.20.1` Forge (`2.0.0`)
-- [x] Port `2.0.0`–`2.0.2` feature parity to paired `/home/otectus/Projects/1.21.1 Ports/MCAQuests_1.21.1` repository (Forge-only Kingdoms & Living Economy modules recorded in `docs/PORT_PARITY.md`)
+- [x] Full `2.0.2`–`2.0.3` parity across paired `neoforge-1.21.1/` repository (`docs/PORT_PARITY.md`)
 
 ## Decisions
 
-- **Journal & Projects Sync (`2.0.0`)**: `JournalService` now aggregates village standing across all loaded `ServerLevel` dimensions plus unloaded composite village entries (sorted deterministically with the player's current dimension first); `ProjectManager#syncRelevantProjects` scopes sync broadcasts strictly to project participants, open menu viewers (`ProjectMenuSessions`), and players within 256 blocks of project anchors.
-- **Zero Static Linkage (`2.0.0`)**: All new companion adapters (`MobCompatBridge`, `Runic*`, `ImmersiveCraftingCompat`, `KingdomNarrativeBridge`) use dotted-name reflection (`ReflectiveEvents`) or `IntegrationContracts` SPIs verified by `NoNewCompatStaticLinkTest`; unbuilt companion mods report `contract_only` (`ABSENT`) via `FutureIntegrationContracts`.
-- **Protocol `"22"` & Schema `v2`**: `PlayerQuestData` v2 writes `knowledge_flags`, `profession_recognition`, `apprenticeships`, `trade_agreements`, and `reward_tokens` only when non-empty; `QuestNetwork.PROTOCOL_VERSION` is `"22"` (packets `33..37`).
+- **Journal & Projects Sync (`2.0.0`–`2.0.3`)**: `JournalService` aggregates village standing across all loaded `ServerLevel` dimensions plus unloaded composite village entries; `ProjectManager#syncRelevantProjects` scopes sync broadcasts strictly to participants, open menu viewers, and players within 256 blocks; `WorldAffairsSync` coalesces dirty updates to at most one snapshot per player per server tick.
+- **Zero Static Linkage (`2.0.0`–`2.0.3`)**: All optional companion adapters (`MobCompatBridge`, `Runic*`, `ImmersiveCraftingCompat`, `KingdomNarrativeBridge`, `AtlasHookState` health queries in `CompatRegistry`) use dotted-name reflection or `IntegrationContracts` SPIs verified by static-link tests; unbuilt companion mods report `contract_only` (`ABSENT`) via `FutureIntegrationContracts`.
+- **Protocol `"25"` & Schema `v3`**: `PlayerQuestData.SCHEMA_VERSION = 3` migrates v1/v2 saves idempotently, quarantines future schemas read-only, preserves `unresolved_stacks`, and omits optional fields when empty; `QuestNetwork.PROTOCOL_VERSION` is `"25"` (`40` channels) carrying exact active instance turn-ins, optimistic opportunity revisions + server-authoritative `canClaim`/`reasonKey`, and node-bound choices.
 
 - A quest outcome's standing goes to the village the villager in hand lives in, else the giver's
   village frozen at accept, else a resident scan (`QuestManager.reputationCommunity`). Every reward that

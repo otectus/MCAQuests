@@ -94,10 +94,15 @@ class QuestGraphEngineTest {
         DelayedConsequenceSavedData reloadedDelayed = DelayedConsequenceSavedData.load(
                 delayed.save(new CompoundTag()));
         assertEquals(1, reloadedDelayed.size());
-        assertTrue(reloadedDelayed.popDue(4000L, 10).isEmpty());
-        List<DelayedConsequenceSavedData.Entry> popped = reloadedDelayed.popDue(5000L, 10);
-        assertEquals(1, popped.size());
-        assertEquals("trade_boomed", popped.get(0).spec().outcomeTag());
+        assertTrue(reloadedDelayed.selectDueForWorld(4000L, 10).isEmpty());
+        List<DelayedConsequenceSavedData.Entry> due = reloadedDelayed.selectDueForWorld(5000L, 10);
+        assertEquals(1, due.size());
+        assertEquals("trade_boomed", due.get(0).spec().outcomeTag());
+        assertEquals(1, reloadedDelayed.size(), "selection must be non-destructive until acknowledged");
+        assertTrue(reloadedDelayed.markWorldApplying(due.get(0).id()));
+        reloadedDelayed.markWorldDone(due.get(0).id());
+        assertEquals(1, reloadedDelayed.size(), "personal phase stays retained until player acknowledges");
+        reloadedDelayed.acknowledgePersonal(due.get(0).id());
         assertEquals(0, reloadedDelayed.size());
     }
 }

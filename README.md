@@ -222,8 +222,10 @@ Licensed under **[GPL-3.0](LICENSE.md)**, matching MCA Reborn (whose internals t
 - **Minecraft Comes Alive: Reborn** by Luke100000 and contributors — the mod this builds on.
 - Created by **otectus**.
 
-## The First Workday in 2.0.3
+## What's New in 2.0.3
 
-Visit the named resident's assigned workstation within six horizontal blocks. Another mason's stonecutter won't count. If the journal asks you to leave and return, cross the displayed distance first. The resident's 30 seconds of scheduled work accumulate separately. Keep your existing quest. A compass or book marked **Ready to deliver** is still yours until you hand it over or turn in the quest.
+- **First Workday & Travel:** Visit the named resident's assigned workstation within six horizontal blocks. Another mason's stonecutter won't count. If the journal asks you to leave and return, cross the displayed distance first. The resident's 30 seconds of scheduled work accumulate separately. Keep your existing quest. A compass or book marked **Ready to deliver** is still yours until you hand it over or turn in the quest.
+- **Exact Turn-Ins, Cooperative Work & Reliability:** Ordinary quest turn-ins now bind the exact selected active copy, overlapping delivery/commission rows settle in one validated allocation, shared cooperative opportunities stay joinable after the first claim until full or closed, base and branch node rewards share idempotent recovery with non-evicting held queues, delayed personal consequences deliver cleanly on login, and reloads validate and swap all narrative registries atomically.
+- **Diagnostics & Performance:** Inspect optional mixin/integration status with `/mcaquests debug hooks`, enable opt-in snapshot and journal layout metrics via `enablePerfTelemetry = true` + `/mcaquests debug perf`, and keep open journals and opportunities boards synchronized with coalesced sync and O(1) layout caching.
 
-Update both clients and server to protocol 24. See [migration notes](docs/MIGRATION_2_0.md).
+Update both clients and server to **protocol 25** (player save schema `3`). See [migration & rollback notes](docs/MIGRATION_2_0.md).

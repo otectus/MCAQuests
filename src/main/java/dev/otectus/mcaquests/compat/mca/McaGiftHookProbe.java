@@ -53,6 +53,8 @@ public final class McaGiftHookProbe {
     private static final Map<String, Outcome> OUTCOMES = new LinkedHashMap<>();
     private static volatile boolean applied;
     private static volatile boolean mcaPresent;
+    private static volatile String loadedVersion = "";
+    private static volatile String failedDescriptor = "";
 
     private McaGiftHookProbe() {
     }
@@ -91,6 +93,29 @@ public final class McaGiftHookProbe {
         mcaPresent = present;
     }
 
+    /** Records the installed MCA version string observed at mixin preflight, when available. */
+    public static void loadedVersion(String version) {
+        loadedVersion = version == null ? "" : version;
+    }
+
+    public static String loadedVersion() {
+        return loadedVersion;
+    }
+
+    /** Records the expected descriptor that failed to match during preflight/postApply. */
+    public static void failedDescriptor(String descriptor) {
+        failedDescriptor = descriptor == null ? "" : descriptor;
+    }
+
+    public static String failedDescriptor() {
+        return failedDescriptor;
+    }
+
+    /** Active fallback path when the Gift hook is not applied. */
+    public static String activeFallback() {
+        return applied ? "none" : "quest_menu_deliver";
+    }
+
     /**
      * True when some variant of the hook is in place.
      *
@@ -120,6 +145,13 @@ public final class McaGiftHookProbe {
     public static synchronized String describe() {
         StringBuilder text = new StringBuilder("giftHook applied=").append(applied)
                 .append(" mcaPresent=").append(mcaPresent);
+        if (!loadedVersion.isEmpty()) {
+            text.append(" version=").append(loadedVersion);
+        }
+        if (!failedDescriptor.isEmpty() && !applied) {
+            text.append(" failedDescriptor=").append(failedDescriptor);
+        }
+        text.append(" fallback=").append(activeFallback());
         OUTCOMES.forEach((target, outcome) -> {
             text.append(' ').append(shortName(target)).append('=').append(outcome.state());
             if (!outcome.reason().isEmpty()) {
@@ -134,6 +166,8 @@ public final class McaGiftHookProbe {
         OUTCOMES.clear();
         applied = false;
         mcaPresent = false;
+        loadedVersion = "";
+        failedDescriptor = "";
     }
 
     /**

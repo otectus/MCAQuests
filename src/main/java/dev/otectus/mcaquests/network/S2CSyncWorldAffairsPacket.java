@@ -13,7 +13,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * Server to client (protocol 22): bounded snapshot of world circumstances, available opportunities,
+ * Server to client (protocol 25): bounded snapshot of world circumstances, available opportunities,
  * pending narrative branching choices for active quests, and recent historical chronicle entries.
  */
 public record S2CSyncWorldAffairsPacket(
@@ -39,8 +39,10 @@ public record S2CSyncWorldAffairsPacket(
         public static void encode(FriendlyByteBuf buf, CircumstanceSummary e) {
             buf.writeUUID(e.id);
             buf.writeResourceLocation(e.typeId);
-            buf.writeUtf(e.category, 64);
-            buf.writeUtf(e.status, 32);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.category, QuestWireLimits.MAX_CATEGORY_CHARS),
+                    QuestWireLimits.MAX_CATEGORY_CHARS);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.status, QuestWireLimits.MAX_STATUS_CHARS),
+                    QuestWireLimits.MAX_STATUS_CHARS);
             buf.writeResourceLocation(e.dimension);
             buf.writeVarInt(e.settlementId);
             buf.writeComponent(e.settlementName);
@@ -55,8 +57,8 @@ public record S2CSyncWorldAffairsPacket(
             return new CircumstanceSummary(
                     buf.readUUID(),
                     buf.readResourceLocation(),
-                    buf.readUtf(64),
-                    buf.readUtf(32),
+                    buf.readUtf(QuestWireLimits.MAX_CATEGORY_CHARS),
+                    buf.readUtf(QuestWireLimits.MAX_STATUS_CHARS),
                     buf.readResourceLocation(),
                     buf.readVarInt(),
                     buf.readComponent(),
@@ -85,7 +87,14 @@ public record S2CSyncWorldAffairsPacket(
             long expiresTick,
             boolean claimedByMe,
             int claimCount,
-            int maxParticipants) {
+            int maxParticipants,
+            int revision,
+            boolean canClaim,
+            String reasonKey) {
+
+        public OpportunitySummary {
+            reasonKey = reasonKey == null ? "" : reasonKey;
+        }
 
         public static void encode(FriendlyByteBuf buf, OpportunitySummary e) {
             buf.writeUUID(e.opportunityId);
@@ -93,10 +102,13 @@ public record S2CSyncWorldAffairsPacket(
             buf.writeResourceLocation(e.questId);
             buf.writeComponent(e.title);
             buf.writeComponent(e.contextLine);
-            buf.writeUtf(e.ownership, 32);
-            buf.writeUtf(e.discoveryChannel, 32);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.ownership, QuestWireLimits.MAX_OWNERSHIP_CHARS),
+                    QuestWireLimits.MAX_OWNERSHIP_CHARS);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.discoveryChannel, QuestWireLimits.MAX_CHANNEL_CHARS),
+                    QuestWireLimits.MAX_CHANNEL_CHARS);
             buf.writeBoolean(e.informalInvitation);
-            buf.writeUtf(e.status, 32);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.status, QuestWireLimits.MAX_STATUS_CHARS),
+                    QuestWireLimits.MAX_STATUS_CHARS);
             buf.writeResourceLocation(e.dimension);
             buf.writeVarInt(e.settlementId);
             buf.writeComponent(e.settlementName);
@@ -105,6 +117,10 @@ public record S2CSyncWorldAffairsPacket(
             buf.writeBoolean(e.claimedByMe);
             buf.writeVarInt(e.claimCount);
             buf.writeVarInt(e.maxParticipants);
+            buf.writeVarInt(e.revision);
+            buf.writeBoolean(e.canClaim);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.reasonKey, QuestWireLimits.MAX_REASON_KEY_CHARS),
+                    QuestWireLimits.MAX_REASON_KEY_CHARS);
         }
 
         public static OpportunitySummary decode(FriendlyByteBuf buf) {
@@ -114,10 +130,10 @@ public record S2CSyncWorldAffairsPacket(
                     buf.readResourceLocation(),
                     buf.readComponent(),
                     buf.readComponent(),
-                    buf.readUtf(32),
-                    buf.readUtf(32),
+                    buf.readUtf(QuestWireLimits.MAX_OWNERSHIP_CHARS),
+                    buf.readUtf(QuestWireLimits.MAX_CHANNEL_CHARS),
                     buf.readBoolean(),
-                    buf.readUtf(32),
+                    buf.readUtf(QuestWireLimits.MAX_STATUS_CHARS),
                     buf.readResourceLocation(),
                     buf.readVarInt(),
                     buf.readComponent(),
@@ -125,7 +141,10 @@ public record S2CSyncWorldAffairsPacket(
                     buf.readVarLong(),
                     buf.readBoolean(),
                     buf.readVarInt(),
-                    buf.readVarInt());
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readBoolean(),
+                    buf.readUtf(QuestWireLimits.MAX_REASON_KEY_CHARS));
         }
     }
 
@@ -137,7 +156,8 @@ public record S2CSyncWorldAffairsPacket(
             Component unavailableReason) {
 
         public static void encode(FriendlyByteBuf buf, ChoiceEntry e) {
-            buf.writeUtf(e.choiceId, 128);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.choiceId, QuestWireLimits.MAX_CHOICE_ID_CHARS),
+                    QuestWireLimits.MAX_CHOICE_ID_CHARS);
             buf.writeComponent(e.label);
             buf.writeComponent(e.tooltip);
             buf.writeBoolean(e.available);
@@ -146,7 +166,7 @@ public record S2CSyncWorldAffairsPacket(
 
         public static ChoiceEntry decode(FriendlyByteBuf buf) {
             return new ChoiceEntry(
-                    buf.readUtf(128),
+                    buf.readUtf(QuestWireLimits.MAX_CHOICE_ID_CHARS),
                     buf.readComponent(),
                     buf.readComponent(),
                     buf.readBoolean(),
@@ -161,17 +181,19 @@ public record S2CSyncWorldAffairsPacket(
             List<ChoiceEntry> choices) {
 
         public static void encode(FriendlyByteBuf buf, PendingQuestChoices e) {
-            buf.writeUtf(e.instanceKey, 256);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.instanceKey, QuestWireLimits.MAX_INSTANCE_KEY_CHARS),
+                    QuestWireLimits.MAX_INSTANCE_KEY_CHARS);
             buf.writeResourceLocation(e.questId);
-            buf.writeUtf(e.currentNodeId, 128);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.currentNodeId, QuestWireLimits.MAX_NODE_ID_CHARS),
+                    QuestWireLimits.MAX_NODE_ID_CHARS);
             buf.writeCollection(e.choices, ChoiceEntry::encode);
         }
 
         public static PendingQuestChoices decode(FriendlyByteBuf buf) {
             return new PendingQuestChoices(
-                    buf.readUtf(256),
+                    buf.readUtf(QuestWireLimits.MAX_INSTANCE_KEY_CHARS),
                     buf.readResourceLocation(),
-                    buf.readUtf(128),
+                    buf.readUtf(QuestWireLimits.MAX_NODE_ID_CHARS),
                     PacketCollections.readList(buf, ChoiceEntry::decode));
         }
     }
@@ -194,11 +216,15 @@ public record S2CSyncWorldAffairsPacket(
             buf.writeResourceLocation(e.dimension);
             buf.writeVarInt(e.settlementId);
             buf.writeComponent(e.settlementName);
-            buf.writeUtf(e.significance, 32);
-            buf.writeUtf(e.reliability, 32);
-            buf.writeUtf(e.category, 64);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.significance, QuestWireLimits.MAX_SIGNIFICANCE_CHARS),
+                    QuestWireLimits.MAX_SIGNIFICANCE_CHARS);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.reliability, QuestWireLimits.MAX_RELIABILITY_CHARS),
+                    QuestWireLimits.MAX_RELIABILITY_CHARS);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.category, QuestWireLimits.MAX_CATEGORY_CHARS),
+                    QuestWireLimits.MAX_CATEGORY_CHARS);
             buf.writeComponent(e.summary);
-            buf.writeUtf(e.sourceModId, 64);
+            buf.writeUtf(QuestWireLimits.clampForWire(e.sourceModId, QuestWireLimits.MAX_SOURCE_MOD_CHARS),
+                    QuestWireLimits.MAX_SOURCE_MOD_CHARS);
         }
 
         public static ChronicleSummary decode(FriendlyByteBuf buf) {
@@ -208,11 +234,11 @@ public record S2CSyncWorldAffairsPacket(
                     buf.readResourceLocation(),
                     buf.readVarInt(),
                     buf.readComponent(),
-                    buf.readUtf(32),
-                    buf.readUtf(32),
-                    buf.readUtf(64),
+                    buf.readUtf(QuestWireLimits.MAX_SIGNIFICANCE_CHARS),
+                    buf.readUtf(QuestWireLimits.MAX_RELIABILITY_CHARS),
+                    buf.readUtf(QuestWireLimits.MAX_CATEGORY_CHARS),
                     buf.readComponent(),
-                    buf.readUtf(64));
+                    buf.readUtf(QuestWireLimits.MAX_SOURCE_MOD_CHARS));
         }
     }
 

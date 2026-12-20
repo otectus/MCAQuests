@@ -202,7 +202,10 @@ public final class NarrativeCommands {
         return Commands.literal("repair")
                 .requires(src -> src.hasPermission(3))
                 .then(Commands.literal("narrative").executes(NarrativeCommands::repairNarrativeCmd))
-                .then(Commands.literal("claims").executes(NarrativeCommands::repairClaimsCmd));
+                .then(Commands.literal("claims")
+                        .executes(NarrativeCommands::repairClaimsCmd)
+                        .then(Commands.literal("preview").executes(NarrativeCommands::repairClaimsPreviewCmd))
+                        .then(Commands.literal("confirm").executes(NarrativeCommands::repairClaimsConfirmCmd)));
     }
 
     private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String> uuidArg(
@@ -618,34 +621,146 @@ public final class NarrativeCommands {
         return fixed;
     }
 
-    private static int repairClaimsCmd(CommandContext<CommandSourceStack> ctx) {
-        int fixed = repairClaims(ctx.getSource().getServer());
-        ctx.getSource().sendSuccess(() -> Component.literal(
-                "Claims repair completed cleanly: " + fixed + " stale reservations/claims released."), true);
-        return fixed;
+    public record ClaimsRepairReport(int expiredReservationsReleased,
+                                     int expiredUnclaimedClosed,
+                                     int expiredActivePreserved,
+                                     int failedWithReceiptFlagged,
+                                     int failedWithReceiptCorrected) {
+        public int totalMutated() {
+            return expiredReservationsReleased + expiredUnclaimedClosed + failedWithReceiptCorrected;
+        }
     }
 
-    /** Repairs expired/orphaned opportunity claims and order reservations cleanly. */
-    public static int repairClaims(MinecraftServer server) {
+    private static int repairClaimsCmd(CommandContext<CommandSourceStack> ctx) {
+        ClaimsRepairReport report = repairClaimsDetailed(ctx.getSource().getServer(), false);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "Claims repair completed: " + report.expiredReservationsReleased() + " reservation(s) released, "
+                        + report.expiredUnclaimedClosed() + " expired unclaimed opportunity(ies) closed, "
+                        + report.expiredActivePreserved() + " expired opportunity(ies) with active claimants preserved"
+                        + (report.failedWithReceiptFlagged() > 0
+                        ? "; " + report.failedWithReceiptFlagged() + " pre-fix FAILED/receipt contradiction(s) flagged (run 'repair claims confirm' after review)."
+                        : ".")), true);
+        return report.totalMutated();
+    }
+
+    private static int repairClaimsPreviewCmd(CommandContext<CommandSourceStack> ctx) {
+        MinecraftServer server = ctx.getSource().getServer();
+        ClaimsRepairReport report = previewClaimsRepair(server);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "[PREVIEW] Claims repair: " + report.expiredUnclaimedClosed() + " expired unclaimed opportunity(ies) to close, "
+                        + report.expiredActivePreserved() + " expired opportunity(ies) with active claimants preserved, "
+                        + report.failedWithReceiptFlagged() + " FAILED opportunity(ies) correlated with completion receipts for review."), false);
+        return report.expiredUnclaimedClosed() + report.failedWithReceiptFlagged();
+    }
+
+    private static int repairClaimsConfirmCmd(CommandContext<CommandSourceStack> ctx) {
+        ClaimsRepairReport report = repairClaimsDetailed(ctx.getSource().getServer(), true);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "[MUTATION] Claims repair confirmed: " + report.expiredReservationsReleased() + " reservation(s) released, "
+                        + report.expiredUnclaimedClosed() + " expired unclaimed closed, "
+                        + report.expiredActivePreserved() + " active-claimant expired preserved, "
+                        + report.failedWithReceiptCorrected() + " unambiguous FAILED/receipt world record(s) reconciled (no rewards re-paid)."), true);
+        return report.totalMutated();
+    }
+
+    /** Dry-run preview of claim maintenance and pre-fix FAILED/receipt discrepancies. */
+    public static ClaimsRepairReport previewClaimsRepair(MinecraftServer server) {
         if (server == null) {
-            return 0;
+            return new ClaimsRepairReport(0, 0, 0, 0, 0);
+        }
+        long now = server.overworld().getGameTime();
+        OpportunitySavedData oppData = OpportunitySavedData.get(server);
+        int unclaimedExpired = 0;
+        int activeExpired = 0;
+        for (QuestOpportunity opp : oppData.allLive()) {
+            if (opp.isExpired(now)) {
+                if (opp.claimedByPlayers().isEmpty()) {
+                    unclaimedExpired++;
+                } else {
+                    activeExpired++;
+                }
+            }
+        }
+        int flagged = findContradictoryFailedOpportunities(server, oppData).size();
+        return new ClaimsRepairReport(0, unclaimedExpired, activeExpired, flagged, 0);
+    }
+
+    /** Repairs expired unclaimed opportunities and expired order reservations; preserves active obligations. */
+    public static int repairClaims(MinecraftServer server) {
+        return repairClaimsDetailed(server, false).totalMutated();
+    }
+
+    public static ClaimsRepairReport repairClaimsDetailed(MinecraftServer server, boolean confirmWorldOutcomeCorrections) {
+        if (server == null) {
+            return new ClaimsRepairReport(0, 0, 0, 0, 0);
         }
         long now = server.overworld().getGameTime();
         long day = dev.otectus.mcaquests.narrative.simulation.BusinessClockSavedData.get(server).currentBusinessDay();
-        int expired = dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.get(server)
+        int expiredReservations = dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.get(server)
                 .releaseExpiredReservations(now, day);
         OpportunitySavedData oppData = OpportunitySavedData.get(server);
-        int cleaned = 0;
+        int cleanedUnclaimed = 0;
+        int preservedActive = 0;
         for (QuestOpportunity opp : oppData.allLive()) {
-            if (opp.isExpired(now) && opp.closeWithOutcome(
+            if (!opp.isExpired(now)) {
+                continue;
+            }
+            if (!opp.claimedByPlayers().isEmpty()) {
+                // Keep valid prior obligations settleable; intake is already closed by expiry checks.
+                preservedActive++;
+                continue;
+            }
+            if (opp.closeWithOutcome(
                     dev.otectus.mcaquests.narrative.opportunity.QuestOutcome.EXPIRED, "repair_claims", now)) {
-                cleaned++;
+                cleanedUnclaimed++;
             }
         }
-        if (cleaned > 0) {
+        List<QuestOpportunity> contradictory = findContradictoryFailedOpportunities(server, oppData);
+        int corrected = 0;
+        if (confirmWorldOutcomeCorrections) {
+            for (QuestOpportunity opp : contradictory) {
+                if (opp.closeWithOutcome(
+                        dev.otectus.mcaquests.narrative.opportunity.QuestOutcome.FULFILLED,
+                        "repair_claims_confirmed_receipt", now)) {
+                    corrected++;
+                }
+            }
+        }
+        if (cleanedUnclaimed > 0 || corrected > 0) {
             oppData.markDirty();
         }
-        return expired + cleaned;
+        return new ClaimsRepairReport(expiredReservations, cleanedUnclaimed, preservedActive,
+                contradictory.size(), corrected);
+    }
+
+    /**
+     * Identifies terminal FAILED opportunities whose bound instance matches an existing player completion
+     * receipt (e.g. from the pre-2.0.3 NeoForge completion bug). Never infers from FAILED alone.
+     */
+    private static List<QuestOpportunity> findContradictoryFailedOpportunities(MinecraftServer server,
+                                                                                OpportunitySavedData oppData) {
+        List<QuestOpportunity> matches = new java.util.ArrayList<>();
+        for (QuestOpportunity opp : oppData.all()) {
+            if (opp.status() != OpportunityStatus.FAILED || opp.activeQuestInstances().isEmpty()) {
+                continue;
+            }
+            boolean matchedReceipt = false;
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                Optional<PlayerQuestData> dataOpt = QuestCapabilities.get(player);
+                if (dataOpt.isEmpty()) continue;
+                for (UUID inst : opp.activeQuestInstances()) {
+                    if (dataOpt.get().completionReceipt(inst).isPresent()) {
+                        matchedReceipt = true;
+                        break;
+                    }
+                }
+                if (matchedReceipt) break;
+            }
+            if (matchedReceipt) {
+                matches.add(opp);
+            }
+        }
+        return matches;
     }
 
     /** Public helper for repairing orphaned opportunity/circumstance/graph references cleanly. */
@@ -676,11 +791,22 @@ public final class NarrativeCommands {
             boolean playerChanged = false;
             for (ActiveQuest aq : dataOpt.get().active()) {
                 ActiveGraphState gs = aq.graphState();
-                if (gs != null && QuestRegistry.get(aq.questId())
+                if (gs == null) {
+                    continue;
+                }
+                Optional<QuestDefinition> defOpt = QuestRegistry.get(aq.questId());
+                Optional<dev.otectus.mcaquests.narrative.graph.QuestGraphNode> nodeOpt = defOpt
                         .flatMap(d -> d.narrativeMeta().flatMap(m -> m.graph()))
-                        .flatMap(g -> g.node(gs.currentNodeId()))
-                        .isEmpty()) {
-                    aq.setGraphState(null);
+                        .flatMap(g -> g.node(gs.currentNodeId()));
+                if (nodeOpt.isEmpty()) {
+                    // Never drop an invalid graph to force linear completion (HIGH-13): quarantine and preserve.
+                    if (!aq.isGraphQuarantined()) {
+                        String reason = defOpt.isEmpty() ? "missing_definition" : "missing_node";
+                        aq.setGraphRecovery(new ActiveQuest.GraphRecovery(gs.currentNodeId(), reason, ""));
+                        playerChanged = true;
+                        repairs++;
+                    }
+                } else if (aq.isGraphQuarantined() && aq.tryRestoreGraphRecovery(defOpt.get())) {
                     playerChanged = true;
                     repairs++;
                 }

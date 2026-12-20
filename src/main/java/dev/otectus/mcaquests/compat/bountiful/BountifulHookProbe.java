@@ -37,6 +37,8 @@ public final class BountifulHookProbe {
 
     private static volatile State state = State.UNKNOWN;
     private static volatile String reason = "";
+    private static volatile String loadedVersion = "";
+    private static volatile String failedDescriptor = "";
 
     private BountifulHookProbe() {
     }
@@ -45,6 +47,7 @@ public final class BountifulHookProbe {
     public static void applied() {
         state = State.APPLIED;
         reason = "";
+        failedDescriptor = "";
     }
 
     /** Records that the hook could not be applied, and why. */
@@ -57,6 +60,22 @@ public final class BountifulHookProbe {
     public static void skipped(String why) {
         state = State.SKIPPED;
         reason = why == null ? "" : why;
+    }
+
+    public static void loadedVersion(String version) {
+        loadedVersion = version == null ? "" : version;
+    }
+
+    public static String loadedVersion() {
+        return loadedVersion;
+    }
+
+    public static void failedDescriptor(String descriptor) {
+        failedDescriptor = descriptor == null ? "" : descriptor;
+    }
+
+    public static String failedDescriptor() {
+        return failedDescriptor;
     }
 
     public static State state() {
@@ -72,5 +91,7 @@ public final class BountifulHookProbe {
     public static void resetForTest() {
         state = State.UNKNOWN;
         reason = "";
+        loadedVersion = "";
+        failedDescriptor = "";
     }
 }

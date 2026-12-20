@@ -29,12 +29,14 @@ public final class OpportunitySavedData extends SavedData {
     private static final int MAX_TERMINAL_ARCHIVE = 256;
 
     private record SettlementKey(ResourceLocation dimension, int settlementId) {}
+    private record ArchetypeCooldownKey(UUID circumstanceId, ResourceLocation archetypeId) {}
 
     private final Map<UUID, QuestOpportunity> byId = new LinkedHashMap<>();
     private final Map<UUID, List<UUID>> byCircumstance = new HashMap<>();
     private final Map<SettlementKey, List<UUID>> bySettlement = new HashMap<>();
     private final Map<UUID, List<UUID>> byGiver = new HashMap<>();
     private final Map<ResourceLocation, List<UUID>> byQuest = new HashMap<>();
+    private final Map<ArchetypeCooldownKey, Long> archetypeCooldowns = new LinkedHashMap<>();
 
     public OpportunitySavedData() {
     }
@@ -116,6 +118,55 @@ public final class OpportunitySavedData extends SavedData {
         unindex(opp);
         index(opp);
         setDirty();
+    }
+
+    /** True when {@code archetypeId} is still within its persisted cooldown for {@code circumstanceId} (MED-12). */
+    public synchronized boolean isArchetypeOnCooldown(UUID circumstanceId, ResourceLocation archetypeId, long now) {
+        if (circumstanceId == null || archetypeId == null) {
+            return false;
+        }
+        Long until = archetypeCooldowns.get(new ArchetypeCooldownKey(circumstanceId, archetypeId));
+        return until != null && now < until;
+    }
+
+    /**
+     * Records a saturating cooldown deadline for {@code (circumstanceId, archetypeId)} after at least
+     * one opportunity row was created (MED-12). Zero cooldown removes any stale entry and permits
+     * immediate reconsideration while {@link #hasLiveMatch} still prevents live duplicates.
+     */
+    public synchronized void recordArchetypeCooldown(UUID circumstanceId, ResourceLocation archetypeId,
+                                                     long now, long cooldownTicks) {
+        if (circumstanceId == null || archetypeId == null) {
+            return;
+        }
+        ArchetypeCooldownKey key = new ArchetypeCooldownKey(circumstanceId, archetypeId);
+        if (cooldownTicks <= 0L) {
+            if (archetypeCooldowns.remove(key) != null) {
+                setDirty();
+            }
+            return;
+        }
+        long until = (Long.MAX_VALUE - now <= cooldownTicks) ? Long.MAX_VALUE : now + cooldownTicks;
+        archetypeCooldowns.put(key, until);
+        setDirty();
+    }
+
+    /** Expires finished archetype cooldowns and purges entries whose parent circumstance was removed. */
+    public synchronized int pruneArchetypeCooldowns(
+            long now, @Nullable dev.otectus.mcaquests.narrative.circumstance.CircumstanceSavedData circData) {
+        int before = archetypeCooldowns.size();
+        archetypeCooldowns.entrySet().removeIf(entry ->
+                now >= entry.getValue()
+                        || (circData != null && circData.get(entry.getKey().circumstanceId()).isEmpty()));
+        int removed = before - archetypeCooldowns.size();
+        if (removed > 0) {
+            setDirty();
+        }
+        return removed;
+    }
+
+    public synchronized int archetypeCooldownCount() {
+        return archetypeCooldowns.size();
     }
 
     public synchronized int pruneTerminal(long now, long retentionTicks) {
@@ -200,6 +251,17 @@ public final class OpportunitySavedData extends SavedData {
             list.add(opp.save());
         }
         tag.put("opportunities", list);
+        if (!archetypeCooldowns.isEmpty()) {
+            ListTag cdList = new ListTag();
+            for (Map.Entry<ArchetypeCooldownKey, Long> entry : archetypeCooldowns.entrySet()) {
+                CompoundTag row = new CompoundTag();
+                row.putUUID("circumstance", entry.getKey().circumstanceId());
+                row.putString("archetype", entry.getKey().archetypeId().toString());
+                row.putLong("until", entry.getValue());
+                cdList.add(row);
+            }
+            tag.put("archetype_cooldowns", cdList);
+        }
         return tag;
     }
 
@@ -211,6 +273,18 @@ public final class OpportunitySavedData extends SavedData {
             if (opp != null) {
                 data.byId.put(opp.opportunityId(), opp);
                 data.index(opp);
+            }
+        }
+        ListTag cdList = tag.getList("archetype_cooldowns", Tag.TAG_COMPOUND);
+        for (int i = 0; i < cdList.size(); i++) {
+            CompoundTag row = cdList.getCompound(i);
+            if (!row.hasUUID("circumstance")) {
+                continue;
+            }
+            ResourceLocation arch = ResourceLocation.tryParse(row.getString("archetype"));
+            long until = row.getLong("until");
+            if (arch != null && until > 0L) {
+                data.archetypeCooldowns.put(new ArchetypeCooldownKey(row.getUUID("circumstance"), arch), until);
             }
         }
         return data;

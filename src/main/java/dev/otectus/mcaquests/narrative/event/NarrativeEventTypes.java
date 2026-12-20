@@ -43,6 +43,7 @@ public final class NarrativeEventTypes {
     public static final NarrativeEventType QUEST_FAILED = builtin("quest_failed", CircumstanceCategory.SOCIAL, 12000L, 100L, false);
     public static final NarrativeEventType CIRCUMSTANCE_OPENED = builtin("circumstance_opened", CircumstanceCategory.CUSTOM, 12000L, 100L, false);
     public static final NarrativeEventType CIRCUMSTANCE_ESCALATED = builtin("circumstance_escalated", CircumstanceCategory.CUSTOM, 12000L, 100L, false);
+    public static final NarrativeEventType CIRCUMSTANCE_PROGRESSED = builtin("circumstance_progressed", CircumstanceCategory.CUSTOM, 12000L, 100L, false);
     public static final NarrativeEventType CIRCUMSTANCE_RESOLVED = builtin("circumstance_resolved", CircumstanceCategory.CUSTOM, 12000L, 100L, false);
     public static final NarrativeEventType HARVEST_FAILED = builtin("harvest_failed", CircumstanceCategory.FOOD_SUPPLY, 48000L, 2400L, true, true, rl("failed_harvest"));
     public static final NarrativeEventType RUIN_DISCOVERED = builtin("ruin_discovered", CircumstanceCategory.EXPLORATION, 48000L, 2400L, true, true, rl("discovered_ruins"));

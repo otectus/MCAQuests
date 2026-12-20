@@ -76,7 +76,7 @@ class AuditBugfixesTest {
     }
 
     @Test
-    @DisplayName("PlayerQuestData saves SCHEMA_VERSION=2 and computes objective/log digests cleanly")
+    @DisplayName("PlayerQuestData saves SCHEMA_VERSION and computes objective/log digests cleanly")
     void playerQuestDataSchemaAndDigest() {
         PlayerQuestData data = new PlayerQuestData();
         CompoundTag saved = data.save();

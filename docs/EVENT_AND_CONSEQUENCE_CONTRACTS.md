@@ -1,6 +1,6 @@
-# Event Architecture & Consequence Contracts (`2.0.0`)
+# Event Architecture & Consequence Contracts (`2.0.3`)
 
-`NarrativeEventBus` provides bounded, deduplicated, loop-safe event routing for internal systems (`MCA: Quests` `2.0.0` on `1.20.1` Forge & `1.21.1` NeoForge) and optional companion mods (`MCA Reborn`, `Townstead`, `MCA: Kingdoms` on `1.20.1` Forge, `MCA: Reputation`, `MCA: Crime`, `MCA Capitals`, `Runic*`, `Immersive*`).
+`NarrativeEventBus` provides bounded, deduplicated, loop-safe event routing for internal systems (`MCA: Quests` `2.0.3` on `1.20.1` Forge & `1.21.1` NeoForge) and optional companion mods (`MCA Reborn`, `Townstead`, `MCA: Kingdoms` on `1.20.1` Forge & `1.21.1` NeoForge, `MCA: Reputation`, `MCA: Crime`, `MCA Capitals`, `MCA: Mob Compatibility`, `Runic*`, `Immersive*`).
 
 ---
 
@@ -44,12 +44,18 @@ Every event defines a schema version (`1`), default category, TTL (ticks), dedup
 | `mcaquests:relationship_changed` | `social` | `24000` | `600` | `false` | — |
 | `mcaquests:religious_celebration` | `religion` | `48000` | `2400` | `true` | `mcaquests:religious_celebration` |
 | `mcaquests:harvest_failed` | `food_supply` | `48000` | `2400` | `true` | `mcaquests:failed_harvest` |
-| `mcaquests:ruin_discovered` | `exploration` | `48000` | `2400` | `true` | `mcaquests:newly_discovered_ruins` |
+| `mcaquests:ruin_discovered` | `exploration` | `48000` | `2400` | `true` | `mcaquests:discovered_ruins` |
 | `mcaquests:quest_completed` | `social` | `12000` | `100` | `false` | — |
 | `mcaquests:quest_failed` | `social` | `12000` | `100` | `false` | — |
 | `mcaquests:circumstance_opened` | `custom` | `12000` | `100` | `false` | — |
 | `mcaquests:circumstance_escalated` | `custom` | `12000` | `100` | `false` | — |
+| `mcaquests:circumstance_progressed` | `custom` | `12000` | `100` | `false` | — |
 | `mcaquests:circumstance_resolved` | `custom` | `12000` | `100` | `false` | — |
+| `mcaquests:mobcompat_character_surrendered` | `conflict` | `24000` | `200` | `true` | — |
+| `mcaquests:mobcompat_character_redeemed` | `social` | `48000` | `200` | `true` | — |
+| `mcaquests:mobcompat_surrender_broken` | `conflict` | `24000` | `200` | `false` | — |
+
+*(Total: `32` built-in `NarrativeEventTypes`; branching terminal failure nodes also fire `QuestFailedEvent.Reason.GRAPH_FAILED`.)*
 
 ---
 
@@ -66,12 +72,13 @@ Every event defines a schema version (`1`), default category, TTL (ticks), dedup
 Graph node entry, `NarrativeChoice` selection, `BranchTransition`, and `mcaquests:narrative_consequence` rewards apply `NarrativeConsequenceSpec`:
 
 - **Immediate (`delay_ticks <= 0`):** Applies right away on the server thread during quest progression or choice commit.
-- **Delayed (`delay_ticks > 0`):** Persisted atomically in `DelayedConsequenceSavedData` (`mcaquests_delayed_consequences`, max `1024` entries, fires safely after restarts or cross-dimension travel once `gameTime >= execute_at`).
+- **Delayed (`delay_ticks > 0`, hardened in `2.0.3`):** Persisted atomically in `DelayedConsequenceSavedData` (`mcaquests_delayed_consequences`, non-evicting `1,024`-entry capacity pre-check — never drops oldest pending entries). Tracks `WorldState` (`PENDING`, `APPLIED`, `FAILED`) separately from `personalDone` so world effects execute once on schedule while personal effects (`reputation_delta`, `knowledge_flag`, `message_key`) deliver cleanly upon player login and are deduplicated by `PlayerQuestData.consequence_receipts`.
 - **Supported Effects:**
-  - `circumstance_progress_delta` / `circumstance_severity_delta` (+ `outcome_tag` resolving matching circumstance when severity `<= 15` or progress `>= 100`)
+  - `circumstance_progress_delta` / `circumstance_severity_delta` (non-terminal updates emit `mcaquests:circumstance_progressed`; `+ outcome_tag` resolves matching circumstance when severity `<= 15` or progress `>= 100`)
   - `reputation_delta` (routed through `QuestReputation`, delegating to `MCA: Reputation` when canonical)
   - `history_category` (records a `HistorySignificance.NOTABLE` `VERIFIED_FACT` via `WorldHistoryService`)
   - `knowledge_flag` (unlocks persistent player knowledge flag)
   - `follow_up_archetype` (enqueues or boosts follow-up emergent opportunity generation)
   - `message_key` (notifies online participant respectfully of delayed outcome)
-- **Reward Idempotency & Realism (`RewardEconomyGuard`):** Every contextual reward tokens (`reward_tokens` in `PlayerQuestData`) guarantees once-per-quest-instance payout, clamps currency/recognition quantities by giver profession when `enforceRewardRealism = true`, and credits external `EconomyAccountingProvider` ledgers atomically.
+- **Reward Idempotency, Ledger & Realism (`RewardEconomyGuard` + `RewardGrantLedger`, `2.0.3`):** `RewardEconomyGuard.runGuarded` executes external/currency payouts through `RewardGrantLedger` (`reward_grants` alongside legacy `reward_tokens`), recording explicit `UNPAID` vs `UNCERTAIN_EXTERNAL` (`REVIEW`) failure outcomes so `/mcaquests rewards retry` never double-pays uncertain external transfers while preserving a non-evicting held-reward queue. Currency and recognition quantities remain clamped by giver profession when `enforceRewardRealism = true`.
+- **Order Settlement Receipts (`OrderSettlementLedger.ReceiptPage`, `2.0.3`):** `pollReceiptsSince(cursor, limit)` returns `Status.OK` when all receipts after the cursor remain in history or `Status.GAP` when pruning evicted intermediate entries, letting companion consumers resync explicitly instead of silently missing settlements.

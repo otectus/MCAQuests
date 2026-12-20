@@ -1,6 +1,6 @@
-# MCA: Quests 2.0.0 Performance & Scalability Report
+# MCA: Quests 2.0.3 Performance & Scalability Report
 
-All benchmarks were measured under `NarrativePerformanceBenchmarkTest` (offline JUnit execution in theForge `1.20.1` workspace) with production tick-budget defaults active (`maxEventsPerTick = 32`, `maxCircumstancesEvaluatedPerCycle = 16`, `maxAutonomyActionsPerCycle = 6`, `maxWorldHistoryRecords = 512`).
+Baseline narrative benchmarks below were measured under `NarrativePerformanceBenchmarkTest` (offline JUnit execution in the Forge `1.20.1` workspace) with production tick-budget defaults active (`maxEventsPerTick = 32`, `maxCircumstancesEvaluatedPerCycle = 16`, `maxAutonomyActionsPerCycle = 6`, `maxWorldHistoryRecords = 512`), followed by `2.0.3` runtime/UI optimizations and live dedicated-server telemetry.
 
 ---
 
@@ -23,7 +23,19 @@ All benchmarks were measured under `NarrativePerformanceBenchmarkTest` (offline 
   1. Recorded project participants / contributors,
   2. Players holding an open `ProjectMenuSessions` UI session, and
   3. Players within `256` blocks of an active project's anchor coordinates (`syncRelevantProjects`).
-- **`WorldAffairsSync#buildSnapshot`:** Filters live circumstances and opportunities to settlements in the player's current dimension, settlements where the player has standing or an active quest, or claimed opportunities — never flooding clients with unrelated distant worlds.
+- **`WorldAffairsSync#buildSnapshot` & `2.0.3` Tick Coalescing:** Filters live circumstances and opportunities to settlements in the player's current dimension, settlements where the player has standing or an active quest, or claimed opportunities — never flooding clients with unrelated distant worlds. As of `2.0.3`, `WorldAffairsSync` coalesces dirty notifications onto a per-player dirty set flushed on server tick with a `4 ms` per-tick fairness budget (sending at most `1` snapshot per player per tick even during multi-event bursts).
+
+---
+
+## 2.5 `2.0.3` Runtime, Delivery & Client UI Optimizations
+
+- **Coalesced `WorldAffairsSync`:** Collapses burst circumstance/opportunity mutations to `<= 1` `S2CSyncWorldAffairsPacket` per dirty player per tick within a `4 ms` fairness budget, continuing remaining dirty players on the next tick without frame spikes.
+- **Bounded Pending Reward Flushing (`ItemRewardDelivery.flush`):** Bounds pending item delivery to `16` stack deliveries per call with fair round-robin alternation across queued quest entries so large backlogs cannot spike server ticks or starve later rewards.
+- **`JournalLayoutKey` O(1) Client Layout Cache:** Keys Quest Log card wrapping on `(syncRevision, guiScalePercent, width, height, selectedKey, filterState, localeCode, reducedMotion, highContrast)` so unchanged client ticks execute `0` card re-wraps.
+- **Opt-In Microsecond Telemetry (`enablePerfTelemetry`):** Disabled by default (`0` hot-path overhead); when enabled in `mcaquests-common.toml`, `/mcaquests debug perf [reset]` reports `WORLD_AFFAIRS_SNAPSHOT`, `GUIDANCE_WALK`, and client layout cache hit/miss rates.
+- **Live Dedicated Server `GUIDANCE` Warm Timings (`2.0.3` verification):** Measured on headless dedicated servers running MCA Reborn with active quests:
+  - **Forge `1.20.1` (`47.4.23`):** warm `GUIDANCE` walk avg `465 µs`, max `1,854 µs` (`< 2 ms`, `0` errors).
+  - **NeoForge `1.21.1` (`21.1.250`):** warm `GUIDANCE` walk avg `458 µs`, max `1,949 µs` (`< 2 ms`, `0` errors).
 
 ---
 
@@ -45,4 +57,4 @@ On populated modpack servers (such as Runecraft RPG with `50+` settlements and m
 Inspect hotspots for:
 - `dev.otectus.mcaquests.narrative.director.NarrativeDirector.tick`
 - `dev.otectus.mcaquests.quest.QuestProgressEvents`
-- Cross-check in-game counters immediately via `/mcaquests narrative stats` (microsecond min/avg/max cycle timings + event bus queue/drop metrics) or export JSON telemetry with `/mcaquests narrative export`.
+- Cross-check in-game counters immediately via `/mcaquests narrative stats` (microsecond min/avg/max cycle timings + event bus queue/drop metrics), `/mcaquests debug perf` (when `enablePerfTelemetry = true`), or export JSON telemetry with `/mcaquests narrative export`.

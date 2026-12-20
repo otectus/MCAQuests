@@ -36,11 +36,14 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ActiveQuest {
 
+    /** Sentinel issuer UUID used ONLY for demonstrably giverless, self-contained board opportunities (HIGH-04). */
+    public static final UUID BOARD_ISSUER_UUID = new UUID(0L, 0L);
+
     private final ResourceLocation questId;
-    private final UUID villagerUuid;
-    private final Component villagerName;
+    private UUID villagerUuid;
+    private Component villagerName;
     @Nullable
-    private final ResourceLocation villagerProfession;
+    private ResourceLocation villagerProfession;
     private final ResourceLocation dimension;
     private final long startGameTime;
     /**
@@ -86,6 +89,9 @@ public final class ActiveQuest {
      * absent on legacy saves, empty string when skipped via {@code DISABLE}, or canonical item id.
      */
     private final Map<Integer, String> frozenRewardItems = new HashMap<>();
+    /** Node outcome rewards rolled once on first binding of a graph node, keyed by {@code nodeId + "#" + index}. */
+    private final Map<String, Integer> frozenNodeRewards = new HashMap<>();
+    private final Map<String, String> frozenNodeRewardItems = new HashMap<>();
 
     /**
      * Destinations this quest has committed to, keyed by {@link LocationAnchor#fingerprint()}.
@@ -135,6 +141,9 @@ public final class ActiveQuest {
     private UUID opportunityId;
     @Nullable
     private dev.otectus.mcaquests.narrative.graph.ActiveGraphState graphState;
+    /** Quarantine record retained when a graph's node or definition goes missing; preserves {@code graphState} (HIGH-13). */
+    @Nullable
+    private GraphRecovery graphRecovery;
     /** Opaque Kingdoms contract UUID; empty on every ordinary and legacy quest. */
     private boolean institutionalMarker;
     private String institutionalBinding = "";
@@ -689,6 +698,173 @@ public final class ActiveQuest {
         return Optional.ofNullable(frozenRewardItems.get(index));
     }
 
+    private static String nodeRewardKey(String nodeId, int index) {
+        return (nodeId == null ? "" : nodeId) + "#" + index;
+    }
+
+    public int freezeNodeReward(String nodeId, int index, int amount) {
+        return frozenNodeRewards.computeIfAbsent(nodeRewardKey(nodeId, index), k -> amount);
+    }
+
+    public OptionalInt frozenNodeReward(String nodeId, int index) {
+        Integer value = frozenNodeRewards.get(nodeRewardKey(nodeId, index));
+        return value == null ? OptionalInt.empty() : OptionalInt.of(value);
+    }
+
+    public void freezeNodeCurrencyReward(String nodeId, int index, int amount, Optional<String> resolvedItemId) {
+        String key = nodeRewardKey(nodeId, index);
+        if (!frozenNodeRewards.containsKey(key)) {
+            frozenNodeRewards.put(key, amount);
+            frozenNodeRewardItems.put(key, resolvedItemId == null ? "" : resolvedItemId.orElse(""));
+        }
+    }
+
+    public record GraphRecovery(String originalNodeId, String reason, String oldFingerprint) {
+        public GraphRecovery {
+            originalNodeId = originalNodeId == null ? "" : originalNodeId;
+            reason = reason == null ? "" : reason;
+            oldFingerprint = oldFingerprint == null ? "" : oldFingerprint;
+        }
+
+        public CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putString("node", originalNodeId);
+            tag.putString("reason", reason);
+            if (!oldFingerprint.isEmpty()) {
+                tag.putString("fingerprint", oldFingerprint);
+            }
+            return tag;
+        }
+
+        @Nullable
+        public static GraphRecovery load(CompoundTag tag) {
+            if (!tag.contains("node", Tag.TAG_STRING) && !tag.contains("reason", Tag.TAG_STRING)) {
+                return null;
+            }
+            return new GraphRecovery(tag.getString("node"), tag.getString("reason"), tag.getString("fingerprint"));
+        }
+    }
+
+    public Optional<GraphRecovery> graphRecovery() {
+        return Optional.ofNullable(graphRecovery);
+    }
+
+    public boolean isGraphQuarantined() {
+        return graphRecovery != null;
+    }
+
+    public void setGraphRecovery(@Nullable GraphRecovery recovery) {
+        this.graphRecovery = recovery;
+    }
+
+    public void clearGraphRecovery() {
+        this.graphRecovery = null;
+    }
+
+    /**
+     * Restores a quarantined graph copy automatically when a compatible definition and node return
+     * after a reload, preserving all visited nodes, chosen branches, committed objectives, and entries.
+     */
+    public boolean tryRestoreGraphRecovery(@Nullable QuestDefinition def) {
+        if (graphRecovery == null || graphState == null || def == null) {
+            return false;
+        }
+        var graphOpt = def.narrativeMeta().flatMap(dev.otectus.mcaquests.narrative.graph.QuestNarrativeMeta::graph);
+        if (graphOpt.isEmpty()) {
+            return false;
+        }
+        String targetNode = !graphState.currentNodeId().isBlank()
+                ? graphState.currentNodeId() : graphRecovery.originalNodeId();
+        if (graphOpt.get().node(targetNode).isPresent()) {
+            graphRecovery = null;
+            recordRepair("restored_graph_node:" + targetNode);
+            return true;
+        }
+        return false;
+    }
+
+    public record SettledRow(int index, int units, UUID receipt) {
+        public CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putInt("index", index);
+            tag.putInt("units", units);
+            tag.putUUID("receipt", receipt);
+            return tag;
+        }
+
+        @Nullable
+        public static SettledRow load(CompoundTag tag) {
+            if (!tag.contains("index", Tag.TAG_INT) || !tag.contains("units", Tag.TAG_INT) || !tag.hasUUID("receipt")) {
+                return null;
+            }
+            int idx = tag.getInt("index");
+            int units = tag.getInt("units");
+            if (idx < 0 || units < 0) {
+                return null;
+            }
+            return new SettledRow(idx, units, tag.getUUID("receipt"));
+        }
+    }
+
+    private final Map<Integer, SettledRow> settledRows = new java.util.LinkedHashMap<>();
+
+    public boolean isBoardGiverless() {
+        return BOARD_ISSUER_UUID.equals(villagerUuid);
+    }
+
+    /** True for pre-2.0.3 board copies that mistakenly stored the accepting player's UUID as the MCA issuer. */
+    public boolean hasLegacyPlaceholderIssuer(@Nullable UUID playerUuid) {
+        return opportunityId != null && playerUuid != null && playerUuid.equals(villagerUuid);
+    }
+
+    /**
+     * Controlled recovery rebind for pre-2.0.3 placeholder board copies once an authoritative NPC
+     * issuer is resolved from the linked opportunity, preserving all deposits, frozen rolls, and timestamps.
+     */
+    public boolean rebindLegacyBoardIssuer(UUID resolvedIssuerUuid, @Nullable Component resolvedName,
+                                           @Nullable ResourceLocation resolvedProfession) {
+        if (resolvedIssuerUuid == null || resolvedIssuerUuid.equals(BOARD_ISSUER_UUID)) {
+            return false;
+        }
+        this.villagerUuid = resolvedIssuerUuid;
+        if (resolvedName != null) {
+            this.villagerName = resolvedName;
+        }
+        if (resolvedProfession != null) {
+            this.villagerProfession = resolvedProfession;
+        }
+        recordRepair("rebound_legacy_board_issuer:" + resolvedIssuerUuid);
+        return true;
+    }
+
+    public int settledUnits(int index) {
+        SettledRow row = settledRows.get(index);
+        return row == null ? 0 : row.units();
+    }
+
+    public boolean hasSettledRow(int index) {
+        return settledRows.containsKey(index);
+    }
+
+    public Optional<SettledRow> settledRow(int index) {
+        return Optional.ofNullable(settledRows.get(index));
+    }
+
+    public Map<Integer, SettledRow> settledRows() {
+        return java.util.Collections.unmodifiableMap(settledRows);
+    }
+
+    public void recordSettledRow(int index, int units, UUID receipt) {
+        if (index < 0 || units < 0 || receipt == null) {
+            return;
+        }
+        settledRows.put(index, new SettledRow(index, units, receipt));
+    }
+
+    public Optional<String> frozenNodeRewardItem(String nodeId, int index) {
+        return Optional.ofNullable(frozenNodeRewardItems.get(nodeRewardKey(nodeId, index)));
+    }
+
     public boolean rewardClaimed() {
         return rewardClaimed;
     }
@@ -939,6 +1115,9 @@ public final class ActiveQuest {
         if (graphState != null) {
             tag.put("graph_state", graphState.save());
         }
+        if (graphRecovery != null) {
+            tag.put("graph_recovery", graphRecovery.save());
+        }
         if (instance != null) {
             // Absent on every quest that never needed an identity, so an untouched save stays untouched.
             tag.putUUID("instance", instance);
@@ -964,6 +1143,16 @@ public final class ActiveQuest {
             frozenRewardItems.forEach((index, itemId) -> frozenItems.putString(String.valueOf(index), itemId));
             tag.put("frozen_reward_items", frozenItems);
         }
+        if (!frozenNodeRewards.isEmpty()) {
+            CompoundTag frozenNode = new CompoundTag();
+            frozenNodeRewards.forEach(frozenNode::putInt);
+            tag.put("frozen_node_rewards", frozenNode);
+        }
+        if (!frozenNodeRewardItems.isEmpty()) {
+            CompoundTag frozenNodeItems = new CompoundTag();
+            frozenNodeRewardItems.forEach(frozenNodeItems::putString);
+            tag.put("frozen_node_reward_items", frozenNodeItems);
+        }
         if (!frozenLocations.isEmpty()) {
             CompoundTag locations = new CompoundTag();
             frozenLocations.forEach((fingerprint, location) -> locations.put(fingerprint, location.save()));
@@ -978,6 +1167,11 @@ public final class ActiveQuest {
             ListTag repairs = new ListTag();
             repairLog.forEach(line -> repairs.add(net.minecraft.nbt.StringTag.valueOf(line)));
             tag.put("repair_log", repairs);
+        }
+        if (!settledRows.isEmpty()) {
+            ListTag settled = new ListTag();
+            settledRows.values().forEach(row -> settled.add(row.save()));
+            tag.put("settled_rows", settled);
         }
         return tag;
     }
@@ -1021,6 +1215,9 @@ public final class ActiveQuest {
         if (tag.contains("graph_state", Tag.TAG_COMPOUND)) {
             quest.graphState = dev.otectus.mcaquests.narrative.graph.ActiveGraphState.load(
                     tag.getCompound("graph_state"));
+        }
+        if (tag.contains("graph_recovery", Tag.TAG_COMPOUND)) {
+            quest.graphRecovery = GraphRecovery.load(tag.getCompound("graph_recovery"));
         }
         // Raw key presence is the trust boundary. A corrupt wrong-type value must stay institutional
         // and fail its bounded typed reads below, never silently downgrade into an ordinary quest.
@@ -1125,6 +1322,29 @@ public final class ActiveQuest {
                     quest.frozenRewardItems.put(Integer.parseInt(key), frozenItems.getString(key));
                 } catch (NumberFormatException ignored) {
                     // Drop an unparseable index rather than failing the whole quest load.
+                }
+            }
+        }
+        if (tag.contains("frozen_node_rewards", Tag.TAG_COMPOUND)) {
+            CompoundTag frozenNode = tag.getCompound("frozen_node_rewards");
+            for (String key : frozenNode.getAllKeys()) {
+                if (frozenNode.contains(key, Tag.TAG_INT)) {
+                    quest.frozenNodeRewards.put(key, frozenNode.getInt(key));
+                }
+            }
+        }
+        if (tag.contains("frozen_node_reward_items", Tag.TAG_COMPOUND)) {
+            CompoundTag frozenNodeItems = tag.getCompound("frozen_node_reward_items");
+            for (String key : frozenNodeItems.getAllKeys()) {
+                quest.frozenNodeRewardItems.put(key, frozenNodeItems.getString(key));
+            }
+        }
+        if (tag.contains("settled_rows", Tag.TAG_LIST)) {
+            ListTag settled = tag.getList("settled_rows", Tag.TAG_COMPOUND);
+            for (int i = 0; i < settled.size(); i++) {
+                SettledRow row = SettledRow.load(settled.getCompound(i));
+                if (row != null) {
+                    quest.settledRows.put(row.index(), row);
                 }
             }
         }

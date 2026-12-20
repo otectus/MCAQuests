@@ -22,12 +22,26 @@ public final class MapAtlasesMixinPlugin implements IMixinConfigPlugin {
         try {
             var file = LoadingModList.get().getModFileById("map_atlases");
             if (file == null) return false;
-            boolean version = file.getMods().stream().anyMatch(m -> m.getModId().equals("map_atlases")
-                    && AtlasHookManifest.VERSION.equals(m.getVersion().toString()));
-            if (!version) { fail(hand, "unsupported atlas version"); return false; }
+            String ver = file.getMods().stream()
+                    .filter(m -> m.getModId().equals("map_atlases"))
+                    .map(m -> m.getVersion().toString())
+                    .findFirst().orElse("");
+            AtlasHookState.loadedVersion(ver);
+            boolean version = AtlasHookManifest.VERSION.equals(ver);
+            if (!version) {
+                AtlasHookState.failedDescriptor("expected version " + AtlasHookManifest.VERSION);
+                fail(hand, "unsupported atlas version (" + ver + ")");
+                return false;
+            }
             ClassNode node = MixinService.getService().getBytecodeProvider().getClassNode(target);
             List<String> errors = hand ? AtlasHookManifest.inspectHand(node) : AtlasHookManifest.inspect(node);
-            if (!errors.isEmpty()) { fail(hand, String.join(", ", errors)); return false; }
+            if (!errors.isEmpty()) {
+                String joined = String.join(", ", errors);
+                AtlasHookState.failedDescriptor(joined);
+                fail(hand, joined);
+                return false;
+            }
+            AtlasHookState.detectedBranch("legacy-" + AtlasHookManifest.VERSION);
             if (!hand) AtlasHookState.preflightPassed();
             return true;
         } catch (Exception | LinkageError error) {

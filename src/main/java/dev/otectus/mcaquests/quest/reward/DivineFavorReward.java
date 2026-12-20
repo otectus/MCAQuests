@@ -52,9 +52,7 @@ public record DivineFavorReward(String godId, int favorDelta) implements QuestRe
 
     @Override
     public void grant(ServerPlayer player, @Nullable Entity villager, RewardContext context) {
-        if (!RewardEconomyGuard.claimOnce(player, context, "divine:" + godId)) {
-            return;
-        }
-        grant(player, villager);
+        boolean external = !IntegrationContracts.skillProviders().isEmpty();
+        RewardEconomyGuard.runGuarded(player, context, "divine:" + godId, external, () -> grant(player, villager));
     }
 }

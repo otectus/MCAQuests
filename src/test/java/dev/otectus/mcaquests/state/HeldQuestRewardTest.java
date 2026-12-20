@@ -76,15 +76,19 @@ class HeldQuestRewardTest {
     }
 
     @Test
-    @DisplayName("the list is bounded, oldest dropped first, and dismissal removes by position")
+    @DisplayName("held reward capacity refuses overflow without evicting outstanding debt and dismissal frees capacity")
     void boundedAndDismissable() {
         PlayerQuestData data = new PlayerQuestData();
-        for (int i = 0; i < HeldQuestReward.MAX_PER_PLAYER + 3; i++) {
-            data.holdReward(held(i));
+        for (int i = 0; i < HeldQuestReward.MAX_PER_PLAYER; i++) {
+            assertTrue(data.tryHoldReward(held(i)));
         }
         assertEquals(HeldQuestReward.MAX_PER_PLAYER, data.heldRewards().size());
-        assertEquals(3, data.heldRewards().get(0).rewardIndex());
-        assertEquals(3, data.removeHeldReward(0).orElseThrow().rewardIndex());
+        assertTrue(!data.canHoldRewards(1), "full held list must report no remaining capacity");
+        assertTrue(!data.tryHoldReward(held(999)), "overflow must be refused rather than evicting entry 0");
+        assertEquals(0, data.heldRewards().get(0).rewardIndex(), "oldest held reward must never be silently evicted");
+        assertEquals(0, data.removeHeldReward(0).orElseThrow().rewardIndex());
+        assertTrue(data.canHoldRewards(1), "dismissing an entry frees capacity");
+        assertTrue(data.tryHoldReward(held(999)));
         assertTrue(data.removeHeldReward(500).isEmpty());
     }
 

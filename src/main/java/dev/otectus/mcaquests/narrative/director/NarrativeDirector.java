@@ -57,11 +57,13 @@ public final class NarrativeDirector {
         default void onDelayedConsequences(MinecraftServer server, long now, int budget) {}
     }
 
+    public static final int MAINTENANCE_INTERVAL_TICKS = 1200;
     private static final List<CycleDelegate> DELEGATES = new CopyOnWriteArrayList<>();
     private static final ResourceLocation DIRECTOR_LISTENER_ID = new ResourceLocation(McaQuests.MOD_ID, "director");
     private static int evaluationCursor = 0;
     private static long lastCycleTick = Long.MIN_VALUE;
     private static long lastAutonomyTick = Long.MIN_VALUE;
+    private static long lastMaintenanceTick = Long.MIN_VALUE;
 
     static {
         NarrativeEventBus.subscribe(DIRECTOR_LISTENER_ID, NarrativeEventFilter.any(), NarrativeDirector::handleEvent);
@@ -84,6 +86,7 @@ public final class NarrativeDirector {
         }
         lastCycleTick = Long.MIN_VALUE;
         lastAutonomyTick = Long.MIN_VALUE;
+        lastMaintenanceTick = Long.MIN_VALUE;
         evaluationCursor = 0;
         // Two-phase PendingTransferJournal crash recovery on world load (§16).
         dev.otectus.mcaquests.narrative.economy.OrderSettlementLedger.get(server)
@@ -126,6 +129,21 @@ public final class NarrativeDirector {
         return last == Long.MIN_VALUE || now < last || now - last >= interval;
     }
 
+    /** Independent 1,200-tick archive maintenance predicate with server-start and clock-rollback reset (MED-11). */
+    public static boolean maintenanceDue(long last, long now) {
+        return last == Long.MIN_VALUE || now < last || now - last >= MAINTENANCE_INTERVAL_TICKS;
+    }
+
+    /** Runs one bounded terminal-archive and archetype-cooldown maintenance pass. */
+    public static void runMaintenance(MinecraftServer server, long now) {
+        CircumstanceSavedData circData = CircumstanceSavedData.get(server);
+        dev.otectus.mcaquests.narrative.opportunity.OpportunitySavedData oppData =
+                dev.otectus.mcaquests.narrative.opportunity.OpportunitySavedData.get(server);
+        circData.pruneTerminal(now);
+        oppData.pruneTerminal(now, 24000L * 7L);
+        oppData.pruneArchetypeCooldowns(now, circData);
+    }
+
     public static void tick(MinecraftServer server) {
         if (!McaQuestsConfig.COMMON.enableEmergentNarrative.get()) {
             return;
@@ -136,6 +154,13 @@ public final class NarrativeDirector {
 
         for (CycleDelegate d : DELEGATES) {
             d.onDelayedConsequences(server, now, 16);
+        }
+
+        // Independent maintenance sample outside the evaluation interval so archive pruning never
+        // depends on a tick-modulo coincidence (MED-11).
+        if (maintenanceDue(lastMaintenanceTick, now)) {
+            lastMaintenanceTick = now;
+            runMaintenance(server, now);
         }
 
         int interval = Math.max(20, DirectorBudget.cycleIntervalTicks());
@@ -190,21 +215,28 @@ public final class NarrativeDirector {
             }
         }
 
-        if (now % 1200L == 0L) {
-            data.pruneTerminal(now);
-        }
         DirectorBudget.recordCycle(evaluated, oppsCreated, oppsRetired, autonomySteps, System.nanoTime() - startNs);
     }
 
     private static int evaluateArchetypesFor(MinecraftServer server, Circumstance c, long now) {
-        int maxOppsPerSettlement = McaQuestsConfig.COMMON.maxActiveOpportunitiesPerSettlement.get();
-        if (maxOppsPerSettlement > 0 && c.associatedOpportunityIds().size() >= maxOppsPerSettlement) {
+        dev.otectus.mcaquests.narrative.opportunity.OpportunitySavedData oppData =
+                dev.otectus.mcaquests.narrative.opportunity.OpportunitySavedData.get(server);
+        int maxActive = dev.otectus.mcaquests.narrative.opportunity.OpportunityManager
+                .effectiveMaxActiveOpportunities();
+        int liveCount = dev.otectus.mcaquests.narrative.opportunity.OpportunityManager
+                .liveCountForScope(oppData, c);
+        if (liveCount >= maxActive) {
             return 0;
         }
         int complexityLimit = McaQuestsConfig.COMMON.narrativeComplexity.get();
         List<StoryArchetypeDefinition> candidates = new ArrayList<>();
         for (StoryArchetypeDefinition def : StoryArchetypeRegistry.all()) {
             if (!def.enabled()) {
+                continue;
+            }
+            if (oppData.isArchetypeOnCooldown(c.id(), def.id(), now)) {
+                OpportunityTrace.record(new OpportunityTrace.Entry(now, def.id(), c.id(), c.settlementId(),
+                        false, "archetype_cooldown", 0.0, List.of()));
                 continue;
             }
             if (def.narrativeComplexityMin() > complexityLimit) {
@@ -359,6 +391,7 @@ public final class NarrativeDirector {
         evaluationCursor = 0;
         lastCycleTick = Long.MIN_VALUE;
         lastAutonomyTick = Long.MIN_VALUE;
+        lastMaintenanceTick = Long.MIN_VALUE;
         OpportunityTrace.clear();
         DirectorBudget.reset();
     }

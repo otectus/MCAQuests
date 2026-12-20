@@ -5532,5 +5532,16 @@
   "mcaquests.townstead.building.status.pre_existing": "El %1$s existente en %2$s ya estaba antes de la misión; construye uno nuevo o mejóralo.",
   "mcaquests.townstead.building.status.wrong_village": "El %1$s cercano pertenece a otra aldea; esta misión pertenece a %2$s.",
   "mcaquests.townstead.building.status.census_unavailable": "Esperando para leer los edificios de %s (el progreso se conserva).",
-  "mcaquests.townstead.building.status.baseline_missing": "Esta misión perdió su registro inicial de edificios en %s; pide a un operador que la revise."
+  "mcaquests.townstead.building.status.baseline_missing": "Esta misión perdió su registro inicial de edificios en %s; pide a un operador que la revise.",
+  "mcaquests.reward.held_capacity_full": "Tu registro de recompensas retenidas está lleno. Pide a un operador del servidor que resuelva las recompensas pendientes antes de entregar esta misión.",
+  "mcaquests.ui.recovery.changed": "Esta oferta ha cambiado. Revisa los detalles actualizados.",
+  "mcaquests.ui.recovery.issuer_unavailable": "El personaje que otorga la misión no está disponible. Vuelve cuando esté cerca.",
+  "mcaquests.ui.recovery.intake_closed": "Esta oportunidad está cerrada para nuevos participantes.",
+  "mcaquests.ui.recovery.paused_content": "Esta misión está en pausa porque sus requisitos cambiaron.",
+  "mcaquests.ui.recovery.stored": "Tu recompensa está guardada hasta que tengas espacio.",
+  "mcaquests.ui.recovery.review": "Una recompensa requiere revisión. Pide ayuda a un operador del servidor.",
+  "mcaquests.ui.recovery.retry_paid": "Se pagó la recompensa retenida #%s (%s) a %s.",
+  "mcaquests.ui.recovery.retry_refused": "Se rechazó la recompensa retenida #%s (%s).",
+  "mcaquests.ui.recovery.dismissed": "Se descartó la recompensa retenida #%s (%s). No se pagó nada.",
+  "mcaquests.ui.recovery.unknown": "Esta acción no está disponible en este momento."
 }

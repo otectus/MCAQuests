@@ -226,6 +226,7 @@ MCA: Quests writes two TOML files into your Minecraft instance's `config/` folde
 | `pauseCivicSimulationWhenEmpty` | `true` | `true` / `false` | Pauses civic and economic world-clock progression while no players are online on a dedicated server. |
 | `enableZeroMenuSpotDelivery` | `true` | `true` / `false` | Allows players to settle open settlement notice orders directly via MCA Gift without accepting a quest beforehand. |
 | `enableBuybackArbitrageGuard` | `true` | `true` / `false` | Blocks profitable same-settlement buyback and subsidized resale arbitrage loops on open orders. |
+| `enablePerfTelemetry` | `false` | `true` / `false` | Collects opt-in server snapshot, guidance flush, and client journal layout telemetry counters inspectable via `/mcaquests debug perf`. |
 
 ---
 

@@ -61,18 +61,124 @@ public final class WorldAffairsSync {
     private static final int MAX_CIRCUMSTANCES = 32;
     private static final int MAX_OPPORTUNITIES = 48;
     private static final int MAX_CHRONICLE = 48;
+    private static final long FLUSH_BUDGET_NS = 4_000_000L;
+
+    /** Coalesced per-player dirty queue flushed at most once per player per server tick (MED-07, HV-03). */
+    private static final Set<UUID> DIRTY_PLAYERS = new LinkedHashSet<>();
 
     private WorldAffairsSync() {
     }
 
+    /** Marks one player for a coalesced world-affairs snapshot on the current tick's end flush. */
+    public static void markDirty(@javax.annotation.Nullable ServerPlayer player) {
+        if (player != null) {
+            markDirty(player.getUUID());
+        }
+    }
+
+    /** Marks one player UUID for a coalesced world-affairs snapshot on the current tick's end flush. */
+    public static void markDirty(@javax.annotation.Nullable UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        synchronized (DIRTY_PLAYERS) {
+            if (!DIRTY_PLAYERS.add(playerId)) {
+                dev.otectus.mcaquests.debug.PerfTelemetry.recordWorldAffairsCoalesced();
+            }
+        }
+    }
+
+    /** Marks all currently connected players dirty (used after reloads and shared opportunity state changes). */
+    public static void markAllDirty(@javax.annotation.Nullable MinecraftServer server) {
+        if (server == null || server.getPlayerList() == null) {
+            return;
+        }
+        synchronized (DIRTY_PLAYERS) {
+            for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+                if (!DIRTY_PLAYERS.add(online.getUUID())) {
+                    dev.otectus.mcaquests.debug.PerfTelemetry.recordWorldAffairsCoalesced();
+                }
+            }
+        }
+    }
+
+    /** Clears pending dirty work for a disconnected player. */
+    public static void clearPlayer(@javax.annotation.Nullable UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        synchronized (DIRTY_PLAYERS) {
+            DIRTY_PLAYERS.remove(playerId);
+        }
+    }
+
+    /** Clears all queued dirty markers on server stop/restart. */
+    public static void clearSessionState() {
+        synchronized (DIRTY_PLAYERS) {
+            DIRTY_PLAYERS.clear();
+        }
+    }
+
+    /** Number of players currently awaiting a coalesced world-affairs flush. */
+    public static int pendingDirtyCount() {
+        synchronized (DIRTY_PLAYERS) {
+            return DIRTY_PLAYERS.size();
+        }
+    }
+
+    /**
+     * Flushes queued dirty players once per server tick, bounded by a fairness time budget so a
+     * burst of logins or reloads cannot stall a tick. Remaining players carry over cleanly.
+     */
+    public static void flushDirty(@javax.annotation.Nullable MinecraftServer server) {
+        if (server == null || server.getPlayerList() == null) {
+            return;
+        }
+        int pending = pendingDirtyCount();
+        if (pending == 0) {
+            return;
+        }
+        long started = System.nanoTime();
+        for (int i = 0; i < pending; i++) {
+            if (i > 0 && System.nanoTime() - started >= FLUSH_BUDGET_NS) {
+                break;
+            }
+            UUID nextId;
+            synchronized (DIRTY_PLAYERS) {
+                var it = DIRTY_PLAYERS.iterator();
+                if (!it.hasNext()) {
+                    break;
+                }
+                nextId = it.next();
+                it.remove();
+            }
+            ServerPlayer player = server.getPlayerList().getPlayer(nextId);
+            if (player != null && !player.isRemoved()) {
+                sendNow(server, player);
+            }
+        }
+    }
+
+    /** Sends a full replacement snapshot immediately (e.g. login) and clears any queued dirty mark. */
     public static void sendTo(ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
         MinecraftServer server = player.getServer();
         if (server == null) {
             return;
         }
+        clearPlayer(player.getUUID());
+        sendNow(server, player);
+    }
+
+    private static void sendNow(MinecraftServer server, ServerPlayer player) {
+        long t0 = dev.otectus.mcaquests.debug.PerfTelemetry.startTimer();
+        S2CSyncWorldAffairsPacket snapshot = buildSnapshot(server, player);
+        dev.otectus.mcaquests.debug.PerfTelemetry.recordWorldAffairsBuild(t0);
         QuestNetwork.CHANNEL.send(
                 PacketDistributor.PLAYER.with(() -> player),
-                buildSnapshot(server, player));
+                snapshot);
     }
 
     public static S2CSyncWorldAffairsPacket buildSnapshot(MinecraftServer server, ServerPlayer player) {
@@ -126,8 +232,12 @@ public final class WorldAffairsSync {
                     desc));
         }
 
+        long now = server.overworld().getGameTime();
         OpportunitySavedData oppData = OpportunitySavedData.get(server);
         List<QuestOpportunity> rankedOpps = oppData.allLive().stream()
+                .filter(o -> o.discoveryChannel().surfacesInOpportunitiesBoard())
+                .filter(o -> !o.isExpired(now) || o.claimedByPlayers().contains(player.getUUID()))
+                .filter(o -> circData.get(o.circumstanceId()).map(c -> c.status().isLive()).orElse(false))
                 .filter(o -> o.dimension().equals(playerDim)
                         || o.claimedByPlayers().contains(player.getUUID())
                         || (o.settlementId().isPresent() && knownSettlements.contains(o.settlementId().getAsInt())))
@@ -153,6 +263,11 @@ public final class WorldAffairsSync {
             } else {
                 contextLine = Component.translatable("mcaquests.ui.opportunity.standalone");
             }
+            dev.otectus.mcaquests.quest.OpportunityEligibility.Evaluation eval = data != null
+                    ? dev.otectus.mcaquests.quest.OpportunityEligibility.evaluateBoard(server, player, data, o, o.revision())
+                    : dev.otectus.mcaquests.quest.OpportunityEligibility.Evaluation.deny(
+                            dev.otectus.mcaquests.quest.OpportunityEligibility.Source.BOARD, o,
+                            "mcaquests.ui.recovery.unknown", "missing_data", false);
             oppSummaries.add(new OpportunitySummary(
                     o.opportunityId(),
                     o.circumstanceId(),
@@ -170,14 +285,17 @@ public final class WorldAffairsSync {
                     o.expiresTick(),
                     o.claimedByPlayers().contains(player.getUUID()),
                     o.claimedByPlayers().size(),
-                    o.maxParticipants()));
+                    o.maxParticipants(),
+                    o.revision(),
+                    eval.eligible(),
+                    eval.eligible() ? "" : dev.otectus.mcaquests.quest.RecoveryReasons.sanitizeBareKey(eval.reasonKey())));
         }
 
         List<PendingQuestChoices> pendingChoices = new ArrayList<>();
         if (data != null) {
             for (ActiveQuest aq : data.active()) {
                 ActiveGraphState gs = aq.graphState();
-                if (gs == null) {
+                if (gs == null || gs.choiceAnswered() || aq.isGraphQuarantined() || aq.rewardClaimed()) {
                     continue;
                 }
                 Optional<QuestDefinition> defOpt = QuestDefinitions.resolve(aq.questId());

@@ -148,4 +148,27 @@ class OfferSessionTest {
 
         assertEquals(0, sessions.size());
     }
+
+    @Test
+    @DisplayName("slot opportunity provenance and revision round-trip while plain slots omit opportunity tags (HIGH-05)")
+    void slotOpportunityProvenanceRoundTrips() {
+        UUID oppId = UUID.randomUUID();
+        OfferSession session = new OfferSession(VILLAGER);
+        session.redraw(List.of(
+                new OfferSession.Slot(ONE, null, Component.literal("opp"), oppId, 7),
+                new OfferSession.Slot(TWO, null, Component.literal("plain"))
+        ), 500L, GENERATION, 99L);
+
+        net.minecraft.nbt.CompoundTag saved = session.save();
+        net.minecraft.nbt.ListTag slotTags = saved.getList("slots", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        assertTrue(slotTags.getCompound(0).hasUUID("opportunity"));
+        assertEquals(7, slotTags.getCompound(0).getInt("opportunity_revision"));
+        assertFalse(slotTags.getCompound(1).contains("opportunity"), "plain slot must not write opportunity provenance");
+
+        OfferSession restored = OfferSession.load(saved);
+        assertEquals(oppId, restored.slots().get(0).opportunityId());
+        assertEquals(7, restored.slots().get(0).opportunityRevision());
+        assertTrue(restored.slots().get(0).hasOpportunity());
+        assertFalse(restored.slots().get(1).hasOpportunity());
+    }
 }

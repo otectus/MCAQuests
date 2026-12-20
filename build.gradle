@@ -1015,6 +1015,7 @@ def apiReadModel = [
         'dev/otectus/mcaquests/narrative/graph/ActiveGraphState',
         'dev/otectus/mcaquests/quest/WorkForm',
         'dev/otectus/mcaquests/narrative/opportunity/QuestOutcome',
+        'dev/otectus/mcaquests/state/RewardGrantLedger',
 ]
 
 def apiExports = ['dev/otectus/mcaquests/api/**'] + apiReadModel.collectMany { [it + '.class', it + '$*.class'] }

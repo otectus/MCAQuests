@@ -7,42 +7,69 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
+import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.UUID;
 
 /**
- * Quest givers known to have died, so a player who was offline at the time is reconciled when they
- * next log in.
- *
- * <h2>Why a record rather than a live check</h2>
- *
- * <p>{@code QuestProgressEvents.onGiverDeath} only ever saw the players who were online: anyone else
- * kept an active quest pointing at a villager who no longer exists, and {@code fail_on_giver_death}
- * simply never fired for them — in a chain, the failure branch never opened.
- *
- * <p>Login cannot re-derive that by itself. {@code ServerLevel#getEntity} answers "not loaded" and
- * "does not exist" with the same empty, and a village three thousand blocks away is unloaded almost
- * all of the time; failing every quest whose giver is not in memory would destroy quests over nothing.
- * A death, by contrast, is an event, and this is where it is written down.
- *
- * <p>Entries are pruned by age ({@link #RETENTION_TICKS}, twenty in-game days) rather than per player:
- * one death may concern several offline players, and a player who has already been reconciled no
- * longer holds a quest with that giver, so re-reading the entry does nothing. Pinned to the overworld's
- * data storage, matching {@link PendingHeartsData}.
+ * Positive death evidence store for quest givers and bound protection / engaged escort targets
+ * so offline players are reconciled accurately on login without ever inferring death from chunk
+ * unloads or absence (MED-06 / T2.2).
  */
 public final class DeadGiversData extends SavedData {
 
     public static final String DATA_NAME = "mcaquests_dead_givers";
 
-    /** How long a death stays on the books: long enough for a returning player, short enough to bound. */
+    /** How long a general death stays on the books: long enough for a returning player, short enough to bound. */
     public static final long RETENTION_TICKS = 20L * 24000L;
+    private static final int MAX_TARGET_WATCHES = 4096;
 
     private static final String KEY_ENTRIES = "entries";
     private static final String KEY_GIVER = "giver";
     private static final String KEY_TICK = "tick";
+    private static final String KEY_TARGET_WATCHES = "target_watches";
+
+    public record TargetWatch(UUID questInstance, UUID targetUuid, long acceptedTick, long deathTick) {
+        public boolean hasConfirmedDeath() {
+            return deathTick >= 0L;
+        }
+
+        public TargetWatch withDeathTick(long confirmedAt) {
+            return new TargetWatch(questInstance, targetUuid, acceptedTick, confirmedAt);
+        }
+
+        public CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putUUID("instance", questInstance);
+            tag.putUUID("target", targetUuid);
+            tag.putLong("accepted", acceptedTick);
+            if (deathTick >= 0L) {
+                tag.putLong("death_tick", deathTick);
+            }
+            return tag;
+        }
+
+        @Nullable
+        public static TargetWatch load(CompoundTag tag) {
+            if (!tag.hasUUID("instance") || !tag.hasUUID("target")) {
+                return null;
+            }
+            long death = tag.contains("death_tick", Tag.TAG_LONG) ? tag.getLong("death_tick") : -1L;
+            return new TargetWatch(tag.getUUID("instance"), tag.getUUID("target"),
+                    tag.getLong("accepted"), death);
+        }
+    }
+
+    private record WatchKey(UUID questInstance, UUID targetUuid) {
+    }
 
     private final Map<UUID, Long> deaths = new HashMap<>();
+    private final Map<WatchKey, TargetWatch> targetWatches = new LinkedHashMap<>();
 
     public DeadGiversData() {
     }
@@ -52,28 +79,112 @@ public final class DeadGiversData extends SavedData {
         return overworld.getDataStorage().computeIfAbsent(DeadGiversData::load, DeadGiversData::new, DATA_NAME);
     }
 
-    /** Records that {@code giver} died at {@code gameTime}, and drops anything older than the retention. */
-    public void record(UUID giver, long gameTime) {
+    /** Records that {@code giver} died at {@code gameTime}, pins matching watches, and prunes old unpinned records. */
+    public synchronized void record(UUID giver, long gameTime) {
         if (giver == null) {
             return;
         }
         deaths.put(giver, gameTime);
         deaths.values().removeIf(when -> gameTime - when > RETENTION_TICKS);
+        for (Map.Entry<WatchKey, TargetWatch> entry : targetWatches.entrySet()) {
+            TargetWatch watch = entry.getValue();
+            if (giver.equals(watch.targetUuid()) && !watch.hasConfirmedDeath()
+                    && gameTime >= watch.acceptedTick()) {
+                entry.setValue(watch.withDeathTick(gameTime));
+            }
+        }
         setDirty();
     }
 
+    /** Registers a watch pinning positive death evidence for a bound protection or engaged escort target. */
+    public synchronized void watchTarget(UUID questInstance, UUID targetUuid, long acceptedTick) {
+        if (questInstance == null || targetUuid == null) {
+            return;
+        }
+        WatchKey key = new WatchKey(questInstance, targetUuid);
+        if (targetWatches.containsKey(key)) {
+            return;
+        }
+        if (targetWatches.size() >= MAX_TARGET_WATCHES) {
+            // Never evict a watch with confirmed death evidence if an unconfirmed one can be dropped instead.
+            WatchKey victim = null;
+            for (Map.Entry<WatchKey, TargetWatch> entry : targetWatches.entrySet()) {
+                if (!entry.getValue().hasConfirmedDeath()) {
+                    victim = entry.getKey();
+                    break;
+                }
+            }
+            if (victim == null) {
+                return;
+            }
+            targetWatches.remove(victim);
+        }
+        Long existingDeath = deaths.get(targetUuid);
+        long confirmed = existingDeath != null && existingDeath >= acceptedTick ? existingDeath : -1L;
+        targetWatches.put(key, new TargetWatch(questInstance, targetUuid, acceptedTick, confirmed));
+        setDirty();
+    }
+
+    /** Releases every target watch owned by {@code questInstance} after reconciliation or terminal transition. */
+    public synchronized void releaseWatch(@Nullable UUID questInstance) {
+        if (questInstance == null || targetWatches.isEmpty()) {
+            return;
+        }
+        if (targetWatches.keySet().removeIf(k -> questInstance.equals(k.questInstance()))) {
+            setDirty();
+        }
+    }
+
+    /**
+     * Positive confirmed death tick for {@code targetUuid} relative to {@code acceptedTick}, checking
+     * pinned target watches first (which survive past general retention) and then recent death records.
+     */
+    public synchronized OptionalLong confirmedDeathTick(@Nullable UUID targetUuid,
+                                                      @Nullable UUID questInstance,
+                                                      long acceptedTick) {
+        if (targetUuid == null) {
+            return OptionalLong.empty();
+        }
+        if (questInstance != null) {
+            TargetWatch watch = targetWatches.get(new WatchKey(questInstance, targetUuid));
+            if (watch != null && watch.hasConfirmedDeath() && watch.deathTick() >= acceptedTick) {
+                return OptionalLong.of(watch.deathTick());
+            }
+        }
+        Long recorded = deaths.get(targetUuid);
+        if (recorded != null && recorded >= acceptedTick) {
+            return OptionalLong.of(recorded);
+        }
+        return OptionalLong.empty();
+    }
+
     /** True when this villager is known to have died (rather than merely being out of loaded chunks). */
-    public boolean isDead(UUID giver) {
-        return deaths.containsKey(giver);
+    public synchronized boolean isDead(UUID giver) {
+        if (giver == null) {
+            return false;
+        }
+        if (deaths.containsKey(giver)) {
+            return true;
+        }
+        for (TargetWatch watch : targetWatches.values()) {
+            if (giver.equals(watch.targetUuid()) && watch.hasConfirmedDeath()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** True when nothing at all is recorded — lets the login handler skip the whole pass. */
-    public boolean isEmpty() {
-        return deaths.isEmpty();
+    public synchronized boolean isEmpty() {
+        return deaths.isEmpty() && targetWatches.isEmpty();
+    }
+
+    public synchronized List<TargetWatch> watches() {
+        return new ArrayList<>(targetWatches.values());
     }
 
     @Override
-    public CompoundTag save(CompoundTag tag) {
+    public synchronized CompoundTag save(CompoundTag tag) {
         ListTag entries = new ListTag();
         deaths.forEach((giver, when) -> {
             CompoundTag entry = new CompoundTag();
@@ -82,6 +193,11 @@ public final class DeadGiversData extends SavedData {
             entries.add(entry);
         });
         tag.put(KEY_ENTRIES, entries);
+        if (!targetWatches.isEmpty()) {
+            ListTag watches = new ListTag();
+            targetWatches.values().forEach(w -> watches.add(w.save()));
+            tag.put(KEY_TARGET_WATCHES, watches);
+        }
         return tag;
     }
 
@@ -92,6 +208,15 @@ public final class DeadGiversData extends SavedData {
             CompoundTag entry = entries.getCompound(i);
             if (entry.hasUUID(KEY_GIVER)) {
                 data.deaths.put(entry.getUUID(KEY_GIVER), entry.getLong(KEY_TICK));
+            }
+        }
+        if (tag.contains(KEY_TARGET_WATCHES, Tag.TAG_LIST)) {
+            ListTag watches = tag.getList(KEY_TARGET_WATCHES, Tag.TAG_COMPOUND);
+            for (int i = 0; i < watches.size(); i++) {
+                TargetWatch w = TargetWatch.load(watches.getCompound(i));
+                if (w != null) {
+                    data.targetWatches.put(new WatchKey(w.questInstance(), w.targetUuid()), w);
+                }
             }
         }
         return data;

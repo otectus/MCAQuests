@@ -5532,5 +5532,16 @@
   "mcaquests.townstead.building.status.pre_existing": "Existing %1$s in %2$s predates this quest; build a new one or upgrade it.",
   "mcaquests.townstead.building.status.wrong_village": "%1$s found nearby belongs to a different village; this quest belongs to %2$s.",
   "mcaquests.townstead.building.status.census_unavailable": "Waiting to read buildings in %s (progress is kept).",
-  "mcaquests.townstead.building.status.baseline_missing": "This quest lost its starting building snapshot in %s; ask an operator to inspect it."
+  "mcaquests.townstead.building.status.baseline_missing": "This quest lost its starting building snapshot in %s; ask an operator to inspect it.",
+  "mcaquests.reward.held_capacity_full": "Your held-reward recovery ledger is full. Ask a server operator to resolve pending rewards before turning this in.",
+  "mcaquests.ui.recovery.changed": "This offer changed. Review the updated details.",
+  "mcaquests.ui.recovery.issuer_unavailable": "The quest giver is unavailable. Return when they are nearby.",
+  "mcaquests.ui.recovery.intake_closed": "This opportunity is closed to new participants.",
+  "mcaquests.ui.recovery.paused_content": "This quest is paused because its requirements changed.",
+  "mcaquests.ui.recovery.stored": "Your reward is stored until you have room.",
+  "mcaquests.ui.recovery.review": "A reward needs review. Ask a server operator for help.",
+  "mcaquests.ui.recovery.retry_paid": "Paid held reward #%s (%s) to %s.",
+  "mcaquests.ui.recovery.retry_refused": "Refused held reward #%s (%s).",
+  "mcaquests.ui.recovery.dismissed": "Dismissed held reward #%s (%s). Nothing was paid.",
+  "mcaquests.ui.recovery.unknown": "This action is currently unavailable."
 }

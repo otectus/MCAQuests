@@ -293,6 +293,10 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
                 McaCompat.releaseVillagerHold(escortee);
                 ObjectiveSupport.recordDeparture(progress, escortee);
                 progress.extra().putBoolean(K_ENGAGED, true); // one-way latch — the escort has truly begun
+                if (player.getServer() != null) {
+                    dev.otectus.mcaquests.state.DeadGiversData.get(player.getServer())
+                            .watchTarget(active.instance(), escortee.getUUID(), active.startGameTime());
+                }
             } else {
                 McaCompat.holdVillagerInPlace(escortee, player.getUUID());
                 return;

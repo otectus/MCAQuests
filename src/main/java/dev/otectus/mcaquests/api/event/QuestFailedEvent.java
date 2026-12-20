@@ -32,7 +32,9 @@ public class QuestFailedEvent extends QuestEvent {
         /** An explicitly bound civic building disappeared under fail_with_reason policy. */
         CIVIC_BUILDING_LOST,
         /** The situation this quest was accepted from closed (deadline expired or the condition resolved) — 0.8.0. */
-        SITUATION_CLOSED
+        SITUATION_CLOSED,
+        /** A branching quest graph reached a terminal FAILURE node or choice outcome — 2.0.3. */
+        GRAPH_FAILED
     }
 
     private final Reason reason;

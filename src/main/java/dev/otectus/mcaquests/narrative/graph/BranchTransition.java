@@ -35,7 +35,9 @@ public record BranchTransition(
     }
 
     public static final Codec<BranchTransition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.STRING.fieldOf("target").forGetter(BranchTransition::targetNodeId),
+            dev.otectus.mcaquests.network.QuestWireLimits.boundedRequiredCodec(
+                    dev.otectus.mcaquests.network.QuestWireLimits.MAX_NODE_ID_CHARS, "transition.target")
+                    .fieldOf("target").forGetter(BranchTransition::targetNodeId),
             StrictCodecs.strictOptional(Codec.STRING, "trigger", "all_required_complete")
                     .forGetter(BranchTransition::triggerName),
             StrictCodecs.strictOptional(Codec.INT, "priority", 0).forGetter(BranchTransition::priority),

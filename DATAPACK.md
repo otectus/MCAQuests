@@ -2673,7 +2673,7 @@ data/<namespace>/mcaquests/
 ```
 
 - **Override & disable support:** Packs can override any built-in `mcaquests:*` ID cleanly or ship `"enabled": false` on a `circumstance_type`, `story_archetype`, or `narrative_dialogue` file to turn off individual built-in content without touching code.
-- **Validation & migration:** `NarrativeContentValidator` checks escalation progression (`to_stage > from_stage`), severity bounds (`min_severity <= max_severity`), duplicate opportunity approaches, blank dialogue keys, quest graph DAG acyclicity (`cycle detected` rejection), reachability of at least one terminal node, and objective index bounds. Existing active quest copies upgrade safely with optional `graphState` while preserving pre-`2.0.0` save progress.
+- **Validation & migration (`2.0.3`):** `NarrativeContentValidator` checks escalation progression (`to_stage > from_stage`), severity bounds (`min_severity <= max_severity`), non-negative `cooldown_ticks`, `128`-char UTF-16 graph node/choice ID bounds (`QuestWireLimits`), strict enum values (`execution_mode`, `objective_mode`, `terminal_outcome`, `trigger`), duplicate opportunity approaches, blank dialogue keys, iterative quest graph DAG acyclicity (`cycle detected` rejection), reachability of at least one terminal node, and objective/substitution index bounds. Reloads commit atomically across all five registries (`NarrativeReloadBatch`), rolling back cleanly in `strictJsonValidation = true` mode or non-destructively quarantining broken active graph progress (`ActiveQuest.graphRecovery`) in lenient mode. Existing active quest copies upgrade safely with optional `graphState` while preserving pre-`2.0.0` save progress.
 
 ### Quest `"narrative"` & Branching `"graph"` Fields
 
@@ -2706,7 +2706,7 @@ Any quest JSON may include an optional `"narrative"` object:
             "label_key": "pack.quest.choice.negotiate",
             "skill_check": { "skill": "diplomacy", "min_level": 5, "mode": "advantage" },
             "next_node": "settlement_accord",
-            "outcome": "negotiated_resolution"
+            "outcome": "negotiated"
           }
         ],
         "transitions": [
@@ -2715,7 +2715,7 @@ Any quest JSON may include an optional `"narrative"` object:
       },
       {
         "id": "settlement_accord",
-        "terminal_outcome": "full_success",
+        "terminal_outcome": "success",
         "consequences": [
           {
             "delay_ticks": 2400,
@@ -2735,7 +2735,10 @@ Any quest JSON may include an optional `"narrative"` object:
 
 Valid `"discovery_channel"` values (`DiscoveryChannel`): `direct_offer`, `conversation`, `noticeboard`, `correspondence`, `exploration`, `autonomous_rumor`.
 Valid `"ownership"` values (`OpportunityOwnership`): `personal`, `shared_cooperative`, `settlement_exclusive`, `faction_exclusive`, `competitive`.
-Valid `"terminal_outcome"` / `"outcome"` values (`OutcomeKind`): `none`, `success`, `partial_success`, `negotiated`, `failure`, `abandoned`.
+Valid `"execution_mode"` values (`NodeExecutionMode`): `sequential`, `parallel`, `optional_side`.
+Valid `"objective_mode"` values (`ObjectiveMode`): `all`, `any`, `weighted`.
+Valid `"trigger"` values (`TransitionTrigger`): `all_required_complete`, `any_objective_complete`, `objective_complete`, `player_choice`, `circumstance_changed`, `time_elapsed`, `condition_met`.
+Valid `"terminal_outcome"` / `"outcome"` values (`OutcomeKind`): `none`, `success`, `partial_success`, `negotiated`, `failure`, `abandoned`. *(Terminal `failure` nodes or choices fail the active quest via `QuestFailedEvent.Reason.GRAPH_FAILED` in `2.0.3`.)*
 Transitions also support `"trigger": "objective_complete"` with `"objective_index"` (integer index into `"objectives"`), and nodes support `"outcome_rewards"` (branch-specific rewards granted upon completing on that terminal node) and `"complete_dialogue_key"` (referencing a custom branch key inside top-level `"dialogue"`).
 
 ### JSON Schemas & Representative Sample Datapacks

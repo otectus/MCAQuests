@@ -49,8 +49,27 @@ public final class QuestOpportunity {
     private long updatedTick;
     private long expiresTick;
     private int maxParticipants;
+    /** Explicit binding between one claimant player and the active quest instance created for them. */
+    public record ClaimBinding(UUID playerId, UUID instanceId) {
+        public CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putUUID("player", playerId);
+            tag.putUUID("instance", instanceId);
+            return tag;
+        }
+
+        @Nullable
+        public static ClaimBinding load(CompoundTag tag) {
+            if (!tag.hasUUID("player") || !tag.hasUUID("instance")) {
+                return null;
+            }
+            return new ClaimBinding(tag.getUUID("player"), tag.getUUID("instance"));
+        }
+    }
+
     private final Set<UUID> claimedByPlayers = new LinkedHashSet<>();
     private final Set<UUID> activeQuestInstances = new LinkedHashSet<>();
+    private final List<ClaimBinding> claimBindings = new ArrayList<>();
     private final Map<String, String> contextVariables = new LinkedHashMap<>();
     private final List<String> roleTags = new ArrayList<>();
     private final List<String> consequenceTags = new ArrayList<>();
@@ -203,6 +222,7 @@ public final class QuestOpportunity {
 
     public Set<UUID> claimedByPlayers() { return Collections.unmodifiableSet(claimedByPlayers); }
     public Set<UUID> activeQuestInstances() { return Collections.unmodifiableSet(activeQuestInstances); }
+    public List<ClaimBinding> claimBindings() { return Collections.unmodifiableList(claimBindings); }
     public Map<String, String> contextVariables() { return Collections.unmodifiableMap(contextVariables); }
     public List<String> roleTags() { return Collections.unmodifiableList(roleTags); }
     public List<String> consequenceTags() { return Collections.unmodifiableList(consequenceTags); }
@@ -224,15 +244,21 @@ public final class QuestOpportunity {
         };
     }
 
+    /** Authoritative intake check that also closes new claims at the expiry tick across every path. */
+    public boolean canAcceptMoreClaimants(UUID playerId, long now) {
+        return !isExpired(now) && canAcceptMoreClaimants(playerId);
+    }
+
     public boolean tryClaim(UUID playerId, @Nullable UUID questInstanceId, long now) {
-        if (!canAcceptMoreClaimants(playerId)) {
+        if (!canAcceptMoreClaimants(playerId, now)) {
             return false;
         }
         claimedByPlayers.add(playerId);
         if (questInstanceId != null) {
             activeQuestInstances.add(questInstanceId);
+            bindClaim(playerId, questInstanceId);
         }
-        status = ownership == OpportunityOwnership.SHARED_COOPERATIVE && claimedByPlayers.size() < maxParticipants
+        status = ownership.allowsMultipleClaimants() && claimedByPlayers.size() < maxParticipants
                 ? OpportunityStatus.IN_PROGRESS
                 : OpportunityStatus.CLAIMED;
         touch(now);
@@ -240,8 +266,15 @@ public final class QuestOpportunity {
     }
 
     public void attachQuestInstance(UUID questInstanceId, long now) {
+        attachQuestInstance(null, questInstanceId, now);
+    }
+
+    public void attachQuestInstance(@Nullable UUID playerId, UUID questInstanceId, long now) {
         if (questInstanceId != null) {
             activeQuestInstances.add(questInstanceId);
+            if (playerId != null) {
+                bindClaim(playerId, questInstanceId);
+            }
             if (status == OpportunityStatus.CLAIMED || status == OpportunityStatus.AVAILABLE) {
                 status = OpportunityStatus.IN_PROGRESS;
             }
@@ -249,23 +282,79 @@ public final class QuestOpportunity {
         }
     }
 
+    /** Recovers a legacy (pre-claim_bindings) player-instance pair from a verified active quest copy. */
+    public boolean reconcileLegacyBinding(UUID playerId, UUID questInstanceId) {
+        if (playerId == null || questInstanceId == null || !claimedByPlayers.contains(playerId)) {
+            return false;
+        }
+        if (!activeQuestInstances.contains(questInstanceId)) {
+            activeQuestInstances.add(questInstanceId);
+        }
+        return bindClaim(playerId, questInstanceId);
+    }
+
+    private boolean bindClaim(UUID playerId, UUID questInstanceId) {
+        for (ClaimBinding b : claimBindings) {
+            if (b.playerId().equals(playerId) && b.instanceId().equals(questInstanceId)) {
+                return false;
+            }
+        }
+        claimBindings.add(new ClaimBinding(playerId, questInstanceId));
+        return true;
+    }
+
     public boolean releaseClaim(UUID playerId, long now) {
         return releaseClaim(playerId, null, now);
     }
 
-    /** Releases only the reservation and quest instance created by one failed acceptance. */
+    /**
+     * Releases only the claim and quest instance owned by {@code playerId} (or the exact
+     * {@code (playerId, questInstanceId)} binding when supplied). Works on terminal rows too so
+     * lingering bindings from cooperative participants are cleaned cleanly without reopening them.
+     */
     public boolean releaseClaim(UUID playerId, @Nullable UUID questInstanceId, long now) {
-        boolean removed = claimedByPlayers.remove(playerId);
-        if (removed) {
-            if (questInstanceId != null) {
-                activeQuestInstances.remove(questInstanceId);
+        return releaseClaim(playerId, questInstanceId, now, true);
+    }
+
+    public boolean releaseClaim(UUID playerId, @Nullable UUID questInstanceId, long now, boolean parentLive) {
+        boolean changed = false;
+        if (questInstanceId != null) {
+            if (claimBindings.removeIf(b -> b.playerId().equals(playerId) && b.instanceId().equals(questInstanceId))) {
+                changed = true;
             }
-            if (claimedByPlayers.isEmpty() && status.isLive()) {
-                status = OpportunityStatus.AVAILABLE;
+            if (activeQuestInstances.remove(questInstanceId)) {
+                changed = true;
+            }
+        } else {
+            var it = claimBindings.iterator();
+            while (it.hasNext()) {
+                ClaimBinding b = it.next();
+                if (b.playerId().equals(playerId)) {
+                    it.remove();
+                    activeQuestInstances.remove(b.instanceId());
+                    changed = true;
+                }
+            }
+        }
+        boolean playerStillBound = claimBindings.stream().anyMatch(b -> b.playerId().equals(playerId));
+        if (!playerStillBound && claimedByPlayers.remove(playerId)) {
+            changed = true;
+        }
+        if (changed) {
+            if (status.isLive() && claimedByPlayers.isEmpty()) {
+                if (!parentLive) {
+                    status = OpportunityStatus.RETIRED;
+                    retirementReason = "circumstance_closed";
+                } else if (isExpired(now)) {
+                    status = OpportunityStatus.EXPIRED;
+                    retirementReason = "expired";
+                } else {
+                    status = OpportunityStatus.AVAILABLE;
+                }
             }
             touch(now);
         }
-        return removed;
+        return changed;
     }
 
     public boolean transitionStatus(OpportunityStatus next, @Nullable String reason, long now) {
@@ -378,6 +467,11 @@ public final class QuestOpportunity {
             activeQuestInstances.forEach(u -> inst.add(StringTag.valueOf(u.toString())));
             tag.put("quest_instances", inst);
         }
+        if (!claimBindings.isEmpty()) {
+            ListTag bindings = new ListTag();
+            claimBindings.forEach(b -> bindings.add(b.save()));
+            tag.put("claim_bindings", bindings);
+        }
         if (!contextVariables.isEmpty()) {
             CompoundTag ctx = new CompoundTag();
             contextVariables.forEach(ctx::putString);
@@ -457,6 +551,17 @@ public final class QuestOpportunity {
         ListTag inst = tag.getList("quest_instances", Tag.TAG_STRING);
         for (int i = 0; i < inst.size(); i++) {
             try { opp.activeQuestInstances.add(UUID.fromString(inst.getString(i))); } catch (IllegalArgumentException ignored) {}
+        }
+        if (tag.contains("claim_bindings", Tag.TAG_LIST)) {
+            ListTag bindings = tag.getList("claim_bindings", Tag.TAG_COMPOUND);
+            for (int i = 0; i < bindings.size(); i++) {
+                ClaimBinding b = ClaimBinding.load(bindings.getCompound(i));
+                if (b != null) {
+                    opp.claimBindings.add(b);
+                    opp.claimedByPlayers.add(b.playerId());
+                    opp.activeQuestInstances.add(b.instanceId());
+                }
+            }
         }
         if (tag.contains("context", Tag.TAG_COMPOUND)) {
             CompoundTag ctx = tag.getCompound("context");

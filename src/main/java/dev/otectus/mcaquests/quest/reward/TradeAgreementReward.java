@@ -46,13 +46,13 @@ public record TradeAgreementReward(String agreementId, String partnerCategory) i
 
     @Override
     public void grant(ServerPlayer player, @Nullable Entity villager, RewardContext context) {
-        if (!RewardEconomyGuard.claimOnce(player, context, "trade_agreement:" + agreementId)) {
-            return;
-        }
-        QuestCapabilities.get(player).ifPresent(data -> data.addTradeAgreement(agreementId));
-        java.util.UUID partnerId = villager != null ? villager.getUUID() : context.giverUuid();
-        for (CommerceContractProvider provider : IntegrationContracts.commerceProviders()) {
-            provider.registerTradeAgreement(player, partnerId, agreementId);
-        }
+        boolean external = !IntegrationContracts.commerceProviders().isEmpty();
+        RewardEconomyGuard.runGuarded(player, context, "trade_agreement:" + agreementId, external, () -> {
+            QuestCapabilities.get(player).ifPresent(data -> data.addTradeAgreement(agreementId));
+            java.util.UUID partnerId = villager != null ? villager.getUUID() : context.giverUuid();
+            for (CommerceContractProvider provider : IntegrationContracts.commerceProviders()) {
+                provider.registerTradeAgreement(player, partnerId, agreementId);
+            }
+        });
     }
 }

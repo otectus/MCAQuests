@@ -52,16 +52,15 @@ public record AudienceStandingReward(
         if (player == null || delta == 0) {
             return;
         }
-        if (!RewardEconomyGuard.claimOnce(player, context, "audience_standing:" + audience.serializedName())) {
-            return;
-        }
-        QuestReputation.Community comm = null;
-        if (villager != null && player.level() instanceof ServerLevel sl) {
-            OptionalInt vid = McaCompat.getHomeVillageId(villager);
-            if (vid.isPresent()) {
-                comm = QuestReputation.inLevel(sl, vid.getAsInt());
+        RewardEconomyGuard.runGuarded(player, context, "audience_standing:" + audience.serializedName(), false, () -> {
+            QuestReputation.Community comm = null;
+            if (villager != null && player.level() instanceof ServerLevel sl) {
+                OptionalInt vid = McaCompat.getHomeVillageId(villager);
+                if (vid.isPresent()) {
+                    comm = QuestReputation.inLevel(sl, vid.getAsInt());
+                }
             }
-        }
-        AudienceStandingService.addScore(player.getServer(), player, audience, comm, scope.orElse(null), delta);
+            AudienceStandingService.addScore(player.getServer(), player, audience, comm, scope.orElse(null), delta);
+        });
     }
 }

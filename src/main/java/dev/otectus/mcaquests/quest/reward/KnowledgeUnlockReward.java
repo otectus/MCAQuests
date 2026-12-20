@@ -39,9 +39,6 @@ public record KnowledgeUnlockReward(String flagId, String descriptionKey) implem
 
     @Override
     public void grant(ServerPlayer player, @Nullable Entity villager, RewardContext context) {
-        if (!RewardEconomyGuard.claimOnce(player, context, "knowledge:" + flagId)) {
-            return;
-        }
-        grant(player, villager);
+        RewardEconomyGuard.runGuarded(player, context, "knowledge:" + flagId, false, () -> grant(player, villager));
     }
 }

@@ -77,6 +77,10 @@ public final class McaGiftMixinPlugin implements IMixinConfigPlugin {
         }
         boolean present = mcaPresent();
         McaGiftHookProbe.mcaPresent(present);
+        String ver = mcaVersion();
+        if (!ver.isEmpty()) {
+            McaGiftHookProbe.loadedVersion(ver);
+        }
         if (!present) {
             McaGiftHookProbe.skipped(targetClassName, "MCA is not installed");
             return false;
@@ -95,6 +99,7 @@ public final class McaGiftMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
         if (findHandle(target) == null) {
+            McaGiftHookProbe.failedDescriptor(HANDLE_METHOD + HANDLE_DESCRIPTOR);
             McaGiftHookProbe.failed(targetClassName,
                     HANDLE_METHOD + " is absent or has a different signature");
             return false;
@@ -245,6 +250,10 @@ public final class McaGiftMixinPlugin implements IMixinConfigPlugin {
     }
 
     private boolean shouldApplyDialogue(String targetClassName) {
+        String ver = mcaVersion();
+        if (!ver.isEmpty()) {
+            McaDialogueHookProbe.loadedVersion(ver);
+        }
         if (!mcaPresent()) {
             McaDialogueHookProbe.skipped(targetClassName, "MCA is not installed");
             return false;
@@ -261,6 +270,7 @@ public final class McaGiftMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
         if (findInteractAt(target) == null) {
+            McaDialogueHookProbe.failedDescriptor(INTERACT_AT_METHOD + INTERACT_AT_DESCRIPTOR);
             McaDialogueHookProbe.failed(targetClassName,
                     INTERACT_AT_METHOD + " is absent or has a different signature");
             return false;
@@ -292,6 +302,21 @@ public final class McaGiftMixinPlugin implements IMixinConfigPlugin {
             return LoadingModList.get().getModFileById(MCA_MOD_ID) != null;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    private static String mcaVersion() {
+        try {
+            var file = LoadingModList.get().getModFileById(MCA_MOD_ID);
+            if (file == null) {
+                return "";
+            }
+            return file.getMods().stream()
+                    .filter(m -> MCA_MOD_ID.equals(m.getModId()))
+                    .map(m -> m.getVersion().toString())
+                    .findFirst().orElse("");
+        } catch (Throwable t) {
+            return "";
         }
     }
 

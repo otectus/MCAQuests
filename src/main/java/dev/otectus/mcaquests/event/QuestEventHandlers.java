@@ -51,6 +51,16 @@ public final class QuestEventHandlers {
         fallbackConversation(event, event.getTarget());
     }
 
+    /**
+     * Pure eligibility check for the interaction-event fallback path when MCA's dialogue hook
+     * is inactive (HV-01).
+     */
+    public static boolean shouldCreditFallbackInteract(boolean dialogueHookActive, boolean mainHand,
+                                                       boolean isMcaVillager, boolean canceled,
+                                                       boolean sneaking, boolean handEmpty) {
+        return !dialogueHookActive && mainHand && isMcaVillager && !canceled && !sneaking && handEmpty;
+    }
+
     private static void fallbackConversation(PlayerInteractEvent event, Entity target) {
         if (event.getLevel().isClientSide() || ConversationCredit.dialogueHookActive()) {
             return; // MCA's own dialogue signal is authoritative whenever it is installed
