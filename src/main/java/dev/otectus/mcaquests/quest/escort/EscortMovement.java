@@ -64,4 +64,13 @@ public final class EscortMovement {
         if (lease.lead) McaCompat.stopVillagerLeading(subject);
         else McaCompat.setQuestGiverFollow(lease.player, subject, false);
     }
+
+    public static void clearForLevel(net.minecraft.world.level.LevelAccessor level) {
+        if (LEASES.isEmpty() || level == null) return;
+        LEASES.entrySet().removeIf(entry -> entry.getKey().level() == level || entry.getValue().player.level() == level);
+    }
+
+    public static void clearAll() {
+        LEASES.clear();
+    }
 }

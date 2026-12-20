@@ -86,6 +86,20 @@ public final class McaScreenButtons {
         tryPlace(event.getScreen());
     }
 
+    @SubscribeEvent
+    public static void onScreenClosing(ScreenEvent.Closing event) {
+        if (event.getScreen() == cachedScreen) {
+            cachedScreen = null;
+            cachedIsMcaScreen = false;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientLoggingOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        cachedScreen = null;
+        cachedIsMcaScreen = false;
+    }
+
     /**
      * Whether this is MCA's interaction screen — the one whose Quests button opens our menu.
      *
