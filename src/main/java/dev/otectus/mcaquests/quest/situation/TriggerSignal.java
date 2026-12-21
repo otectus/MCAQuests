@@ -91,6 +91,16 @@ public record TriggerSignal(
         return new TriggerSignal(SituationSignalType.LOW_FOOD, level, villageId, null, null, 0f, foodCount, false);
     }
 
+    /**
+     * Transition-aware food-shortage signal carrying the village's previously observed food count so
+     * {@code LowFoodTrigger} fires only when stocked food actually crosses below its threshold (2.0.4).
+     */
+    public static TriggerSignal lowFood(@Nullable ServerLevel level, int villageId, int foodCount,
+                                        int previousFoodCount) {
+        return new TriggerSignal(SituationSignalType.LOW_FOOD, level, villageId, null, null, 0f, foodCount,
+                false, SignalContext.tierChange("low_food", previousFoodCount, foodCount));
+    }
+
     public static TriggerSignal night(@Nullable ServerLevel level, int villageId, boolean fullMoon) {
         return new TriggerSignal(SituationSignalType.NIGHT, level, villageId, null, null, 0f, 0, fullMoon);
     }

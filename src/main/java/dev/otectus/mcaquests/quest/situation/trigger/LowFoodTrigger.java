@@ -32,6 +32,12 @@ public record LowFoodTrigger(int threshold) implements SituationTrigger {
 
     @Override
     public boolean matches(TriggerSignal signal) {
-        return signal.magnitude() <= threshold;
+        if (signal.magnitude() > threshold) {
+            return false;
+        }
+        return signal.signalContext()
+                .filter(ctx -> ctx.tierBefore().isPresent())
+                .map(ctx -> ctx.tierBefore().getAsInt() > threshold)
+                .orElse(true);
     }
 }

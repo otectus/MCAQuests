@@ -71,6 +71,24 @@ class SituationTriggerMatchTest {
     }
 
     @Test
+    void lowFoodTransitionSignalRequiresCrossingThresholdDownward() {
+        LowFoodTrigger low = new LowFoodTrigger(16);
+        LowFoodTrigger mid = new LowFoodTrigger(32);
+
+        // Dropping from stocked (32) down to 16 crosses the 16 threshold.
+        assertTrue(low.matches(TriggerSignal.lowFood(null, 1, 16, 32)));
+        assertTrue(low.matches(TriggerSignal.lowFood(null, 1, 0, 17)));
+        // Already at or below threshold before the drop must not re-match.
+        assertFalse(low.matches(TriggerSignal.lowFood(null, 1, 10, 16)));
+        assertFalse(low.matches(TriggerSignal.lowFood(null, 1, 0, 0)));
+        // Multi-threshold: 40 -> 25 crosses 32 only; 25 -> 10 crosses 16 only.
+        assertTrue(mid.matches(TriggerSignal.lowFood(null, 1, 25, 40)));
+        assertFalse(low.matches(TriggerSignal.lowFood(null, 1, 25, 40)));
+        assertFalse(mid.matches(TriggerSignal.lowFood(null, 1, 10, 25)));
+        assertTrue(low.matches(TriggerSignal.lowFood(null, 1, 10, 25)));
+    }
+
+    @Test
     void nightRespectsFullMoonRequirement() {
         assertTrue(new NightTrigger(false).matches(TriggerSignal.night(null, 1, false)));
         assertTrue(new NightTrigger(false).matches(TriggerSignal.night(null, 1, true)));

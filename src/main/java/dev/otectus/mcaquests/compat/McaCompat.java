@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -20,6 +21,11 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -29,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -1030,27 +1037,126 @@ public final class McaCompat {
     }
 
     /**
-     * The count of edible items currently banked in the village's MCA storage buffer — the famine
-     * measure for the {@code low_food} situation trigger (0.8.0). Empty when the village does not
-     * resolve or MCA storage is unavailable (the trigger then never fires). Safe-fail.
+     * The count of edible items currently stored in the village's loaded MCA {@code storage} building
+     * containers plus any edible items queued in MCA's {@code storageBuffer} — the famine measure for
+     * the {@code low_food} situation trigger and {@code VillageEconomy} (updated 2.0.4).
+     *
+     * <p>In MCA Reborn, {@code Village.storageBuffer} is a transient pending-tax delivery queue (which
+     * defaults to emeralds only and drains immediately into {@code storage} chests). Reading an empty
+     * buffer on a village without any {@code storage} building previously fabricated {@code 0} food on
+     * every newly visited village. This therefore returns {@link OptionalInt#empty()} when the village
+     * does not exist, has no observable food storage, or has any {@code storage} block in an unloaded
+     * chunk (never force-loading chunks and never fabricating a zero from partial data). Safe-fail.
      */
     public static OptionalInt getVillageFoodCount(ServerLevel level, int villageId) {
         try {
+            if (level == null) {
+                return OptionalInt.empty();
+            }
             Object village = McaHandles.village(level, villageId);
             if (village == null) {
                 return OptionalInt.empty();
             }
-            int food = 0;
-            for (ItemStack stack : McaHandles.villageStorage(village)) {
-                if (stack != null && stack.isEdible()) {
-                    food += stack.getCount();
+            long bufferFood = 0L;
+            Optional<List<ItemStack>> bufferOpt = McaHandles.villageStorageOpt(village);
+            if (bufferOpt.isPresent()) {
+                bufferFood = countEdibleStacks(bufferOpt.get());
+            }
+            List<Object> storageBuildings = McaHandles.villageBuildingsOfType(village, "storage");
+            if (storageBuildings.isEmpty()) {
+                return resolveVillageFoodCount(false, true, 0, 0L, bufferFood);
+            }
+            Set<BlockPos> visited = new HashSet<>();
+            long storedFood = 0L;
+            int containersObserved = 0;
+            for (Object building : storageBuildings) {
+                Optional<Map<?, ?>> blocksOpt = McaHandles.buildingBlocks(building);
+                if (blocksOpt.isEmpty()) {
+                    return resolveVillageFoodCount(true, false, containersObserved, storedFood, bufferFood);
+                }
+                for (Object rawPositions : blocksOpt.get().values()) {
+                    if (!(rawPositions instanceof Iterable<?> positions)) {
+                        continue;
+                    }
+                    for (Object rawPos : positions) {
+                        if (!(rawPos instanceof BlockPos pos)) {
+                            continue;
+                        }
+                        if (!level.isLoaded(pos)) {
+                            return resolveVillageFoodCount(true, false, containersObserved, storedFood, bufferFood);
+                        }
+                        if (!visited.add(pos)) {
+                            continue;
+                        }
+                        BlockEntity be = level.getBlockEntity(pos);
+                        if (!(be instanceof Container container)) {
+                            continue;
+                        }
+                        containersObserved++;
+                        storedFood += countEdibleContainer(container);
+                        BlockState state = level.getBlockState(pos);
+                        if (be instanceof ChestBlockEntity
+                                && state.getBlock() instanceof ChestBlock
+                                && state.hasProperty(ChestBlock.TYPE)
+                                && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+                            BlockPos partner = pos.relative(ChestBlock.getConnectedDirection(state));
+                            if (!level.isLoaded(partner)) {
+                                return resolveVillageFoodCount(true, false, containersObserved, storedFood, bufferFood);
+                            }
+                            if (visited.add(partner)
+                                    && level.getBlockEntity(partner) instanceof Container partnerContainer) {
+                                containersObserved++;
+                                storedFood += countEdibleContainer(partnerContainer);
+                            }
+                        }
+                    }
                 }
             }
-            return OptionalInt.of(food);
+            return resolveVillageFoodCount(true, true, containersObserved, storedFood, bufferFood);
         } catch (Throwable t) {
             McaQuests.LOGGER.debug("MCA getVillageFoodCount failed; defaulting empty", t);
             return OptionalInt.empty();
         }
+    }
+
+    /** Pure resolution step for {@link #getVillageFoodCount}, extracted for unit testing. */
+    static OptionalInt resolveVillageFoodCount(boolean hasStorageBuildings, boolean storageReadable,
+                                               int containersObserved, long storedFood, long bufferFood) {
+        long clampedBuffer = Math.max(0L, bufferFood);
+        if (hasStorageBuildings) {
+            if (!storageReadable) {
+                return OptionalInt.empty();
+            }
+            if (containersObserved > 0) {
+                long total = Math.max(0L, storedFood) + clampedBuffer;
+                return OptionalInt.of((int) Math.min(Integer.MAX_VALUE, total));
+            }
+        }
+        return clampedBuffer > 0L
+                ? OptionalInt.of((int) Math.min(Integer.MAX_VALUE, clampedBuffer))
+                : OptionalInt.empty();
+    }
+
+    private static long countEdibleStacks(Iterable<ItemStack> stacks) {
+        long total = 0L;
+        for (ItemStack stack : stacks) {
+            if (stack != null && !stack.isEmpty() && stack.isEdible()) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    private static long countEdibleContainer(Container container) {
+        long total = 0L;
+        int size = container.getContainerSize();
+        for (int i = 0; i < size; i++) {
+            ItemStack stack = container.getItem(i);
+            if (stack != null && !stack.isEmpty() && stack.isEdible()) {
+                total += stack.getCount();
+            }
+        }
+        return total;
     }
 
     /**

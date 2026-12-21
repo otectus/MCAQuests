@@ -4,6 +4,15 @@ All notable changes to **MCA: Quests** are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.4] - 2026-12-21
+
+### Fixed
+- **Spurious "The village needs help! / Empty Granaries" situation toast on world entry (`McaCompat`, `McaHandles`, `McaBinding`, `SituationDetectors`, `LowFoodTrigger`, `TriggerSignal`, `VillageEconomy`):**
+  - `McaCompat.getVillageFoodCount` previously inspected only MCA's `Village.storageBuffer` (the transient pending-tax delivery queue, which defaults to emeralds only and drains immediately into `storage` chests) and returned `0` even when a village had no `storage` building or when the storage field failed to bind — causing `mcaquests:famine_relief` to trigger immediately whenever a player entered a world near a village and repeat every 3 in-game days.
+  - Updated `McaCompat.getVillageFoodCount` to count edible items across loaded containers in the village's MCA `storage` buildings (handling double chests without double-counting and returning empty whenever any storage block is in an unloaded chunk or no observable food storage exists) plus any edible items queued in `Village.storageBuffer`, and added `BUILDING_GET_POS0`, `BUILDING_GET_POS1`, `BUILDING_GET_BLOCK_COUNT`, and `BUILDING_GET_BLOCKS` to `McaBinding.MANIFEST` so MCA building block maps bind reliably.
+  - Made `SituationDetectors` track a persisted per-village food baseline in `TownsteadSignalStateSavedData` and emit a transition-aware `low_food` signal only when stocked food actually drops from above a `LowFoodTrigger`'s threshold to at or below it, so first sightings, empty emerald-tax storage buildings, flat low stock, and world reloads never cry wolf, while genuine shortages fire once, self-clear when restocked above threshold, and re-arm on recovery.
+  - Updated `VillageEconomy.observe` to check `McaCompat.villageExists` and fall back to `0` when no MCA `storage` building exists, preserving Notice Board pantry orders in villages without a storage building while respecting stocked granaries when present.
+
 ## [2.0.3] - 2026-12-20
 
 Upgrade the server and all clients together. Protocol 25 carries exact active quest instance turn-ins, optimistic opportunity revisions with server-authoritative claimability, node-bound branching choices, and objective semantics.
