@@ -1980,7 +1980,7 @@ player-proximity-driven (villages near players are scanned periodically) plus ev
 | `mcaquests:villager_death` | `relation` (default `any`) | A village resident dies. `relation` narrows **who may raise it**: with `child`, only a villager who lost a child offers the situation. Every death still opens it — the village has lost someone either way. |
 | `mcaquests:infection` | `min_progress` (0–1, default 0) | A resident's zombie-infection reaches the threshold. |
 | `mcaquests:missing_kin` | `relation` (default `any`) | A resident has a missing relative of that relation. Narrowing it means the situation fires **only** for that kind of loss — `child` will not open on a missing spouse. |
-| `mcaquests:low_food` | `threshold` (default 16) | The village's banked edible items drop to the threshold. Closes as **cleared** if food recovers. |
+| `mcaquests:low_food` | `threshold` (default 16) | Edible items stored across the village's loaded MCA `storage` building containers (plus any edible items in MCA's storage buffer) drop from above `threshold` to at or below it. Edge-triggered from a persisted baseline so fresh worlds, villages without a `storage` building, and empty tax vaults do not cry wolf. Closes as **cleared** if food recovers above `threshold`. |
 | `mcaquests:night` | `require_full_moon` (default false) | Nightfall in the village. |
 | `mcaquests:villager_stranded` | `minimum_distance`, `hold_ticks`, `require_night` | A resident is far outside their village after dark. |
 | `mcaquests:hostiles_near_home` | `count`, `radius`, `hold_ticks` | Hostile mobs gather near a resident's bed. |

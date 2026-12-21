@@ -49,14 +49,14 @@ public final class VillageEconomy {
         if (ref == null || ref.localVillageId().isEmpty() || !ref.dimension().equals(level.dimension().location())
                 || !currencyAvailable()) return;
         int village = ref.localVillageId().getAsInt();
-        var food = McaCompat.getVillageFoodCount(level, village);
-        if (food.isEmpty()) return;
+        if (!McaCompat.villageExists(level, village)) return;
+        int villageFood = McaCompat.getVillageFoodCount(level, village).orElse(0);
         var ledger = OrderSettlementLedger.get(server);
         var clock = BusinessClockSavedData.get(server);
         var sim = RegionalSimulationEngine.get(server);
         var external = ledger.effectiveQuantities(server, ref, BuiltInRegistries.ITEM.getKey(Items.BREAD), null);
         int reserve = sim.coalesceSettlementPeriod(key, clock.processedBusinessPeriods());
-        int stock = Math.min(TARGET, Math.max(food.getAsInt(), external.physicalStock())) + Math.min(TARGET, reserve);
+        int stock = Math.min(TARGET, Math.max(villageFood, external.physicalStock())) + Math.min(TARGET, reserve);
         long day = clock.currentBusinessDay();
         ledger.releaseExpiredReservations(level.getGameTime(), day);
         var order = request(ledger, ref, stock, day).orElse(null);

@@ -1023,10 +1023,18 @@ public final class McaHandles {
         return value instanceof Player player ? player : null;
     }
 
-    /** The village's shared storage buffer, used to measure famine. Empty when unavailable. */
+    /** The village's pending-tax storage buffer, or empty when unavailable/unbound. */
     @SuppressWarnings("unchecked")
-    public static List<ItemStack> villageStorage(Object village) {
+    public static Optional<List<ItemStack>> villageStorageOpt(Object village) {
+        if (village == null || !R.has(McaBinding.VILLAGE_STORAGE_BUFFER)) {
+            return Optional.empty();
+        }
         return ref(H_VILLAGE_STORAGE, village) instanceof List<?> list
-                ? (List<ItemStack>) list : List.of();
+                ? Optional.of((List<ItemStack>) list) : Optional.empty();
+    }
+
+    /** The village's shared storage buffer. Empty list when unavailable. */
+    public static List<ItemStack> villageStorage(Object village) {
+        return villageStorageOpt(village).orElse(List.of());
     }
 }

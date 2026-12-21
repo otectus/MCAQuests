@@ -4,13 +4,13 @@ Every difference between this port and the Forge 1.20.1 tree at `../../MCAQuests
 family rule is that this tree mirrors every change made there; anything that does not is listed here as
 **pending** (owed, not yet ported), **not ported** (a recorded decision), or a **loader adaptation** (the
 same behaviour, built the way 1.21.1 and NeoForge require). Compiled from a file-level comparison of
-both working trees through `2.0.3` (updated 2026-12-20).
+both working trees through `2.0.4` (updated 2026-12-21).
 
 ## Numbers
 
 | | Forge 1.20.1 | This port |
 |---|---|---|
-| `mod_version` | `2.0.3` | `2.0.3` |
+| `mod_version` | `2.0.4` | `2.0.4` |
 | Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"25"` (channel with `40` packet registrations) | `"25"` (`40` `CustomPacketPayload` codecs: `18` C2S, `22` S2C) |
 | Player save schema (`PlayerQuestData.SCHEMA_VERSION`) | `3` (idempotent `QuestStateMigration`, read-only quarantine for `> 3`) | `3` (idempotent `QuestStateMigration`, read-only quarantine for `> 3`, 16-state `ForgeCapsMigration`) |
 | Townstead API pin (`townstead_api_commit`) | `c0c1634` (`0.8.0+1.20.1` `api.v1`) | `32499d7` (`0.8.1` `api.v1`, verified on `0.8.1+1.21.1`) |
@@ -236,3 +236,11 @@ Resolved all 39 audit findings (`HIGH-01`..`HIGH-13`, `MED-01`..`MED-20`, `LOW-0
 - **Scheduling, Ownership & Settlement**: Fixed `QuestProgressEvents.due` overflow on `Long.MIN_VALUE`, `QuestHistory` cooldown pruning, and Townstead wake cleanup; removed NeoForge's erroneous `onQuestFailedOrAbandoned` call on solo completion (`HIGH-02`) and unified `OpportunityManager.onQuestTerminal`; added `OpportunityEligibility`, `ObjectiveSettlementPlan` (exact bipartite allocation + heirloom uniqueness), `RewardGrantLedger` + `RewardEconomyGuard.runGuarded` (`UNPAID` vs `UNCERTAIN_EXTERNAL` `REVIEW`), and non-evicting split `DelayedConsequenceSavedData` + `consequence_receipts`.
 - **Lifecycle, Validation & Server Bounds**: Added `TargetDeathReconciler` + `DeadGiversData.target_watches`, `QuestFailedEvent.Reason.GRAPH_FAILED`, `ActiveQuest.GraphRecovery` quarantine, `CompatRegistry.HookHealth` + `/mcaquests debug hooks`, atomic 5-registry `NarrativeReloadBatch` + `NarrativeValidationResult`, `QuestWireLimits`, independent `1200`-tick maintenance intervals, live-only opportunity caps + persisted `archetype_cooldowns`, distinct `offscreenTimeMode` accrual + `CIRCUMSTANCE_PROGRESSED`, bounded 16-stack `ItemRewardDelivery.flush`, and `OrderSettlementLedger.ReceiptPage` (`OK`/`GAP`).
 - **Protocol `"25"`, Coalesced UI Sync & Telemetry**: Coordinated protocol bump to `"25"` (`QuestTurnInC2SPacket` exact `instance`, `C2SAcceptOpportunityPacket` `expectedRevision`, `C2SSelectQuestChoicePacket` bounded `expectedNodeId`, `OpportunitySummary` `revision`/`canClaim`/`reasonKey`), shared `PacketRequests` rate budget on all C2S narrative handlers, coalesced `WorldAffairsSync` (<= 1 snapshot/player/tick), `ClientWorldAffairsData.samePendingChoices`, `JournalLayoutKey` O(1) cache with `ScrollAnchor` & action-ID focus recovery, `RecoveryReasons` across all `5,545` keys in 4 locales, and opt-in `enablePerfTelemetry` + `/mcaquests debug perf`.
+
+## 2.0.4 Village Food Measurement & Low-Food Situation Fix
+
+Mirrored the `2.0.4` fix identically across Forge `1.20.1` and NeoForge `1.21.1` (using `stack.has(DataComponents.FOOD)` on 1.21.1 vs `stack.isEdible()` on 1.20.1):
+
+- **`McaBinding.MANIFEST` & `McaHandles.villageStorageOpt`**: Added the optional building members (`BUILDING_GET_POS0`, `BUILDING_GET_POS1`, `BUILDING_GET_BLOCK_COUNT`, `BUILDING_GET_BLOCKS`) to `McaBinding.MANIFEST` and distinguished unbound `storageBuffer` reads via `Optional<List<ItemStack>>`.
+- **`McaCompat.getVillageFoodCount` & `VillageEconomy.observe`**: Counted edible items across loaded MCA `storage` building containers (with chunk-load safety and double-chest deduplication) plus any edible items in `Village.storageBuffer`, returning empty when no observable food storage exists or any storage block is unloaded; kept Notice Board pantry orders working via `McaCompat.villageExists` + `.orElse(0)`.
+- **Edge-triggered `low_food` detection (`SituationDetectors`, `TriggerSignal`, `LowFoodTrigger`)**: Seeded a persisted per-village food baseline in `TownsteadSignalStateSavedData` and fired `low_food` only on downward threshold crossings, eliminating spurious "Empty Granaries" toasts on world entry and empty tax vaults.

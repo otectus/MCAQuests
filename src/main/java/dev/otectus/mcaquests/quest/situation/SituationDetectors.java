@@ -3,7 +3,9 @@ package dev.otectus.mcaquests.quest.situation;
 import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.compat.McaCompat;
 import dev.otectus.mcaquests.quest.objective.ObjectiveSupport;
+import dev.otectus.mcaquests.quest.situation.state.TownsteadSignalKeys;
 import dev.otectus.mcaquests.quest.situation.state.TownsteadSignalStateSavedData;
+import dev.otectus.mcaquests.quest.situation.trigger.LowFoodTrigger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -109,8 +111,7 @@ public final class SituationDetectors {
                 SituationManager.onSignal(server, TriggerSignal.raid(level, villageId));
             }
         });
-        McaCompat.getVillageFoodCount(level, villageId).ifPresent(food ->
-                SituationManager.onSignal(server, TriggerSignal.lowFood(level, villageId, food)));
+        scanLowFood(server, level, villageId);
         if (isNight(level)) {
             SituationManager.onSignal(server, TriggerSignal.night(level, villageId, isFullMoon(level)));
         }
@@ -149,6 +150,58 @@ public final class SituationDetectors {
         if (wants(SituationSignalType.HOSTILES_NEAR_HOME)) {
             scanHostilesNearHome(server, level, villageId);
         }
+    }
+
+    /**
+     * Emits {@code low_food} only when a village's observable food stores actually drop from above a
+     * loaded {@link LowFoodTrigger}'s threshold to at or below it (2.0.4).
+     *
+     * <p>The first reading for a village seeds a persisted baseline in
+     * {@link TownsteadSignalStateSavedData} without firing, and an unreadable/absent food store leaves
+     * the baseline untouched. That keeps fresh worlds, newly built empty tax-storage buildings, and
+     * reloads from crying wolf with "Empty Granaries".
+     */
+    private static void scanLowFood(MinecraftServer server, ServerLevel level, int villageId) {
+        List<Integer> thresholds = SituationRegistry.all().stream()
+                .filter(SituationDefinition::enabled)
+                .map(SituationDefinition::trigger)
+                .filter(LowFoodTrigger.class::isInstance)
+                .map(LowFoodTrigger.class::cast)
+                .map(LowFoodTrigger::threshold)
+                .toList();
+        if (thresholds.isEmpty()) {
+            return;
+        }
+        OptionalInt foodOpt = McaCompat.getVillageFoodCount(level, villageId);
+        if (foodOpt.isEmpty()) {
+            return;
+        }
+        int food = foodOpt.getAsInt();
+        TownsteadSignalStateSavedData state = TownsteadSignalStateSavedData.get(server);
+        String villageKey = TownsteadSignalKeys.village(level, villageId);
+        observeLowFoodDrop(state, villageKey, food, thresholds).ifPresent(previous ->
+                SituationManager.onSignal(server, TriggerSignal.lowFood(level, villageId, food, previous)));
+    }
+
+    /**
+     * Records a village's food reading and returns the previous count only when food crossed downward
+     * across at least one active {@code low_food} threshold. Package-visible for unit testing.
+     */
+    static OptionalInt observeLowFoodDrop(TownsteadSignalStateSavedData state, String villageKey,
+                                          int currentFood, List<Integer> thresholds) {
+        int clamped = Math.max(0, currentFood);
+        String key = villageKey + "|food";
+        int previous = state.lastReading(key, -1);
+        state.observeChanged(key, clamped);
+        if (previous < 0 || clamped >= previous) {
+            return OptionalInt.empty();
+        }
+        for (int threshold : thresholds) {
+            if (previous > threshold && clamped <= threshold) {
+                return OptionalInt.of(previous);
+            }
+        }
+        return OptionalInt.empty();
     }
 
     /** True when some loaded definition actually consumes this signal; nothing else costs anything. */

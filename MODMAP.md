@@ -189,17 +189,15 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
 
-2.0.3 (full Forge `1.20.1` parity on NeoForge `1.21.1` — `21.1.268`, MCA `7.8.2`, Protocol `"25"`,
-Schema `v3`, `40` payloads): full 39-finding reliability, persistence, eligibility, lifecycle,
-content-validation, protocol, and UI audit hardening (`QuestStateMigration` v3 + read-only quarantine,
-hardened 16-state `ForgeCapsMigration` + `unresolved_stacks`, `RewardGrantLedger`,
-`ObjectiveSettlementPlan` exact bipartite allocation, `OpportunityEligibility`,
-`TargetDeathReconciler`, `NarrativeReloadBatch` + `NarrativeValidationResult`, `QuestWireLimits`,
-`RecoveryReasons`, `JournalLayoutKey` O(1) cache, `PerfTelemetry` + `/mcaquests debug perf`,
-`/mcaquests debug hooks`, coalesced `WorldAffairsSync`, exact-instance `QuestTurnInC2SPacket`, and
-`5,545`-key 4-locale parity — see `docs/ARCHITECTURE_2_0.md`, `docs/PORT_PARITY.md`).
+2.0.4 (full Forge `1.20.1` parity on NeoForge `1.21.1` — `21.1.268`, MCA `7.8.2`, Protocol `"25"`,
+Schema `v3`, `40` payloads): Fixed spurious `mcaquests:famine_relief` ("Empty Granaries") situation
+toast firing on world entry by measuring loaded MCA `storage` building containers (instead of treating
+MCA's empty emerald-tax `storageBuffer` as 0 food), binding `BUILDING_GET_BLOCKS` in
+`McaBinding.MANIFEST`, and edge-triggering `low_food` downward threshold crossings from a persisted
+per-village baseline (`docs/PORT_PARITY.md`).
 
 ## Roadmap
 
