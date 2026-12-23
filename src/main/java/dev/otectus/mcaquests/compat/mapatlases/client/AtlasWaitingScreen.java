@@ -33,18 +33,22 @@ final class AtlasWaitingScreen extends Screen implements MapContextScreen {
 
     @Override
     protected void init() {
+        Component cancelLabel = Component.translatable("gui.cancel");
         if (GuiTheme.isCinematic()) {
             modalLayout = CinematicGeometry.computeModal(width, height, GuiTheme.scaleFactor(),
                     GuiTheme.showKeyHints(), font.width(title), 4, 72);
-            addRenderableWidget(CinematicButton.create(Component.translatable("gui.cancel"), b -> onClose())
+            int cancelW = Math.min(modalLayout.footerBar().width(),
+                    Math.max(104, CinematicButton.requiredWidth(font, cancelLabel, 20, true)));
+            addRenderableWidget(CinematicButton.create(cancelLabel, b -> onClose())
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                     .icon(CinematicTextures.Icon.CROSS)
-                    .bounds(modalLayout.window().centerX() - 60, modalLayout.footerBar().y() + 1, 120, 20)
+                    .bounds(modalLayout.window().centerX() - cancelW / 2, modalLayout.footerBar().y() + 1, cancelW, 20)
                     .build());
         } else {
             modalLayout = null;
-            addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
-                    .bounds(width / 2 - 75, height / 2 + 12, 150, 20).build());
+            int cancelW = Math.min(width - 24, Math.max(120, font.width(cancelLabel) + 16));
+            addRenderableWidget(Button.builder(cancelLabel, b -> onClose())
+                    .bounds(width / 2 - cancelW / 2, height / 2 + 12, cancelW, 20).build());
         }
     }
 

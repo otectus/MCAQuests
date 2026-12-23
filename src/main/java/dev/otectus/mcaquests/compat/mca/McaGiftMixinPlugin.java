@@ -164,7 +164,7 @@ public final class McaGiftMixinPlugin implements IMixinConfigPlugin {
 
     /** The {@code handle} with exactly the descriptor the hook needs, or null. */
     @Nullable
-    static MethodNode findHandle(ClassNode target) {
+    public static MethodNode findHandle(ClassNode target) {
         if (target.methods == null) {
             return null;
         }
@@ -280,7 +280,7 @@ public final class McaGiftMixinPlugin implements IMixinConfigPlugin {
 
     /** The {@code interactAt} with exactly the descriptor the dialogue hook needs, or null. */
     @Nullable
-    static MethodNode findInteractAt(ClassNode target) {
+    public static MethodNode findInteractAt(ClassNode target) {
         if (target.methods == null) {
             return null;
         }

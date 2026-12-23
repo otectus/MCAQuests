@@ -4,6 +4,7 @@ import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicGeometry;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
@@ -11,6 +12,9 @@ import dev.otectus.mcaquests.network.S2COpenNoticeBoardPacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Diegetic Settlement Notice Board screen surfacing the 6 essential decision fields cleanly with
@@ -36,6 +40,55 @@ public class NoticeBoardScreen extends McaQuestsScreen {
         return CinematicTextures.Icon.NOTICE_BOARD;
     }
 
+    private record FooterAction(Component label, Runnable action) {
+    }
+
+    @Override
+    protected int preferredFooterHeight(int footerWidth) {
+        if (!GuiTheme.isCinematic()) {
+            return CinematicGeometry.FOOTER_HEIGHT;
+        }
+        List<FooterAction> actions = buildFooterActions();
+        CinematicGeometry.FlowLayout flow = solveFooterFlow(0, 0, footerWidth, actions, true);
+        return Math.max(CinematicGeometry.FOOTER_HEIGHT, flow.totalHeight() + 6);
+    }
+
+    private List<FooterAction> buildFooterActions() {
+        List<FooterAction> actions = new ArrayList<>();
+        boolean localOrder = "live_local".equals(data.boardMode()) && data.entries().size() == 1
+                && "minecraft:bread".equals(data.entries().get(0).what());
+        boolean reserve = localOrder && !data.entries().get(0).shareGuaranteed();
+        if (localOrder) {
+            if (reserve) {
+                actions.add(new FooterAction(Component.translatable("mcaquests.board.reserve_button"),
+                        () -> boardAction("reserve")));
+            }
+            actions.add(new FooterAction(Component.translatable("mcaquests.board.deliver_button"),
+                    () -> boardAction("deliver")));
+        }
+        actions.add(new FooterAction(Component.translatable(showLedgers
+                ? "mcaquests.screen.notice_board.hide_ledgers" : "mcaquests.screen.notice_board.show_ledgers"),
+                () -> {
+                    showLedgers = !showLedgers;
+                    rebuildWidgets();
+                }));
+        actions.add(new FooterAction(Component.translatable("mcaquests.button.back"), this::onClose));
+        return actions;
+    }
+
+    private CinematicGeometry.FlowLayout solveFooterFlow(
+            int originX, int originY, int maxWidth, List<FooterAction> actions, boolean cinematic) {
+        int[] widths = new int[actions.size()];
+        for (int i = 0; i < actions.size(); i++) {
+            Component label = actions.get(i).label();
+            int need = cinematic
+                    ? CinematicButton.requiredWidth(this.font, label, 20, false)
+                    : ((this.font != null ? this.font.width(label) : 64) + 14);
+            widths[i] = Math.min(maxWidth, Math.max(48, need));
+        }
+        return CinematicGeometry.layoutCenteredFlowRows(originX, originY, maxWidth, 20, 4, 4, widths);
+    }
+
     @Override
     protected void init() {
         super.init();
@@ -45,35 +98,40 @@ public class NoticeBoardScreen extends McaQuestsScreen {
                     Component.translatable("mcaquests.audio.caption.notice_amended"));
         }
         boolean cinematic = GuiTheme.isCinematic();
-        int gap = 4;
-        int avail = Math.max(80, wellRight() - wellLeft());
-        boolean localOrder = "live_local".equals(data.boardMode()) && data.entries().size() == 1
-                && "minecraft:bread".equals(data.entries().get(0).what());
-        boolean reserve = localOrder && !data.entries().get(0).shareGuaranteed();
-        int actionCount = localOrder ? (reserve ? 2 : 1) : 0;
-        int actionsWidth = actionCount * (64 + gap);
-        boolean compact = avail < 112 + actionsWidth;
-        if (compact) actionsWidth = 0;
-        int ledgerW = Math.min(126, Math.max(42, avail - actionsWidth - 60 - gap));
-        int backW = Math.min(96, Math.max(32, avail - ledgerW - actionsWidth - gap));
-        int x = centerX() - (ledgerW + gap + backW + actionsWidth) / 2;
-        if (localOrder && !compact) {
-            if (reserve) {
-                footerButton(cinematic, Component.translatable("mcaquests.board.reserve_button"), x, 64,
-                        () -> boardAction("reserve"));
-                x += 64 + gap;
+        List<FooterAction> actions = buildFooterActions();
+        CinematicGeometry.ModalLayout modal = cinematicLayout();
+        if (cinematic && modal != null) {
+            CinematicGeometry.FlowLayout flow = solveFooterFlow(
+                    modal.footerBar().x(), modal.footerBar().y() + 1, modal.footerBar().width(), actions, true);
+            for (int i = 0; i < actions.size(); i++) {
+                FooterAction a = actions.get(i);
+                CinematicGeometry.Rect r = flow.items()[i];
+                footerButton(true, a.label(), r.x(), r.y(), r.width(), a.action());
             }
-            footerButton(cinematic, Component.translatable("mcaquests.board.deliver_button"), x, 64,
-                    () -> boardAction("deliver"));
-            x += 64 + gap;
+        } else {
+            int avail = Math.max(80, wellRight() - wellLeft());
+            int[] widths = new int[actions.size()];
+            int total = Math.max(0, (actions.size() - 1) * 4);
+            for (int i = 0; i < actions.size(); i++) {
+                widths[i] = Math.max(44, this.font.width(actions.get(i).label()) + 14);
+                total += widths[i];
+            }
+            if (total > avail && actions.size() > 2) {
+                // On narrow classic screens keep Ledgers + Back at full width so nothing clips.
+                actions = actions.subList(actions.size() - 2, actions.size());
+                widths = new int[]{
+                        Math.min(avail / 2 - 2, Math.max(44, this.font.width(actions.get(0).label()) + 14)),
+                        Math.min(avail / 2 - 2, Math.max(44, this.font.width(actions.get(1).label()) + 14))
+                };
+            }
+            CinematicGeometry.FlowLayout flow = CinematicGeometry.layoutCenteredFlowRows(
+                    wellLeft(), footerButtonY(), avail, 20, 4, 4, widths);
+            for (int i = 0; i < actions.size(); i++) {
+                FooterAction a = actions.get(i);
+                CinematicGeometry.Rect r = flow.items()[i];
+                footerButton(false, a.label(), r.x(), r.y(), r.width(), a.action());
+            }
         }
-        footerButton(cinematic, Component.translatable(showLedgers
-                ? "mcaquests.screen.notice_board.hide_ledgers" : "mcaquests.screen.notice_board.show_ledgers"),
-                x, ledgerW, () -> {
-                    showLedgers = !showLedgers;
-                    rebuildWidgets();
-                });
-        footerButton(cinematic, Component.translatable("mcaquests.button.back"), x + ledgerW + gap, backW, this::onClose);
 
         int y = headerBlockHeight();
         for (S2COpenNoticeBoardPacket.NoticeEntry e : data.entries()) {
@@ -82,14 +140,14 @@ public class NoticeBoardScreen extends McaQuestsScreen {
         view.setContentHeight(y);
     }
 
-    private void footerButton(boolean cinematic, Component label, int x, int width, Runnable action) {
+    private void footerButton(boolean cinematic, Component label, int x, int y, int width, Runnable action) {
         if (cinematic) {
             addRenderableWidget(CinematicButton.create(label, b -> action.run())
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
-                    .bounds(x, footerButtonY(), width, 20).build());
+                    .bounds(x, y, width, 20).build());
         } else {
             addRenderableWidget(McaButton.create(label, b -> action.run())
-                    .bounds(x, footerButtonY(), width, 20).build());
+                    .bounds(x, y, width, 20).build());
         }
     }
 

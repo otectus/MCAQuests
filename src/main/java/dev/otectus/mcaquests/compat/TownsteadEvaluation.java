@@ -34,9 +34,15 @@ import java.util.UUID;
  */
 public final class TownsteadEvaluation {
 
+    private record DimensionVillageKey(ResourceLocation dimension, int villageId) {
+    }
+
+    private record DimensionPosKey(ResourceLocation dimension, long pos) {
+    }
+
     private final Map<UUID, Optional<TownsteadVillagerView>> villagers = new HashMap<>();
-    private final Map<Integer, Optional<TownsteadSpiritView>> spirits = new HashMap<>();
-    private final Map<Long, Optional<TownsteadBuildingView>> buildings = new HashMap<>();
+    private final Map<DimensionVillageKey, Optional<TownsteadSpiritView>> spirits = new HashMap<>();
+    private final Map<DimensionPosKey, Optional<TownsteadBuildingView>> buildings = new HashMap<>();
     private final Map<String, VillageBuildingReport> buildingReports = new HashMap<>();
     private final Map<ResourceLocation, Optional<TownsteadRootView>> roots = new HashMap<>();
     private final Map<ResourceLocation, Optional<TownsteadGeneView>> genes = new HashMap<>();
@@ -87,14 +93,18 @@ public final class TownsteadEvaluation {
         if (level == null || villageId < 0) {
             return Optional.empty();
         }
-        return spirits.computeIfAbsent(villageId, id -> bridge().spiritForVillage(level, id));
+        ResourceLocation dim = level.dimension().location();
+        return spirits.computeIfAbsent(new DimensionVillageKey(dim, villageId),
+                key -> bridge().spiritForVillage(level, villageId));
     }
 
     public Optional<TownsteadBuildingView> buildingAt(@Nullable ServerLevel level, @Nullable BlockPos pos) {
         if (level == null || pos == null) {
             return Optional.empty();
         }
-        return buildings.computeIfAbsent(pos.asLong(), key -> bridge().buildingAt(level, pos));
+        ResourceLocation dim = level.dimension().location();
+        return buildings.computeIfAbsent(new DimensionPosKey(dim, pos.asLong()),
+                key -> bridge().buildingAt(level, pos));
     }
 
     /**
@@ -164,7 +174,10 @@ public final class TownsteadEvaluation {
         }
         List<TownsteadVillageBuilding> out = new ArrayList<>();
         for (Object building : McaHandles.villageBuildings(village)) {
-            String type = McaHandles.buildingType(building);
+            if (McaHandles.isContributingSubsidiaryRoom(village, building)) {
+                continue; // POIs & floor area are already folded into the logical building's main room (MQ-006)
+            }
+            String type = McaHandles.effectiveBuildingType(village, building);
             if (type.isEmpty()) {
                 continue;
             }
@@ -174,7 +187,7 @@ public final class TownsteadEvaluation {
             }
             int id = idOpt.getAsInt();
             Optional<BlockPos> center = McaHandles.buildingCenter(building);
-            Optional<Boolean> rawComplete = McaHandles.buildingComplete(building);
+            Optional<Boolean> rawComplete = McaHandles.effectiveBuildingComplete(village, building);
             TownsteadVillageBuilding.Completeness completeness;
             TownsteadVillageBuilding.EvidenceSource source = TownsteadVillageBuilding.EvidenceSource.MCA_REGISTRY;
             String reason;
@@ -188,7 +201,7 @@ public final class TownsteadEvaluation {
             } else {
                 Optional<BoundingBox> bounds = McaHandles.buildingBounds(building);
                 OptionalInt blockCount = McaHandles.buildingBlockCount(building);
-                boolean hasPerBlockCap = hasPerBlockCap(building);
+                boolean hasPerBlockCap = hasPerBlockCap(village, building);
                 TownsteadBridge.LegacyVerification legacy = bridge().verifyLegacySyntheticBuilding(
                         level, villageId, village, building, id, type, bounds, center, blockCount, hasPerBlockCap);
                 switch (legacy.status()) {
@@ -216,7 +229,7 @@ public final class TownsteadEvaluation {
                     type,
                     TownsteadBuildings.normalise(type),
                     TownsteadBuildingView.levelOf(type),
-                    McaHandles.buildingSize(building),
+                    McaHandles.effectiveBuildingSize(village, building),
                     center,
                     rawComplete,
                     completeness,
@@ -226,8 +239,9 @@ public final class TownsteadEvaluation {
         return new VillageBuildingReport(true, "", List.copyOf(out));
     }
 
-    private static boolean hasPerBlockCap(Object building) {
-        Optional<Map<?, ?>> blocks = McaHandles.buildingBlocks(building);
+    private static boolean hasPerBlockCap(Object village, Object building) {
+        Optional<Map<?, ?>> blocks = McaHandles.villageEffectiveBlocks(village, building)
+                .or(() -> McaHandles.buildingBlocks(building));
         if (blocks.isEmpty()) {
             return false;
         }

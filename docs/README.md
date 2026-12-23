@@ -12,7 +12,7 @@ Read **Getting Started** first to install and run your first quest; the remainin
 | [Quests, Boards & Delivery](QUESTS_AND_DELIVERY.md) | Offer sessions, `2.0.0` Dynamic Opportunities, branching DAG choices, new objectives, chains, deadlines, and Gift/Deliver rules |
 | [Wayfinder, Tracker & Maps](WAYFINDER_AND_MAPS.md) | Auto/Following/Off guidance, Task Details, Ask a Villager, Action Lens, HUD tracker, world markers, and JourneyMap, Xaero, or Map Atlases pins |
 | [Villages, Projects & Progression](LIVING_VILLAGE_AND_PROGRESSION.md) | Shared Village Projects, Situations, `2.0.0` World Affairs & Chronicle, Reputation tiers, titles, hearts pacing, and currencies |
-| [FAQ & Troubleshooting](FAQ.md) | Common player questions, contradiction checks, Protocol `25`, `J` keybind conflict, delivery/marker troubleshooting, and bug-report checklist |
+| [FAQ & Troubleshooting](FAQ.md) | Common player questions, contradiction checks, Protocol `26`, `J` keybind conflict, delivery/marker troubleshooting, and bug-report checklist |
 
 ## For server owners, pack makers, and mod developers
 

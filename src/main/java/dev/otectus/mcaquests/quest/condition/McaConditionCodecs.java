@@ -7,7 +7,9 @@ import dev.otectus.mcaquests.quest.target.VillagerTarget;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Shared validating codecs + canonical accepted-value sets for the v0.3.0 MCA-aware conditions
@@ -33,9 +35,27 @@ public final class McaConditionCodecs {
             Set.of("any", "spouse", "parent", "child", "sibling", "grandparent");
     public static final Set<String> AGE_GROUPS =
             Set.of("baby", "toddler", "child", "teen", "adult");
-    public static final Set<String> PERSONALITIES =
-            Set.of("athletic", "confident", "friendly", "flirty", "witty", "shy", "gloomy",
-                    "sensitive", "greedy", "odd", "lazy", "grumpy", "peppy");
+    /**
+     * Known built-in MCA personalities across 7.6.x (legacy enum), 7.7.6+1.20.1 (16 rollable + unassigned),
+     * and 7.8.5+1.21.1 (14 rollable + unassigned). Extensible custom add-on personalities are also
+     * accepted as namespaced {@code namespace:path} identifiers via {@link #personalityNonEmptyList()}.
+     */
+    public static final Set<String> PERSONALITIES = Set.of(
+            "unassigned",
+            "athletic", "confident", "peppy",
+            "friendly", "flirty", "playful",
+            "witty", "shy", "gloomy", "sensitive", "greedy", "odd", "lazy", "grumpy",
+            "crabby", "extroverted", "introverted", "relaxed", "anxious", "peaceful", "upbeat");
+
+    /** Legacy pre-7.7 personality renames mapped to their canonical MCA 7.7.6 / 7.8.5 identifiers. */
+    public static final Map<String, String> PERSONALITY_ALIASES = Map.of(
+            "grumpy", "crabby",
+            "shy", "introverted",
+            "lazy", "relaxed",
+            "witty", "upbeat");
+
+    private static final Pattern NAMESPACED_PERSONALITY_ID =
+            Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
     /**
      * Relations {@code related_villager_status} may gate on.
      *
@@ -79,6 +99,59 @@ public final class McaConditionCodecs {
         return validated(what, allowed).listOf().flatXmap(
                 list -> list.isEmpty()
                         ? DataResult.error(() -> what + " list must not be empty")
+                        : DataResult.success(list),
+                DataResult::success);
+    }
+
+    /**
+     * Normalises an MCA personality identifier to its canonical lowercase form: strips any leading
+     * {@code mca:} prefix and resolves pre-7.7 legacy renames ({@code grumpy->crabby},
+     * {@code shy->introverted}, {@code lazy->relaxed}, {@code witty->upbeat}).
+     */
+    public static String normalizePersonality(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String value = raw.trim().toLowerCase(Locale.ROOT);
+        if (value.startsWith("mca:")) {
+            value = value.substring("mca:".length());
+        }
+        return PERSONALITY_ALIASES.getOrDefault(value, value);
+    }
+
+    /**
+     * Codec for MCA personality identifiers: accepts every known built-in personality (legacy 7.6.x
+     * aliases + modern 7.7.6/7.8.5 IDs, with or without {@code mca:} prefix) as well as extensible
+     * namespaced add-on personalities ({@code modid:custom}). Unknown bare identifiers are rejected.
+     */
+    public static Codec<String> personalityId() {
+        return Codec.STRING.flatXmap(
+                raw -> {
+                    String value = raw.trim().toLowerCase(Locale.ROOT);
+                    if (value.startsWith("mca:")) {
+                        value = value.substring("mca:".length());
+                    }
+                    if (value.isEmpty()) {
+                        return DataResult.error(() -> "Personality identifier must not be empty");
+                    }
+                    if (value.indexOf(':') >= 0) {
+                        return NAMESPACED_PERSONALITY_ID.matcher(value).matches()
+                                ? DataResult.success(value)
+                                : DataResult.error(() -> "Invalid namespaced personality id: '" + raw + "'");
+                    }
+                    return PERSONALITIES.contains(value)
+                            ? DataResult.success(value)
+                            : DataResult.error(() -> "Unknown personality: '" + raw
+                                    + "' (expected one of " + PERSONALITIES + " or a namespaced modid:path id)");
+                },
+                DataResult::success);
+    }
+
+    /** A non-empty list of personality identifiers validated by {@link #personalityId()}. */
+    public static Codec<List<String>> personalityNonEmptyList() {
+        return personalityId().listOf().flatXmap(
+                list -> list.isEmpty()
+                        ? DataResult.error(() -> "personality list must not be empty")
                         : DataResult.success(list),
                 DataResult::success);
     }

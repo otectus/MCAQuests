@@ -46,12 +46,20 @@ Villagers only offer quests they currently pass conditions for. Common reasons i
 3. For **Map Atlases**: pins may be hidden by `mapAtlasesCoverage = "EXPLORED_PIXELS"` (only drawn chunks show pins) or `mapAtlasesSlicePolicy = "STRICT_SLICE"` (pins above/below your Y-level tolerance hide).
 4. Run `/mcaquestsclient waypoints status` and `/mcaquestsclient waypoints probe` in-game to confirm live map backend binding, or `/mcaquests debug guidance` to see what destination Wayfinder has resolved so far.
 
+### Why do I keep getting "The village needs help! / Empty Granaries"?
+The alert (`mcaquests:famine_relief`, trigger `mcaquests:low_food`) opens when the food in the chests of a village's MCA `storage` building drops from above `16` to `16` or below, on two consecutive complete scans. Versions before 2.0.5 could raise it when no food had gone anywhere: when a chest could not be read, when food in MCA's tax queue left the count, or when a village's storage was rebuilt. 2.0.5 fixes these, and closes once a 2.0.4 alert for a village that has no storage building, without a penalty.
+
+If an alert still looks wrong:
+1. Stand in the village and run `/mcaquests situation food`. It shows whether the storage read was complete, how many chests were read out of how many expected, the stored food, and the saved baseline.
+2. Run `/mcaquests situation trace on`, wait for the next alert, then look in the server log for lines starting `[MCA: Quests][trace]`. They record each reading, the decision taken, the situation opened and which players received the toast. Turn it off with `/mcaquests situation trace off`. For a log from server start, set `situationTrace = true` in `config/mcaquests-common.toml`.
+3. On the client, the same toast is logged at DEBUG as `[MCA: Quests][trace] situation toast received` with the situation's instance id, so client and server logs can be matched.
+
 ### Why didn't Townstead / Capitals / Bountiful / Ice and Fire quests load?
 Optional compatibility packs only activate when **both** the host mod is loaded **and** its toggle in `config/mcaquests-common.toml` is `true` (`bountiful.mode` not `OFF`, `enableDefaultQuestPack = true`, etc.). Run `/mcaquests compat status` and `/mcaquests validate` to confirm which optional packs loaded and why any were skipped.
 
 ### Why did `/mcaquests circumstance spawn` refuse my generated circumstance or why am I kicked on join?
 - **Authoritative world-state contradiction checks (`CircumstanceManager.ContradictionEvaluator`):** `GENERATED_NARRATIVE` settlement circumstances check live world state before opening — for instance rejecting `"food_shortage"` / `"failed_harvest"` / `"surplus_food"` style food shortages when `McaCompat.getVillageFoodCount` already reports `>= 64`, rejecting raid circumstances when no raid is active nearby, or honoring a `WorldCircumstanceContributor` veto.
-- **Protocol `"25"` mismatch:** Both `1.20.1` Forge `2.0.3` and `1.21.1` NeoForge `2.0.3` use network protocol `"25"` (upgraded from `"24"` in `2.0.2` and `"21"` in `1.9.x`). Update both client and server to `2.0.3` so handshake succeeds cleanly.
+- **Protocol `"26"` mismatch:** Both `1.20.1` Forge `2.0.6` and `1.21.1` NeoForge `2.0.6` use network protocol `"26"` (introduced in `2.0.5`, upgraded from `"25"` in `2.0.3`–`2.0.4`, `"24"` in `2.0.2` and `"21"` in `1.9.x`). Update both client and server to `2.0.6` so handshake succeeds cleanly.
 
 ### How do the 4 Quest Book tabs, `NarrativeToast`, and `J` keybind work?
 - **4 Quest Book tabs:** Opening your Quest Book exposes **Log**, **World & Opportunities** (emergent circumstances and claimable opportunities), **Journal** (reputation, earned titles, completed quests), and **World Chronicle** (confirmed facts vs. rumors).

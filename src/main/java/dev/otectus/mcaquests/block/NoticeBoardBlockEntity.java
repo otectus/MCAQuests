@@ -108,7 +108,7 @@ public final class NoticeBoardBlockEntity extends BlockEntity {
         OrderSettlementLedger ledger = OrderSettlementLedger.get(server);
         BusinessClockSavedData clock = BusinessClockSavedData.get(server);
         long nowDay = clock.currentBusinessDay();
-        if (boardMode == BoardMode.LIVE_LOCAL) {
+        if (boardMode == BoardMode.LIVE_LOCAL && lastObservedBusinessDay != nowDay) {
             lastObservedBusinessDay = nowDay;
             setChanged();
         }

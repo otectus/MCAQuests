@@ -140,20 +140,30 @@ public class QuestMenuScreen extends McaQuestsScreen {
         if (!GuiTheme.isCinematic()) {
             return 0;
         }
+        int bodyW = CinematicGeometry.estimateModalBodyWidth(this.width, this.height, GuiTheme.scaleFactor());
         int h = 16;
         if (!chooser.isEmpty()) {
-            h += chooserHeight() + 8;
+            h += chooserHeightForWidth(Math.max(40, bodyW - 4)) + 8;
         }
         QuestCard active = selectedCinematicCard();
         if (active == null) {
             return 56;
         }
         if (data.cards().size() > 1) {
-            h += 24;
+            h += offerTabsFlow(0, 0, Math.max(60, bodyW - 12)).totalHeight() + 6;
         }
-        int bodyW = CinematicGeometry.estimateModalBodyWidth(this.width, this.height, GuiTheme.scaleFactor());
         h += measureCinematicSheet(active, Math.max(120, bodyW - 16)) + 12;
         return h;
+    }
+
+    @Override
+    protected int preferredFooterHeight(int footerWidth) {
+        if (!GuiTheme.isCinematic()) {
+            return CinematicGeometry.FOOTER_HEIGHT;
+        }
+        List<FooterSpec> actions = buildCinematicFooterSpecs(selectedCinematicCard());
+        CinematicGeometry.FlowLayout flow = solveFooterFlow(0, 0, footerWidth, actions);
+        return Math.max(CinematicGeometry.FOOTER_HEIGHT, flow.totalHeight() + 6);
     }
 
     @Override
@@ -270,8 +280,7 @@ public class QuestMenuScreen extends McaQuestsScreen {
         QuestCard active = selectedCinematicCard();
         if (active != null) {
             if (data.cards().size() > 1) {
-                addOfferTabsCinematic(y);
-                y += 22;
+                y += addOfferTabsCinematic(y) + 4;
             }
             int contentW = Math.max(40, contentWidth() - 16);
             y += layoutCinematicSheet(active, y, contentW, true);
@@ -280,73 +289,73 @@ public class QuestMenuScreen extends McaQuestsScreen {
         buildCinematicFooter(active);
     }
 
-    private void addOfferTabsCinematic(int contentY) {
+    private CinematicGeometry.FlowLayout offerTabsFlow(int originX, int originY, int availW) {
         int count = data.cards().size();
-        int availW = Math.max(60, contentWidth() - 8);
-        int gap = 4;
-        int eachW = Math.max(36, Math.min(176, (availW - (count - 1) * gap) / count));
-        int x = contentLeft() + 4;
+        int[] widths = new int[count];
         for (int i = 0; i < count; i++) {
+            Component label = Component.literal((i + 1) + ". ").append(data.cards().get(i).title());
+            int need = this.font != null ? CinematicButton.requiredWidth(this.font, label, 18, true) : 96;
+            widths[i] = Math.min(availW, Math.max(56, need));
+        }
+        return CinematicGeometry.layoutFlowRows(originX, originY, availW, 18, 4, 4, widths);
+    }
+
+    private int addOfferTabsCinematic(int contentY) {
+        int availW = Math.max(60, contentWidth() - 8);
+        CinematicGeometry.FlowLayout flow = offerTabsFlow(contentLeft() + 4, contentY, availW);
+        for (int i = 0; i < data.cards().size(); i++) {
             final int idx = i;
             QuestCard card = data.cards().get(i);
             boolean selected = idx == selectedCardIndex;
             boolean ready = card.state() == QuestMenuStatus.READY;
             Component label = Component.literal((i + 1) + ". ").append(card.title());
+            CinematicGeometry.Rect r = flow.items()[i];
             CinematicButton btn = CinematicButton.create(label, b -> {
                 selectedCardIndex = idx;
                 rebuildWidgets();
             }).variant(selected ? CinematicButton.Variant.PRIMARY_CYAN
                     : CinematicButton.Variant.COMPACT_CHIP)
                     .icon(ready ? CinematicTextures.Icon.READY_STAR : CinematicTextures.Icon.SCROLL_CREST)
-                    .bounds(x, view.screenY(contentY), eachW, 18)
+                    .bounds(r.x(), view.screenY(r.y()), r.width(), r.height())
                     .tooltip(card.title())
                     .build();
-            addScrolledWidget(btn, contentY, 18);
-            x += eachW + gap;
+            addScrolledWidget(btn, r.y(), r.height());
         }
+        return flow.totalHeight();
+    }
+
+    private CinematicGeometry.FlowLayout chooserFlowCinematic(int originX, int originY, int maxTotal) {
+        int[] widths = new int[chooser.size()];
+        for (int i = 0; i < chooser.size(); i++) {
+            Choice c = chooser.get(i);
+            int need = this.font != null ? CinematicButton.requiredWidth(this.font, c.card().title(), 20, true) : 110;
+            widths[i] = Math.min(maxTotal, Math.max(64, need));
+        }
+        return CinematicGeometry.layoutCenteredFlowRows(originX, originY, maxTotal, 20, 6, 4, widths);
     }
 
     private void addChooserButtonsCinematic(int top) {
         int firstRow = top + CARD_PAD + this.font.split(chooserTitle(), wrapWidth()).size() * 10;
-        for (int i = 0; i < chooser.size(); i += 2) {
-            List<Choice> rowChoices = new ArrayList<>();
-            rowChoices.add(chooser.get(i));
-            if (i + 1 < chooser.size()) {
-                rowChoices.add(chooser.get(i + 1));
-            }
-            int gap = 6;
-            int maxTotal = Math.max(40, contentWidth() - 12);
-            int each = Math.min(130, (maxTotal - (rowChoices.size() - 1) * gap) / rowChoices.size());
-            int total = rowChoices.size() * each + (rowChoices.size() - 1) * gap;
-            int x = centerX() - total / 2;
-            int rowY = firstRow + (i / 2) * 24;
-            for (Choice c : rowChoices) {
-                CinematicButton btn = CinematicButton.create(c.card().title(),
-                                b -> sendDeliver(c.card(), c.objectiveIndex(), false))
-                        .variant(CinematicButton.Variant.PRIMARY_CYAN)
-                        .icon(c.objective().delivery().proof()
-                                ? CinematicTextures.Icon.OBJ_SHOWN : CinematicTextures.Icon.OBJ_HELD)
-                        .bounds(x, view.screenY(rowY), each, 20)
-                        .tooltip(Component.translatable("mcaquests.tooltip.delivery_choose",
-                                c.objective().deliverableNow(),
-                                c.objective().icon().getHoverName(), c.card().title()))
-                        .build();
-                addScrolledWidget(btn, rowY, 20);
-                x += each + gap;
-            }
+        int maxTotal = Math.max(40, contentWidth() - 12);
+        CinematicGeometry.FlowLayout flow = chooserFlowCinematic(contentLeft() + 6, firstRow, maxTotal);
+        for (int i = 0; i < chooser.size(); i++) {
+            Choice c = chooser.get(i);
+            CinematicGeometry.Rect r = flow.items()[i];
+            CinematicButton btn = CinematicButton.create(c.card().title(),
+                            b -> sendDeliver(c.card(), c.objectiveIndex(), false))
+                    .variant(CinematicButton.Variant.PRIMARY_CYAN)
+                    .icon(c.objective().delivery().proof()
+                            ? CinematicTextures.Icon.OBJ_SHOWN : CinematicTextures.Icon.OBJ_HELD)
+                    .bounds(r.x(), view.screenY(r.y()), r.width(), r.height())
+                    .tooltip(Component.translatable("mcaquests.tooltip.delivery_choose",
+                            c.objective().deliverableNow(),
+                            c.objective().icon().getHoverName(), c.card().title()))
+                    .build();
+            addScrolledWidget(btn, r.y(), r.height());
         }
     }
 
-    private void buildCinematicFooter(@Nullable QuestCard card) {
-        CinematicGeometry.ModalLayout layout = cinematicLayout();
-        if (layout == null) {
-            return;
-        }
-        int barX = layout.footerBar().x();
-        int barW = layout.footerBar().width();
-        int barY = layout.footerBar().y();
-        int btnH = 22;
-
+    private List<FooterSpec> buildCinematicFooterSpecs(@Nullable QuestCard card) {
         List<FooterSpec> actions = new ArrayList<>();
         if (card != null) {
             ResourceLocation questId = card.questId();
@@ -416,73 +425,50 @@ public class QuestMenuScreen extends McaQuestsScreen {
                     () -> QuestClientHandlers.openProjectMenu(data.villagerUuid())));
         }
 
-        if (actions.isEmpty() || actions.size() == 1 && !canReturnToConversation()) {
-            Component backLabel = Component.translatable(canReturnToConversation()
-                    ? "mcaquests.gui.cinematic.back_to_talk" : "mcaquests.button.back");
-            actions.add(new FooterSpec(backLabel, null,
-                    CinematicButton.Variant.SECONDARY_BRONZE, CinematicTextures.Icon.CROSS, null,
-                    this::onClose));
-        } else if (actions.size() <= 2) {
-            Component backLabel = Component.translatable(canReturnToConversation()
-                    ? "mcaquests.gui.cinematic.back_to_talk" : "mcaquests.button.back");
-            actions.add(new FooterSpec(backLabel, null,
-                    CinematicButton.Variant.SECONDARY_BRONZE, CinematicTextures.Icon.CROSS, null,
-                    this::onClose));
-        }
+        Component backLabel = Component.translatable(canReturnToConversation()
+                ? "mcaquests.gui.cinematic.back_to_talk" : "mcaquests.button.back");
+        actions.add(new FooterSpec(backLabel, null,
+                CinematicButton.Variant.SECONDARY_BRONZE, CinematicTextures.Icon.CROSS, null,
+                this::onClose));
+        return actions;
+    }
 
-        int gap = 6;
-        int count = actions.size();
-        int maxAvail = Math.max(44, barW - (count - 1) * gap);
-        int[] widths = new int[count];
-        int sumDesired = 0;
-        for (int i = 0; i < count; i++) {
+    private CinematicGeometry.FlowLayout solveFooterFlow(int barX, int barY, int barW, List<FooterSpec> actions) {
+        int btnH = 22;
+        int[] widths = new int[actions.size()];
+        for (int i = 0; i < actions.size(); i++) {
             FooterSpec spec = actions.get(i);
-            int iconW = spec.icon() != null ? 16 : 0;
-            int desired = Math.max(56, Math.min(168, this.font.width(spec.label()) + iconW + 16));
-            widths[i] = desired;
-            sumDesired += desired;
-        }
-        if (sumDesired > maxAvail) {
-            int minBtn = Math.min(44, maxAvail / count);
-            int excess = sumDesired - maxAvail;
-            int shrinkable = 0;
-            for (int w : widths) {
-                shrinkable += Math.max(0, w - minBtn);
+            boolean hasIcon = spec.icon() != null;
+            int need = this.font != null
+                    ? CinematicButton.requiredWidth(this.font, spec.label(), btnH, hasIcon) : 84;
+            if (spec.armedConfirmLabel() != null && this.font != null) {
+                need = Math.max(need, CinematicButton.requiredWidth(this.font, spec.armedConfirmLabel(), btnH, hasIcon));
             }
-            int remaining = excess;
-            for (int i = 0; i < count; i++) {
-                int slack = Math.max(0, widths[i] - minBtn);
-                int take = (shrinkable > 0 && remaining > 0)
-                        ? Math.min(slack, (int) Math.round((double) excess * slack / shrinkable))
-                        : 0;
-                widths[i] -= take;
-                remaining -= take;
-            }
-            for (int i = 0; i < count && remaining > 0; i++) {
-                int canTake = Math.max(0, widths[i] - minBtn);
-                int take = Math.min(canTake, remaining);
-                widths[i] -= take;
-                remaining -= take;
-            }
+            widths[i] = Math.min(barW, Math.max(56, need));
         }
-        int totalW = (count - 1) * gap;
-        for (int w : widths) {
-            totalW += w;
+        return CinematicGeometry.layoutCenteredFlowRows(barX, barY, barW, btnH, 6, 4, widths);
+    }
+
+    private void buildCinematicFooter(@Nullable QuestCard card) {
+        CinematicGeometry.ModalLayout layout = cinematicLayout();
+        if (layout == null) {
+            return;
         }
-        int x = barX + Math.max(0, (barW - totalW) / 2);
-        for (int i = 0; i < count; i++) {
+        List<FooterSpec> actions = buildCinematicFooterSpecs(card);
+        CinematicGeometry.FlowLayout flow = solveFooterFlow(
+                layout.footerBar().x(), layout.footerBar().y(), layout.footerBar().width(), actions);
+        for (int i = 0; i < actions.size(); i++) {
             FooterSpec spec = actions.get(i);
-            int w = widths[i];
+            CinematicGeometry.Rect r = flow.items()[i];
             CinematicButton.Builder b = CinematicButton.create(spec.label(), btn -> spec.action().run())
                     .variant(spec.variant())
                     .icon(spec.icon())
                     .tooltip(spec.tooltip())
-                    .bounds(x, barY, w, btnH);
+                    .bounds(r.x(), r.y(), r.width(), r.height());
             if (spec.armedConfirmLabel() != null) {
                 b.requireConfirm(spec.armedConfirmLabel());
             }
             addRenderableWidget(b.build());
-            x += w + gap;
         }
     }
 
@@ -659,8 +645,21 @@ public class QuestMenuScreen extends McaQuestsScreen {
         if (chooser.isEmpty()) {
             return 0;
         }
+        if (GuiTheme.isCinematic()) {
+            return chooserHeightForWidth(Math.max(40, contentWidth()));
+        }
         return CARD_PAD * 2 + this.font.split(chooserTitle(), wrapWidth()).size() * 10
                 + (chooser.size() + 1) / 2 * BUTTON_STRIP;
+    }
+
+    private int chooserHeightForWidth(int availContentW) {
+        if (chooser.isEmpty()) {
+            return 0;
+        }
+        int titleLines = this.font != null
+                ? this.font.split(chooserTitle(), Math.max(40, availContentW - CARD_PAD * 2)).size() : 1;
+        CinematicGeometry.FlowLayout flow = chooserFlowCinematic(0, 0, Math.max(40, availContentW - 12));
+        return CARD_PAD * 2 + titleLines * 10 + flow.totalHeight() + 2;
     }
 
     private Component chooserTitle() {
@@ -707,9 +706,9 @@ public class QuestMenuScreen extends McaQuestsScreen {
         }
         if (!card.objectives().isEmpty()) {
             y += 18; // Objectives ribbon
-            final int btnW = 88;
             for (int i = 0; i < card.objectives().size(); i++) {
                 CardObjective objective = card.objectives().get(i);
+                int btnW = objective.delivery().hasAction() ? inlineDeliverButtonWidth(objective, width) : 0;
                 int rowW = objective.delivery().hasAction()
                         ? Math.max(40, width - 30 - (btnW + 6))
                         : Math.max(40, width - 30);
@@ -750,13 +749,23 @@ public class QuestMenuScreen extends McaQuestsScreen {
         return y - startY;
     }
 
+    private Component inlineDeliverLabel(CardObjective objective) {
+        return objective.delivery().proof()
+                ? Component.translatable("mcaquests.button.show_items")
+                : Component.translatable("mcaquests.button.deliver", objective.deliverableNow());
+    }
+
+    private int inlineDeliverButtonWidth(CardObjective objective, int sheetWidth) {
+        int needed = CinematicButton.requiredWidth(this.font, inlineDeliverLabel(objective), 18, true);
+        int maxW = Math.max(72, sheetWidth / 2);
+        return Math.min(maxW, Math.max(72, needed));
+    }
+
     private void addInlineDeliverButton(QuestCard card, int objectiveIndex, int sheetTop, int contentY, int width, int btnW) {
         CardObjective objective = card.objectives().get(objectiveIndex);
         boolean proof = objective.delivery().proof();
         int units = objective.deliverableNow();
-        Component label = proof
-                ? Component.translatable("mcaquests.button.show_items")
-                : Component.translatable("mcaquests.button.deliver", units);
+        Component label = inlineDeliverLabel(objective);
         Component tooltip = (!objective.delivery().actionable() || units <= 0)
                 ? (objective.hasReason() ? objective.reason() : Component.translatable("mcaquests.tooltip.deliver.nothing"))
                 : (proof ? Component.translatable("mcaquests.tooltip.show_items", data.villagerName())
@@ -1071,7 +1080,9 @@ public class QuestMenuScreen extends McaQuestsScreen {
                 renderChooser(graphics);
                 QuestCard active = selectedCinematicCard();
                 if (active != null) {
-                    int startY = (chooser.isEmpty() ? 0 : chooserHeight() + 6) + (data.cards().size() > 1 ? 22 : 0);
+                    int tabsH = data.cards().size() > 1
+                            ? offerTabsFlow(0, 0, Math.max(60, contentWidth() - 8)).totalHeight() + 4 : 0;
+                    int startY = (chooser.isEmpty() ? 0 : chooserHeight() + 6) + tabsH;
                     renderCinematicSheet(graphics, active, view.screenY(startY), mouseX, mouseY, partialTick);
                 }
                 endContentClip(graphics);
@@ -1273,7 +1284,6 @@ public class QuestMenuScreen extends McaQuestsScreen {
                     CinematicTextures.Icon.OBJECTIVES, Component.translatable("mcaquests.status.objectives"), alpha);
             y += 18;
 
-            final int btnW = 88;
             for (int i = 0; i < card.objectives().size(); i++) {
                 CardObjective objective = card.objectives().get(i);
                 CinematicTextures.Icon boxIcon = switch (objective.state()) {
@@ -1287,6 +1297,7 @@ public class QuestMenuScreen extends McaQuestsScreen {
                 };
                 int textX = left + 30;
                 boolean hasBtn = objective.delivery().hasAction();
+                int btnW = hasBtn ? inlineDeliverButtonWidth(objective, width) : 0;
                 int rowW = hasBtn ? Math.max(40, width - 30 - (btnW + 6)) : Math.max(40, width - 30);
                 Component objLabel = objectiveText(objective);
                 int textH = CardText.height(this.font, objLabel, rowW);

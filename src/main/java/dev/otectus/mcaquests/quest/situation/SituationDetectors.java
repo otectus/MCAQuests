@@ -2,6 +2,7 @@ package dev.otectus.mcaquests.quest.situation;
 
 import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.compat.McaCompat;
+import dev.otectus.mcaquests.compat.VillageFoodReading;
 import dev.otectus.mcaquests.quest.objective.ObjectiveSupport;
 import dev.otectus.mcaquests.quest.situation.state.TownsteadSignalKeys;
 import dev.otectus.mcaquests.quest.situation.state.TownsteadSignalStateSavedData;
@@ -49,8 +50,21 @@ public final class SituationDetectors {
     private static final int HOSTILE_COUNT = 3;
     private static final int HOSTILE_RADIUS = 16;
     private static final int HOSTILE_HOLD_SCANS = 2;
+    /** Max loaded residents scanned for {@code missing_kin} per village per pass (rotating cursor, MQ-007). */
+    static final int MISSING_KIN_RESIDENTS_PER_PASS = 16;
+
+    /** Round-robin cursor over online players so capped scans never starve later-joining players (MQ-008). */
+    private static int playerScanCursor;
+    /** Round-robin cursor over loaded village residents for {@code missing_kin} checks (MQ-007). */
+    private static int missingKinResidentCursor;
 
     private SituationDetectors() {
+    }
+
+    /** Clears per-server round-robin cursors on server stop / test isolation. */
+    public static void resetScanCursors() {
+        playerScanCursor = 0;
+        missingKinResidentCursor = 0;
     }
 
     /** Emits a {@code villager_death} signal for an MCA villager that just died (if it has a village). */
@@ -73,25 +87,46 @@ public final class SituationDetectors {
             return;
         }
         long rotation = server.overworld().getGameTime();
-        for (VillagePlace place : villagesNearPlayers(server)) {
-            scanVillage(server, place.level(), place.villageId());
-            TownsteadSituationDetector.scanVillage(server, place.level(), place.villageId(), rotation);
+        boolean openedPass = McaCompat.beginLookupPass();
+        try {
+            for (VillagePlace place : villagesNearPlayers(server, true)) {
+                scanVillage(server, place.level(), place.villageId());
+                TownsteadSituationDetector.scanVillage(server, place.level(), place.villageId(), rotation);
+            }
+        } finally {
+            McaCompat.endLookupPass(openedPass);
         }
     }
 
     /**
      * The villages one sweep would visit: the nearest to each online player, each once, capped by
-     * {@code townsteadMaxVillagesPerPass}. The Townstead event path uses the same list for the
-     * signals it emits per village, so an event never reaches further than a scan would.
+     * {@code townsteadMaxVillagesPerPass}. Side-effect-free for read-only callers such as Townstead
+     * event routing; periodic {@link #scan} advances the round-robin cursor via
+     * {@link #villagesNearPlayers(MinecraftServer, boolean)}.
      */
     public static List<VillagePlace> villagesNearPlayers(MinecraftServer server) {
+        return villagesNearPlayers(server, false);
+    }
+
+    static List<VillagePlace> villagesNearPlayers(MinecraftServer server, boolean advanceCursor) {
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        if (players.isEmpty()) {
+            return List.of();
+        }
+        int budget = Math.max(1, McaQuestsConfig.COMMON.townsteadMaxVillagesPerPass.get());
+        int start = advanceCursor ? Math.floorMod(playerScanCursor, players.size()) : 0;
         Set<String> scanned = new HashSet<>();
         List<VillagePlace> out = new ArrayList<>();
-        int budget = McaQuestsConfig.COMMON.townsteadMaxVillagesPerPass.get();
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+        int nextCursor = start;
+        boolean hitBudget = false;
+        for (int i = 0; i < players.size(); i++) {
+            int idx = (start + i) % players.size();
             if (scanned.size() >= budget) {
-                break; // bounded per pass; the players not reached this time are reached the next
+                nextCursor = idx;
+                hitBudget = true;
+                break;
             }
+            ServerPlayer player = players.get(idx);
             ServerLevel level = player.serverLevel();
             OptionalInt villageId = McaCompat.findNearestVillageId(level, player.blockPosition(), DETECTION_RADIUS);
             if (villageId.isEmpty()) {
@@ -100,9 +135,48 @@ public final class SituationDetectors {
             String key = level.dimension().location() + "#" + villageId.getAsInt();
             if (scanned.add(key)) {
                 out.add(new VillagePlace(level, villageId.getAsInt()));
+                if (scanned.size() >= budget) {
+                    nextCursor = (idx + 1) % players.size();
+                    hitBudget = true;
+                    break;
+                }
             }
         }
+        if (advanceCursor) {
+            playerScanCursor = hitBudget ? nextCursor : 0;
+        }
         return out;
+    }
+
+    /**
+     * Pure round-robin selection helper over an arbitrary sequence of distinct keys (unit-tested for MQ-008).
+     */
+    static <T> RoundRobinSlice<T> selectRoundRobin(List<T> items, int budget, int startCursor) {
+        if (items.isEmpty() || budget <= 0) {
+            return new RoundRobinSlice<>(List.of(), 0);
+        }
+        int size = items.size();
+        int start = Math.floorMod(startCursor, size);
+        List<T> picked = new ArrayList<>(Math.min(budget, size));
+        Set<T> seen = new HashSet<>();
+        int nextCursor = 0;
+        boolean hitBudget = false;
+        for (int i = 0; i < size; i++) {
+            int idx = (start + i) % size;
+            T item = items.get(idx);
+            if (item != null && seen.add(item)) {
+                picked.add(item);
+                if (picked.size() >= budget) {
+                    nextCursor = (idx + 1) % size;
+                    hitBudget = true;
+                    break;
+                }
+            }
+        }
+        return new RoundRobinSlice<>(List.copyOf(picked), hitBudget ? nextCursor : 0);
+    }
+
+    record RoundRobinSlice<T>(List<T> items, int nextCursor) {
     }
 
     private static void scanVillage(MinecraftServer server, ServerLevel level, int villageId) {
@@ -120,7 +194,13 @@ public final class SituationDetectors {
         float infectionProgress = 0f;
         UUID missingKinRoot = null;
         UUID missingKinVillager = null;
-        for (Entity resident : McaCompat.loadedVillageResidents(level, villageId)) {
+        boolean checkMissingKin = wants(SituationSignalType.MISSING_KIN);
+        List<Entity> residents = McaCompat.loadedVillageResidents(level, villageId);
+        int residentCount = residents.size();
+        int missingKinChecked = 0;
+        int missingKinStart = residentCount == 0 ? 0 : Math.floorMod(missingKinResidentCursor, residentCount);
+        for (int i = 0; i < residentCount; i++) {
+            Entity resident = residents.get((missingKinStart + i) % residentCount);
             if (infectedVillager == null) {
                 float progress = McaCompat.getInfectionProgress(resident);
                 if (progress > 0f) {
@@ -128,13 +208,20 @@ public final class SituationDetectors {
                     infectionProgress = progress;
                 }
             }
-            if (missingKinRoot == null && McaCompat.hasMissingRelative(level, resident)) {
-                missingKinRoot = McaCompat.getFamilyRootId(resident).orElse(resident.getUUID());
-                missingKinVillager = resident.getUUID();
+            if (checkMissingKin && missingKinRoot == null && missingKinChecked < MISSING_KIN_RESIDENTS_PER_PASS) {
+                missingKinChecked++;
+                if (McaCompat.hasMissingRelative(level, resident)) {
+                    missingKinRoot = McaCompat.getFamilyRootId(resident).orElse(resident.getUUID());
+                    missingKinVillager = resident.getUUID();
+                }
             }
-            if (infectedVillager != null && missingKinRoot != null) {
+            if (infectedVillager != null && (!checkMissingKin || missingKinRoot != null
+                    || missingKinChecked >= MISSING_KIN_RESIDENTS_PER_PASS)) {
                 break;
             }
+        }
+        if (checkMissingKin && residentCount > 0 && missingKinChecked > 0) {
+            missingKinResidentCursor = (missingKinStart + missingKinChecked) % residentCount;
         }
         if (infectedVillager != null) {
             SituationManager.onSignal(server,
@@ -152,56 +239,165 @@ public final class SituationDetectors {
         }
     }
 
-    /**
-     * Emits {@code low_food} only when a village's observable food stores actually drop from above a
-     * loaded {@link LowFoodTrigger}'s threshold to at or below it (2.0.4).
-     *
-     * <p>The first reading for a village seeds a persisted baseline in
-     * {@link TownsteadSignalStateSavedData} without firing, and an unreadable/absent food store leaves
-     * the baseline untouched. That keeps fresh worlds, newly built empty tax-storage buildings, and
-     * reloads from crying wolf with "Empty Granaries".
-     */
-    private static void scanLowFood(MinecraftServer server, ServerLevel level, int villageId) {
-        List<Integer> thresholds = SituationRegistry.all().stream()
-                .filter(SituationDefinition::enabled)
-                .map(SituationDefinition::trigger)
-                .filter(LowFoodTrigger.class::isInstance)
-                .map(LowFoodTrigger.class::cast)
-                .map(LowFoodTrigger::threshold)
-                .toList();
-        if (thresholds.isEmpty()) {
-            return;
+    /** Consecutive complete scans a threshold crossing must hold for before it is a shortage (2.0.5). */
+    static final int LOW_FOOD_CONFIRM_SCANS = 2;
+    /** The shortest gap between two complete readings after which they are no longer compared (2.0.5). */
+    static final long LOW_FOOD_MIN_CONTINUITY_TICKS = 600L;
+
+    /** What one food observation did to a village's food watch. */
+    public enum FoodDecision {
+        /** First complete reading for this village: recorded, nothing fires. */
+        SEED,
+        /** The storage read is not the one the watch was taken from: reseeded, nothing fires. */
+        RESEED_STORAGE_CHANGED,
+        /** Too long since the last comparable reading: reseeded, nothing fires. */
+        RESEED_GAP,
+        /** Comparable reading that crossed no threshold downward: the baseline follows it. */
+        UPDATE,
+        /** Comparable reading that crossed a threshold, waiting for the next scan to confirm it. */
+        PENDING,
+        /** A confirmed crossing: a {@code low_food} signal is emitted. */
+        SIGNAL,
+        /** Confirmed absence of food storage: the watch is dropped, nothing fires. */
+        ABSENT,
+        /** Partial or unavailable reading: never compared; any pending crossing is withdrawn. */
+        UNKNOWN
+    }
+
+    /** The outcome of {@link #observeLowFood}: the decision and, for a signal, the reading it fell from. */
+    public record FoodObservation(FoodDecision decision, int previousFood, int currentFood) {
+        public boolean signals() {
+            return decision == FoodDecision.SIGNAL;
         }
-        OptionalInt foodOpt = McaCompat.getVillageFoodCount(level, villageId);
-        if (foodOpt.isEmpty()) {
-            return;
-        }
-        int food = foodOpt.getAsInt();
-        TownsteadSignalStateSavedData state = TownsteadSignalStateSavedData.get(server);
-        String villageKey = TownsteadSignalKeys.village(level, villageId);
-        observeLowFoodDrop(state, villageKey, food, thresholds).ifPresent(previous ->
-                SituationManager.onSignal(server, TriggerSignal.lowFood(level, villageId, food, previous)));
     }
 
     /**
-     * Records a village's food reading and returns the previous count only when food crossed downward
-     * across at least one active {@code low_food} threshold. Package-visible for unit testing.
+     * Emits {@code low_food} only for a confirmed drop in a village's stored food from above a loaded
+     * {@link LowFoodTrigger}'s threshold to at or below it (2.0.4; reworked 2.0.5).
+     *
+     * <p>Readings come from {@link McaCompat#readVillageFood}. Only a complete reading of the same
+     * storage, taken within the continuity window of the last one, is compared; anything else seeds or
+     * is ignored. See {@link #observeLowFood}.
      */
-    static OptionalInt observeLowFoodDrop(TownsteadSignalStateSavedData state, String villageKey,
-                                          int currentFood, List<Integer> thresholds) {
-        int clamped = Math.max(0, currentFood);
-        String key = villageKey + "|food";
-        int previous = state.lastReading(key, -1);
-        state.observeChanged(key, clamped);
-        if (previous < 0 || clamped >= previous) {
-            return OptionalInt.empty();
+    private static void scanLowFood(MinecraftServer server, ServerLevel level, int villageId) {
+        List<SituationDefinition> defs = SituationRegistry.all().stream()
+                .filter(SituationDefinition::enabled)
+                .filter(def -> def.trigger() instanceof LowFoodTrigger)
+                .toList();
+        if (defs.isEmpty()) {
+            return;
         }
-        for (int threshold : thresholds) {
-            if (previous > threshold && clamped <= threshold) {
-                return OptionalInt.of(previous);
+        List<Integer> thresholds = defs.stream()
+                .map(def -> ((LowFoodTrigger) def.trigger()).threshold())
+                .distinct()
+                .sorted()
+                .toList();
+        long now = server.overworld().getGameTime();
+        VillageFoodReading reading = McaCompat.readVillageFood(level, villageId);
+        TownsteadSignalStateSavedData state = TownsteadSignalStateSavedData.get(server);
+        String villageKey = TownsteadSignalKeys.village(level, villageId);
+        TownsteadSignalStateSavedData.FoodWatch before = state.foodWatch(villageKey);
+        FoodObservation observation = observeLowFood(state, villageKey, reading, thresholds, now,
+                continuityTicks(McaQuestsConfig.COMMON.situationDetectionIntervalTicks.get()));
+        if (SituationTrace.enabled()) {
+            String center = McaCompat.villageCenter(level, villageId).map(BlockPos::toShortString).orElse("?");
+            SituationTrace.observe("food|" + villageKey,
+                    observation.decision() + "|" + reading.status() + "|" + reading.fingerprint()
+                            + "|" + reading.physicalFood(),
+                    now,
+                    "low_food scan tick={} dim={} village={} center={} defs={} thresholds={} {} prior={} decision={}",
+                    now, level.dimension().location(), villageId, center,
+                    defs.stream().map(def -> def.id() + "@" + SituationRegistry.sourceOf(def.id())).toList(),
+                    thresholds, reading.describe(),
+                    before == null ? "none" : "stable=" + before.stableFood() + " pending=" + before.pendingFood()
+                            + "x" + before.pendingScans() + " storage=" + Long.toHexString(before.fingerprint())
+                            + " at=" + before.lastCompleteTick(),
+                    observation.decision());
+        }
+        if (observation.signals()) {
+            SituationManager.onSignal(server, TriggerSignal.lowFood(level, villageId,
+                    observation.currentFood(), observation.previousFood()));
+        }
+    }
+
+    /** Readings further apart than this are not compared: three scan intervals, at least 30 seconds. */
+    static long continuityTicks(long intervalTicks) {
+        return Math.max(LOW_FOOD_MIN_CONTINUITY_TICKS, 3L * Math.max(1L, intervalTicks));
+    }
+
+    /**
+     * The {@code low_food} state machine (2.0.5), package-visible for unit testing.
+     *
+     * <ul>
+     *   <li>Only a {@code COMPLETE} reading is compared. {@code PARTIAL} and {@code UNAVAILABLE}
+     *       readings arm, trigger, clear and re-arm nothing; they only withdraw a pending crossing.
+     *       {@code ABSENT} (no food store at all) drops the watch, so a store built later seeds fresh.</li>
+     *   <li>A first reading, a reading of different storage (other buildings or containers), and a
+     *       reading after a gap longer than {@code continuityTicks} reseed silently.</li>
+     *   <li>A comparable reading that falls from above some threshold to at or below it must hold for
+     *       {@link #LOW_FOOD_CONFIRM_SCANS} consecutive scans; the signal carries the stable reading it
+     *       fell from. A reshuffle that puts the food back before then never fires.</li>
+     *   <li>Any other comparable reading becomes the new stable reading, so staying low never fires
+     *       again, and only a reading back above a threshold re-arms it.</li>
+     * </ul>
+     */
+    static FoodObservation observeLowFood(TownsteadSignalStateSavedData state, String villageKey,
+                                          VillageFoodReading reading, List<Integer> thresholds,
+                                          long now, long continuityTicks) {
+        TownsteadSignalStateSavedData.FoodWatch watch = state.foodWatch(villageKey);
+        switch (reading.status()) {
+            case ABSENT -> {
+                state.forgetFoodWatch(villageKey);
+                return new FoodObservation(FoodDecision.ABSENT, -1, -1);
+            }
+            case PARTIAL, UNAVAILABLE -> {
+                if (watch != null && watch.pendingScans() > 0) {
+                    state.putFoodWatch(villageKey, watch.withoutPending());
+                }
+                return new FoodObservation(FoodDecision.UNKNOWN, watch == null ? -1 : watch.stableFood(), -1);
+            }
+            case COMPLETE -> {
+                // handled below
             }
         }
-        return OptionalInt.empty();
+        int food = Math.max(0, reading.physicalFood());
+        if (watch == null) {
+            state.putFoodWatch(villageKey, new TownsteadSignalStateSavedData.FoodWatch(
+                    reading.fingerprint(), food, -1, 0, now));
+            return new FoodObservation(FoodDecision.SEED, -1, food);
+        }
+        if (watch.fingerprint() != reading.fingerprint()) {
+            state.putFoodWatch(villageKey, new TownsteadSignalStateSavedData.FoodWatch(
+                    reading.fingerprint(), food, -1, 0, now));
+            return new FoodObservation(FoodDecision.RESEED_STORAGE_CHANGED, watch.stableFood(), food);
+        }
+        if (now < watch.lastCompleteTick() || now - watch.lastCompleteTick() > continuityTicks) {
+            state.putFoodWatch(villageKey, new TownsteadSignalStateSavedData.FoodWatch(
+                    reading.fingerprint(), food, -1, 0, now));
+            return new FoodObservation(FoodDecision.RESEED_GAP, watch.stableFood(), food);
+        }
+        int stable = watch.stableFood();
+        boolean crossed = false;
+        for (int threshold : thresholds) {
+            if (stable > threshold && food <= threshold) {
+                crossed = true;
+                break;
+            }
+        }
+        if (!crossed) {
+            state.putFoodWatch(villageKey, new TownsteadSignalStateSavedData.FoodWatch(
+                    reading.fingerprint(), food, -1, 0, now));
+            return new FoodObservation(FoodDecision.UPDATE, stable, food);
+        }
+        int scans = watch.pendingScans() + 1;
+        if (scans < LOW_FOOD_CONFIRM_SCANS) {
+            state.putFoodWatch(villageKey, new TownsteadSignalStateSavedData.FoodWatch(
+                    reading.fingerprint(), stable, food, scans, now));
+            return new FoodObservation(FoodDecision.PENDING, stable, food);
+        }
+        state.putFoodWatch(villageKey, new TownsteadSignalStateSavedData.FoodWatch(
+                reading.fingerprint(), food, -1, 0, now));
+        return new FoodObservation(FoodDecision.SIGNAL, stable, food);
     }
 
     /** True when some loaded definition actually consumes this signal; nothing else costs anything. */

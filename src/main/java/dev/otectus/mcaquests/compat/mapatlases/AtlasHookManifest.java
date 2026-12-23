@@ -4,9 +4,10 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.*;
 import java.util.*;
 
-/** Exact Forge 6.0.20 bytecode contract. Minecraft anchors allow official and production SRG names. */
+/** Bytecode contract for Map Atlases 1.20-6.0.x. Minecraft anchors allow official and production SRG names. */
 public final class AtlasHookManifest {
     public static final String VERSION = "1.20-6.0.20";
+    public static final Set<String> SUPPORTED_VERSIONS = Set.of(VERSION);
     public static final String TARGET = "pepjebs.mapatlases.client.AbstractAtlasWidget";
     public static final String HAND_TARGET = "pepjebs.mapatlases.client.AtlasInHandRenderer";
     public static final String HAND = "(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/item/ItemStack;Lnet/minecraft/client/Minecraft;)V";
@@ -15,6 +16,10 @@ public final class AtlasHookManifest {
     public static final String DRAW = "(Lnet/minecraft/client/gui/GuiGraphics;IIIILnet/minecraft/world/entity/player/Player;FZL" + ROOT + "utils/MapType;ILnet/minecraft/world/level/saveddata/maps/MapItemSavedData;)V";
     public static final String TILE = "(Lnet/minecraft/world/entity/player/Player;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lcom/mojang/datafixers/util/Pair;IIL" + ROOT + "utils/MapDataHolder;ZILnet/minecraft/world/level/saveddata/maps/MapItemSavedData;)V";
     private AtlasHookManifest() { }
+    /** Matches pinned releases and compatible 1.20-6.0.x point releases; ASM {@link #inspect} verifies bytecode. */
+    public static boolean isSupportedVersion(String version) {
+        return version != null && (SUPPORTED_VERSIONS.contains(version) || version.startsWith("1.20-6.0."));
+    }
     public static List<String> inspectHand(ClassNode node) {
         MethodNode render = method(node, "render", HAND);
         if (render == null || (render.access & Opcodes.ACC_STATIC) == 0) return List.of("held render descriptor");

@@ -15,6 +15,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -157,5 +159,32 @@ class NumismaticPurseBridgeTest {
         assertTrue(destination.isEmpty(), "destination must be restored");
         assertTrue(sawSilentRefund.get(), "rollback must silently refund the debited purse balance");
         assertEquals(500L, balance.get(), "purse balance must return to exact pre-commit total");
+    }
+
+    @Test
+    @DisplayName("resolveAgainst rejects an empty ClassLoader")
+    void resolveAgainstEmptyClassLoaderReturnsNull() throws Exception {
+        try (URLClassLoader empty = new URLClassLoader(new URL[0], NumismaticPurseBridgeTest.class.getClassLoader())) {
+            assertEquals(null, NumismaticPurseBridge.resolveAgainst(empty),
+                    "empty ClassLoader must not resolve a fake purse backend");
+        }
+    }
+
+    @Test
+    @DisplayName("16-coin purse-only market bells delivery transfers full coin stack into villager inventory")
+    void sixteenCoinPurseOnlyTransferIntoVillagerInventory() throws Exception {
+        AtomicLong balance = new AtomicLong(2_000L); // 20 silver coins in purse, 0 in physical inventory
+        NumismaticPurseBridge.setBackendForTest(coinBackend(balance, new AtomicBoolean(false)));
+        ServerPlayer player = inventoryOnlyPlayer();
+
+        SimpleContainer villagerInventory = new SimpleContainer(8);
+        InventoryTransfer.Plan plan = new InventoryTransfer.Plan(player.getInventory(), player);
+        assertTrue(plan.reserve(InventoryTransfer.defaultSourceSlots(player.getInventory()),
+                Items.IRON_NUGGET, stack -> stack.is(Items.IRON_NUGGET), 16, villagerInventory, true));
+        assertTrue(plan.commit());
+        assertEquals(InventoryTransfer.Outcome.COMMITTED, plan.outcome());
+        assertEquals(16, villagerInventory.getItem(0).getCount());
+        assertEquals(Items.IRON_NUGGET, villagerInventory.getItem(0).getItem());
+        assertEquals(400L, balance.get(), "exact 16 silver (1600 bronze) should be debited from purse");
     }
 }

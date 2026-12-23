@@ -49,14 +49,28 @@ public final class EscortHoldEvents {
         }
         Entity entity = event.getEntity();
         MinecraftServer server = entity.getServer();
+        // MQ-004: if a resurrected or cured MCA villager re-enters the world alive, clear any stale
+        // general death record so newly accepted quests are never falsely failed on relog.
+        if (server != null && entity.isAlive() && McaCompat.isMcaVillager(entity)) {
+            dev.otectus.mcaquests.state.DeadGiversData dead = dev.otectus.mcaquests.state.DeadGiversData.get(server);
+            if (!dead.isEmpty()) {
+                dead.clearDeath(entity.getUUID());
+            }
+        }
         // Leases first: a villager in the spawn chunks can join before ServerStartedEvent (1.7.0).
         EscortHoldRegistry.attach(server);
         Optional<UUID> owner = EscortHoldRegistry.claimRelease(entity.getUUID());
-        if (owner.isEmpty() && !orphaned(entity, server)) {
-            return;
+        boolean detained = dev.otectus.mcaquests.quest.escort.EscortMovement.isDetained(entity);
+        boolean isOrphaned = orphaned(entity, server);
+        if (owner.isPresent() || isOrphaned || (detained && entity instanceof Mob mob && EscortHoldRegistry.isMarkedHeld(mob))) {
+            // A staged hold never owns a manual FOLLOW order or another quest's walk target.
+            McaCompat.releaseVillagerHold(entity);
         }
-        // A staged hold never owns a manual FOLLOW order or another quest's walk target.
-        McaCompat.releaseVillagerHold(entity);
+        // XM-007: clear stale mcaquests:escort marker if this villager has no active escort lease or hold.
+        if (detained || (!dev.otectus.mcaquests.quest.escort.EscortMovement.isLeased(entity)
+                && !(entity instanceof Mob mob && EscortHoldRegistry.isMarkedHeld(mob)))) {
+            dev.otectus.mcaquests.quest.escort.EscortMovement.clearEscorting(entity);
+        }
     }
 
     /** A marked villager whose hold no escort still wants. */

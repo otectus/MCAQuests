@@ -158,6 +158,23 @@ public final class DeadGiversData extends SavedData {
         return OptionalLong.empty();
     }
 
+    /**
+     * Clears the general death record for a villager that has been resurrected or cured alive
+     * (Staff of Life / Tombstone / MCACorpses / zombie cure, MQ-004). Historical pinned target watches
+     * remain intact so offline players whose pre-revival quest watched an earlier death still reconcile
+     * via {@link #confirmedDeathTick(UUID, UUID, long)} while post-revival quests are never failed.
+     */
+    public synchronized boolean clearDeath(@Nullable UUID villagerUuid) {
+        if (villagerUuid == null) {
+            return false;
+        }
+        if (deaths.remove(villagerUuid) != null) {
+            setDirty();
+            return true;
+        }
+        return false;
+    }
+
     /** True when this villager is known to have died (rather than merely being out of loaded chunks). */
     public synchronized boolean isDead(UUID giver) {
         if (giver == null) {

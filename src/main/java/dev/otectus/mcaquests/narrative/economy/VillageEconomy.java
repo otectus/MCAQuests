@@ -20,6 +20,7 @@ import net.minecraft.world.phys.AABB;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 /** Trading posts are local. Only prepaid stock and verified routes participate off screen. */
@@ -50,7 +51,13 @@ public final class VillageEconomy {
                 || !currencyAvailable()) return;
         int village = ref.localVillageId().getAsInt();
         if (!McaCompat.villageExists(level, village)) return;
-        int villageFood = McaCompat.getVillageFoodCount(level, village).orElse(0);
+        // Confirmed absence of a granary is 0 food (so villages without storage still post pantry
+        // orders); a store that could not be read completely is not, so this observation is skipped
+        // rather than ordering bread against chests it could not see (2.0.5).
+        var reading = McaCompat.readVillageFood(level, village);
+        OptionalInt observed = pantryFood(reading);
+        if (observed.isEmpty()) return;
+        int villageFood = observed.getAsInt();
         var ledger = OrderSettlementLedger.get(server);
         var clock = BusinessClockSavedData.get(server);
         var sim = RegionalSimulationEngine.get(server);
@@ -80,6 +87,15 @@ public final class VillageEconomy {
         }
     }
 
+    /** Food a pantry observation may use: the stored food, 0 for no granary, empty for an unreadable store. */
+    static OptionalInt pantryFood(dev.otectus.mcaquests.compat.VillageFoodReading reading) {
+        return switch (reading.status()) {
+            case COMPLETE -> OptionalInt.of(reading.physicalFood());
+            case ABSENT -> OptionalInt.of(0);
+            case PARTIAL, UNAVAILABLE -> OptionalInt.empty();
+        };
+    }
+
     static Optional<OrderRecord> request(OrderSettlementLedger ledger, SettlementIdentityRef ref, int stock, long day) {
         String key = ref.canonicalId();
         String cause = PANTRY + key;
@@ -106,6 +122,42 @@ public final class VillageEconomy {
         long period = BusinessClockSavedData.get(server).processedBusinessPeriods();
         int stock = sim.coalesceSettlementPeriod(order.settlementId(), period);
         sim.upsertQuietSettlement(order.settlementId(), stock + units, 0, 1, period);
+    }
+
+    /**
+     * Forwards items already consumed by a village-scoped community project donation into any open
+     * matching {@link OrderSettlementLedger} shortage for that village (e.g., an active pantry bread
+     * shortage), without double-consuming items or duplicating coin rewards.
+     */
+    public static int forwardProjectDonation(MinecraftServer server,
+                                             net.minecraft.resources.ResourceLocation dimension,
+                                             java.util.OptionalInt villageId,
+                                             java.util.Map<net.minecraft.world.item.Item, Integer> donatedItems,
+                                             UUID contributor) {
+        if (server == null || dimension == null || villageId == null || villageId.isEmpty()
+                || donatedItems == null || donatedItems.isEmpty()) {
+            return 0;
+        }
+        String vidKey = dimension + "|" + villageId.getAsInt();
+        var ref = SettlementRegistrySavedData.get(server).resolve(vidKey).orElse(null);
+        if (ref == null) {
+            return 0;
+        }
+        var ledger = OrderSettlementLedger.get(server);
+        long day = BusinessClockSavedData.get(server).currentBusinessDay();
+        String actor = contributor == null ? "" : contributor.toString();
+        int credited = 0;
+        for (var entry : donatedItems.entrySet()) {
+            net.minecraft.world.item.Item item = entry.getKey();
+            Integer count = entry.getValue();
+            if (item == null || count == null || count <= 0) {
+                continue;
+            }
+            credited += ledger.creditProjectDonation(
+                    ref.canonicalId(), dimension, new net.minecraft.world.item.ItemStack(item, 1),
+                    count, actor, day, (order, units) -> received(server, order, units));
+        }
+        return credited;
     }
 
     public static void tick(MinecraftServer server, long now, long day) {

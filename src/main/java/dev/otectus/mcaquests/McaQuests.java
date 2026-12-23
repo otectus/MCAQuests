@@ -18,6 +18,7 @@ import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLPaths;
 import org.slf4j.Logger;
 
 /**
@@ -35,6 +36,10 @@ public final class McaQuests {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public McaQuests() {
+        // Migrate legacy mcaquests-common.toml layouts ([rewards.rewards.*] / [rewards.rewards.compat.compat.*])
+        // into canonical top-level sections before Forge loads and corrects the file.
+        McaQuestsConfigMigration.migrateCommon(FMLPaths.CONFIGDIR.get()
+                .resolve(MOD_ID + "-" + ModConfig.Type.COMMON.extension() + ".toml"));
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, McaQuestsConfig.COMMON_SPEC);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, McaQuestsConfig.CLIENT_SPEC);
 

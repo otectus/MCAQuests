@@ -1113,6 +1113,9 @@ public final class QuestManager {
             return false;
         }
         data.add(active);
+        if (villager.isAlive() && player.getServer() != null) {
+            dev.otectus.mcaquests.state.DeadGiversData.get(player.getServer()).clearDeath(villagerUuid);
+        }
         dev.otectus.mcaquests.quest.guide.GuideProgressEvaluator.evaluateRetroactive(player, active);
         // 1.9.0: acceptance no longer pins a quest. A focus on another task is kept and guidance off
         // stays off; under recommendations a quest just accepted is put forward first, because a quest
@@ -3888,6 +3891,9 @@ public final class QuestManager {
                     "mcaquests.ui.recovery.changed", "commit_failed", true);
         }
         data.add(active);
+        if (resolvedIssuer != null && resolvedIssuer.isAlive()) {
+            dev.otectus.mcaquests.state.DeadGiversData.get(server).clearDeath(resolvedIssuer.getUUID());
+        }
         if (active.graphState() == null) {
             for (int i = 0; i < accepted.objectives().size(); i++) {
                 JourneyActivation.start(player, active, accepted, i);

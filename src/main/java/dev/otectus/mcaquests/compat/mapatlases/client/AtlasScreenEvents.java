@@ -20,17 +20,22 @@ public final class AtlasScreenEvents {
     @SubscribeEvent public void init(ScreenEvent.Init.Post event) {
         AtlasRuntime runtime=AtlasRuntime.get();
         if (runtime==null || !runtime.binding().isScreen(event.getScreen())) return;
+        Component label = Component.translatable("mcaquests.atlas.destinations");
+        int maxW = Math.max(60, event.getScreen().width - 12);
         if (GuiTheme.isCinematic()) {
-            event.addListener(CinematicButton.create(Component.translatable("mcaquests.atlas.destinations"), b ->
+            int w = Math.min(maxW, Math.max(120,
+                    CinematicButton.requiredWidth(Minecraft.getInstance().font, label, 20, true)));
+            event.addListener(CinematicButton.create(label, b ->
                     Minecraft.getInstance().setScreen(new AtlasDestinationsScreen(event.getScreen(), Set.of())))
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                     .icon(CinematicTextures.Icon.COMPASS)
-                    .bounds(6, 6, Math.min(145, event.getScreen().width - 12), 20)
+                    .bounds(6, 6, w, 20)
                     .build());
         } else {
-            event.addListener(Button.builder(Component.translatable("mcaquests.atlas.destinations"), b ->
+            int w = Math.min(maxW, Math.max(120, Minecraft.getInstance().font.width(label) + 16));
+            event.addListener(Button.builder(label, b ->
                     Minecraft.getInstance().setScreen(new AtlasDestinationsScreen(event.getScreen(), Set.of())))
-                    .bounds(6, 6, Math.min(145, event.getScreen().width - 12), 20).build());
+                    .bounds(6, 6, w, 20).build());
         }
     }
     @SubscribeEvent public void opening(ScreenEvent.Opening event) {

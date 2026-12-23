@@ -5,6 +5,7 @@ import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicGeometry;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
@@ -63,32 +64,37 @@ public class ChronicleScreen extends McaQuestsScreen {
     }
 
     @Override
-    protected int extraHeaderHeight() {
-        return computeFilterRows() * 18 + 2;
+    protected int preferredToolbarHeight(int innerWidth) {
+        return solveToolbar(0, 0, innerWidth, true).totalHeight();
     }
 
-    private int computeFilterRows() {
-        int estWellW = Math.max(160, Math.min(410, (int) (this.width * 0.68F)) - 22);
-        int fx = 0;
-        int rows = 1;
-        for (ReliabilityFilter f : ReliabilityFilter.values()) {
-            int w = this.font != null
-                    ? Math.min(90, Math.max(48, this.font.width(Component.translatable(f.key)) + 12))
-                    : 68;
-            if (fx > 0 && fx + w > estWellW) {
-                rows++;
-                fx = 0;
-            }
-            fx += w + 4;
+    @Override
+    protected int extraHeaderHeight() {
+        if (GuiTheme.isCinematic()) {
+            return 0;
         }
-        int pw = this.font != null
-                ? Math.min(120, Math.max(64, this.font.width(
-                        Component.translatable("mcaquests.screen.chronicle.perspective." + perspective.serializedName())) + 14))
-                : 90;
-        if (fx + pw > estWellW) {
-            rows++;
+        PanelGeometry g = new PanelGeometry(this.width, this.height, tabStripHeight(), 0);
+        int wellW = Math.max(80, g.wellRight() - g.wellLeft());
+        return solveToolbar(0, 0, wellW, false).totalHeight() + 4;
+    }
+
+    private CinematicGeometry.ToolbarLayout solveToolbar(int originX, int originY, int maxWidth, boolean cinematic) {
+        int rowH = cinematic ? 18 : 14;
+        ReliabilityFilter[] filters = ReliabilityFilter.values();
+        int[] chipW = new int[filters.length];
+        for (int i = 0; i < filters.length; i++) {
+            Component label = Component.translatable(filters[i].key);
+            int w = cinematic
+                    ? (this.font != null ? CinematicButton.requiredWidth(this.font, label, rowH, false) : 68)
+                    : ((this.font != null ? this.font.width(label) : 56) + 12);
+            chipW[i] = Math.max(34, w);
         }
-        return rows;
+        Component perspLabel = Component.translatable(
+                "mcaquests.screen.chronicle.perspective." + perspective.serializedName());
+        int perspW = Math.max(56, cinematic
+                ? (this.font != null ? CinematicButton.requiredWidth(this.font, perspLabel, rowH, false) : 76)
+                : ((this.font != null ? this.font.width(perspLabel) : 64) + 12));
+        return CinematicGeometry.layoutToolbar(originX, originY, maxWidth, 0, 0, chipW, perspW, rowH, 4, 4);
     }
 
     private int wrapWidth() {
@@ -107,15 +113,17 @@ public class ChronicleScreen extends McaQuestsScreen {
         addBookTabs(BookTab.CHRONICLE);
 
         boolean cinematic = GuiTheme.isCinematic();
-        int fx = wellLeft();
-        int fy = headerBandBottom() + 2;
-        for (ReliabilityFilter f : ReliabilityFilter.values()) {
+        CinematicGeometry.JournalLayout layout = bookLayout();
+        int barX = cinematic && layout != null && layout.toolbar() != null ? layout.toolbar().x() : wellLeft();
+        int barY = cinematic && layout != null && layout.toolbar() != null ? layout.toolbar().y() : headerBandBottom() + 2;
+        int barW = cinematic && layout != null && layout.toolbar() != null
+                ? layout.toolbar().width() : Math.max(80, wellRight() - wellLeft());
+        CinematicGeometry.ToolbarLayout tb = solveToolbar(barX, barY, barW, cinematic);
+        ReliabilityFilter[] filters = ReliabilityFilter.values();
+        for (int i = 0; i < filters.length; i++) {
+            ReliabilityFilter f = filters[i];
+            CinematicGeometry.Rect cr = tb.chips()[i];
             Component label = Component.translatable(f.key);
-            int w = Math.min(90, Math.max(48, this.font.width(label) + 12));
-            if (fx > wellLeft() && fx + w > wellRight()) {
-                fy += 18;
-                fx = wellLeft();
-            }
             boolean selected = f == filter;
             if (cinematic) {
                 addRenderableWidget(CinematicButton.create(label, b -> {
@@ -123,51 +131,50 @@ public class ChronicleScreen extends McaQuestsScreen {
                             rebuildWidgets();
                         }).variant(selected ? CinematicButton.Variant.PRIMARY_CYAN
                                 : CinematicButton.Variant.COMPACT_CHIP)
-                        .bounds(fx, fy, w, 16)
+                        .bounds(cr.x(), cr.y(), cr.width(), cr.height())
                         .build());
             } else {
                 McaButton btn = McaButton.create(label, b -> {
                             filter = f;
                             rebuildWidgets();
                         }).style(McaButton.Style.COMPACT)
-                        .bounds(fx, fy, w, 14)
+                        .bounds(cr.x(), cr.y(), cr.width(), cr.height())
                         .build();
                 btn.active = !selected;
                 addRenderableWidget(btn);
             }
-            fx += w + 4;
         }
 
         Component perspLabel = Component.translatable(
                 "mcaquests.screen.chronicle.perspective." + perspective.serializedName());
-        int pw = Math.min(124, Math.max(64, this.font.width(perspLabel) + 14));
-        if (fx + pw > wellRight()) {
-            fy += 18;
-            fx = wellLeft();
-        } else {
-            fx = Math.max(fx, wellRight() - pw);
-        }
+        CinematicGeometry.Rect pr = tb.trailingButton();
         if (cinematic) {
-            addRenderableWidget(CinematicButton.create(perspLabel, b -> {
-                        var values = dev.otectus.mcaquests.narrative.history.ChroniclePerspective.values();
-                        perspective = values[(perspective.ordinal() + 1) % values.length];
-                        rebuildWidgets();
-                    }).variant(CinematicButton.Variant.SECONDARY_BRONZE)
-                    .bounds(fx, fy, pw, 16)
-                    .build());
-            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+            if (pr != null) {
+                addRenderableWidget(CinematicButton.create(perspLabel, b -> {
+                            var values = dev.otectus.mcaquests.narrative.history.ChroniclePerspective.values();
+                            perspective = values[(perspective.ordinal() + 1) % values.length];
+                            rebuildWidgets();
+                        }).variant(CinematicButton.Variant.SECONDARY_BRONZE)
+                        .bounds(pr.x(), pr.y(), pr.width(), pr.height())
+                        .build());
+            }
+            Component backLabel = Component.translatable("mcaquests.button.back");
+            int backW = Math.max(96, CinematicButton.requiredWidth(this.font, backLabel, 20, true));
+            addRenderableWidget(CinematicButton.create(backLabel, b -> onClose())
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                     .icon(CinematicTextures.Icon.CROSS)
-                    .bounds(centerX() - 52, footerButtonY(), 104, 20)
+                    .bounds(centerX() - backW / 2, footerButtonY(), backW, 20)
                     .build());
         } else {
-            addRenderableWidget(McaButton.create(perspLabel, b -> {
-                        var values = dev.otectus.mcaquests.narrative.history.ChroniclePerspective.values();
-                        perspective = values[(perspective.ordinal() + 1) % values.length];
-                        rebuildWidgets();
-                    }).style(McaButton.Style.COMPACT)
-                    .bounds(fx, fy, pw, 14)
-                    .build());
+            if (pr != null) {
+                addRenderableWidget(McaButton.create(perspLabel, b -> {
+                            var values = dev.otectus.mcaquests.narrative.history.ChroniclePerspective.values();
+                            perspective = values[(perspective.ordinal() + 1) % values.length];
+                            rebuildWidgets();
+                        }).style(McaButton.Style.COMPACT)
+                        .bounds(pr.x(), pr.y(), pr.width(), pr.height())
+                        .build());
+            }
             addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
                     .bounds(centerX() - 50, footerButtonY(), 100, 20)
                     .build());

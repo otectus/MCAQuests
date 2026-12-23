@@ -98,6 +98,7 @@ public final class McaHandles {
     private static final MethodHandle H_SET_MOVE_STATE = R.handle(McaBinding.SET_MOVE_STATE);
     private static final MethodHandle H_GET_MOVE_STATE = R.handle(McaBinding.GET_MOVE_STATE);
     private static final MethodHandle H_PERSONALITY = R.handle(McaBinding.GET_PERSONALITY);
+    private static final MethodHandle H_PERSONALITY_GET_ID = R.handle(McaBinding.PERSONALITY_GET_ID);
     private static final MethodHandle H_MOOD_VALUE = R.handle(McaBinding.GET_MOOD_VALUE);
     private static final MethodHandle H_MOOD = R.handle(McaBinding.GET_MOOD);
     private static final MethodHandle H_HEARTS = R.handle(McaBinding.GET_HEARTS);
@@ -153,16 +154,34 @@ public final class McaHandles {
     private static final MethodHandle H_BUILDING_ID = R.handle(McaBinding.BUILDING_GET_ID);
     private static final MethodHandle H_BUILDING_TYPE = R.handle(McaBinding.BUILDING_GET_TYPE);
     private static final MethodHandle H_BUILDING_SIZE = R.handle(McaBinding.BUILDING_GET_SIZE);
+    private static final MethodHandle H_BUILDING_FLOOR_FOOTPRINT_AREA =
+            R.handle(McaBinding.BUILDING_GET_FLOOR_FOOTPRINT_AREA);
+    private static final MethodHandle H_BUILDING_FLOOR_CELLS = R.handle(McaBinding.BUILDING_GET_FLOOR_CELLS);
+    private static final MethodHandle H_BUILDING_IS_FUNCTIONAL_ROOM =
+            R.handle(McaBinding.BUILDING_IS_FUNCTIONAL_ROOM);
+    private static final MethodHandle H_BUILDING_CONTRIBUTES_TO_MAIN =
+            R.handle(McaBinding.BUILDING_CONTRIBUTES_TO_MAIN);
     private static final MethodHandle H_BUILDING_CENTER = R.handle(McaBinding.BUILDING_GET_CENTER);
     private static final MethodHandle H_BUILDING_POS0 = R.handle(McaBinding.BUILDING_GET_POS0);
     private static final MethodHandle H_BUILDING_POS1 = R.handle(McaBinding.BUILDING_GET_POS1);
     private static final MethodHandle H_BUILDING_BLOCK_COUNT = R.handle(McaBinding.BUILDING_GET_BLOCK_COUNT);
     private static final MethodHandle H_BUILDING_BLOCKS = R.handle(McaBinding.BUILDING_GET_BLOCKS);
+    private static final MethodHandle H_VILLAGE_IS_MAIN_ROOM = R.handle(McaBinding.VILLAGE_IS_MAIN_ROOM);
+    private static final MethodHandle H_VILLAGE_INHERITANCE_ENABLED =
+            R.handle(McaBinding.VILLAGE_IS_BUILDING_INHERITANCE_ENABLED);
+    private static final MethodHandle H_VILLAGE_EFFECTIVE_BUILDING_TYPE =
+            R.handle(McaBinding.VILLAGE_GET_EFFECTIVE_BUILDING_TYPE);
+    private static final MethodHandle H_VILLAGE_EFFECTIVE_BLOCKS = R.handle(McaBinding.VILLAGE_GET_EFFECTIVE_BLOCKS);
+    private static final MethodHandle H_VILLAGE_EFFECTIVE_FLOOR_CELLS =
+            R.handle(McaBinding.VILLAGE_GET_EFFECTIVE_FLOOR_CELLS);
+    private static final MethodHandle H_VILLAGE_ABSORBED_IDS = R.handle(McaBinding.VILLAGE_ABSORBED_IDS);
     private static final MethodHandle H_VILLAGE_BOX = R.handle(McaBinding.VILLAGE_GET_BOX);
     private static final MethodHandle H_BUILDING_COMPLETE = R.handle(McaBinding.BUILDING_IS_COMPLETE);
     private static final MethodHandle H_BUILDING_TYPES = R.handle(McaBinding.BUILDING_TYPES_GET);
     private static final MethodHandle H_BUILDING_TYPES_GET = R.handle(McaBinding.BUILDING_TYPES_GET_TYPE);
     private static final MethodHandle H_BUILDING_TYPE_GROUPS = R.handle(McaBinding.BUILDING_TYPE_GROUPS);
+    private static final MethodHandle H_BUILDING_TYPE_NAME = R.handle(McaBinding.BUILDING_TYPE_NAME);
+    private static final MethodHandle H_BUILDING_TYPE_MIN_BLOCKS = R.handle(McaBinding.BUILDING_TYPE_MIN_BLOCKS);
     private static final MethodHandle H_BUILDING_TYPES_ALL = R.handle(McaBinding.BUILDING_TYPES_ALL);
     private static final boolean HAS_HAS_RESIDENT = R.has(McaBinding.VILLAGE_HAS_RESIDENT);
 
@@ -173,6 +192,7 @@ public final class McaHandles {
     private static final MethodHandle H_MANAGER_GET = R.handle(McaBinding.VILLAGE_MANAGER_GET);
     private static final MethodHandle H_MANAGER_BY_ID = R.handle(McaBinding.VILLAGE_MANAGER_GET_OR_EMPTY);
     private static final MethodHandle H_NEAREST_VILLAGE = R.handle(McaBinding.FIND_NEAREST_VILLAGE);
+    private static final MethodHandle H_MANAGER_UNREADABLE = R.handle(McaBinding.VILLAGE_MANAGER_UNREADABLE);
 
     /** MCA {@code MoveState} constants, resolved once. Null when MCA is absent — callers no-op. */
     private static final Object MOVE_STATE_FOLLOW = R.enumConstant(McaBinding.MOVE_STATE_CLASS, "FOLLOW");
@@ -414,7 +434,56 @@ public final class McaHandles {
     }
 
     public static String personalityName(Object villager) {
-        return enumName(ref(H_PERSONALITY, brain(villager)));
+        return extractPersonalityName(ref(H_PERSONALITY, brain(villager)));
+    }
+
+    /**
+     * Normalises an MCA {@code Personality} object across both legacy enum builds (7.6.x–7.7.2) and
+     * modern registry-backed class builds (7.7.5+ / 7.8+) into a canonical lowercased bare ID for
+     * built-in {@code mca:*} entries or {@code namespace:path} for custom add-on entries.
+     */
+    public static String extractPersonalityName(@Nullable Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Enum<?> e) {
+            return e.name().toLowerCase(Locale.ROOT);
+        }
+        Object rawId = R.has(McaBinding.PERSONALITY_GET_ID) ? ref(H_PERSONALITY_GET_ID, value) : null;
+        if (rawId instanceof ResourceLocation id) {
+            return normalizePersonalityId(id);
+        }
+        // Fallback for non-bound or synthetic Personality instances exposing getId() or toString().
+        try {
+            Object reflected = value.getClass().getMethod("getId").invoke(value);
+            if (reflected instanceof ResourceLocation id) {
+                return normalizePersonalityId(id);
+            }
+            if (reflected instanceof String s && !s.isBlank()) {
+                return normalizePersonalityString(s);
+            }
+        } catch (Throwable ignored) {
+            // Fall through to toString()
+        }
+        String raw = value.toString();
+        if (raw == null || raw.isBlank() || raw.contains("@")) {
+            return null;
+        }
+        return normalizePersonalityString(raw);
+    }
+
+    private static String normalizePersonalityId(ResourceLocation id) {
+        return "mca".equals(id.getNamespace())
+                ? id.getPath().toLowerCase(Locale.ROOT)
+                : id.toString().toLowerCase(Locale.ROOT);
+    }
+
+    private static String normalizePersonalityString(String raw) {
+        String lower = raw.trim().toLowerCase(Locale.ROOT);
+        if (lower.startsWith("mca:")) {
+            lower = lower.substring("mca:".length());
+        }
+        return lower.isEmpty() ? null : lower;
     }
 
     /** The villager's MCA gender name (lowercased enum name), via Genetics or FamilyTreeNode. */
@@ -650,23 +719,78 @@ public final class McaHandles {
         }
     }
 
-    /** An MCA {@code Village} by id, or null. */
-    public static Object village(ServerLevel level, int villageId) {
+    /** An MCA {@code Village} by exact id only, or null. */
+    public static Object villageExact(ServerLevel level, int villageId) {
         return unwrap(ref(H_MANAGER_BY_ID, villageManager(level), villageId));
     }
 
     /**
-     * Whether MCA has a village with this id (1.7.0): {@code TRUE} or {@code FALSE} when its village
-     * manager answered, {@code null} when it could not be asked. {@link #village} folds "not there" and
-     * "could not ask" into one null, which a caller deciding that a village is gone must not do.
+     * An MCA {@code Village} by id, following MCA 7.8+ {@code absorbedVillageIds} merges to a unique
+     * surviving village when the original id was retired by a village merge, or null.
+     */
+    public static Object village(ServerLevel level, int villageId) {
+        Object direct = villageExact(level, villageId);
+        if (direct != null) {
+            return direct;
+        }
+        return resolveMergedVillage(level, villageId);
+    }
+
+    /** Unique surviving village whose {@code absorbedVillageIds} contains {@code villageId}, or null. */
+    @Nullable
+    public static Object resolveMergedVillage(ServerLevel level, int villageId) {
+        if (level == null || villageId < 0 || !R.has(McaBinding.VILLAGE_ABSORBED_IDS)) {
+            return null;
+        }
+        Object survivor = null;
+        for (Object candidate : allVillages(level)) {
+            if (villageAbsorbedIds(candidate).contains(villageId)) {
+                if (survivor != null) {
+                    return null; // ambiguous merge history — refuse to guess
+                }
+                survivor = candidate;
+            }
+        }
+        return survivor;
+    }
+
+    /** Retired village IDs absorbed into {@code village} during MCA 7.8+ village merges. */
+    @SuppressWarnings("unchecked")
+    public static Set<Integer> villageAbsorbedIds(Object village) {
+        if (village == null || !R.has(McaBinding.VILLAGE_ABSORBED_IDS)) {
+            return Set.of();
+        }
+        Object raw = ref(H_VILLAGE_ABSORBED_IDS, village);
+        return raw instanceof Set<?> set ? (Set<Integer>) set : Set.of();
+    }
+
+    /**
+     * Whether MCA has a village with this id (1.7.0), including a unique merged survivor (MCA 7.8+):
+     * {@code TRUE} or {@code FALSE} when its village manager answered reliably, {@code null} when it
+     * could not be asked or reported unreadable saved data.
      */
     public static Boolean villageKnown(ServerLevel level, int villageId) {
         Object manager = villageManager(level);
         if (manager == null || H_MANAGER_BY_ID == null) {
             return null;
         }
+        if (R.has(McaBinding.VILLAGE_MANAGER_UNREADABLE)) {
+            try {
+                if ((boolean) H_MANAGER_UNREADABLE.invoke(manager)) {
+                    return null;
+                }
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
         Object answer = ref(H_MANAGER_BY_ID, manager, villageId);
-        return answer instanceof Optional<?> optional ? optional.isPresent() : null;
+        if (!(answer instanceof Optional<?> optional)) {
+            return null;
+        }
+        if (optional.isPresent()) {
+            return Boolean.TRUE;
+        }
+        return resolveMergedVillage(level, villageId) != null ? Boolean.TRUE : Boolean.FALSE;
     }
 
     /**
@@ -721,14 +845,161 @@ public final class McaHandles {
         return List.of();
     }
 
+    /**
+     * Buildings of one type, or {@code null} when MCA could not be asked (2.0.5). Unlike
+     * {@link #villageBuildingsOfType}, a failed or unbound lookup is not folded into "no buildings":
+     * the food reader must tell a village without a granary from one it could not see.
+     */
+    @Nullable
+    public static List<Object> villageBuildingsOfTypeOrNull(Object village, String type) {
+        if (village == null || H_VILLAGE_BUILDINGS_OF_TYPE == null || !R.has(McaBinding.VILLAGE_BUILDINGS_OF_TYPE)) {
+            return null;
+        }
+        Object stream;
+        try {
+            stream = H_VILLAGE_BUILDINGS_OF_TYPE.invoke(village, type);
+        } catch (Throwable t) {
+            return null;
+        }
+        if (!(stream instanceof Stream<?> s)) {
+            return null;
+        }
+        try {
+            List<Object> out = new ArrayList<>();
+            java.util.IdentityHashMap<Object, Boolean> seen = new java.util.IdentityHashMap<>();
+            for (Object building : s.toList()) {
+                if (building != null && seen.put(building, Boolean.TRUE) == null) {
+                    out.add(building);
+                }
+            }
+            return out;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** A building's registered type id, e.g. {@code dock_l2}. Empty string when unavailable. */
     public static String buildingType(Object building) {
         Object type = ref(H_BUILDING_TYPE, building);
         return type instanceof String s ? s : "";
     }
 
+    /**
+     * The building's effective type id within {@code village}: honours MCA 7.8+ multi-room inheritance
+     * ({@code Village#getEffectiveBuildingType}) when bound, falling back to {@link #buildingType}.
+     */
+    public static String effectiveBuildingType(Object village, Object building) {
+        if (village != null && building != null
+                && R.has(McaBinding.VILLAGE_GET_EFFECTIVE_BUILDING_TYPE)
+                && R.has(McaBinding.BUILDING_TYPE_NAME)) {
+            Object effective = ref(H_VILLAGE_EFFECTIVE_BUILDING_TYPE, village, building);
+            if (effective != null && ref(H_BUILDING_TYPE_NAME, effective) instanceof String name && !name.isEmpty()) {
+                return name;
+            }
+        }
+        return buildingType(building);
+    }
+
+    /**
+     * True when {@code building} is a subsidiary functional room whose POIs and floor area already
+     * contribute to its logical building's main room in MCA 7.8+, so enumerators should not double-count it.
+     */
+    public static boolean isContributingSubsidiaryRoom(Object village, Object building) {
+        if (village == null || building == null
+                || !R.has(McaBinding.BUILDING_IS_FUNCTIONAL_ROOM)
+                || !R.has(McaBinding.BUILDING_CONTRIBUTES_TO_MAIN)
+                || !R.has(McaBinding.VILLAGE_IS_MAIN_ROOM)
+                || !R.has(McaBinding.VILLAGE_IS_BUILDING_INHERITANCE_ENABLED)) {
+            return false;
+        }
+        try {
+            return (boolean) H_BUILDING_IS_FUNCTIONAL_ROOM.invoke(building)
+                    && (boolean) H_BUILDING_CONTRIBUTES_TO_MAIN.invoke(building)
+                    && !(boolean) H_VILLAGE_IS_MAIN_ROOM.invoke(village, building)
+                    && (boolean) H_VILLAGE_INHERITANCE_ENABLED.invoke(village, building);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * The building's floor footprint in cells: probes {@code getFloorFootprintArea()}, then
+     * {@code getFloorCells().size()}, then legacy {@code getSize()}, then {@code getBlockCount()}.
+     */
     public static int buildingSize(Object building) {
-        return building == null ? 0 : intOf(H_BUILDING_SIZE, building);
+        if (building == null) {
+            return 0;
+        }
+        if (R.has(McaBinding.BUILDING_GET_FLOOR_FOOTPRINT_AREA)) {
+            try {
+                long area = (long) H_BUILDING_FLOOR_FOOTPRINT_AREA.invoke(building);
+                return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, area));
+            } catch (Throwable ignored) {
+                // Fall through
+            }
+        }
+        if (R.has(McaBinding.BUILDING_GET_FLOOR_CELLS)
+                && ref(H_BUILDING_FLOOR_CELLS, building) instanceof java.util.Collection<?> cells) {
+            return cells.size();
+        }
+        if (R.has(McaBinding.BUILDING_GET_SIZE)) {
+            return intOf(H_BUILDING_SIZE, building);
+        }
+        if (R.has(McaBinding.BUILDING_GET_BLOCK_COUNT)) {
+            return intOf(H_BUILDING_BLOCK_COUNT, building);
+        }
+        return 0;
+    }
+
+    /**
+     * Effective floor cell count for {@code building} inside {@code village}, honouring MCA 7.8+
+     * multi-room {@code Village#getEffectiveFloorCells(Building)} when bound.
+     */
+    public static int effectiveBuildingSize(Object village, Object building) {
+        if (village != null && building != null && R.has(McaBinding.VILLAGE_GET_EFFECTIVE_FLOOR_CELLS)) {
+            Object cells = ref(H_VILLAGE_EFFECTIVE_FLOOR_CELLS, village, building);
+            if (cells instanceof java.util.Collection<?> col && !col.isEmpty()) {
+                return col.size();
+            }
+        }
+        return buildingSize(building);
+    }
+
+    /** MCA 7.8's effective block map for a building of {@code village}; empty when unbound or unreadable. */
+    public static Optional<Map<?, ?>> villageEffectiveBlocks(Object village, Object building) {
+        if (village == null || building == null || !R.has(McaBinding.VILLAGE_GET_EFFECTIVE_BLOCKS)) {
+            return Optional.empty();
+        }
+        Object raw = ref(H_VILLAGE_EFFECTIVE_BLOCKS, village, building);
+        return raw instanceof Map<?, ?> map ? Optional.of(map) : Optional.empty();
+    }
+
+    /**
+     * Completeness of {@code building} inside {@code village}: honours MCA 7.8+ effective type and
+     * effective POI block counts for multi-room logical buildings, falling back to {@link #buildingComplete}.
+     */
+    public static Optional<Boolean> effectiveBuildingComplete(Object village, Object building) {
+        if (village != null && building != null
+                && R.has(McaBinding.VILLAGE_GET_EFFECTIVE_BUILDING_TYPE)
+                && R.has(McaBinding.BUILDING_TYPE_MIN_BLOCKS)
+                && R.has(McaBinding.VILLAGE_GET_EFFECTIVE_BLOCKS)) {
+            Object effectiveType = ref(H_VILLAGE_EFFECTIVE_BUILDING_TYPE, village, building);
+            Optional<Map<?, ?>> effectiveBlocks = villageEffectiveBlocks(village, building);
+            if (effectiveType != null && effectiveBlocks.isPresent()) {
+                int minBlocks = intOf(H_BUILDING_TYPE_MIN_BLOCKS, effectiveType);
+                if (minBlocks <= 0) {
+                    return Optional.of(true);
+                }
+                int count = 0;
+                for (Object value : effectiveBlocks.get().values()) {
+                    if (value instanceof java.util.Collection<?> col) {
+                        count += col.size();
+                    }
+                }
+                return Optional.of(count >= minBlocks);
+            }
+        }
+        return buildingComplete(building);
     }
 
     public static int buildingId(Object building) {

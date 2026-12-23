@@ -116,6 +116,15 @@ public final class QuestProgressEvents {
     /** A ceiling on {@link #RECENT_INTERACTIONS}, so a misbehaving mod cannot grow it without bound. */
     private static final int INTERACT_CAP = 512;
 
+    /**
+     * One-tick deduplication for {@code legacyInteractDelivery} across {@code EntityInteractSpecific}
+     * and {@code EntityInteract}, keyed by {@code (player, entityId, hand)} (XM-002).
+     */
+    private record LegacyDeliveryKey(UUID playerId, int entityId, InteractionHand hand) {
+    }
+
+    private static final Map<LegacyDeliveryKey, Long> RECENT_LEGACY_DELIVERIES = new HashMap<>();
+
     private QuestProgressEvents() {
     }
 
@@ -208,7 +217,9 @@ public final class QuestProgressEvents {
         QuestCapabilities.get(player).ifPresent(data -> {
             List<ActiveQuest> failed = new ArrayList<>();
             for (ActiveQuest active : data.active()) {
-                if (!dead.isDead(active.villagerUuid())) {
+                boolean aliveInWorld = isLivingEntityLoaded(server, active.villagerUuid());
+                if (!shouldFailOnLoginReconcile(dead, aliveInWorld, active.villagerUuid(),
+                        active.instanceIfPresent().orElse(null), active.startGameTime())) {
                     continue;
                 }
                 QuestDefinitions.resolve(active.questId()).ifPresent(base -> {
@@ -227,6 +238,39 @@ public final class QuestProgressEvents {
                 player.sendSystemMessage(Component.translatable("mcaquests.message.giver_died"));
             }
         });
+    }
+
+    /**
+     * Decides whether a quest whose giver appears in {@link DeadGiversData} should fail on login
+     * (MQ-004): if the giver is currently alive in any loaded level, their stale death entry is
+     * cleared (revival via Staff of Life / MCACorpses / Tombstone); otherwise only a confirmed death
+     * at or after {@code acceptedTick} fails the quest.
+     */
+    static boolean shouldFailOnLoginReconcile(DeadGiversData dead, boolean aliveInWorld,
+                                              @Nullable UUID villagerUuid,
+                                              @Nullable UUID questInstance,
+                                              long acceptedTick) {
+        if (villagerUuid == null) {
+            return false;
+        }
+        if (aliveInWorld) {
+            dead.clearDeath(villagerUuid);
+            return false;
+        }
+        return dead.confirmedDeathTick(villagerUuid, questInstance, acceptedTick).isPresent();
+    }
+
+    private static boolean isLivingEntityLoaded(MinecraftServer server, @Nullable UUID uuid) {
+        if (uuid == null) {
+            return false;
+        }
+        for (ServerLevel level : server.getAllLevels()) {
+            Entity loaded = level.getEntity(uuid);
+            if (loaded instanceof LivingEntity living && living.isAlive()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -261,7 +305,7 @@ public final class QuestProgressEvents {
 
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void onEntityKilled(LivingDeathEvent event) {
-        if (event.getEntity().level().isClientSide()) {
+        if (event.isCanceled() || event.getEntity().level().isClientSide()) {
             return;
         }
         // Credit the responsible player: the one who struck, whose pet struck, or whose hit vanilla
@@ -454,10 +498,14 @@ public final class QuestProgressEvents {
      */
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void onProtectedDeath(LivingDeathEvent event) {
+        if (event.isCanceled()) {
+            return;
+        }
         LivingEntity dead = event.getEntity();
         if (dead.level().isClientSide() || !McaCompat.isMcaVillager(dead)) {
             return;
         }
+        dev.otectus.mcaquests.quest.escort.EscortMovement.releaseEntity(dead);
         MinecraftServer server = dead.getServer();
         if (server == null) {
             return;
@@ -578,6 +626,7 @@ public final class QuestProgressEvents {
         lastTownsteadPoll.remove(event.getEntity().getUUID());
         lastBankedRetryDay.remove(event.getEntity().getUUID());
         WOKEN.remove(event.getEntity().getUUID());
+        forgetLegacyDeliveryPlayer(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -665,6 +714,8 @@ public final class QuestProgressEvents {
         lastTownsteadPoll.clear();
         lastBankedRetryDay.clear();
         WOKEN.clear();
+        clearLegacyDeliveryDedup();
+        SituationDetectors.resetScanCursors();
     }
 
     @SubscribeEvent
@@ -677,7 +728,8 @@ public final class QuestProgressEvents {
     /** Opens a {@code villager_death} situation when an MCA villager with a home village dies (0.8.0). */
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void onVillagerDeathSituation(LivingDeathEvent event) {
-        if (event.getEntity().level().isClientSide() || !McaCompat.isMcaVillager(event.getEntity())) {
+        if (event.isCanceled() || event.getEntity().level().isClientSide()
+                || !McaCompat.isMcaVillager(event.getEntity())) {
             return;
         }
         MinecraftServer server = event.getEntity().getServer();
@@ -1194,9 +1246,11 @@ public final class QuestProgressEvents {
      */
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void onGiverDeath(LivingDeathEvent event) {
-        if (event.getEntity().level().isClientSide() || !McaCompat.isMcaVillager(event.getEntity())) {
+        if (event.isCanceled() || event.getEntity().level().isClientSide()
+                || !McaCompat.isMcaVillager(event.getEntity())) {
             return;
         }
+        dev.otectus.mcaquests.quest.escort.EscortMovement.releaseEntity(event.getEntity());
         MinecraftServer server = event.getEntity().getServer();
         if (server == null) {
             return;
@@ -1457,6 +1511,17 @@ public final class QuestProgressEvents {
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void onTalkToVillager(PlayerInteractEvent.EntityInteract event) {
         queueItemInteraction(event, event.getTarget());
+        tryLegacyInteractDelivery(event, event.getTarget());
+    }
+
+    /** MCA's own right-click route (1.8.1 / XM-002). See {@link #onTalkToVillager}. */
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void onItemInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        queueItemInteraction(event, event.getTarget());
+        tryLegacyInteractDelivery(event, event.getTarget());
+    }
+
+    private static void tryLegacyInteractDelivery(PlayerInteractEvent event, Entity target) {
         // A canceled interaction never happened, so it never counts (QuestEventHandlers.onEntityInteract).
         if (event.isCanceled()) {
             return;
@@ -1464,11 +1529,15 @@ public final class QuestProgressEvents {
         if (event.getLevel().isClientSide() || event.getHand() != InteractionHand.MAIN_HAND) {
             return;
         }
-        if (!(event.getEntity() instanceof ServerPlayer player) || !McaCompat.isMcaVillager(event.getTarget())) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !McaCompat.isMcaVillager(target)) {
             return;
         }
-        if (event.getTarget() instanceof LivingEntity villager
+        if (target instanceof LivingEntity villager
                 && McaQuestsConfig.COMMON.legacyInteractDelivery.get()) {
+            if (!claimLegacyDelivery(player.getUUID(), villager.getId(), event.getHand(),
+                    player.level().getGameTime())) {
+                return;
+            }
             // Off by default. A right-click is also how a player opens a conversation, so taking a
             // delivery payload from it takes goods the player never chose to hand over; the Deliver
             // action and MCA's Gift are the routes that ask first. When a server does opt back in,
@@ -1481,10 +1550,27 @@ public final class QuestProgressEvents {
         }
     }
 
-    /** MCA's own right-click route (1.8.1). See {@link #onTalkToVillager}. */
-    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
-    public static void onItemInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
-        queueItemInteraction(event, event.getTarget());
+    static synchronized boolean claimLegacyDelivery(UUID playerId, int entityId,
+                                                    InteractionHand hand, long gameTime) {
+        RECENT_LEGACY_DELIVERIES.values().removeIf(tick -> gameTime - tick > 1L || gameTime < tick);
+        if (RECENT_LEGACY_DELIVERIES.size() >= INTERACT_CAP) {
+            RECENT_LEGACY_DELIVERIES.clear();
+        }
+        LegacyDeliveryKey key = new LegacyDeliveryKey(playerId, entityId, hand);
+        Long previous = RECENT_LEGACY_DELIVERIES.get(key);
+        if (previous != null && previous == gameTime) {
+            return false;
+        }
+        RECENT_LEGACY_DELIVERIES.put(key, gameTime);
+        return true;
+    }
+
+    static synchronized void forgetLegacyDeliveryPlayer(UUID playerId) {
+        RECENT_LEGACY_DELIVERIES.keySet().removeIf(k -> k.playerId().equals(playerId));
+    }
+
+    static synchronized void clearLegacyDeliveryDedup() {
+        RECENT_LEGACY_DELIVERIES.clear();
     }
 
     /**

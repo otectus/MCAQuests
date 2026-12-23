@@ -104,6 +104,13 @@ public final class SituationDataLoader extends SimpleJsonResourceReloadListener 
         unavailable.publish();
         dev.otectus.mcaquests.data.OptionalModNamespaces.report("situation", absentMods);
         SituationRegistry.replaceAll(loaded, errors, warnings);
+        // Which pack each live definition came from, for the opt-in situation trace (2.0.5).
+        Map<ResourceLocation, String> sources = new java.util.LinkedHashMap<>();
+        for (ResourceLocation id : loaded.keySet()) {
+            ResourceLocation file = fileOf.get(id);
+            sources.put(id, file == null ? "?" : UnavailableContent.sourceOf(manager, DIRECTORY, file));
+        }
+        SituationRegistry.recordSources(sources);
         warnings.forEach(w -> McaQuests.LOGGER.warn("[MCA: Quests] {}", w));
         McaQuests.LOGGER.info("Loaded {} MCA situation(s) with {} error(s), {} warning(s).",
                 loaded.size(), errors.size(), warnings.size());

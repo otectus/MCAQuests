@@ -398,7 +398,15 @@ public final class McaQuestsCommand {
                                 .executes(McaQuestsCommand::situationValidate))
                         .then(Commands.literal("debug")
                                 .requires(src -> src.hasPermission(2))
-                                .executes(McaQuestsCommand::situationDebug)))
+                                .executes(McaQuestsCommand::situationDebug))
+                        .then(Commands.literal("food")
+                                .requires(src -> src.hasPermission(2))
+                                .executes(McaQuestsCommand::situationFood))
+                        .then(Commands.literal("trace")
+                                .requires(src -> src.hasPermission(3))
+                                .then(Commands.literal("on").executes(ctx -> situationTrace(ctx, Boolean.TRUE)))
+                                .then(Commands.literal("off").executes(ctx -> situationTrace(ctx, Boolean.FALSE)))
+                                .then(Commands.literal("config").executes(ctx -> situationTrace(ctx, null)))))
                 .then(Commands.literal("reputation")
                         .then(Commands.literal("get")
                                 .requires(src -> src.hasPermission(2))
@@ -1045,6 +1053,50 @@ public final class McaQuestsCommand {
             ctx.getSource().sendSuccess(() -> Component.literal(" - " + instance.defId() + " [" + scope + "]"), false);
         }
         return open.size();
+    }
+
+    /**
+     * Reports what the {@code low_food} detector sees for the village nearest the caller (2.0.5): the
+     * reading with its provenance, the persisted food watch, and any open situations there.
+     */
+    private static int situationFood(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        MinecraftServer server = ctx.getSource().getServer();
+        net.minecraft.server.level.ServerLevel level = player.serverLevel();
+        java.util.OptionalInt villageId = McaCompat.findNearestVillageId(level, player.blockPosition(), 128);
+        if (villageId.isEmpty()) {
+            ctx.getSource().sendFailure(Component.literal("No MCA village within 128 blocks."));
+            return 0;
+        }
+        int vid = villageId.getAsInt();
+        var reading = McaCompat.readVillageFood(level, vid);
+        String key = dev.otectus.mcaquests.quest.situation.state.TownsteadSignalKeys.village(level, vid);
+        var watch = dev.otectus.mcaquests.quest.situation.state.TownsteadSignalStateSavedData.get(server).foodWatch(key);
+        String center = McaCompat.villageCenter(level, vid).map(net.minecraft.core.BlockPos::toShortString).orElse("?");
+        ctx.getSource().sendSuccess(() -> Component.literal("Village #" + vid + " in " + level.dimension().location()
+                + " (center " + center + ")"), false);
+        ctx.getSource().sendSuccess(() -> Component.literal(" reading: " + reading.describe()), false);
+        ctx.getSource().sendSuccess(() -> Component.literal(" watch: " + (watch == null ? "none (next complete scan seeds it)"
+                : "stable=" + watch.stableFood() + " pending=" + watch.pendingFood() + "x" + watch.pendingScans()
+                + " storage=" + Long.toHexString(watch.fingerprint()) + " at=" + watch.lastCompleteTick()
+                + (watch.fingerprint() == reading.fingerprint() ? "" : " (different storage: reseeds)"))), false);
+        List<SituationInstance> open = SituationManager.openInstances(server).stream()
+                .filter(instance -> instance.villageId() == vid
+                        && instance.dimension().equals(level.dimension().location()))
+                .toList();
+        for (SituationInstance instance : open) {
+            ctx.getSource().sendSuccess(() -> Component.literal(" open: " + instance.defId() + " " + instance.instanceId()
+                    + " evidence=" + (instance.evidence().isEmpty() ? "pre-2.0.5" : instance.evidence())), false);
+        }
+        return reading.complete() ? 1 : 0;
+    }
+
+    private static int situationTrace(CommandContext<CommandSourceStack> ctx, @javax.annotation.Nullable Boolean enabled) {
+        dev.otectus.mcaquests.quest.situation.SituationTrace.setRuntime(enabled);
+        boolean now = dev.otectus.mcaquests.quest.situation.SituationTrace.enabled();
+        ctx.getSource().sendSuccess(() -> Component.literal("Situation trace is " + (now ? "on" : "off")
+                + (enabled == null ? " (following debug.situationTrace)" : " until restart") + "."), true);
+        return now ? 1 : 0;
     }
 
     private static int listQuests(CommandContext<CommandSourceStack> ctx) {

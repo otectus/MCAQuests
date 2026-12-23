@@ -27,9 +27,9 @@ public final class MapAtlasesMixinPlugin implements IMixinConfigPlugin {
                     .map(m -> m.getVersion().toString())
                     .findFirst().orElse("");
             AtlasHookState.loadedVersion(ver);
-            boolean version = AtlasHookManifest.VERSION.equals(ver);
+            boolean version = AtlasHookManifest.isSupportedVersion(ver);
             if (!version) {
-                AtlasHookState.failedDescriptor("expected version " + AtlasHookManifest.VERSION);
+                AtlasHookState.failedDescriptor("unsupported atlas version " + ver);
                 fail(hand, "unsupported atlas version (" + ver + ")");
                 return false;
             }
@@ -41,7 +41,7 @@ public final class MapAtlasesMixinPlugin implements IMixinConfigPlugin {
                 fail(hand, joined);
                 return false;
             }
-            AtlasHookState.detectedBranch("legacy-" + AtlasHookManifest.VERSION);
+            AtlasHookState.detectedBranch("legacy-" + ver);
             if (!hand) AtlasHookState.preflightPassed();
             return true;
         } catch (Exception | LinkageError error) {

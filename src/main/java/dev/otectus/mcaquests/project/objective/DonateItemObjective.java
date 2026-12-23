@@ -10,7 +10,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+
+import javax.annotation.Nullable;
+import java.util.Map;
 
 /**
  * "Donate N of an item into the project pool." Unlike the quest {@code item_delivery} (possession,
@@ -77,6 +81,17 @@ public record DonateItemObjective(ItemTarget target, int count, int perPlayerCap
 
     @Override
     public int contribute(ServerPlayer player, SharedObjectiveProgress progress, int effectiveCap) {
+        return contributeWithBreakdown(player, progress, effectiveCap, null);
+    }
+
+    /**
+     * Atomically consumes eligible items (and optional Numismatic purse coins) up to the remaining
+     * objective target and player cap, recording the exact consumed item counts into {@code breakdown}
+     * when provided so village-scoped projects can credit matching settlement shortages without
+     * double-consuming or duplicating rewards.
+     */
+    public int contributeWithBreakdown(ServerPlayer player, SharedObjectiveProgress progress,
+                                       int effectiveCap, @Nullable Map<Item, Integer> breakdown) {
         int remaining = count - progress.count();
         if (remaining <= 0) {
             return 0;
@@ -91,13 +106,16 @@ public record DonateItemObjective(ItemTarget target, int count, int perPlayerCap
         if (take <= 0) {
             return 0;
         }
-        consume(player, take);
-        progress.add(take);
-        progress.addContribution(player.getUUID(), take);
-        return take;
+        int consumed = consume(player, take, breakdown);
+        if (consumed <= 0) {
+            return 0;
+        }
+        progress.add(consumed);
+        progress.addContribution(player.getUUID(), consumed);
+        return consumed;
     }
 
-    private int countInInventory(ServerPlayer player) {
+    private int countPhysicalInInventory(ServerPlayer player) {
         int found = 0;
         Inventory inv = player.getInventory();
         int stockLimit = Math.min(Inventory.INVENTORY_SIZE, inv.getContainerSize());
@@ -109,6 +127,11 @@ public record DonateItemObjective(ItemTarget target, int count, int perPlayerCap
                 found += stack.getCount();
             }
         }
+        return found;
+    }
+
+    private int countInInventory(ServerPlayer player) {
+        int found = countPhysicalInInventory(player);
         if (target.item().isPresent() && target.tag().isEmpty()) {
             int purse = dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, target.item().get());
             return (int) Math.min(Integer.MAX_VALUE, (long) found + purse);
@@ -116,36 +139,51 @@ public record DonateItemObjective(ItemTarget target, int count, int perPlayerCap
         return found;
     }
 
-    private void consume(ServerPlayer player, int amount) {
-        int remaining = amount;
+    private int consume(ServerPlayer player, int amount, @Nullable Map<Item, Integer> breakdown) {
+        int physicalAvailable = countPhysicalInInventory(player);
+        int purseNeeded = Math.max(0, amount - physicalAvailable);
+        int purseTaken = 0;
+        Item purseCoinItem = null;
+        if (purseNeeded > 0 && target.item().isPresent() && target.tag().isEmpty()) {
+            Item coinItem = target.item().get();
+            var unit = dev.otectus.mcaquests.compat.NumismaticPurseBridge.unitBronzeValue(coinItem);
+            if (unit.isPresent()) {
+                int purseTake = Math.min(purseNeeded,
+                        dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, coinItem));
+                if (purseTake > 0 && dev.otectus.mcaquests.compat.NumismaticPurseBridge.debit(
+                        player, (long) purseTake * unit.getAsLong())) {
+                    purseTaken = purseTake;
+                    purseCoinItem = coinItem;
+                }
+            }
+        }
+        int remainingPhysical = Math.min(amount - purseTaken, physicalAvailable);
+        int physicalTaken = 0;
         boolean changed = false;
         Inventory inv = player.getInventory();
         int stockLimit = Math.min(Inventory.INVENTORY_SIZE, inv.getContainerSize());
-        for (int slot = 0; slot < stockLimit && remaining > 0; slot++) {
+        for (int slot = 0; slot < stockLimit && remainingPhysical > 0; slot++) {
             ItemStack stack = inv.getItem(slot);
             if (target.matches(stack)
                     && dev.otectus.mcaquests.quest.objective.InventoryTransfer.isPlain(stack)
                     && !stack.isDamaged()) {
-                int take = Math.min(remaining, stack.getCount());
+                int take = Math.min(remainingPhysical, stack.getCount());
+                Item itemType = stack.getItem();
                 stack.shrink(take);
-                remaining -= take;
+                remainingPhysical -= take;
+                physicalTaken += take;
                 changed = true;
+                if (breakdown != null) {
+                    breakdown.merge(itemType, take, Integer::sum);
+                }
             }
         }
         if (changed) {
             inv.setChanged();
         }
-        if (remaining > 0 && target.item().isPresent() && target.tag().isEmpty()) {
-            var coinItem = target.item().get();
-            var unit = dev.otectus.mcaquests.compat.NumismaticPurseBridge.unitBronzeValue(coinItem);
-            if (unit.isPresent()) {
-                int purseTake = Math.min(remaining,
-                        dev.otectus.mcaquests.compat.NumismaticPurseBridge.availableUnits(player, coinItem));
-                if (purseTake > 0) {
-                    dev.otectus.mcaquests.compat.NumismaticPurseBridge.debit(
-                            player, (long) purseTake * unit.getAsLong());
-                }
-            }
+        if (purseTaken > 0 && purseCoinItem != null && breakdown != null) {
+            breakdown.merge(purseCoinItem, purseTaken, Integer::sum);
         }
+        return physicalTaken + purseTaken;
     }
 }

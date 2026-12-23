@@ -31,10 +31,10 @@ class QuestActionContractTest {
     }
 
     @Test
-    @DisplayName("Protocol version is bumped cleanly to 25")
-    void protocolVersionIs25() throws IOException {
+    @DisplayName("Protocol version is bumped cleanly to 26")
+    void protocolVersionIs26() throws IOException {
         String source = Files.readString(Path.of("src/main/java/dev/otectus/mcaquests/network/QuestNetwork.java"));
-        assertTrue(source.contains("PROTOCOL_VERSION = \"25\""));
+        assertTrue(source.contains("PROTOCOL_VERSION = \"26\""));
     }
 
     @Test

@@ -136,6 +136,7 @@ public final class McaQuestsConfig {
         public final ForgeConfigSpec.BooleanValue questChatMessages;
         public final ForgeConfigSpec.BooleanValue strictJsonValidation;
         public final ForgeConfigSpec.BooleanValue debugLogging;
+        public final ForgeConfigSpec.BooleanValue situationTrace;
 
         // Village projects (spec 0.4.0).
         public final ForgeConfigSpec.BooleanValue enableVillageProjects;
@@ -403,7 +404,7 @@ public final class McaQuestsConfig {
             hardCurrencyMin = b.comment("Currency range for a quest with \"difficulty\": \"hard\".")
                     .defineInRange("hardCurrencyMin", 4, 0, 10000);
             hardCurrencyMax = b.defineInRange("hardCurrencyMax", 8, 0, 10000);
-            b.pop();
+            b.pop(2);
 
             b.push("rewards.reputation");
             // What finishing a quest is worth to the village when the quest does not say.
@@ -430,7 +431,7 @@ public final class McaQuestsConfig {
             hardQuestReputation = b.comment(
                     "As easyQuestReputation, for \"difficulty\": \"hard\".")
                     .defineInRange("hardQuestReputation", 7, 0, 1000);
-            b.pop();
+            b.pop(2);
 
             b.push("matching");
             professionMatchingMode = b.comment("How giver professions are matched: STRICT, NORMALIZED, or LOOSE.")
@@ -561,6 +562,11 @@ public final class McaQuestsConfig {
             strictJsonValidation = b.comment("Treat any malformed/unknown quest JSON as a hard error.")
                     .define("strictJsonValidation", false);
             debugLogging = b.define("debugLogging", false);
+            situationTrace = b.comment(
+                    "Log rate-limited situation traces (food readings, open decisions, throttles and toast",
+                    "packets) for troubleshooting, e.g. unexpected \"Empty Granaries\" alerts (2.0.5).",
+                    "Also toggled at runtime with /mcaquests situation trace on|off.")
+                    .define("situationTrace", false);
             b.pop();
 
             b.push("projects");
@@ -768,7 +774,7 @@ public final class McaQuestsConfig {
                     "Send the known-ids packet to clients on login/reload when FTB Quests is present,",
                     "so the mcaquests condition/reward editor dropdowns can offer real quest/task ids.")
                     .define("syncFtbqEditorIds", true);
-            b.pop();
+            b.pop(2);
 
             b.push("compat.crime");
             crimeResponderRefusesWanted = b.comment(
@@ -785,7 +791,7 @@ public final class McaQuestsConfig {
                     "sentence, the way a quest pauses for a missing optional mod, so a sentence cannot",
                     "expire a deadline.")
                     .define("pauseWhileJailed", true);
-            b.pop();
+            b.pop(2);
 
             b.push("compat.townstead");
             townsteadEnabled = b.comment(
@@ -880,10 +886,8 @@ public final class McaQuestsConfig {
                     .define("situations", true);
             b.pop();
 
-            b.pop();
+            b.pop(2);
 
-            // Flush prior unpopped nested sections so [narrative] sits cleanly at the TOML root.
-            b.pop(5);
             b.push("narrative");
             enableEmergentNarrative = b.comment(
                     "Master switch for MCA: Quests 2.0.0 emergent world circumstances, event bus, and narrative director.")

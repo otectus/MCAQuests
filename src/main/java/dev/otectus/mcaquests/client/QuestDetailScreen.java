@@ -139,10 +139,12 @@ public class QuestDetailScreen extends McaQuestsScreen {
         }
         view.setContentHeight(cursor + PAD);
         if (GuiTheme.isCinematic()) {
-            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+            Component backLabel = Component.translatable("mcaquests.button.back");
+            int backW = Math.max(104, CinematicButton.requiredWidth(this.font, backLabel, 20, true));
+            addRenderableWidget(CinematicButton.create(backLabel, b -> onClose())
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                     .icon(CinematicTextures.Icon.CROSS)
-                    .bounds(centerX() - 52, footerButtonY(), 104, 20)
+                    .bounds(centerX() - backW / 2, footerButtonY(), backW, 20)
                     .build());
         } else {
             addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
@@ -303,18 +305,21 @@ public class QuestDetailScreen extends McaQuestsScreen {
                         rebuildWidgets();
                     }
                 });
-        cursor += BUTTON_H + 2;
+        cursor += (GuiTheme.isCinematic() ? 16 : BUTTON_H) + 2;
     }
 
     /** Adds one button of the action row, wrapping to a new row when the page is too narrow for it. */
     private int button(int x, int y, Component label, Component tooltip, Runnable action) {
-        int width = this.font.width(label) + 14;
-        int bh = GuiTheme.isCinematic() ? 16 : BUTTON_H;
+        boolean cinematic = GuiTheme.isCinematic();
+        int bh = cinematic ? 16 : BUTTON_H;
+        int width = Math.min(wrapWidth(), cinematic
+                ? CinematicButton.requiredWidth(this.font, label, bh, false) + 2
+                : this.font.width(label) + 14);
         if (x + width > contentRight() - PAD && x > contentLeft() + PAD) {
             cursor += bh + 3;
             x = contentLeft() + PAD;
         }
-        if (GuiTheme.isCinematic()) {
+        if (cinematic) {
             CinematicButton widget = CinematicButton.create(label, b -> action.run())
                     .variant(CinematicButton.Variant.COMPACT_CHIP)
                     .bounds(x, view.screenY(cursor), width, bh)
@@ -357,19 +362,22 @@ public class QuestDetailScreen extends McaQuestsScreen {
         row(summary, 14, guide.complete() ? doneCol : uiTextColor(), icon, cinIcon, 0, 0, false);
         if (!guide.complete() && !guide.key().isEmpty()) {
             Component label = Component.translatable("mcaquests.detail.button.follow_objective");
-            int width = this.font.width(label) + 12;
             int bh = cinematic ? 16 : BUTTON_H;
+            int width = Math.min(wrapWidth(), cinematic
+                    ? CinematicButton.requiredWidth(this.font, label, bh, false) + 2
+                    : this.font.width(label) + 12);
+            int bx = Math.max(contentLeft() + PAD, contentRight() - PAD - width);
             if (cinematic) {
                 CinematicButton follow = CinematicButton.create(label, b -> follow(task, guide.key()))
                         .variant(CinematicButton.Variant.PRIMARY_CYAN)
-                        .bounds(contentRight() - PAD - width, view.screenY(cursor), width, bh)
+                        .bounds(bx, view.screenY(cursor), width, bh)
                         .tooltip(Component.translatable("mcaquests.detail.tooltip.follow_objective"))
                         .build();
                 addScrolledWidget(follow, cursor, bh);
             } else {
                 McaButton follow = McaButton.create(label, b -> follow(task, guide.key()))
                         .style(McaButton.Style.COMPACT)
-                        .bounds(contentRight() - PAD - width, view.screenY(cursor), width, bh)
+                        .bounds(bx, view.screenY(cursor), width, bh)
                         .tooltip(Component.translatable("mcaquests.detail.tooltip.follow_objective"))
                         .build();
                 addScrolledWidget(follow, cursor, bh);

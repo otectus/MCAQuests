@@ -14,7 +14,6 @@ import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicScrollbar;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicSearchBox;
-import dev.otectus.mcaquests.client.gui.cinematic.CinematicTabButton;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
 import dev.otectus.mcaquests.client.map.ClientMapWaypointRegistry;
 import dev.otectus.mcaquests.network.C2SSelectQuestChoicePacket;
@@ -118,11 +117,8 @@ public class QuestLogScreen extends McaQuestsScreen {
     private final Map<String, AbstractWidget> projectFocusControls = new LinkedHashMap<>();
 
     // CINEMATIC journal state (preserved cleanly across ticks / rebuilds)
-    @Nullable
-    private CinematicGeometry.JournalLayout journalLayout;
     private final ScrollView listView = new ScrollView();
     private final CinematicScrollbar listScrollbar = new CinematicScrollbar();
-    private final CinematicScrollbar detailScrollbar = new CinematicScrollbar();
     private final List<ListHitbox> listHitboxes = new ArrayList<>();
     @Nullable
     private CinematicSearchBox searchBox;
@@ -174,6 +170,33 @@ public class QuestLogScreen extends McaQuestsScreen {
     }
 
     @Override
+    protected boolean allowSplitPane() {
+        return true;
+    }
+
+    @Override
+    protected int preferredToolbarHeight(int innerWidth) {
+        return solveToolbar(0, 0, innerWidth).totalHeight();
+    }
+
+    private CinematicGeometry.ToolbarLayout solveToolbar(int originX, int originY, int maxWidth) {
+        Component placeholder = Component.translatable("mcaquests.gui.journal.search_placeholder");
+        int minSearchW = this.font != null ? Math.max(84, this.font.width(placeholder) + 24) : 100;
+        int maxSearchW = Math.max(minSearchW, Math.min(156, maxWidth / 3));
+        FilterMode[] modes = FilterMode.values();
+        int[] chipW = new int[modes.length];
+        for (int i = 0; i < modes.length; i++) {
+            Component label = Component.translatable(modes[i].key);
+            int w = this.font != null ? CinematicButton.requiredWidth(this.font, label, 18, false) : 48;
+            chipW[i] = Math.max(34, w);
+        }
+        Component sortLabel = Component.translatable(sortMode.key);
+        int sortW = Math.max(54, this.font != null
+                ? CinematicButton.requiredWidth(this.font, sortLabel, 18, false) : 76);
+        return CinematicGeometry.layoutToolbar(originX, originY, maxWidth, minSearchW, maxSearchW, chipW, sortW, 18, 3, 4);
+    }
+
+    @Override
     protected boolean usesDefaultParchmentWell() {
         return !GuiTheme.isCinematic();
     }
@@ -194,83 +217,21 @@ public class QuestLogScreen extends McaQuestsScreen {
         return hints;
     }
 
-    @Override
-    protected int panelWidth() {
-        return journalLayout != null ? journalLayout.window().width() : super.panelWidth();
-    }
-
-    @Override
-    protected int panelHeight() {
-        return journalLayout != null ? journalLayout.window().height() : super.panelHeight();
-    }
-
-    @Override
-    protected int leftPos() {
-        return journalLayout != null ? journalLayout.window().x() : super.leftPos();
-    }
-
-    @Override
-    protected int topPos() {
-        return journalLayout != null ? journalLayout.window().y() : super.topPos();
-    }
-
-    @Override
-    protected int centerX() {
-        return journalLayout != null ? journalLayout.window().centerX() : super.centerX();
-    }
-
-    @Override
-    protected int wellLeft() {
-        return journalLayout != null ? journalLayout.detailPane().x() : super.wellLeft();
-    }
-
-    @Override
-    protected int wellRight() {
-        return journalLayout != null ? journalLayout.detailPane().right() : super.wellRight();
-    }
-
-    @Override
-    protected int wellTop() {
-        return journalLayout != null ? journalLayout.detailPane().y() : super.wellTop();
-    }
-
-    @Override
-    protected int wellBottom() {
-        return journalLayout != null ? journalLayout.detailPane().bottom() : super.wellBottom();
-    }
-
-    @Override
-    protected int contentLeft() {
-        return journalLayout != null ? journalLayout.detailViewport().x() : super.contentLeft();
-    }
-
-    @Override
-    protected int contentRight() {
-        return journalLayout != null ? journalLayout.detailViewport().right() : super.contentRight();
-    }
-
-    @Override
-    protected int contentTop() {
-        return journalLayout != null ? journalLayout.detailViewport().y() : super.contentTop();
-    }
-
-    @Override
-    protected int contentBottom() {
-        return journalLayout != null ? journalLayout.detailViewport().bottom() : super.contentBottom();
-    }
-
-    @Override
-    protected int footerButtonY() {
-        return journalLayout != null ? journalLayout.footerBar().y() + 1 : super.footerButtonY();
-    }
-
     private int wrapWidth() {
         return Math.max(1, contentWidth() - CARD_PAD * 2);
     }
 
+    private int abandonButtonWidth() {
+        Component label = Component.translatable("mcaquests.button.abandon");
+        int needed = GuiTheme.isCinematic()
+                ? CinematicButton.requiredWidth(this.font, label, 14, false)
+                : ((this.font != null ? this.font.width(label) : ABANDON_W) + 12);
+        return Math.max(ABANDON_W, needed);
+    }
+
     private int titleWidth(QuestLogEntry entry) {
         int side = sideButtonCount(entry) * (SIDE_W + TRACK_GAP);
-        return Math.max(1, wrapWidth() - ABANDON_W - TRACK_W - TRACK_GAP - side - 6);
+        return Math.max(1, wrapWidth() - abandonButtonWidth() - TRACK_W - TRACK_GAP - side - 6);
     }
 
     private static boolean hasMapActions() {
@@ -303,32 +264,23 @@ public class QuestLogScreen extends McaQuestsScreen {
         actionWidgets.clear();
         classicRowBands.clear();
 
-        if (GuiTheme.isCinematic()) {
-            int titleW = this.font != null ? this.font.width(this.title) : 90;
-            journalLayout = CinematicGeometry.computeJournal(
-                    this.width, this.height, GuiTheme.scaleFactor(), GuiTheme.showKeyHints(),
-                    true, true, titleW);
-            view.setViewport(journalLayout.detailViewport().y(), journalLayout.detailViewport().bottom());
-            listView.setViewport(journalLayout.listViewport().y(), journalLayout.listViewport().bottom());
-            initCinematic();
+        CinematicGeometry.JournalLayout layout = bookLayout();
+        if (layout != null) {
+            listView.setViewport(layout.listViewport().y(), layout.listViewport().bottom());
+            initCinematic(layout);
             renderedLayoutKey = computeLayoutKey();
             dev.otectus.mcaquests.debug.PerfTelemetry.recordJournalLayoutRecompute();
             return;
         }
 
-        journalLayout = null;
         searchBox = null;
         initClassic();
         renderedLayoutKey = computeLayoutKey();
         dev.otectus.mcaquests.debug.PerfTelemetry.recordJournalLayoutRecompute();
     }
 
-    private void initCinematic() {
-        CinematicGeometry.JournalLayout layout = journalLayout;
-        if (layout == null) {
-            return;
-        }
-        addCinematicTabs(layout);
+    private void initCinematic(CinematicGeometry.JournalLayout layout) {
+        addBookTabs(BookTab.LOG);
         buildToolbar(layout);
         applyFilterAndSort();
 
@@ -345,94 +297,60 @@ public class QuestLogScreen extends McaQuestsScreen {
         }
     }
 
-    private void addCinematicTabs(CinematicGeometry.JournalLayout layout) {
-        CinematicGeometry.Rect strip = layout.tabStrip();
-        boolean hasRail = CrossModJournalRail.hasCompanionJournal();
-        int railReserve = hasRail ? 96 : 0;
-        int availW = Math.max(100, strip.width() - railReserve);
-        int gap = 4;
-        int tabCount = BookTab.values().length;
-        int tabW = Math.max(24, Math.min(96, (availW - (tabCount - 1) * gap) / tabCount));
-        int x = strip.x();
-        for (BookTab tab : BookTab.values()) {
-            boolean selected = tab == BookTab.LOG;
-            int badge = tab == BookTab.LOG ? rendered.size() : 0;
-            CinematicTabButton btn = new CinematicTabButton(x, strip.y(), tabW, strip.height(), tab.title(),
-                    tab.cinematicIcon(), selected, badge, b -> {
-                if (!selected && this.minecraft != null) {
-                    this.minecraft.setScreen(switch (tab) {
-                        case LOG -> new QuestLogScreen();
-                        case OPPORTUNITIES -> new OpportunitiesScreen();
-                        case JOURNAL -> new JournalScreen();
-                        case CHRONICLE -> new ChronicleScreen();
-                    });
-                }
-            });
-            btn.setTooltip(Tooltip.create(tab.title()));
-            addRenderableWidget(btn);
-            x += tabW + gap;
-        }
-        if (hasRail) {
-            CrossModJournalRail.attachSwitcherIfPresent(this, x + 4, strip.y() + 1);
-        }
-    }
-
     private void buildToolbar(CinematicGeometry.JournalLayout layout) {
         CinematicGeometry.Rect bar = layout.toolbar();
         if (bar == null) {
             searchBox = null;
             return;
         }
-        int searchW = Math.max(70, Math.min(132, bar.width() / 3));
+        CinematicGeometry.ToolbarLayout tb = solveToolbar(bar.x(), bar.y(), bar.width());
         boolean wasFocused = searchBox != null && searchBox.widget().isFocused();
-        searchBox = new CinematicSearchBox(this.font, bar.x(), bar.y(), searchW, 18,
-                Component.translatable("mcaquests.gui.journal.search_placeholder"),
-                searchQuery,
-                text -> {
-                    if (!searchQuery.equals(text)) {
-                        searchQuery = text;
-                        focusSearchAfterRebuild = true;
-                        rebuildWidgets();
-                    }
-                });
-        addRenderableWidget(searchBox.widget());
-        if (wasFocused) {
-            focusSearchAfterRebuild = true;
-        }
-
-        int fx = bar.x() + searchW + 6;
-        int rightLimit = bar.right();
-
-        Component sortLabel = Component.translatable(sortMode.key);
-        int sortW = Math.min(98, Math.max(54, this.font.width(sortLabel) + 16));
-        if (fx + sortW <= rightLimit) {
-            int sx = rightLimit - sortW;
-            addRenderableWidget(CinematicButton.create(sortLabel, b -> {
-                        SortMode[] vals = SortMode.values();
-                        sortMode = vals[(sortMode.ordinal() + 1) % vals.length];
-                        rebuildWidgets();
-                    }).variant(CinematicButton.Variant.SECONDARY_BRONZE)
-                    .bounds(sx, bar.y(), sortW, 18)
-                    .build());
-            rightLimit = sx - 4;
-        }
-
-        for (FilterMode mode : FilterMode.values()) {
-            Component label = Component.translatable(mode.key);
-            int w = Math.min(62, Math.max(32, this.font.width(label) + 10));
-            if (fx + w > rightLimit) {
-                break;
+        CinematicGeometry.Rect sr = tb.searchBox();
+        if (sr != null) {
+            searchBox = new CinematicSearchBox(this.font, sr.x(), sr.y(), sr.width(), sr.height(),
+                    Component.translatable("mcaquests.gui.journal.search_placeholder"),
+                    searchQuery,
+                    text -> {
+                        if (!searchQuery.equals(text)) {
+                            searchQuery = text;
+                            focusSearchAfterRebuild = true;
+                            rebuildWidgets();
+                        }
+                    });
+            addRenderableWidget(searchBox.widget());
+            if (wasFocused) {
+                focusSearchAfterRebuild = true;
             }
+        } else {
+            searchBox = null;
+        }
+
+        FilterMode[] modes = FilterMode.values();
+        for (int i = 0; i < modes.length; i++) {
+            FilterMode mode = modes[i];
+            CinematicGeometry.Rect cr = tb.chips()[i];
+            Component label = Component.translatable(mode.key);
             boolean activeFilter = mode == filterMode;
             CinematicButton chip = CinematicButton.create(label, b -> {
                         filterMode = mode;
                         rebuildWidgets();
                     }).variant(activeFilter ? CinematicButton.Variant.PRIMARY_CYAN
                             : CinematicButton.Variant.COMPACT_CHIP)
-                    .bounds(fx, bar.y(), w, 18)
+                    .bounds(cr.x(), cr.y(), cr.width(), cr.height())
                     .build();
             addRenderableWidget(chip);
-            fx += w + 3;
+        }
+
+        CinematicGeometry.Rect tr = tb.trailingButton();
+        if (tr != null) {
+            Component sortLabel = Component.translatable(sortMode.key);
+            addRenderableWidget(CinematicButton.create(sortLabel, b -> {
+                        SortMode[] vals = SortMode.values();
+                        sortMode = vals[(sortMode.ordinal() + 1) % vals.length];
+                        rebuildWidgets();
+                    }).variant(CinematicButton.Variant.SECONDARY_BRONZE)
+                    .bounds(tr.x(), tr.y(), tr.width(), tr.height())
+                    .build());
         }
     }
 
@@ -630,6 +548,8 @@ public class QuestLogScreen extends McaQuestsScreen {
         if (!choices.isEmpty() && !expectedNodeId.isBlank()) {
             y += 18; // Decisions ribbon
             for (ChoiceEntry choice : choices) {
+                int choiceW = Math.min(w, Math.max(120,
+                        CinematicButton.requiredWidth(this.font, choice.label(), 20, true)));
                 CinematicButton choiceBtn = CinematicButton.create(choice.label(),
                                 b -> QuestNetwork.CHANNEL.sendToServer(
                                         new C2SSelectQuestChoicePacket(entry.instanceKey(), expectedNodeId, choice.choiceId())))
@@ -638,7 +558,7 @@ public class QuestLogScreen extends McaQuestsScreen {
                         .active(choice.available())
                         .tooltip(!choice.available() && !choice.unavailableReason().getString().isEmpty()
                                 ? choice.unavailableReason() : choice.tooltip())
-                        .bounds(vp.x() + 4, view.screenY(y), Math.min(200, w), 20)
+                        .bounds(vp.x() + 4, view.screenY(y), choiceW, 20)
                         .build();
                 addScrolledWidget(choiceBtn, y, 20);
                 actionWidgets.put(JournalLayoutKey.actionId("choice", entry.instanceKey(),
@@ -715,26 +635,26 @@ public class QuestLogScreen extends McaQuestsScreen {
                 CinematicTextures.Icon.CROSS,
                 () -> confirmAbandon(entry)));
 
-        int x = vp.x() + 4;
-        int y = startY;
-        int gap = 4;
         int rowH = 20;
-        for (ActionSpec spec : specs) {
-            int btnW = Math.min(Math.max(58, this.font.width(spec.label()) + 22), w);
-            if (x > vp.x() + 4 && x + btnW > vp.x() + 4 + w) {
-                x = vp.x() + 4;
-                y += rowH + 4;
-            }
+        int[] widths = new int[specs.size()];
+        for (int i = 0; i < specs.size(); i++) {
+            widths[i] = Math.min(w, Math.max(58,
+                    CinematicButton.requiredWidth(this.font, specs.get(i).label(), rowH, true)));
+        }
+        CinematicGeometry.FlowLayout flow = CinematicGeometry.layoutFlowRows(
+                vp.x() + 4, startY, w, rowH, 4, 4, widths);
+        for (int i = 0; i < specs.size(); i++) {
+            ActionSpec spec = specs.get(i);
+            CinematicGeometry.Rect r = flow.items()[i];
             CinematicButton btn = CinematicButton.create(spec.label(), b -> spec.action().run())
                     .variant(spec.variant())
                     .icon(spec.icon())
                     .tooltip(spec.tooltip())
-                    .bounds(x, view.screenY(y), btnW, rowH)
+                    .bounds(r.x(), view.screenY(r.y()), r.width(), r.height())
                     .build();
-            addScrolledWidget(btn, y, rowH);
-            x += btnW + gap;
+            addScrolledWidget(btn, r.y(), r.height());
         }
-        return y + rowH + 2;
+        return startY + flow.totalHeight() + 2;
     }
 
     private record ActionSpec(Component label, Component tooltip, CinematicButton.Variant variant,
@@ -762,17 +682,25 @@ public class QuestLogScreen extends McaQuestsScreen {
             String focused = ClientGuidanceData.mode() == GuidanceMode.FOCUS
                     ? ClientGuidanceData.primaryTask().map(task -> task.instanceKey()).orElse("") : "";
             boolean following = project.instanceKey().equals(focused);
-            CinematicButton followBtn = CinematicButton.create(
-                            Component.translatable(following ? "mcaquests.button.untrack" : "mcaquests.button.track"),
+            Component followLabel = Component.translatable(following ? "mcaquests.button.untrack" : "mcaquests.button.track");
+            Component detailsLabel = Component.translatable("mcaquests.detail.section.help");
+            int[] widths = new int[]{
+                    Math.min(w, Math.max(64, CinematicButton.requiredWidth(this.font, followLabel, 20, true))),
+                    Math.min(w, Math.max(64, CinematicButton.requiredWidth(this.font, detailsLabel, 20, true)))
+            };
+            CinematicGeometry.FlowLayout flow = CinematicGeometry.layoutFlowRows(
+                    vp.x() + 4, y, w, 20, 4, 4, widths);
+            CinematicGeometry.Rect fr = flow.items()[0];
+            CinematicButton followBtn = CinematicButton.create(followLabel,
                             b -> QuestNetwork.CHANNEL.sendToServer(following ? QuestTrackC2SPacket.auto()
                                     : QuestTrackC2SPacket.project(project.instanceKey(), "")))
                     .variant(following ? CinematicButton.Variant.SECONDARY_BRONZE : CinematicButton.Variant.PRIMARY_CYAN)
                     .icon(CinematicTextures.Icon.COMPASS)
-                    .bounds(vp.x() + 4, view.screenY(y), 86, 20)
+                    .bounds(fr.x(), view.screenY(fr.y()), fr.width(), fr.height())
                     .build();
-            addScrolledWidget(followBtn, y, 20);
-            CinematicButton detailsBtn = CinematicButton.create(
-                            Component.translatable("mcaquests.detail.section.help"),
+            addScrolledWidget(followBtn, fr.y(), fr.height());
+            CinematicGeometry.Rect dr = flow.items()[1];
+            CinematicButton detailsBtn = CinematicButton.create(detailsLabel,
                             b -> {
                                 if (this.minecraft != null) {
                                     this.minecraft.setScreen(new QuestDetailScreen(this, project.instanceKey()));
@@ -780,22 +708,23 @@ public class QuestLogScreen extends McaQuestsScreen {
                             })
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                     .icon(CinematicTextures.Icon.SCROLL_CREST)
-                    .bounds(vp.x() + 94, view.screenY(y), 80, 20)
+                    .bounds(dr.x(), view.screenY(dr.y()), dr.width(), dr.height())
                     .build();
-            addScrolledWidget(detailsBtn, y, 20);
-            y += 24;
+            addScrolledWidget(detailsBtn, dr.y(), dr.height());
+            y += flow.totalHeight() + 4;
         }
         return y;
     }
 
     private void buildSinglePaneCinematicContent() {
         int y = noticesHeight();
+        int abandonW = abandonButtonWidth();
         for (QuestLogEntry entry : filteredEntries) {
             int buttonY = y + CARD_PAD - 1;
             CinematicButton abandon = CinematicButton.create(Component.translatable("mcaquests.button.abandon"),
                             b -> confirmAbandon(entry))
                     .variant(CinematicButton.Variant.DANGER_ARMED)
-                    .bounds(contentRight() - CARD_PAD - ABANDON_W, view.screenY(buttonY), ABANDON_W, 14)
+                    .bounds(contentRight() - CARD_PAD - abandonW, view.screenY(buttonY), abandonW, 14)
                     .tooltip(Component.translatable("mcaquests.tooltip.abandon"))
                     .build();
             addControl(entry, Control.ABANDON, abandon, buttonY);
@@ -807,7 +736,7 @@ public class QuestLogScreen extends McaQuestsScreen {
                                     : QuestTrackC2SPacket.focus(entry.villagerUuid(), entry.questId())))
                     .variant(tracked ? CinematicButton.Variant.PRIMARY_CYAN : CinematicButton.Variant.COMPACT_CHIP)
                     .icon(CinematicTextures.Icon.COMPASS)
-                    .bounds(contentRight() - CARD_PAD - ABANDON_W - TRACK_GAP - 16, view.screenY(buttonY), 16, 14)
+                    .bounds(contentRight() - CARD_PAD - abandonW - TRACK_GAP - 16, view.screenY(buttonY), 16, 14)
                     .tooltip(Component.translatable(tracked ? "mcaquests.tooltip.untrack" : "mcaquests.tooltip.track"))
                     .build();
             addControl(entry, Control.TRACK, track, buttonY);
@@ -828,7 +757,10 @@ public class QuestLogScreen extends McaQuestsScreen {
             case FOCUS -> "mcaquests.guide.mode.button.focus";
             case OFF -> "mcaquests.guide.mode.button.off";
         });
-        int modeW = Math.min(130, Math.max(60, this.font.width(modeLabel) + 16));
+        Component backLabel = Component.translatable("mcaquests.button.back");
+        int backW = Math.max(88, CinematicButton.requiredWidth(this.font, backLabel, 20, true));
+        int modeNeed = Math.max(76, CinematicButton.requiredWidth(this.font, modeLabel, 20, true));
+        int modeW = Math.min(Math.max(60, footer.width() - backW - 6), modeNeed);
         addRenderableWidget(CinematicButton.create(modeLabel, b -> QuestNetwork.CHANNEL.sendToServer(
                         mode == GuidanceMode.AUTO ? QuestTrackC2SPacket.off() : QuestTrackC2SPacket.auto()))
                 .variant(CinematicButton.Variant.SECONDARY_BRONZE)
@@ -841,8 +773,7 @@ public class QuestLogScreen extends McaQuestsScreen {
                 }))
                 .build());
 
-        int backW = 96;
-        addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+        addRenderableWidget(CinematicButton.create(backLabel, b -> onClose())
                 .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                 .icon(CinematicTextures.Icon.CROSS)
                 .bounds(footer.right() - backW, footer.y(), backW, 20)
@@ -877,20 +808,21 @@ public class QuestLogScreen extends McaQuestsScreen {
 
     private void initClassic() {
         int y = noticesHeight();
+        int abandonW = abandonButtonWidth();
         for (QuestLogEntry entry : rendered) {
             int buttonY = y + CARD_PAD - 1;
             McaButton abandon = McaButton.create(Component.translatable("mcaquests.button.abandon"),
                             b -> confirmAbandon(entry))
                     .style(McaButton.Style.COMPACT)
-                    .bounds(contentRight() - CARD_PAD - ABANDON_W, view.screenY(buttonY),
-                            ABANDON_W, ABANDON_H)
+                    .bounds(contentRight() - CARD_PAD - abandonW, view.screenY(buttonY),
+                            abandonW, ABANDON_H)
                     .tooltip(Component.translatable("mcaquests.tooltip.abandon"))
                     .build();
             addControl(entry, Control.ABANDON, abandon, buttonY);
 
             boolean tracked = entry.tracked();
             IconButton track = new IconButton(
-                    contentRight() - CARD_PAD - ABANDON_W - TRACK_GAP - TRACK_W, view.screenY(buttonY),
+                    contentRight() - CARD_PAD - abandonW - TRACK_GAP - TRACK_W, view.screenY(buttonY),
                     TRACK_W, ABANDON_H,
                     Component.translatable(tracked ? "mcaquests.button.untrack" : "mcaquests.button.track"),
                     tracked ? GuiTextures.ICON_DOT : GuiTextures.ICON_COMPASS,
@@ -902,7 +834,7 @@ public class QuestLogScreen extends McaQuestsScreen {
                     tracked ? "mcaquests.tooltip.untrack" : "mcaquests.tooltip.track")));
             addControl(entry, Control.TRACK, track, buttonY);
 
-            int sideX = contentRight() - CARD_PAD - ABANDON_W - TRACK_GAP - TRACK_W;
+            int sideX = contentRight() - CARD_PAD - abandonW - TRACK_GAP - TRACK_W;
             sideX -= TRACK_GAP + SIDE_W;
             IconButton details = new IconButton(sideX, view.screenY(buttonY), SIDE_W, ABANDON_H,
                     Component.translatable("mcaquests.tooltip.details"), GuiTextures.ICON_SCROLL,
@@ -979,9 +911,6 @@ public class QuestLogScreen extends McaQuestsScreen {
         }
 
         addBookTabs(BookTab.LOG);
-        addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
-                .bounds(centerX() - 50, footerButtonY(), 100, 20)
-                .build());
         GuidanceMode mode = ClientGuidanceData.mode();
         renderedMode = mode;
         Component modeLabel = Component.translatable(switch (mode) {
@@ -989,7 +918,16 @@ public class QuestLogScreen extends McaQuestsScreen {
             case FOCUS -> "mcaquests.guide.mode.button.focus";
             case OFF -> "mcaquests.guide.mode.button.off";
         });
-        int modeWidth = Math.min(this.font.width(modeLabel) + 12, Math.max(40, centerX() - 56 - wellLeft()));
+        Component backLabel = Component.translatable("mcaquests.button.back");
+        int backW = Math.max(68, Math.min(100, this.font.width(backLabel) + 20));
+        int modeNeed = this.font.width(modeLabel) + 14;
+        int backX = wellLeft() + modeNeed + 6 <= centerX() - backW / 2
+                ? centerX() - backW / 2
+                : wellRight() - backW;
+        int modeWidth = Math.min(modeNeed, Math.max(40, backX - wellLeft() - 6));
+        addRenderableWidget(McaButton.create(backLabel, b -> onClose())
+                .bounds(backX, footerButtonY(), backW, 20)
+                .build());
         addRenderableWidget(McaButton.create(modeLabel, b -> QuestNetwork.CHANNEL.sendToServer(
                         mode == GuidanceMode.AUTO ? QuestTrackC2SPacket.off() : QuestTrackC2SPacket.auto()))
                 .style(McaButton.Style.COMPACT)
@@ -1007,8 +945,9 @@ public class QuestLogScreen extends McaQuestsScreen {
             return 0;
         }
         int height = 12;
-        int w = journalLayout != null && journalLayout.splitPane()
-                ? Math.max(40, journalLayout.listViewport().width() - 8) : wrapWidth();
+        CinematicGeometry.JournalLayout layout = bookLayout();
+        int w = layout != null && layout.splitPane()
+                ? Math.max(40, layout.listViewport().width() - 8) : wrapWidth();
         for (Component notice : renderedNotices) {
             height += CardText.height(this.font, notice, w);
         }
@@ -1117,7 +1056,8 @@ public class QuestLogScreen extends McaQuestsScreen {
             dev.otectus.mcaquests.debug.PerfTelemetry.recordJournalLayoutHit();
             return;
         }
-        boolean splitPane = journalLayout != null && journalLayout.splitPane();
+        CinematicGeometry.JournalLayout currentLayout = bookLayout();
+        boolean splitPane = currentLayout != null && currentLayout.splitPane();
         List<JournalLayoutKey.RowBand> bands = splitPane ? splitRowBands() : classicRowBands;
         JournalLayoutKey.ScrollAnchor anchor = JournalLayoutKey.ScrollAnchor.capture(
                 bands, splitPane ? listView.scroll() : view.scroll());
@@ -1127,7 +1067,8 @@ public class QuestLogScreen extends McaQuestsScreen {
         boolean searchFocused = searchBox != null && searchBox.widget().isFocused();
         dev.otectus.mcaquests.debug.PerfTelemetry.recordJournalRebuild();
         rebuildWidgets();
-        boolean newSplitPane = journalLayout != null && journalLayout.splitPane();
+        CinematicGeometry.JournalLayout updatedLayout = bookLayout();
+        boolean newSplitPane = updatedLayout != null && updatedLayout.splitPane();
         if (newSplitPane) {
             listView.setScroll(anchor.resolve(splitRowBands(), listView.maxScroll()));
             view.setScroll(priorDetailScroll);
@@ -1391,8 +1332,9 @@ public class QuestLogScreen extends McaQuestsScreen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (journalLayout != null && journalLayout.splitPane()
-                && journalLayout.listPane().contains(mouseX, mouseY)) {
+        CinematicGeometry.JournalLayout layout = bookLayout();
+        if (layout != null && layout.splitPane()
+                && layout.listPane().contains(mouseX, mouseY)) {
             listView.scrollBy(-(int) (delta * 12));
             return true;
         }
@@ -1401,27 +1343,19 @@ public class QuestLogScreen extends McaQuestsScreen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (journalLayout != null) {
-            if (button == 0 && journalLayout.splitPane()) {
-                if (listScrollbar.mouseClicked(mouseX, mouseY, journalLayout.listScrollbar(), listView)) {
-                    return true;
-                }
-                if (detailScrollbar.mouseClicked(mouseX, mouseY, journalLayout.detailScrollbar(), view)) {
-                    return true;
-                }
-                if (journalLayout.listViewport().contains(mouseX, mouseY)) {
-                    for (ListHitbox hb : listHitboxes) {
-                        int top = listView.screenY(hb.contentY());
-                        if (mouseY >= top && mouseY < top + hb.height()) {
-                            selectedInstanceKey = hb.instanceKey();
-                            rebuildWidgets();
-                            return true;
-                        }
+        CinematicGeometry.JournalLayout layout = bookLayout();
+        if (layout != null && button == 0 && layout.splitPane()) {
+            if (listScrollbar.mouseClicked(mouseX, mouseY, layout.listScrollbar(), listView)) {
+                return true;
+            }
+            if (layout.listViewport().contains(mouseX, mouseY)) {
+                for (ListHitbox hb : listHitboxes) {
+                    int top = listView.screenY(hb.contentY());
+                    if (mouseY >= top && mouseY < top + hb.height()) {
+                        selectedInstanceKey = hb.instanceKey();
+                        rebuildWidgets();
+                        return true;
                     }
-                }
-            } else if (button == 0 && !journalLayout.splitPane()) {
-                if (detailScrollbar.mouseClicked(mouseX, mouseY, journalLayout.detailScrollbar(), view)) {
-                    return true;
                 }
             }
         }
@@ -1430,36 +1364,29 @@ public class QuestLogScreen extends McaQuestsScreen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (journalLayout != null && button == 0) {
-            if (journalLayout.splitPane() && listScrollbar.mouseDragged(mouseY, journalLayout.listScrollbar(), listView)) {
-                return true;
-            }
-            if (detailScrollbar.mouseDragged(mouseY, journalLayout.detailScrollbar(), view)) {
-                return true;
-            }
+        CinematicGeometry.JournalLayout layout = bookLayout();
+        if (layout != null && button == 0 && layout.splitPane()
+                && listScrollbar.mouseDragged(mouseY, layout.listScrollbar(), listView)) {
+            return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (journalLayout != null && button == 0) {
-            boolean released = listScrollbar.mouseReleased();
-            released |= detailScrollbar.mouseReleased();
-            if (released) {
-                return true;
-            }
+        if (bookLayout() != null && button == 0 && listScrollbar.mouseReleased()) {
+            return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (journalLayout != null && searchBox != null && keyCode == GLFW.GLFW_KEY_SLASH && !hasFocusedTextInput()) {
+        if (bookLayout() != null && searchBox != null && keyCode == GLFW.GLFW_KEY_SLASH && !hasFocusedTextInput()) {
             setFocused(searchBox.widget());
             return true;
         }
-        if (journalLayout != null && hasFocusedTextInput() && keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (bookLayout() != null && hasFocusedTextInput() && keyCode == GLFW.GLFW_KEY_ESCAPE) {
             setFocused(null);
             return true;
         }
@@ -1469,8 +1396,9 @@ public class QuestLogScreen extends McaQuestsScreen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(graphics);
-        if (journalLayout != null) {
-            renderCinematicJournal(graphics, mouseX, mouseY, partialTick);
+        CinematicGeometry.JournalLayout layout = bookLayout();
+        if (layout != null) {
+            renderCinematicJournal(graphics, layout, mouseX, mouseY, partialTick);
             return;
         }
 
@@ -1497,16 +1425,12 @@ public class QuestLogScreen extends McaQuestsScreen {
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
-    private void renderCinematicJournal(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        CinematicGeometry.JournalLayout layout = journalLayout;
+    private void renderCinematicJournal(GuiGraphics graphics, CinematicGeometry.JournalLayout layout,
+                                        int mouseX, int mouseY, float partialTick) {
         float alpha = cinematicAlpha(partialTick);
-        CinematicPrimitives.drawWindowFrame(graphics, this.font, layout.window(), layout.titlePlaque(),
-                this.title, CinematicTextures.Icon.TAB_QUESTS, alpha);
+        renderPanel(graphics);
         if (searchBox != null) {
             searchBox.renderChrome(graphics, alpha);
-        }
-        if (GuiTheme.showKeyHints()) {
-            CinematicPrimitives.drawKeyHintBar(graphics, this.font, layout.hintBar(), keyHints(), alpha);
         }
 
         if (layout.splitPane()) {
@@ -1604,7 +1528,7 @@ public class QuestLogScreen extends McaQuestsScreen {
                     CinematicPalette.PARCHMENT_INK_MUTED);
         }
         graphics.disableScissor();
-        detailScrollbar.render(graphics, layout.detailScrollbar(), view, mouseX, mouseY, alpha);
+        renderScrollbar(graphics, mouseX, mouseY);
     }
 
     private void renderDetailQuestCinematic(GuiGraphics graphics, QuestLogEntry entry,
@@ -1769,7 +1693,7 @@ public class QuestLogScreen extends McaQuestsScreen {
             renderProjects(graphics, filteredProjects, y);
         }
         graphics.disableScissor();
-        detailScrollbar.render(graphics, layout.detailScrollbar(), view, mouseX, mouseY, alpha);
+        renderScrollbar(graphics, mouseX, mouseY);
     }
 
     private int renderEntry(GuiGraphics graphics, QuestLogEntry entry, int contentY, int mouseX, int mouseY) {

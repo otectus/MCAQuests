@@ -286,6 +286,12 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
             return; // unloaded — pause; the hold is re-asserted when it reloads
         }
         LivingEntity escortee = target.get();
+        if (EscortMovement.isDetained(escortee)) {
+            EscortMovement.release(escortee, progress);
+            McaCompat.releaseVillagerHold(escortee);
+            progress.extra().putBoolean(K_LEADING, false);
+            return; // XM-007: yield/pause escort while detained by MCA: Crime
+        }
         if (!EscortMovement.claim(player, active, progress, escortee, true)) return;
         if (!progress.extra().getBoolean(K_ENGAGED)) {
             // Phase A: hold the escortee safe and motionless until the player reaches it.
@@ -314,6 +320,11 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
             return; // unloaded — pause, do not fail
         }
         LivingEntity escorted = target.get();
+        if (EscortMovement.isDetained(escorted)) {
+            EscortMovement.release(escorted, progress);
+            progress.extra().putBoolean(K_LEADING, false);
+            return; // XM-007: yield/pause escort while detained by MCA: Crime
+        }
         if ((lead || follow) && !EscortMovement.claim(player, active, progress, escorted, lead)) return;
         if (!progress.extra().contains("startedAway")) ObjectiveSupport.recordDeparture(progress, escorted);
         if (lead) {
@@ -359,6 +370,11 @@ public record EscortEntityObjective(VillagerTarget villager, LocationAnchor dest
             return;
         }
         CompoundTag extra = progress.extra();
+        if (EscortMovement.isDetained(escortee)) {
+            EscortMovement.release(escortee, progress);
+            extra.putBoolean(K_LEADING, false);
+            return;
+        }
         if (!EscortMovement.owns(escortee, progress)) return;
         boolean wasLeading = extra.getBoolean(K_LEADING);
         double playerSqr = escortee.distanceToSqr(player);

@@ -345,10 +345,17 @@ dependencies {
         add("mcaProbe${i}", "maven.modrinth:minecraft-comes-alive-reborn:${version}")
     }
 
-    // Architectury API (Forge) — required at runtime by MCA, and at compile time by the FTB Quests
-    // bridge, which names Architectury event types directly (FtbqEventBridge). Unlike MCA this stays a
-    // compile dependency: Architectury has not repackaged, and nothing here has to survive it doing so.
-    implementation fg.deobf("dev.architectury:architectury-forge:${architectury_version}")
+    // Architectury API (Forge) — compileOnly for the optional FTB Quests bridge (FtbqEventBridge),
+    // and runtimeOnly only when FTB Quests is enabled in dev or when launching legacy MCA 7.6.x
+    // (MCA 7.7+ dropped Architectury entirely; MQ-010). Kept on testRuntimeOnly only so
+    // McaBindingProbeTest can reflect over legacy 7.6.x MCA jars whose signatures reference
+    // Architectury types without leaking Architectury into dev/production runtime classpaths.
+    compileOnly fg.deobf("dev.architectury:architectury-forge:${architectury_version}")
+    testRuntimeOnly fg.deobf("dev.architectury:architectury-forge:${architectury_version}")
+    if ((project.hasProperty('enableFtbqInDev') && project.enableFtbqInDev.toBoolean())
+            || mcaDevVersion.toString().startsWith('7.6.')) {
+        runtimeOnly fg.deobf("dev.architectury:architectury-forge:${architectury_version}")
+    }
 
 
     // MCA: Reputation — OPTIONAL integration, compile-only. Resolved from the vendored, hash-pinned API

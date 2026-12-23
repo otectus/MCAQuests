@@ -6,6 +6,7 @@ import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicGeometry;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
@@ -98,27 +99,23 @@ public class JournalScreen extends McaQuestsScreen {
     }
 
     @Override
-    protected int extraHeaderHeight() {
-        if (!GuiTheme.isCinematic()) {
-            return 0;
-        }
-        return computeToolbarRows() * 20 + 4;
+    protected int preferredToolbarHeight(int innerWidth) {
+        return solveToolbar(0, 0, innerWidth).totalHeight();
     }
 
-    private int computeToolbarRows() {
-        int barW = Math.max(120, Math.min(410, (int) (this.width * 0.68F) - 24));
-        int searchW = Math.max(70, Math.min(126, barW / 3));
-        int x = searchW + 6;
-        int rowsNeeded = 1;
-        for (HistoryFilter f : HistoryFilter.values()) {
-            int w = this.font != null ? Math.min(80, Math.max(36, this.font.width(Component.translatable(f.key)) + 10)) : 52;
-            if (x + w > barW) {
-                rowsNeeded = 2;
-                x = 0;
-            }
-            x += w + 3;
+    private CinematicGeometry.ToolbarLayout solveToolbar(int originX, int originY, int maxWidth) {
+        Component placeholder = Component.translatable("mcaquests.gui.journal.search_placeholder");
+        int minSearchW = this.font != null ? Math.max(84, this.font.width(placeholder) + 24) : 100;
+        int maxSearchW = Math.max(minSearchW, Math.min(156, maxWidth / 3));
+        HistoryFilter[] filters = HistoryFilter.values();
+        int[] chipW = new int[filters.length];
+        for (int i = 0; i < filters.length; i++) {
+            Component label = Component.translatable(filters[i].key);
+            int w = this.font != null
+                    ? CinematicButton.requiredWidth(this.font, label, 18, false) : 56;
+            chipW[i] = Math.max(34, w);
         }
-        return rowsNeeded;
+        return CinematicGeometry.layoutToolbar(originX, originY, maxWidth, minSearchW, maxSearchW, chipW, 0, 18, 3, 4);
     }
 
     @Override
@@ -154,8 +151,9 @@ public class JournalScreen extends McaQuestsScreen {
         buildRows();
 
         if (GuiTheme.isCinematic()) {
-            int backW = 104;
-            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+            Component backLabel = Component.translatable("mcaquests.button.back");
+            int backW = Math.max(96, CinematicButton.requiredWidth(this.font, backLabel, 20, true));
+            addRenderableWidget(CinematicButton.create(backLabel, b -> onClose())
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                     .icon(CinematicTextures.Icon.CROSS)
                     .bounds(centerX() - backW / 2, footerButtonY(), backW, 20)
@@ -172,44 +170,47 @@ public class JournalScreen extends McaQuestsScreen {
     }
 
     private void buildCinematicToolbar() {
-        int barX = wellLeft();
-        int barRight = wellRight();
-        int barW = Math.max(100, barRight - barX);
-        int fy = headerBandBottom() + 2;
-        int searchW = Math.max(70, Math.min(126, barW / 3));
+        CinematicGeometry.JournalLayout layout = bookLayout();
+        CinematicGeometry.Rect bar = layout != null ? layout.toolbar() : null;
+        if (bar == null) {
+            searchBox = null;
+            return;
+        }
+        CinematicGeometry.ToolbarLayout tb = solveToolbar(bar.x(), bar.y(), bar.width());
         boolean wasFocused = searchBox != null && searchBox.widget().isFocused();
-        searchBox = new CinematicSearchBox(this.font, barX, fy, searchW, 18,
-                Component.translatable("mcaquests.gui.journal.search_placeholder"),
-                searchQuery,
-                text -> {
-                    if (!searchQuery.equals(text)) {
-                        searchQuery = text;
-                        focusSearchAfterRebuild = true;
-                        rebuildWidgets();
-                    }
-                });
-        addRenderableWidget(searchBox.widget());
-        if (wasFocused) {
-            focusSearchAfterRebuild = true;
+        CinematicGeometry.Rect sr = tb.searchBox();
+        if (sr != null) {
+            searchBox = new CinematicSearchBox(this.font, sr.x(), sr.y(), sr.width(), sr.height(),
+                    Component.translatable("mcaquests.gui.journal.search_placeholder"),
+                    searchQuery,
+                    text -> {
+                        if (!searchQuery.equals(text)) {
+                            searchQuery = text;
+                            focusSearchAfterRebuild = true;
+                            rebuildWidgets();
+                        }
+                    });
+            addRenderableWidget(searchBox.widget());
+            if (wasFocused) {
+                focusSearchAfterRebuild = true;
+            }
+        } else {
+            searchBox = null;
         }
 
-        int fx = barX + searchW + 6;
-        for (HistoryFilter f : HistoryFilter.values()) {
+        HistoryFilter[] filters = HistoryFilter.values();
+        for (int i = 0; i < filters.length; i++) {
+            HistoryFilter f = filters[i];
+            CinematicGeometry.Rect cr = tb.chips()[i];
             Component label = Component.translatable(f.key);
-            int w = Math.min(82, Math.max(36, this.font.width(label) + 10));
-            if (fx + w > barRight) {
-                fy += 20;
-                fx = barX;
-            }
             boolean selected = f == historyFilter;
             addRenderableWidget(CinematicButton.create(label, b -> {
                         historyFilter = f;
                         rebuildWidgets();
                     }).variant(selected ? CinematicButton.Variant.PRIMARY_CYAN
                             : CinematicButton.Variant.COMPACT_CHIP)
-                    .bounds(fx, fy, w, 18)
+                    .bounds(cr.x(), cr.y(), cr.width(), cr.height())
                     .build());
-            fx += w + 3;
         }
     }
 

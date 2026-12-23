@@ -131,13 +131,21 @@ public final class NpcMotivationEngine {
                     70, null, now, now + 48000L));
         }
 
-        if ("greedy".equals(personality) || "ambitious".equals(personality)) {
+        String normalizedPersonality = dev.otectus.mcaquests.quest.condition.McaConditionCodecs
+                .normalizePersonality(personality);
+        if ("greedy".equals(normalizedPersonality) || "confident".equals(normalizedPersonality)
+                || "ambitious".equals(normalizedPersonality)) {
             profile.upsertMotivation(new NpcMotivation(
                     MotivationCategory.FINANCIAL_CONCERN, "expand_venture", 60, null, now, now + 48000L));
-        } else if ("kind".equals(personality) || "friendly".equals(personality) || "peppy".equals(personality)) {
+        } else if ("kind".equals(normalizedPersonality) || "friendly".equals(normalizedPersonality)
+                || "peppy".equals(normalizedPersonality) || "upbeat".equals(normalizedPersonality)
+                || "extroverted".equals(normalizedPersonality) || "playful".equals(normalizedPersonality)
+                || "peaceful".equals(normalizedPersonality)) {
             profile.upsertMotivation(new NpcMotivation(
                     MotivationCategory.SOCIAL_RELATIONSHIP, "host_community_gathering", 58, null, now, now + 48000L));
-        } else if ("gloomy".equals(personality) || "anxious".equals(personality) || moodValue < -5) {
+        } else if ("gloomy".equals(normalizedPersonality) || "anxious".equals(normalizedPersonality)
+                || "sensitive".equals(normalizedPersonality) || "introverted".equals(normalizedPersonality)
+                || moodValue < -5) {
             profile.upsertMotivation(new NpcMotivation(
                     MotivationCategory.SAFETY_FEAR, "seek_reassurance", 66, null, now, now + 36000L));
         }

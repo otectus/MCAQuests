@@ -49,6 +49,15 @@ public final class SituationInstance {
     private long outageAccountedUntil = -1L;
     private final Map<UUID, Set<CapitalsCapability>> participantRequirements = new LinkedHashMap<>();
     private boolean participantRequirementsTracked;
+    /**
+     * How this instance was opened, when the detector could say (2.0.5): {@link #EVIDENCE_FOOD_WATCH}
+     * for a {@code low_food} opening confirmed by the food watch. Empty on every earlier record, which is
+     * what lets a pre-2.0.5 famine opened from the tax queue or a partial scan be told apart.
+     */
+    private String evidence = "";
+
+    /** Evidence tag for a {@code low_food} situation opened from a confirmed, comparable food drop. */
+    public static final String EVIDENCE_FOOD_WATCH = "food_watch_v1";
 
     public SituationInstance(UUID instanceId, ResourceLocation defId, int villageId,
                              @Nullable UUID villagerUuid, @Nullable UUID familyRootUuid,
@@ -70,6 +79,14 @@ public final class SituationInstance {
         this.deadlineGameTime = deadlineGameTime;
         this.seed = seed;
         this.status = status;
+    }
+
+    public String evidence() {
+        return evidence;
+    }
+
+    public void setEvidence(String evidence) {
+        this.evidence = evidence == null ? "" : evidence;
     }
 
     public UUID instanceId() {
@@ -244,6 +261,9 @@ public final class SituationInstance {
         if (outageAccountedUntil >= 0L) {
             tag.putLong("outage_accounted", outageAccountedUntil);
         }
+        if (!evidence.isEmpty()) {
+            tag.putString("evidence", evidence);
+        }
         ListTag participantList = new ListTag();
         participants.forEach(uuid -> participantList.add(StringTag.valueOf(uuid.toString())));
         tag.put("participants", participantList);
@@ -286,6 +306,7 @@ public final class SituationInstance {
                 ? tag.getLong("suspended_at") : -1L;
         instance.outageAccountedUntil = tag.contains("outage_accounted", Tag.TAG_LONG)
                 ? tag.getLong("outage_accounted") : -1L;
+        instance.evidence = tag.getString("evidence");
         ListTag participantList = tag.getList("participants", Tag.TAG_STRING);
         for (int i = 0; i < participantList.size(); i++) {
             try {

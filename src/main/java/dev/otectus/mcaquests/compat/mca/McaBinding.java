@@ -172,6 +172,11 @@ public final class McaBinding {
         return new Member(Kind.GETTER, ownerRelative, field, Object.class, 0, null, true);
     }
 
+    /** As {@link #getter}, but a miss is recorded and tolerated instead of failing the probe test. */
+    private static Member optionalGetter(String ownerRelative, String field) {
+        return new Member(Kind.GETTER, ownerRelative, field, Object.class, 0, null, false);
+    }
+
     // ---------------------------------------------------------------------------------------------
     // The manifest — every MCA class and member MCA: Quests depends on.
     //
@@ -189,6 +194,7 @@ public final class McaBinding {
     private static final String C_RESIDENCY = "entity.ai.Residency";
     private static final String C_RELATIONSHIP = "entity.ai.relationship.EntityRelationship";
     private static final String C_GENDER = "entity.ai.relationship.Gender";
+    private static final String C_PERSONALITY = "entity.ai.relationship.Personality";
     private static final String C_FAMILY_TREE = "server.world.data.FamilyTree";
     private static final String C_FAMILY_NODE = "server.world.data.FamilyTreeNode";
     private static final String C_PLAYER_SAVE = "server.world.data.PlayerSaveData";
@@ -203,6 +209,7 @@ public final class McaBinding {
     public static final Member VILLAGER_CLASS = cls(C_VILLAGER);
     public static final Member VILLAGER_LIKE_CLASS = cls(C_VILLAGER_LIKE);
     public static final Member MOVE_STATE_CLASS = cls(C_MOVE_STATE);
+    public static final Member PERSONALITY_CLASS = cls(C_PERSONALITY);
 
     // VillagerEntityMCA --------------------------------------------------------------------------
     public static final Member GET_VILLAGER_BRAIN = virtual(C_VILLAGER, "getVillagerBrain", Object.class, 0);
@@ -225,6 +232,12 @@ public final class McaBinding {
     public static final Member SET_MOVE_STATE = virtual(C_BRAIN, "setMoveState", void.class, 2);
     public static final Member GET_MOVE_STATE = virtual(C_BRAIN, "getMoveState", Object.class, 0);
     public static final Member GET_PERSONALITY = virtual(C_BRAIN, "getPersonality", Object.class, 0);
+    /**
+     * {@code Personality#getId()} (MCA 7.7.5+ / 7.8+): returns {@link net.minecraft.resources.ResourceLocation}
+     * after MCA refactored {@code Personality} from an {@code enum} into an extensible registry class.
+     * Absent on 7.6.x–7.7.2 where {@code Personality} is an {@code Enum}.
+     */
+    public static final Member PERSONALITY_GET_ID = optionalVirtual(C_PERSONALITY, "getId", Object.class, 0);
     public static final Member GET_MOOD_VALUE = virtual(C_BRAIN, "getMoodValue", int.class, 0);
     public static final Member GET_MOOD = virtual(C_BRAIN, "getMood", Object.class, 0);
 
@@ -297,12 +310,29 @@ public final class McaBinding {
             virtual(C_VILLAGE, "getBuildingsOfType", Object.class, 1);
     public static final Member BUILDING_GET_ID = virtual(C_BUILDING, "getId", int.class, 0);
     public static final Member BUILDING_GET_TYPE = virtual(C_BUILDING, "getType", Object.class, 0);
-    public static final Member BUILDING_GET_SIZE = virtual(C_BUILDING, "getSize", int.class, 0);
+    public static final Member BUILDING_GET_SIZE = optionalVirtual(C_BUILDING, "getSize", int.class, 0);
+    public static final Member BUILDING_GET_FLOOR_FOOTPRINT_AREA =
+            optionalVirtual(C_BUILDING, "getFloorFootprintArea", long.class, 0);
+    public static final Member BUILDING_GET_FLOOR_CELLS = optionalVirtual(C_BUILDING, "getFloorCells", Object.class, 0);
+    public static final Member BUILDING_IS_FUNCTIONAL_ROOM =
+            optionalVirtual(C_BUILDING, "isFunctionalRoom", boolean.class, 0);
+    public static final Member BUILDING_CONTRIBUTES_TO_MAIN =
+            optionalVirtual(C_BUILDING, "contributesToMain", boolean.class, 0);
     public static final Member BUILDING_GET_CENTER = virtual(C_BUILDING, "getCenter", Object.class, 0);
     public static final Member BUILDING_GET_POS0 = optionalVirtual(C_BUILDING, "getPos0", Object.class, 0);
     public static final Member BUILDING_GET_POS1 = optionalVirtual(C_BUILDING, "getPos1", Object.class, 0);
     public static final Member BUILDING_GET_BLOCK_COUNT = optionalVirtual(C_BUILDING, "getBlockCount", int.class, 0);
     public static final Member BUILDING_GET_BLOCKS = optionalVirtual(C_BUILDING, "getBlocks", Object.class, 0);
+    public static final Member VILLAGE_IS_MAIN_ROOM = optionalVirtual(C_VILLAGE, "isMainRoom", boolean.class, 1);
+    public static final Member VILLAGE_IS_BUILDING_INHERITANCE_ENABLED =
+            optionalVirtual(C_VILLAGE, "isBuildingInheritanceEnabled", boolean.class, 1);
+    public static final Member VILLAGE_GET_EFFECTIVE_BUILDING_TYPE =
+            optionalVirtual(C_VILLAGE, "getEffectiveBuildingType", Object.class, 1);
+    public static final Member VILLAGE_GET_EFFECTIVE_BLOCKS =
+            optionalVirtual(C_VILLAGE, "getEffectiveBlocks", Object.class, 1);
+    public static final Member VILLAGE_GET_EFFECTIVE_FLOOR_CELLS =
+            optionalVirtual(C_VILLAGE, "getEffectiveFloorCells", Object.class, 1);
+    public static final Member VILLAGE_ABSORBED_IDS = optionalGetter(C_VILLAGE, "absorbedVillageIds");
 
     // Build-area geometry and building completeness (1.7.0). All optional: each only sharpens what a
     // player is shown, and every caller has an honest fallback when a future MCA drops one.
@@ -327,6 +357,9 @@ public final class McaBinding {
      * to count. Arity 0 picks it over the {@code getGroups(Map)} overload that matches blocks.
      */
     public static final Member BUILDING_TYPE_GROUPS = optionalVirtual(C_BUILDING_TYPE, "getGroups", Object.class, 0);
+    public static final Member BUILDING_TYPE_NAME = optionalVirtual(C_BUILDING_TYPE, "name", Object.class, 0);
+    public static final Member BUILDING_TYPE_MIN_BLOCKS =
+            optionalVirtual(C_BUILDING_TYPE, "getMinBlocks", int.class, 0);
 
     // EntityCommandHandler — the owner of an MCA interaction, for the Gift bridge -------------------
     // Both members are read from the handler instance the gift mixin is compiled into, which is how
@@ -353,15 +386,17 @@ public final class McaBinding {
     public static final Member VILLAGE_MANAGER_GET = statik(C_VILLAGE_MANAGER, "get", Object.class, 1);
     public static final Member VILLAGE_MANAGER_GET_OR_EMPTY = virtual(C_VILLAGE_MANAGER, "getOrEmpty", Object.class, 1);
     public static final Member FIND_NEAREST_VILLAGE = virtual(C_VILLAGE_MANAGER, "findNearestVillage", Object.class, 2);
+    public static final Member VILLAGE_MANAGER_UNREADABLE =
+            optionalVirtual(C_VILLAGE_MANAGER, "hasUnreadableSavedData", boolean.class, 0);
 
     /** Every member above, in declaration order. The single source of truth for what MCA must provide. */
     public static final List<Member> MANIFEST = List.of(
-            VILLAGER_CLASS, VILLAGER_LIKE_CLASS, MOVE_STATE_CLASS,
+            VILLAGER_CLASS, VILLAGER_LIKE_CLASS, MOVE_STATE_CLASS, PERSONALITY_CLASS,
             GET_VILLAGER_BRAIN, GET_RESIDENCY, GET_INFECTION_PROGRESS, SET_PROFESSION,
             GET_PROFESSION_ID, GET_PROFESSION_TEXT, GET_AGE_STATE, INITIALIZE, SET_NAME,
             GET_GENETICS, GENETICS_GENDER,
             GET_MEMORIES_FOR_PLAYER, REWARD_HEARTS, SET_MOVE_STATE, GET_MOVE_STATE,
-            GET_PERSONALITY, GET_MOOD_VALUE, GET_MOOD, GET_HEARTS, MOOD_GET_NAME,
+            GET_PERSONALITY, PERSONALITY_GET_ID, GET_MOOD_VALUE, GET_MOOD, GET_HEARTS, MOOD_GET_NAME,
             GET_HOME_VILLAGE, GET_HOME, GET_WORKPLACE,
             RELATIONSHIP_OF, IS_MARRIED_TO, IS_MARRIED, GET_RELATIONSHIP_STATE, GET_FAMILY_ENTRY, GET_FAMILY_TREE,
             GENDER_RANDOM, GENDER_BINARY, GENDER_VILLAGER_TYPE,
@@ -373,11 +408,14 @@ public final class McaBinding {
             VILLAGE_GET_ID, VILLAGE_GET_NAME, VILLAGE_GET_CENTER, VILLAGE_IS_WITHIN_BORDER,
             VILLAGE_RESIDENT_UUIDS, VILLAGE_GET_RESIDENTS, VILLAGE_HAS_RESIDENT, VILLAGE_STORAGE_BUFFER,
             VILLAGE_GET_BUILDINGS, VILLAGE_BUILDINGS_OF_TYPE,
-            BUILDING_GET_ID, BUILDING_GET_TYPE, BUILDING_GET_SIZE, BUILDING_GET_CENTER,
-            BUILDING_GET_POS0, BUILDING_GET_POS1, BUILDING_GET_BLOCK_COUNT, BUILDING_GET_BLOCKS,
+            BUILDING_GET_ID, BUILDING_GET_TYPE, BUILDING_GET_SIZE, BUILDING_GET_FLOOR_FOOTPRINT_AREA,
+            BUILDING_GET_FLOOR_CELLS, BUILDING_IS_FUNCTIONAL_ROOM, BUILDING_CONTRIBUTES_TO_MAIN,
+            BUILDING_GET_CENTER, BUILDING_GET_POS0, BUILDING_GET_POS1, BUILDING_GET_BLOCK_COUNT, BUILDING_GET_BLOCKS,
+            VILLAGE_IS_MAIN_ROOM, VILLAGE_IS_BUILDING_INHERITANCE_ENABLED, VILLAGE_GET_EFFECTIVE_BUILDING_TYPE,
+            VILLAGE_GET_EFFECTIVE_BLOCKS, VILLAGE_GET_EFFECTIVE_FLOOR_CELLS, VILLAGE_ABSORBED_IDS,
             VILLAGE_GET_BOX, BUILDING_IS_COMPLETE, BUILDING_TYPES_GET, BUILDING_TYPES_GET_TYPE, BUILDING_TYPES_ALL,
-            BUILDING_TYPE_GROUPS,
-            VILLAGE_MANAGER_GET, VILLAGE_MANAGER_GET_OR_EMPTY, FIND_NEAREST_VILLAGE,
+            BUILDING_TYPE_GROUPS, BUILDING_TYPE_NAME, BUILDING_TYPE_MIN_BLOCKS,
+            VILLAGE_MANAGER_GET, VILLAGE_MANAGER_GET_OR_EMPTY, FIND_NEAREST_VILLAGE, VILLAGE_MANAGER_UNREADABLE,
             COMMAND_HANDLER_ENTITY, COMMAND_HANDLER_INTERACTING_PLAYER);
 
     // ---------------------------------------------------------------------------------------------
@@ -483,12 +521,12 @@ public final class McaBinding {
     public static Resolution resolveAgainst(ClassLoader loader) {
         Map<Member, Object> resolved = new IdentityHashMap<>();
         List<String> missingRequired = new ArrayList<>();
-        List<String> missingOptional = new ArrayList<>();
+        List<Member> missingOptionalMembers = new ArrayList<>();
 
         String root = probeRoot(loader);
         if (root == null) {
             return new Resolution(mcaOnClasspath(loader) ? Status.UNBINDABLE : Status.ABSENT,
-                    null, resolved, missingRequired, missingOptional);
+                    null, resolved, missingRequired, List.of());
         }
 
         MethodHandles.Lookup lookup = MethodHandles.lookup();
@@ -498,7 +536,7 @@ public final class McaBinding {
                 Class<?> owner = classes.computeIfAbsent(member.ownerRelative,
                         relative -> loadOrNull(loader, root + relative));
                 if (owner == null) {
-                    record(member, missingRequired, missingOptional);
+                    record(member, missingRequired, missingOptionalMembers);
                     continue;
                 }
                 Object value = switch (member.kind) {
@@ -507,12 +545,19 @@ public final class McaBinding {
                     default -> bindMethod(lookup, owner, member);
                 };
                 if (value == null) {
-                    record(member, missingRequired, missingOptional);
+                    record(member, missingRequired, missingOptionalMembers);
                 } else {
                     resolved.put(member, value);
                 }
             } catch (Throwable t) {
-                record(member, missingRequired, missingOptional);
+                record(member, missingRequired, missingOptionalMembers);
+            }
+        }
+
+        List<String> missingOptional = new ArrayList<>();
+        for (Member member : missingOptionalMembers) {
+            if (!satisfiedByAlternative(member, resolved, classes)) {
+                missingOptional.add(member.toString());
             }
         }
 
@@ -520,8 +565,49 @@ public final class McaBinding {
         return new Resolution(status, root, resolved, missingRequired, missingOptional);
     }
 
-    private static void record(Member member, List<String> required, List<String> optional) {
-        (member.required ? required : optional).add(member.toString());
+    private static void record(Member member, List<String> required, List<Member> optional) {
+        if (member.required) {
+            required.add(member.toString());
+        } else {
+            optional.add(member);
+        }
+    }
+
+    /**
+     * True when an optional member is absent only because this MCA version uses a different (bound)
+     * representation for the same capability, so logging it as an absent member would be noise.
+     */
+    private static boolean satisfiedByAlternative(Member member, Map<Member, Object> resolved,
+                                                  Map<String, Class<?>> classes) {
+        if (member == VILLAGE_HAS_RESIDENT) {
+            return resolved.containsKey(VILLAGE_RESIDENT_UUIDS);
+        }
+        if (member == BUILDING_GET_SIZE) {
+            return resolved.containsKey(BUILDING_GET_FLOOR_FOOTPRINT_AREA)
+                    || resolved.containsKey(BUILDING_GET_FLOOR_CELLS)
+                    || resolved.containsKey(BUILDING_GET_BLOCK_COUNT);
+        }
+        if (member == BUILDING_GET_FLOOR_FOOTPRINT_AREA || member == BUILDING_GET_FLOOR_CELLS) {
+            return resolved.containsKey(BUILDING_GET_SIZE)
+                    || resolved.containsKey(BUILDING_GET_FLOOR_FOOTPRINT_AREA)
+                    || resolved.containsKey(BUILDING_GET_FLOOR_CELLS);
+        }
+        if (member == PERSONALITY_GET_ID) {
+            Class<?> personality = classes.get(C_PERSONALITY);
+            return personality != null && personality.isEnum();
+        }
+        if (member == BUILDING_IS_FUNCTIONAL_ROOM
+                || member == BUILDING_CONTRIBUTES_TO_MAIN
+                || member == VILLAGE_IS_MAIN_ROOM
+                || member == VILLAGE_IS_BUILDING_INHERITANCE_ENABLED
+                || member == VILLAGE_GET_EFFECTIVE_BUILDING_TYPE
+                || member == VILLAGE_GET_EFFECTIVE_BLOCKS
+                || member == VILLAGE_GET_EFFECTIVE_FLOOR_CELLS
+                || member == VILLAGE_ABSORBED_IDS
+                || member == VILLAGE_MANAGER_UNREADABLE) {
+            return resolved.containsKey(BUILDING_GET_TYPE) && resolved.containsKey(BUILDING_GET_BLOCKS);
+        }
+        return false;
     }
 
     /** The first candidate root whose probe class loads, or {@code null}. */

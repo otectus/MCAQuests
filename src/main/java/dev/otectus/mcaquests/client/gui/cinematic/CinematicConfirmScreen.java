@@ -32,23 +32,35 @@ public final class CinematicConfirmScreen extends Screen {
 
     @Override
     protected void init() {
+        int footerW = CinematicGeometry.estimateModalFooterWidth(this.width, this.height, GuiTheme.scaleFactor());
+        int confirmNeed = Math.max(84, CinematicButton.requiredWidth(this.font, confirmLabel, 22, true));
+        int cancelNeed = Math.max(84, CinematicButton.requiredWidth(this.font, cancelLabel, 22, false));
+        int balanced = Math.max(confirmNeed, cancelNeed);
+        int[] widths = (balanced * 2 + 8 <= footerW)
+                ? new int[]{balanced, balanced}
+                : new int[]{Math.min(footerW, confirmNeed), Math.min(footerW, cancelNeed)};
+        CinematicGeometry.FlowLayout previewFlow = CinematicGeometry.layoutCenteredFlowRows(
+                0, 0, footerW, 22, 8, 4, widths);
+        int footerH = Math.max(CinematicGeometry.FOOTER_HEIGHT, previewFlow.totalHeight() + 6);
+
         int bodyH = Math.max(36, this.font.split(this.body, 220).size() * 10 + 18);
         this.layout = CinematicGeometry.computeModal(
                 this.width, this.height, GuiTheme.scaleFactor(), GuiTheme.showKeyHints(),
-                this.font.width(this.title), 0, bodyH);
+                this.font.width(this.title), 0, bodyH, footerH);
 
-        int btnW = Math.min(110, Math.max(60, (layout.footerBar().width() - 10) / 2));
-        int y = layout.footerBar().y();
-        int cx = layout.footerBar().centerX();
+        CinematicGeometry.FlowLayout flow = CinematicGeometry.layoutCenteredFlowRows(
+                layout.footerBar().x(), layout.footerBar().y(), layout.footerBar().width(), 22, 8, 4, widths);
+        CinematicGeometry.Rect cr = flow.items()[0];
+        CinematicGeometry.Rect xr = flow.items()[1];
 
         addRenderableWidget(CinematicButton.create(confirmLabel, b -> callback.accept(true))
                 .variant(CinematicButton.Variant.DANGER_ARMED)
                 .icon(CinematicTextures.Icon.CROSS)
-                .bounds(cx - btnW - 4, y, btnW, 22)
+                .bounds(cr.x(), cr.y(), cr.width(), cr.height())
                 .build());
         addRenderableWidget(CinematicButton.create(cancelLabel, b -> callback.accept(false))
                 .variant(CinematicButton.Variant.SECONDARY_BRONZE)
-                .bounds(cx + 4, y, btnW, 22)
+                .bounds(xr.x(), xr.y(), xr.width(), xr.height())
                 .build());
     }
 

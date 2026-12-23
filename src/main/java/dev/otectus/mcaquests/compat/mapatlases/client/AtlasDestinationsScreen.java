@@ -57,7 +57,9 @@ final class AtlasDestinationsScreen extends Screen implements MapContextScreen {
         int pages = Math.max(1, (all.size() + rows - 1) / rows);
         page = Math.min(page, pages - 1);
 
-        int w = modalLayout != null ? Math.min(320, modalLayout.bodyArea().width() - 4) : Math.min(340, width - 24);
+        int w = modalLayout != null
+                ? Math.max(120, modalLayout.bodyArea().width() + modalLayout.scrollbarWidth() - 4)
+                : Math.min(360, width - 24);
         int x = modalLayout != null ? modalLayout.window().centerX() - w / 2 : (width - w) / 2;
         int startY = modalLayout != null ? modalLayout.bodyArea().y() + 4 : 30;
 
@@ -87,7 +89,12 @@ final class AtlasDestinationsScreen extends Screen implements MapContextScreen {
             page++;
             rebuildWidgets();
         });
-        addAtlasBtn((footLeft + footRight) / 2 - 52, footY, 104, Component.translatable("gui.back"),
+        Component backLabel = Component.translatable("gui.back");
+        int maxMidW = Math.max(60, (footRight - footLeft) - 36 * 2 - 8);
+        int backW = Math.min(maxMidW, Math.max(104,
+                modalLayout != null ? CinematicButton.requiredWidth(this.font, backLabel, 20, true)
+                        : (this.font.width(backLabel) + 16)));
+        addAtlasBtn((footLeft + footRight) / 2 - backW / 2, footY, backW, backLabel,
                 null, true, false, CinematicTextures.Icon.CROSS, this::onClose);
     }
 

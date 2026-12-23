@@ -22,7 +22,7 @@ Machine-generated map of this mod. Read this first when picking the project up.
 ## Source layout
 
 ```
-dev.otectus.mcaquests                                2 files
+dev.otectus.mcaquests                                3 files
 dev.otectus.mcaquests.api                            9 files
 dev.otectus.mcaquests.api.client                     9 files
 dev.otectus.mcaquests.api.economy                    2 files
@@ -37,7 +37,7 @@ dev.otectus.mcaquests.client.gui.cinematic           11 files
 dev.otectus.mcaquests.client.map                     11 files
 dev.otectus.mcaquests.client.marker                  18 files
 dev.otectus.mcaquests.command                        9 files
-dev.otectus.mcaquests.compat                         88 files
+dev.otectus.mcaquests.compat                         90 files
 dev.otectus.mcaquests.compat.bountiful               15 files
 dev.otectus.mcaquests.compat.capitals                10 files
 dev.otectus.mcaquests.compat.crime                   2 files
@@ -59,7 +59,7 @@ dev.otectus.mcaquests.compat.townstead.v1            4 files
 dev.otectus.mcaquests.data                           38 files
 dev.otectus.mcaquests.debug                          1 file
 dev.otectus.mcaquests.event                          13 files
-dev.otectus.mcaquests.mixin                          5 files
+dev.otectus.mcaquests.mixin                          6 files
 dev.otectus.mcaquests.mixin.compat                   1 file
 dev.otectus.mcaquests.mixin.mapatlases               2 files
 dev.otectus.mcaquests.mixin.mca                      8 files
@@ -107,7 +107,7 @@ dev.otectus.mcaquests.quest.kingdom                  5 files
 dev.otectus.mcaquests.quest.objective                71 files
 dev.otectus.mcaquests.quest.reputation               10 files
 dev.otectus.mcaquests.quest.reward                   44 files
-dev.otectus.mcaquests.quest.situation                22 files
+dev.otectus.mcaquests.quest.situation                23 files
 dev.otectus.mcaquests.quest.situation.state          6 files
 dev.otectus.mcaquests.quest.situation.trigger        18 files
 dev.otectus.mcaquests.quest.target                   15 files
@@ -201,9 +201,12 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
+
 ## Current focus
 
-2.0.4 (Forge `1.20.1`, Protocol `"25"`, Schema `v3`): Fixed spurious `mcaquests:famine_relief` ("Empty Granaries") situation toast firing on world entry by measuring loaded MCA `storage` building containers (instead of treating MCA's empty emerald-tax `storageBuffer` as 0 food), binding `BUILDING_GET_BLOCKS` in `McaBinding.MANIFEST`, and edge-triggering `low_food` downward threshold crossings from a persisted per-village baseline.
+2.0.6 (Forge `1.20.1`, Protocol `"26"`, Schema `v3`, MCA `7.7.6`, `mcareputation 0.7.3`, `mcacrime 1.0.6`): Full MCA `7.7.6`/`7.8.5` compatibility and cross-mod audit pass (`MQ-001`–`MQ-016`, `XM-002`/`XM-004`/`XM-007`/`XM-009`/`XM-012`) covering non-enum `Personality` registry extraction + legacy alias normalization, `McaQuestsConfig` push/pop repair + `McaQuestsConfigMigration`, `materializeRelative` name preservation, revived giver reconciliation, zero-alloc `RandomizableContainerAccessor` pending-loot check, round-robin situation scans, `mcaquests:escort`/`mcacrime:detained` arbitration, `VillagerCommandHandler` mixin priority `950`, and `LivingDeathEvent` `LOWEST` + `!isCanceled()` guards.
 
 ## Roadmap
 
@@ -214,7 +217,7 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 - **Journal & Projects Sync (`2.0.0`–`2.0.3`)**: `JournalService` aggregates village standing across all loaded `ServerLevel` dimensions plus unloaded composite village entries; `ProjectManager#syncRelevantProjects` scopes sync broadcasts strictly to participants, open menu viewers, and players within 256 blocks; `WorldAffairsSync` coalesces dirty updates to at most one snapshot per player per server tick.
 - **Zero Static Linkage (`2.0.0`–`2.0.3`)**: All optional companion adapters (`MobCompatBridge`, `Runic*`, `ImmersiveCraftingCompat`, `KingdomNarrativeBridge`, `AtlasHookState` health queries in `CompatRegistry`) use dotted-name reflection or `IntegrationContracts` SPIs verified by static-link tests; unbuilt companion mods report `contract_only` (`ABSENT`) via `FutureIntegrationContracts`.
-- **Protocol `"25"` & Schema `v3`**: `PlayerQuestData.SCHEMA_VERSION = 3` migrates v1/v2 saves idempotently, quarantines future schemas read-only, preserves `unresolved_stacks`, and omits optional fields when empty; `QuestNetwork.PROTOCOL_VERSION` is `"25"` (`40` channels) carrying exact active instance turn-ins, optimistic opportunity revisions + server-authoritative `canClaim`/`reasonKey`, and node-bound choices.
+- **Protocol `"26"` & Schema `v3`**: `PlayerQuestData.SCHEMA_VERSION = 3` migrates v1/v2 saves idempotently, quarantines future schemas read-only across all public mutators, preserves `unresolved_stacks`, and omits optional fields when empty; `QuestNetwork.PROTOCOL_VERSION` is `"26"` (`40` channels) carrying exact active instance turn-ins, optimistic opportunity revisions + server-authoritative `canClaim`/`reasonKey`, and node-bound choices.
 
 - A quest outcome's standing goes to the village the villager in hand lives in, else the giver's
   village frozen at accept, else a resident scan (`QuestManager.reputationCommunity`). Every reward that
@@ -226,8 +229,7 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 - Real MCA behaviour is verified on production instances (`build/rt/row.sh`, fixture phases
   `single`, `delivery`, `client`, `restart1..3`), not dev runs, because MCA's mixins do not load in a dev
   mapping.
-- MCA: Kingdoms (Ultima Kingdoms before 0.1.1), institutional commissions and curated commission boards are Forge-only; the NeoForge
-  port records every such difference in its `docs/PORT_PARITY.md`.
+- MCA: Kingdoms (Ultima Kingdoms before 0.1.1), institutional commissions and curated commission boards are supported on both Forge 1.20.1 and NeoForge 1.21.1; the NeoForge port records loader-level adaptations in its `docs/PORT_PARITY.md`.
 
 - MCA: Kingdoms is recognised under `mcakingdoms` and, for one release, its pre-rename `ultima_kingdoms` id and
   `com.ultimakingdoms.api` package (`KingdomIntegration`, `OptionalModNamespaces` aliases, the

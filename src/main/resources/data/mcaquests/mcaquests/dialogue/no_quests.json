@@ -6,6 +6,7 @@
       "when": {
         "type": "mcaquests:personality",
         "personalities": [
+          "crabby",
           "grumpy",
           "greedy"
         ]
@@ -16,6 +17,9 @@
       "when": {
         "type": "mcaquests:personality",
         "personalities": [
+          "upbeat",
+          "playful",
+          "extroverted",
           "peppy",
           "confident",
           "athletic"
@@ -27,9 +31,11 @@
       "when": {
         "type": "mcaquests:personality",
         "personalities": [
+          "introverted",
           "shy",
           "sensitive",
-          "friendly"
+          "friendly",
+          "peaceful"
         ]
       },
       "translate": "mcaquests.voice.no_quests.gentle"
@@ -40,7 +46,8 @@
         "personalities": [
           "witty",
           "odd",
-          "flirty"
+          "flirty",
+          "playful"
         ]
       },
       "translate": "mcaquests.voice.no_quests.wry"
@@ -49,8 +56,10 @@
       "when": {
         "type": "mcaquests:personality",
         "personalities": [
+          "relaxed",
           "lazy",
-          "gloomy"
+          "gloomy",
+          "anxious"
         ]
       },
       "translate": "mcaquests.voice.no_quests.weary"

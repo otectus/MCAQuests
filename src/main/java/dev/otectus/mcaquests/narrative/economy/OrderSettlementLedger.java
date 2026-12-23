@@ -606,6 +606,65 @@ public final class OrderSettlementLedger extends net.minecraft.world.level.saved
         setDirty();
     }
 
+    /**
+     * Atomically credits items already consumed by a village community project donation against any open
+     * matching shortage order in the same settlement. Strictly zero-payout (no coin reward duplication),
+     * strictly bounded by {@link OrderRecord#unreservedAvailableUnits()} (never breaks another player's
+     * reserved share), and never touches player inventory (zero double-consumption).
+     *
+     * @return total units credited across matching open orders
+     */
+    public synchronized int creditProjectDonation(
+            String settlementId,
+            ResourceLocation dimension,
+            net.minecraft.world.item.ItemStack donatedSample,
+            int units,
+            String actorId,
+            long currentBusinessDay,
+            @Nullable java.util.function.BiConsumer<OrderRecord, Integer> onCredited) {
+        if (settlementId == null || settlementId.isBlank() || dimension == null
+                || donatedSample == null || donatedSample.isEmpty() || units <= 0) {
+            return 0;
+        }
+        int remaining = units;
+        int totalCredited = 0;
+        for (OrderRecord rec : orders.values()) {
+            if (remaining <= 0) {
+                break;
+            }
+            if (!rec.isOpen() || !rec.settlementId().equals(settlementId) || !rec.dimension().equals(dimension)) {
+                continue;
+            }
+            if (!SpotDeliveryBridge.matchesCommodity(rec.commodityKey(), donatedSample)) {
+                continue;
+            }
+            int available = rec.unreservedAvailableUnits();
+            if (available <= 0) {
+                continue;
+            }
+            int credit = Math.min(remaining, available);
+            rec.physicalStock += credit;
+            rec.uncoveredDemand = Math.max(0, rec.uncoveredDemand - credit);
+            rec.carrierBookedUnits = Math.min(rec.carrierBookedUnits, rec.uncoveredDemand);
+            rec.escrowCoins = rec.uncoveredDemand * Math.max(rec.unitPayoutDirect, rec.sourceSettlementShare + rec.carrierShare);
+            if (rec.uncoveredDemand == 0) {
+                rec.open = false;
+                if (rec.solvedElsewhereBy.isEmpty() && actorId != null) {
+                    rec.solvedElsewhereBy = actorId;
+                }
+                rec.solvedElsewhereDay = currentBusinessDay;
+            }
+            rec.revision++;
+            setDirty();
+            if (onCredited != null) {
+                onCredited.accept(rec, credit);
+            }
+            remaining -= credit;
+            totalCredited += credit;
+        }
+        return totalCredited;
+    }
+
     public synchronized boolean bookAutonomousCarrier(String orderId, int units) {
         OrderRecord rec = orders.get(orderId);
         if (rec == null || !rec.isOpen()) return false;

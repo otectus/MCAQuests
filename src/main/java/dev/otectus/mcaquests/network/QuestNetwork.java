@@ -75,7 +75,8 @@ public final class QuestNetwork {
     // 25 is 2.0.3: QuestTurnInC2SPacket appends exact active instance UUID, C2SAcceptOpportunityPacket appends
     // expectedRevision, C2SSelectQuestChoicePacket inserts expectedNodeId with bounded wire lengths, and
     // S2CSyncWorldAffairsPacket.OpportunitySummary appends revision, canClaim, and reasonKey.
-    private static final String PROTOCOL_VERSION = "25";
+    // 26 is 2.0.5: SituationToastS2CPacket appends the situation instance UUID and definition id.
+    private static final String PROTOCOL_VERSION = "26";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(McaQuests.MOD_ID, "main"),

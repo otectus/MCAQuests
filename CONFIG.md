@@ -7,7 +7,7 @@ Two TOML files are generated in your instance's `config/` folder on first run:
 
 Edit with the game closed (or close the world), then relaunch / rejoin — these are loaded at startup, not via `/reload` (that command only reloads the quest **datapack**, not the config).
 
-> **Note on exact TOML headers (`1.20.1` Forge & `1.21.1` NeoForge):** Several legacy nested subsections in `mcaquests-common.toml` serialize on disk under repeated parent prefixes (for example `[rewards.rewards.reputation]`, `[rewards.rewards.behavior]`, `[rewards.rewards.compat.compat.crime]`, and `[rewards.rewards.compat.compat.compat.townstead]`). The `[narrative]` section added in `2.0.0` sits cleanly at root `[narrative]`. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for the exact TOML paths.
+> **Automatic migration of legacy layouts (`2.0.5`):** Earlier releases serialized several `mcaquests-common.toml` sections under repeated parent prefixes (`[rewards.*]`, `[rewards.rewards.*]`, `[rewards.rewards.compat.compat.crime]`, and `[rewards.rewards.compat.compat.compat.townstead]`). `MCA: Quests` now writes every section at its clean top-level path shown below and automatically migrates existing legacy files on startup (preserving a copy at `mcaquests-common.toml.bak`) so existing server overrides are kept.
 
 ---
 
@@ -192,6 +192,7 @@ only briefly and re-checked every pass, since a crop can be harvested.
 |---|---|---|
 | `strictJsonValidation` | `false` | Reject reloads containing malformed definitions instead of skipping affected resources. Invalid optional quest/project rules are errors; omitted fields keep defaults. |
 | `debugLogging` | `false` | Verbose logging for troubleshooting. |
+| `situationTrace` | `false` | Log rate-limited `[MCA: Quests][trace]` lines for situations: each village food reading (status, reason, containers read/expected, stored and queued food, storage identity, previous reading, decision), throttle refusals, openings with their instance id and source pack, and every toast packet with its recipient. An unchanged reading logs at most once a minute per village. `/mcaquests situation trace on|off|config` overrides it until restart. Added in 2.0.5. |
 
 ### `[projects]`
 | Option | Default | What it does |
@@ -323,6 +324,39 @@ changed their mind about a theme.
 | `situations` | `true` | The fourteen situations Townstead state can trigger. |
 
 See [TOWNSTEAD.md](TOWNSTEAD.md) for the full condition/objective/reward reference.
+
+### `[narrative]` — Emergent Narrative & Living World (2.0.0)
+
+| Option | Default | What it does |
+|---|---|---|
+| `enableEmergentNarrative` | `true` | Master switch for MCA: Quests 2.0.0 persistent world circumstances, event-driven storytelling bus, and narrative director. |
+| `narrativeCycleIntervalTicks` | `200` | Ticks between staggered narrative director evaluation cycles (default 200 = 10 seconds). Range `20`–`24000`. |
+| `maxActiveCircumstancesGlobal` | `128` | Maximum simultaneously active world circumstances across all dimensions. Range `1`–`2048`. |
+| `maxActiveCircumstancesPerSettlement` | `6` | Maximum active world circumstances per settlement. Range `1`–`64`. |
+| `maxActiveOpportunitiesPerSettlement` | `8` | Maximum active dynamic opportunities tied to one circumstance/settlement. Range `1`–`64`. |
+| `enableNpcAutonomy` | `true` | Allow NPCs to pursue bounded endeavors and occasionally resolve eligible circumstances without player intervention. |
+| `npcAutonomyIntervalTicks` | `600` | Ticks between bounded NPC autonomy passes. Range `20`–`72000`. |
+| `maxAutonomyActionsPerCycle` | `6` | Maximum NPC autonomy actions executed per pass. Range `0`–`64`. |
+| `enableCircumstanceEscalation` | `true` | Allow unresolved circumstances to escalate across stages over time. |
+| `narrativeComplexity` | `3` | Maximum emergent narrative complexity tier (`1` = focused, `2` = balanced, `3` = full multi-role arcs). |
+| `nonCombatOpportunityWeight` | `1.15` | Relative narrative weight multiplier for non-combat lifestyle opportunities. Range `0.1`–`10.0`. |
+| `combatOpportunityWeight` | `1.0` | Relative narrative weight multiplier for combat-oriented opportunities. Range `0.1`–`10.0`. |
+| `maxEventsPerTick` | `32` | Maximum narrative events drained from the event bus per server tick. Range `1`–`256`. |
+| `maxCircumstancesEvaluatedPerCycle` | `16` | Maximum active circumstances evaluated per staggered narrative director cycle. Range `1`–`256`. |
+| `opportunityDensityMultiplier` | `1.0` | Scales emergent opportunity generation density per settlement. Range `0.1`–`5.0`. |
+| `enableOffscreenSimulation` | `true` | Allow bounded off-screen NPC endeavor resolution without chunk force-loading. |
+| `offscreenTimeMode` | `"elapsed_capped"` | Off-screen time handling for unloaded chunks: `pause_unloaded`, `elapsed_capped`, or `full_realtime`. |
+| `allowSharedCompetitiveOpportunities` | `true` | Allow shared cooperative and competing exclusive emergent opportunities in multiplayer. |
+| `maxCooperativeParticipants` | `4` | Default maximum participants on shared cooperative emergent opportunities. Range `1`–`16`. |
+| `enableProfessionCommissions` | `true` | Enforce item quality, condition, and maker provenance requirements on profession commission objectives when supported crafting mods are installed. |
+| `maxWorldHistoryRecords` | `512` | Maximum detailed world history records retained before oldest entries compact into settlement era summaries. Range `32`–`4096`. |
+| `historySignificanceThreshold` | `1` | Minimum historical significance level recorded (`1` = minor, `2` = notable, `3` = major, `4` = epoch). Range `1`–`4`. |
+| `enforceRewardRealism` | `true` | Apply realistic giver profession payout bounds and anti-duplication guards to quest rewards. |
+| `returnSummaryMinAbsenceDays` | `3` | Minimum elapsed business days offline before displaying the calm 3-item Return Summary on login. Range `1`–`30`. |
+| `pauseCivicSimulationWhenEmpty` | `true` | Pause settlement civic business-clock advancement and remote regional stepping when zero players are connected. |
+| `enableZeroMenuSpotDelivery` | `true` | Allow direct main-hand MCA Gift hand-ins to fulfill matching open town notices without opening a quest acceptance menu first. |
+| `enableBuybackArbitrageGuard` | `true` | Enable datapack and settlement resale guards blocking positive buyback/subsidy arbitrage loops in the same town. |
+| `enablePerfTelemetry` | `false` | Collect opt-in server snapshot, guidance flush, and journal layout telemetry counters inspectable via `/mcaquests debug perf`. |
 
 ---
 
@@ -458,41 +492,6 @@ offered for a given spot.
 | `mapAtlasesLabels` | `HOVER_AND_PRIMARY` | Marker label density: `HOVER_AND_PRIMARY` (hover tooltip plus a short label on the followed quest), `HOVER_ONLY` (tooltip only), or `NONE` (no hover tooltip either). |
 | `mapAtlasesWorldMapBudget` | `128` | Maximum quest glyphs drawn on the atlas fullscreen at once; anything past the limit still shows in **Quest destinations**. Range `8`–`256`. |
 | `mapAtlasesMinimapBudget` | `32` | Same limit for the minimap and the held atlas. Range `4`–`64`. |
-
----
-
-### `[narrative]` — Emergent Narrative & Living World (2.0.0)
-
-| Option | Default | What it does |
-|---|---|---|
-| `enableEmergentNarrative` | `true` | Master switch for MCA: Quests 2.0.0 persistent world circumstances, event-driven storytelling bus, and narrative director. |
-| `narrativeCycleIntervalTicks` | `200` | Ticks between staggered narrative director evaluation cycles (default 200 = 10 seconds). Range `20`–`24000`. |
-| `maxActiveCircumstancesGlobal` | `128` | Maximum simultaneously active world circumstances across all dimensions. Range `1`–`2048`. |
-| `maxActiveCircumstancesPerSettlement` | `6` | Maximum active world circumstances per settlement. Range `1`–`64`. |
-| `maxActiveOpportunitiesPerSettlement` | `8` | Maximum active dynamic opportunities tied to one circumstance/settlement. Range `1`–`64`. |
-| `enableNpcAutonomy` | `true` | Allow NPCs to pursue bounded endeavors and occasionally resolve eligible circumstances without player intervention. |
-| `npcAutonomyIntervalTicks` | `600` | Ticks between bounded NPC autonomy passes. Range `20`–`72000`. |
-| `maxAutonomyActionsPerCycle` | `6` | Maximum NPC autonomy actions executed per pass. Range `0`–`64`. |
-| `enableCircumstanceEscalation` | `true` | Allow unresolved circumstances to escalate across stages over time. |
-| `narrativeComplexity` | `3` | Maximum emergent narrative complexity tier (`1` = focused, `2` = balanced, `3` = full multi-role arcs). |
-| `nonCombatOpportunityWeight` | `1.15` | Relative narrative weight multiplier for non-combat lifestyle opportunities. Range `0.1`–`10.0`. |
-| `combatOpportunityWeight` | `1.0` | Relative narrative weight multiplier for combat-oriented opportunities. Range `0.1`–`10.0`. |
-| `maxEventsPerTick` | `32` | Maximum narrative events drained from the event bus per server tick. Range `1`–`256`. |
-| `maxCircumstancesEvaluatedPerCycle` | `16` | Maximum active circumstances evaluated per staggered narrative director cycle. Range `1`–`256`. |
-| `opportunityDensityMultiplier` | `1.0` | Scales emergent opportunity generation density per settlement. Range `0.1`–`5.0`. |
-| `enableOffscreenSimulation` | `true` | Allow bounded off-screen NPC endeavor resolution without chunk force-loading. |
-| `offscreenTimeMode` | `"elapsed_capped"` | Off-screen time handling for unloaded chunks: `pause_unloaded`, `elapsed_capped`, or `full_realtime`. |
-| `allowSharedCompetitiveOpportunities` | `true` | Allow shared cooperative and competing exclusive emergent opportunities in multiplayer. |
-| `maxCooperativeParticipants` | `4` | Default maximum participants on shared cooperative emergent opportunities. Range `1`–`16`. |
-| `enableProfessionCommissions` | `true` | Enforce item quality, condition, and maker provenance requirements on profession commission objectives when supported crafting mods are installed. |
-| `maxWorldHistoryRecords` | `512` | Maximum detailed world history records retained before oldest entries compact into settlement era summaries. Range `32`–`4096`. |
-| `historySignificanceThreshold` | `1` | Minimum historical significance level recorded (`1` = minor, `2` = notable, `3` = major, `4` = epoch). Range `1`–`4`. |
-| `enforceRewardRealism` | `true` | Apply realistic giver profession payout bounds and anti-duplication guards to quest rewards. |
-| `returnSummaryMinAbsenceDays` | `3` | Minimum elapsed business days offline before displaying the calm 3-item Return Summary on login. Range `1`–`30`. |
-| `pauseCivicSimulationWhenEmpty` | `true` | Pause settlement civic business-clock advancement and remote regional stepping when zero players are connected. |
-| `enableZeroMenuSpotDelivery` | `true` | Allow direct main-hand MCA Gift hand-ins to fulfill matching open town notices without opening a quest acceptance menu first. |
-| `enableBuybackArbitrageGuard` | `true` | Enable datapack and settlement resale guards blocking positive buyback/subsidy arbitrage loops in the same town. |
-| `enablePerfTelemetry` | `false` | Collect opt-in server snapshot, guidance flush, and journal layout telemetry counters inspectable via `/mcaquests debug perf`. |
 
 ---
 

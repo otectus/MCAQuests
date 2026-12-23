@@ -6,6 +6,7 @@
   "refmap": "mcaquests.refmap.json",
   "mixins": [
     "PlayerListAccessor",
+    "RandomizableContainerAccessor",
     "VillagerProfessionMixin"
   ],
   "client": [

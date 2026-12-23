@@ -73,6 +73,10 @@ public final class CanonicalReputationBackend implements ReputationBackend {
         if (!compatible) {
             McaQuests.LOGGER.error("[MCA: Quests] MCA: Reputation reports API v{} but this build was "
                     + "written against v{}.", version, ReputationBridge.REQUIRED_API_VERSION);
+        } else if (!isIntegrationEnabled()) {
+            McaQuests.LOGGER.warn("[MCA: Quests] MCA: Reputation reports enableQuestsIntegration=false "
+                    + "for '{}'; quest reputation writes will be refused until enabled in mcareputation config.",
+                    QUESTS_SOURCE);
         }
         verifyFeatureStrings();
     }
@@ -119,8 +123,23 @@ public final class CanonicalReputationBackend implements ReputationBackend {
     }
 
     @Override
+    public boolean isIntegrationEnabled() {
+        if (!compatible) {
+            return false;
+        }
+        try {
+            return McaReputationApi.isIntegrationEnabled(QUESTS_SOURCE);
+        } catch (Throwable ignored) {
+            // Pre-0.7.2 MCA: Reputation builds do not expose isIntegrationEnabled; treat as enabled.
+            return true;
+        }
+    }
+
+    @Override
     public String backendName() {
-        return "mcareputation:canonical";
+        return isIntegrationEnabled()
+                ? "mcareputation:canonical"
+                : "mcareputation:canonical (integration disabled in mcareputation)";
     }
 
     private static Optional<CommunityKey> key(ResourceLocation dimension, int villageId) {

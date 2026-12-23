@@ -21,6 +21,7 @@ public final class AtlasRuntime implements MapAtlasesWaypointBackend.Actions {
     private static AtlasRuntime instance;
     private final AtlasMarkerStore store;
     private final AtlasNativeBinding binding;
+    private final String version;
     private Pending pending;
     private long rejectLateUntil;
     private String failure = "";
@@ -30,12 +31,14 @@ public final class AtlasRuntime implements MapAtlasesWaypointBackend.Actions {
     private final Set<String> loggedFailures = new HashSet<>();
     private record Pending(String key, long epoch, long expires, long revision,
                            WeakReference<ItemStack> atlas, WeakReference<Screen> waiting) { }
-    private AtlasRuntime(AtlasMarkerStore store, AtlasNativeBinding binding) { this.store = store; this.binding = binding; }
+    private AtlasRuntime(AtlasMarkerStore store, AtlasNativeBinding binding, String version) {
+        this.store = store; this.binding = binding; this.version = version;
+    }
     public static MapWaypointBackend create() {
         String version = ModList.get().getModContainerById("map_atlases")
                 .map(m -> m.getModInfo().getVersion().toString()).orElse("");
         AtlasMarkerStore store = new AtlasMarkerStore();
-        if (!AtlasHookManifest.VERSION.equals(version)) {
+        if (!AtlasHookManifest.isSupportedVersion(version)) {
             AtlasHookState.failed("unsupported atlas version " + version);
             return new MapAtlasesWaypointBackend(store, version, null);
         }
@@ -43,7 +46,7 @@ public final class AtlasRuntime implements MapAtlasesWaypointBackend.Actions {
             // Selecting hooks happens before loading the native binding; postApply establishes actual installation.
             Class.forName(AtlasHookManifest.TARGET);
             if (!AtlasHookState.applied()) return new MapAtlasesWaypointBackend(store, version, null);
-            instance = new AtlasRuntime(store, new AtlasNativeBinding());
+            instance = new AtlasRuntime(store, new AtlasNativeBinding(), version);
             MinecraftForge.EVENT_BUS.register(new AtlasScreenEvents());
             return new MapAtlasesWaypointBackend(store, version, instance);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -245,7 +248,7 @@ public final class AtlasRuntime implements MapAtlasesWaypointBackend.Actions {
         boolean hasAtlas = false;
         try { hasAtlas = mc.level != null && !binding.atlas(context()).isEmpty(); }
         catch (RuntimeException | LinkageError ignored) { }
-        return List.of(Component.translatable("mcaquests.atlas.status", AtlasHookManifest.VERSION,
+        return List.of(Component.translatable("mcaquests.atlas.status", version,
                         store.keys().size(), AtlasQuestOverlay.visible(false), AtlasQuestOverlay.visible(true)),
                 Component.translatable("mcaquests.atlas.status_features", pinsSupported(), navigationSupported(),
                         McaQuestsConfig.CLIENT.mapWaypoints.get() && McaQuestsConfig.CLIENT.mapAtlasesWaypoints.get()),
