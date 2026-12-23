@@ -4,6 +4,58 @@ All notable changes to **MCA: Quests** are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.6] - 2026-12-23
+
+Upgrade the server and all clients together when updating from 2.0.4 or earlier (protocol 26, introduced in 2.0.5).
+
+### Changed
+- **Adaptive Quest UI & localized label sizing:** Reworked Cinematic and Classic layout geometry across the Quest Book, Quest Menu, Project Menu, Notice Board, Detail, Ask, Map Action, and Map Atlases screens so buttons, toolbars, offer tabs, and footers size to their full localized text, wrap onto multiple rows when needed, and collapse the cross-mod Social Journal rail button to an icon on narrow viewports instead of clipping labels with `...` (with concise tab labels synced across all 4 locales).
+- **Clean `mcaquests-common.toml` section layout & automatic migration:** Fixed nested TOML section prefixes (such as `[rewards.rewards.*]` and `[rewards.rewards.compat.compat.*]`) so every section writes at its canonical top-level path. Existing legacy `mcaquests-common.toml` files migrate automatically on startup while preserving a backup at `mcaquests-common.toml.bak`.
+- **Companion API updates:** Synced compile-only sibling APIs to MCA: Reputation `0.7.3` (aligning the optional range to `[0.6.4,)` and logging/reporting when `enableQuestsIntegration = false` disables quest reputation writes in MCA: Reputation) and MCA: Crime `1.0.6` (verifying MCA: Crime API `v1..v2` (`0.7.x`–`1.0.x`) at startup).
+
+### Fixed
+- **MCA Reborn `7.8.4`–`7.8.5` compatibility:**
+  - Added support for MCA's registry-backed `Personality` class alongside legacy enum builds, normalized legacy personality aliases (`grumpy`↔`crabby`, `shy`↔`introverted`, `lazy`↔`relaxed`, `witty`↔`upbeat`), allowed namespaced add-on personality IDs in `mcaquests:personality` conditions, and updated bundled villager dialogue and NPC motivations for modern personalities.
+  - Added support for MCA `7.8+` multi-room building inheritance and merged village IDs (`absorbedVillageIds`) so subsidiary rooms are not double-counted and merged villages stay resolvable.
+  - Preserved the family-tree name and profession of materialized missing relatives before MCA's spawn initialization can overwrite them.
+  - Made `hasHome` check that a villager's home bed is in its current dimension, extended missing-relative home lookups across all server dimensions, and cached village resident lookups per scan pass.
+- **Revived villager givers:** Clearing a villager's death record when they re-enter the world alive, accept a new quest, or are found alive on login reconciliation prevents false "giver died" quest failures after resurrection or zombie curing.
+- **Cross-mod escort, death, gift, and right-click arbitration:**
+  - Quest escorts now publish the `mcaquests:escort` marker and automatically yield and pause when MCA: Crime sets `mcacrime:detained`, clearing stale escort markers on rejoin or death.
+  - Guarded all `LivingDeathEvent` handlers at `LOWEST` priority with `!event.isCanceled()` so deaths canceled by totems or revival mods do not count as kills or trigger giver/sponsor/villager death failures.
+  - Lowered MCA Gift handler mixins to priority `950` so quest delivery gifts run cleanly ahead of default-priority (`1000`) listeners.
+  - Deduplicated right-click handling across `EntityInteractSpecific` and `EntityInteract` within the same tick for `legacyInteractDelivery` and Mob Compatibility Illager Parley / Witch's Bargain.
+- **Server reliability & compatibility fixes:**
+  - Periodic situation scans now advance a round-robin cursor across online players when capped by `townsteadMaxVillagesPerPass`, preventing village starvation on busy servers.
+  - Isolated per-pass Townstead spirit and building caches by dimension so matching village IDs or coordinates across dimensions cannot collide.
+  - Project donations using Numismatic Overhaul purse coins now debit the purse before shrinking inventory stacks and only advance progress by the actual consumed amount.
+  - Guarded remaining `PlayerQuestData` mutators under read-only future-schema quarantine, and avoided marking `LIVE_LOCAL` Notice Boards dirty until the business day actually changes.
+
+## [2.0.5] - 2026-12-22
+
+Upgrade the server and all clients together. Protocol 26 adds the situation instance and definition ids to the situation toast packet.
+
+### Fixed
+- **Recurring false "The village needs help! / Empty Granaries" alerts (`mcaquests:famine_relief`, `mcaquests:low_food`):** 2.0.4 still had several ways to see a drop in food that never happened. All of them are fixed:
+  - A storage read that skipped a container (missing block entity, a replaced block, a double chest whose other half was missing or mismatched) was still reported as a complete total. A read is now `COMPLETE`, `ABSENT` (no storage building, or a storage building with no chests), `PARTIAL` (with a reason) or `UNAVAILABLE`, and only a complete read is a food count.
+  - Food waiting in MCA's tax queue (`Village.storageBuffer`) was added to the granary total. It is reported separately and no longer affects the alert.
+  - Only chests that MCA's storage building records are counted. Lecterns, furnaces, barrels and other containers inside the building are ignored. A double chest is counted once, and both halves must be loaded and match.
+  - Reading a chest that still had an unopened loot table generated its loot. Such chests are now skipped without being touched.
+  - The saved food baseline had no record of which chests it came from. The baseline now carries a storage fingerprint. When the storage changes, after a long gap, or for a baseline saved by 2.0.4, it is reseeded rather than compared.
+  - A single low reading opened the situation. The drop must now be seen on two consecutive complete scans, so a chest that is being reorganised no longer triggers it. Incomplete scans never arm, trigger or clear the alert.
+  - `LowFoodTrigger.matches` accepted a bare food count with no earlier reading. A signal without a prior above-threshold reading no longer matches.
+  - A situation whose dimension could not be found was announced to players in the Overworld. It is now not announced.
+  - Notice Board pantry orders treated an unreadable granary as empty. They now skip that reading. A village with no storage building still counts as empty, so pantry orders work as before.
+- **Repair of saves affected by 2.0.4:** an open Empty Granaries situation without 2.0.5 evidence in a village that has no storage building is closed quietly once, without failure or reputation penalty. Situations opened by 2.0.5 are left alone.
+
+### Added
+- `situationTrace` (common config, default `false`) and `/mcaquests situation trace on|off|config`. They log each food reading, decision, opening and toast recipient, rate-limited, prefixed `[MCA: Quests][trace]`.
+- `/mcaquests situation food` shows the nearest village's storage reading, the saved baseline and its open situations.
+- Items donated to a village project also count toward that village's open Notice Board orders for the same goods, up to each order's unreserved remainder.
+
+### Changed
+- The `low_food` trigger needs two consecutive complete storage scans below the threshold, so alerts can arrive one scan interval later than before.
+
 ## [2.0.4] - 2026-12-21
 
 ### Fixed

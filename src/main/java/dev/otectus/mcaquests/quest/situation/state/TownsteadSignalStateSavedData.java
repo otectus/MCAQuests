@@ -49,6 +49,26 @@ public final class TownsteadSignalStateSavedData extends SavedData {
     private static final String K_READINGS = "readings";
     private static final String K_LABELS = "labels";
     private static final String K_VILLAGE_BUILDINGS = "village_buildings";
+    private static final String K_FOOD_WATCH = "food_watch";
+    /** The 2.0.4 food baseline key ({@code <village>|food}): a bare count with no storage identity, dropped on load (2.0.5). */
+    static final java.util.regex.Pattern LEGACY_FOOD_KEY =
+            java.util.regex.Pattern.compile("^(?:[^|]+\\|)?-?\\d+\\|food$");
+
+    /**
+     * What the {@code low_food} detector last knew about one village's food stores (2.0.5).
+     *
+     * @param fingerprint      the storage identity the readings below were taken from
+     * @param stableFood       the last confirmed reading, the one a drop is measured from
+     * @param pendingFood      a reading that crossed a threshold and is waiting for confirmation, or -1
+     * @param pendingScans     how many consecutive complete scans have confirmed that crossing
+     * @param lastCompleteTick game time of the last complete, comparable reading
+     */
+    public record FoodWatch(long fingerprint, int stableFood, int pendingFood, int pendingScans,
+                            long lastCompleteTick) {
+        public FoodWatch withoutPending() {
+            return new FoodWatch(fingerprint, stableFood, -1, 0, lastCompleteTick);
+        }
+    }
 
     /** Per-building baseline snapshot used for deterministic per-village building diffs. */
     public record BuildingSnapshotEntry(String family, int tier, boolean complete) {
@@ -78,6 +98,9 @@ public final class TownsteadSignalStateSavedData extends SavedData {
 
     /** Per-village building registry snapshot keyed by villageKey -> buildingId. */
     private final Map<String, Map<Integer, BuildingSnapshotEntry>> villageBuildings = new LinkedHashMap<>();
+
+    /** Per-village food watch, keyed by {@link TownsteadSignalKeys#village}; see {@link FoodWatch}. */
+    private final Map<String, FoodWatch> foodWatches = new LinkedHashMap<>();
 
     public TownsteadSignalStateSavedData() {
     }
@@ -176,6 +199,24 @@ public final class TownsteadSignalStateSavedData extends SavedData {
         boolean removed = readings.remove(key) != null;
         removed |= labels.remove(key) != null;
         if (removed) {
+            setDirty();
+        }
+    }
+
+    /** The food watch for a village, or {@code null} when none has been seeded. */
+    @javax.annotation.Nullable
+    public FoodWatch foodWatch(String villageKey) {
+        return foodWatches.get(villageKey);
+    }
+
+    public void putFoodWatch(String villageKey, FoodWatch watch) {
+        if (!watch.equals(foodWatches.put(villageKey, watch))) {
+            setDirty();
+        }
+    }
+
+    public void forgetFoodWatch(String villageKey) {
+        if (foodWatches.remove(villageKey) != null) {
             setDirty();
         }
     }
@@ -330,6 +371,19 @@ public final class TownsteadSignalStateSavedData extends SavedData {
             });
             tag.put(K_VILLAGE_BUILDINGS, allVillages);
         }
+        if (!foodWatches.isEmpty()) {
+            CompoundTag watches = new CompoundTag();
+            foodWatches.forEach((vKey, watch) -> {
+                CompoundTag item = new CompoundTag();
+                item.putLong("fp", watch.fingerprint());
+                item.putInt("s", watch.stableFood());
+                item.putInt("pf", watch.pendingFood());
+                item.putInt("pn", watch.pendingScans());
+                item.putLong("lt", watch.lastCompleteTick());
+                watches.put(vKey, item);
+            });
+            tag.put(K_FOOD_WATCH, watches);
+        }
         return tag;
     }
 
@@ -347,8 +401,29 @@ public final class TownsteadSignalStateSavedData extends SavedData {
             return data;
         }
         CompoundTag stored = tag.getCompound(K_READINGS);
+        int legacyFood = 0;
         for (String key : stored.getAllKeys()) {
+            if (LEGACY_FOOD_KEY.matcher(key).matches()) {
+                // 2.0.4 food baselines carry no storage identity and may have been taken from the tax
+                // queue or a partial scan, so nothing can safely be compared with them (2.0.5). The
+                // food watch reseeds silently on the next complete scan.
+                legacyFood++;
+                continue;
+            }
             data.readings.put(key, stored.getInt(key));
+        }
+        if (legacyFood > 0) {
+            McaQuests.LOGGER.info("[MCA: Quests] Dropped {} pre-2.0.5 village food baseline(s); each village's "
+                    + "food stores are taken again, silently, on the next complete scan.", legacyFood);
+            data.setDirty();
+        }
+        if (tag.contains(K_FOOD_WATCH, Tag.TAG_COMPOUND)) {
+            CompoundTag watches = tag.getCompound(K_FOOD_WATCH);
+            for (String vKey : watches.getAllKeys()) {
+                CompoundTag item = watches.getCompound(vKey);
+                data.foodWatches.put(vKey, new FoodWatch(item.getLong("fp"), item.getInt("s"),
+                        item.getInt("pf"), item.getInt("pn"), item.getLong("lt")));
+            }
         }
         // Absent on every pre-1.4.1 save. An empty label map reads as "never seen", so the first scan
         // after an update seeds the named baselines and stays quiet -- the same as a fresh world.

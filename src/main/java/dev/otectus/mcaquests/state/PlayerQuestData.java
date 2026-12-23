@@ -297,6 +297,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public boolean muteInvitationCategory(String category, boolean muted) {
+        if (isReadOnlyPreserved()) {
+            return false;
+        }
         if (category == null || category.isBlank()) {
             return false;
         }
@@ -311,6 +314,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void setInvitationQuietUntilDay(long day) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         this.invitationQuietUntilDay = Math.max(-1L, day);
     }
 
@@ -319,6 +325,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void setInvitationCloseContactsOnly(boolean closeOnly) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         this.invitationCloseContactsOnly = closeOnly;
     }
 
@@ -327,6 +336,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void setCachedHeritage(String heritage) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         this.cachedHeritage = heritage == null ? "" : heritage.trim();
     }
 
@@ -335,6 +347,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
     }
 
     public void setLastSeenBusinessDay(long day) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         this.lastSeenBusinessDay = Math.max(-1L, day);
     }
 
@@ -348,6 +363,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
      * external binding (1.9.1): the consumer rename {@code ExternalContractApi} documents. Returns how many it adopted.
      */
     public int adoptCompletionConsumer(ResourceLocation from, ResourceLocation to, long now) {
+        if (isReadOnlyPreserved()) {
+            return 0;
+        }
         int count = completionReceipts.adoptConsumer(from.toString(), to.toString(), now);
         externalContracts.adoptConsumer(from.toString(), to.toString());
         for (ActiveQuest quest : active) {
@@ -532,6 +550,9 @@ public final class PlayerQuestData implements INBTSerializable<CompoundTag> {
 
     /** Follows {@code quest}, or returns to recommendations when it is {@code null}. */
     public void setTracked(ActiveQuest quest) {
+        if (isReadOnlyPreserved()) {
+            return;
+        }
         selection = quest == null ? GuidanceSelection.AUTO : GuidanceSelection.quest(quest, "");
     }
 

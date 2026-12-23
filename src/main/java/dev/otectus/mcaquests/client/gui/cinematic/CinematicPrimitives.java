@@ -130,7 +130,7 @@ public final class CinematicPrimitives {
                                          CinematicTextures.Icon icon, Component label, float alpha) {
         int textW = font.width(label);
         int iconW = icon != null ? 14 : 0;
-        int ribbonW = Math.min(Math.max(48, totalWidth - 16), 12 + iconW + textW + 14);
+        int ribbonW = Math.min(Math.max(48, totalWidth), 12 + iconW + textW + 14);
         CinematicNineSlice.blitThreeSliceHorizontal(graphics, CinematicTextures.SECTION_RIBBON,
                 CinematicTextures.SECTION_RIBBON_CAP_LEFT, CinematicTextures.SECTION_RIBBON_CAP_RIGHT,
                 x, y, ribbonW, alpha);
@@ -237,24 +237,34 @@ public final class CinematicPrimitives {
         }
         CinematicNineSlice.blitNineSlice(graphics, CinematicTextures.HEADER_BOX,
                 hintBar.x(), hintBar.y() - 1, hintBar.width(), hintBar.height() + 2, alpha * 0.9F);
-        int totalW = 0;
+        int maxW = Math.max(0, hintBar.width() - 8);
+        int fitCount = 0;
+        int fittedW = 0;
         for (int i = 0; i < hints.size(); i++) {
             KeyHint h = hints.get(i);
             int keyW = Math.max(16, font.width(h.keycap()) + 8);
-            int actW = font.width(h.action());
-            totalW += keyW + 4 + actW + (i + 1 < hints.size() ? 10 : 0);
+            int entryW = keyW + 4 + font.width(h.action());
+            int nextW = fittedW + (fitCount > 0 ? 10 : 0) + entryW;
+            if (fitCount > 0 && nextW > maxW) {
+                break;
+            }
+            if (fitCount == 0 && entryW > maxW) {
+                break;
+            }
+            fittedW = nextW;
+            fitCount++;
         }
-        int x = hintBar.centerX() - totalW / 2;
+        if (fitCount == 0) {
+            return;
+        }
+        int x = hintBar.centerX() - fittedW / 2;
         int y = hintBar.y() + 1;
         int labelCol = CinematicPalette.withAlpha(CinematicPalette.TEXT_PRIMARY, alpha);
         int keyCol = CinematicPalette.withAlpha(CinematicPalette.TEXT_KEYCAP, alpha);
 
-        for (int i = 0; i < hints.size(); i++) {
+        for (int i = 0; i < fitCount; i++) {
             KeyHint h = hints.get(i);
             int keyW = Math.max(16, font.width(h.keycap()) + 8);
-            if (x + keyW + 4 + font.width(h.action()) > hintBar.right()) {
-                break;
-            }
             CinematicNineSlice.blitNineSliceRegion(graphics, CinematicTextures.KEYCAP.texture(),
                     CinematicTextures.KEYCAP.u(), CinematicTextures.KEYCAP.v(),
                     CinematicTextures.KEYCAP.width(), CinematicTextures.KEYCAP.height(),

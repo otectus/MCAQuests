@@ -36,6 +36,18 @@ public final class SituationRegistry {
         lastWarnings = List.copyOf(warnings);
     }
 
+    private static volatile Map<ResourceLocation, String> sources = Map.of();
+
+    /** Records the pack each loaded definition came from (2.0.5; diagnostics only). */
+    public static void recordSources(Map<ResourceLocation, String> bySource) {
+        sources = Map.copyOf(bySource);
+    }
+
+    /** The pack a loaded definition came from, or {@code "?"}. */
+    public static String sourceOf(ResourceLocation id) {
+        return sources.getOrDefault(id, "?");
+    }
+
     public static Collection<SituationDefinition> all() {
         return situations.values();
     }

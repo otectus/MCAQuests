@@ -43,7 +43,7 @@ class ReliabilityWireShapeTest {
         // Read from the source: loading QuestNetwork builds a channel, which needs a running game.
         String source = java.nio.file.Files.readString(dev.otectus.mcaquests.support.TestPaths.of(
                 "src/main/java/dev/otectus/mcaquests/network/QuestNetwork.java"));
-        assertTrue(source.contains("PROTOCOL_VERSION = \"25\""));
+        assertTrue(source.contains("PROTOCOL_VERSION = \"26\""));
     }
 
     @Test

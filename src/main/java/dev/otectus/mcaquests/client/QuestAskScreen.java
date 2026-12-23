@@ -55,10 +55,18 @@ public class QuestAskScreen extends McaQuestsScreen {
     @Override
     protected void init() {
         super.init();
-        int width = Math.min(240, Math.max(40, contentWidth() - 10));
+        boolean cinematic = GuiTheme.isCinematic();
+        int maxNeeded = 200;
+        for (HintQuestion question : HintQuestion.values()) {
+            Component label = Component.translatable(question.key());
+            int need = cinematic
+                    ? CinematicButton.requiredWidth(this.font, label, 22, true)
+                    : (this.font.width(label) + 16);
+            maxNeeded = Math.max(maxNeeded, need);
+        }
+        int width = Math.min(Math.max(40, contentWidth() - 10), maxNeeded);
         int x = centerX() - width / 2;
         int y = 4;
-        boolean cinematic = GuiTheme.isCinematic();
         for (HintQuestion question : HintQuestion.values()) {
             Component label = Component.translatable(question.key());
             if (cinematic) {
@@ -80,16 +88,19 @@ public class QuestAskScreen extends McaQuestsScreen {
             }
         }
         view.setContentHeight(Math.max(0, y - 4));
-        int backW = Math.min(104, Math.max(48, contentWidth()));
+        Component backLabel = Component.translatable("mcaquests.button.back");
+        int backW = Math.min(Math.max(48, contentWidth()),
+                Math.max(104, cinematic ? CinematicButton.requiredWidth(this.font, backLabel, 22, true)
+                        : (this.font.width(backLabel) + 16)));
         if (cinematic) {
-            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"),
+            addRenderableWidget(CinematicButton.create(backLabel,
                             b -> returnToParent())
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                     .icon(CinematicTextures.Icon.CROSS)
                     .bounds(centerX() - backW / 2, footerButtonY(), backW, 22)
                     .build());
         } else {
-            addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"),
+            addRenderableWidget(McaButton.create(backLabel,
                     b -> returnToParent()).bounds(centerX() - backW / 2, footerButtonY(), backW, 20).build());
         }
     }

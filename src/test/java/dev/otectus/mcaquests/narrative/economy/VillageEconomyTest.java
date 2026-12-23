@@ -155,4 +155,53 @@ class VillageEconomyTest {
         assertEquals("physical_rubbing", dev.otectus.mcaquests.narrative.fieldwork.FieldworkStudyObjective
                 .method(tool, false).orElseThrow().serializedName());
     }
+
+    @Test
+    void projectDonationForwardsMatchingShortageWithoutCoinPayoutOrBreakingReservations() {
+        var refs = new SettlementRegistrySavedData();
+        var village = refs.resolveOrRegister(DIM, OptionalInt.of(77), null, BlockPos.ZERO, 64);
+        var ledger = new OrderSettlementLedger();
+        var order = VillageEconomy.request(ledger, village, 0, 1).orElseThrow();
+        assertEquals(6, order.uncoveredDemand());
+        assertEquals(12L, order.escrowCoins());
+        assertTrue(ledger.bookAutonomousCarrier(order.orderId(), 5));
+
+        UUID reserver = UUID.randomUUID();
+        assertTrue(ledger.reserveShare(reserver, order.orderId(), 2, order.revision(), 6000).reserved());
+
+        // Non-matching item (oak logs) must not affect a bread shortage.
+        int wrongItem = ledger.creditProjectDonation(
+                village.canonicalId(), DIM,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG, 1),
+                10, UUID.randomUUID().toString(), 1L, null);
+        assertEquals(0, wrongItem);
+        assertEquals(6, order.uncoveredDemand());
+
+        // Matching bread donation credits only up to unreserved units (4 of 6), shrinks carrier booking and escrow,
+        // pays 0 extra coins, and leaves the 2 reserved units intact for reserver.
+        java.util.concurrent.atomic.AtomicInteger callbackUnits = new java.util.concurrent.atomic.AtomicInteger();
+        int credited = ledger.creditProjectDonation(
+                village.canonicalId(), DIM,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 1),
+                10, UUID.randomUUID().toString(), 1L, (rec, u) -> callbackUnits.addAndGet(u));
+        assertEquals(4, credited);
+        assertEquals(4, callbackUnits.get());
+        assertEquals(4, order.physicalStock());
+        assertEquals(2, order.uncoveredDemand());
+        assertEquals(2, order.carrierBookedUnits());
+        assertEquals(4L, order.escrowCoins());
+        assertTrue(order.isOpen(), "order stays open while reserved shares remain");
+
+        // Once reservation expires, remaining bread donation closes the shortage cleanly.
+        assertEquals(1, ledger.releaseExpiredReservations(6000, 1));
+        int closing = ledger.creditProjectDonation(
+                village.canonicalId(), DIM,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 1),
+                2, "project-donor", 1L, null);
+        assertEquals(2, closing);
+        assertEquals(0, order.uncoveredDemand());
+        assertEquals(0L, order.escrowCoins());
+        assertFalse(order.isOpen());
+        assertEquals("project-donor", order.solvedElsewhereBy());
+    }
 }

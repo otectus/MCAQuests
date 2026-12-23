@@ -197,4 +197,22 @@ class NumismaticPurseBridgeTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("16-coin purse-only market bells delivery transfers full coin stack into villager inventory")
+    void sixteenCoinPurseOnlyTransferIntoVillagerInventory() throws Exception {
+        AtomicLong balance = new AtomicLong(2_000L); // 20 silver coins in purse, 0 in physical inventory
+        NumismaticPurseBridge.setBackendForTest(coinBackend(balance, new AtomicBoolean(false)));
+        ServerPlayer player = inventoryOnlyPlayer();
+
+        SimpleContainer villagerInventory = new SimpleContainer(8);
+        InventoryTransfer.Plan plan = new InventoryTransfer.Plan(player.getInventory(), player);
+        assertTrue(plan.reserve(InventoryTransfer.defaultSourceSlots(player.getInventory()),
+                Items.IRON_NUGGET, stack -> stack.is(Items.IRON_NUGGET), 16, villagerInventory, true));
+        assertTrue(plan.commit());
+        assertEquals(InventoryTransfer.Outcome.COMMITTED, plan.outcome());
+        assertEquals(16, villagerInventory.getItem(0).getCount());
+        assertEquals(Items.IRON_NUGGET, villagerInventory.getItem(0).getItem());
+        assertEquals(400L, balance.get(), "exact 16 silver (1600 bronze) should be debited from purse");
+    }
 }

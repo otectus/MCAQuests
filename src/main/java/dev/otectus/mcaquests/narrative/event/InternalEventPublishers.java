@@ -97,8 +97,9 @@ public final class InternalEventPublishers {
         NarrativeEventBus.publish(server, b.build());
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void onVillagerDeath(LivingDeathEvent event) {
+        if (event.isCanceled()) return;
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide() || !McaCompat.isMcaVillager(entity)) return;
         MinecraftServer server = entity.getServer();

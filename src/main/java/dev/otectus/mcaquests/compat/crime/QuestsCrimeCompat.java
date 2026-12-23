@@ -24,11 +24,24 @@ import java.util.Optional;
  */
 public final class QuestsCrimeCompat implements CrimeBridge.CrimeQueries {
 
+    /** Supported McaCrimeApi generations: v1 (0.7.x–0.9.x) and v2 (1.0.x, binary-compatible additive surface). */
+    static final int MIN_SUPPORTED_API_VERSION = 1;
+    static final int MAX_SUPPORTED_API_VERSION = 2;
+
     private QuestsCrimeCompat() {
     }
 
-    /** Sole entry point from {@link CrimeBridge#init()}: probes each McaCrimeApi entrypoint individually and installs the facade. */
+    static boolean isSupportedApiVersion(int version) {
+        return version >= MIN_SUPPORTED_API_VERSION && version <= MAX_SUPPORTED_API_VERSION;
+    }
+
+    /** Sole entry point from {@link CrimeBridge#init()}: checks API generation, probes entrypoints, and installs the facade. */
     public static void register() {
+        int apiVersion = McaCrimeApi.getApiVersion();
+        if (!isSupportedApiVersion(apiVersion)) {
+            throw new IllegalStateException("McaCrimeApi reported unsupported API v" + apiVersion
+                    + " (supported: v" + MIN_SUPPORTED_API_VERSION + "..v" + MAX_SUPPORTED_API_VERSION + ")");
+        }
         boolean hasIsWanted = probeMethod("isWanted");
         boolean hasBand = probeMethod("getBand");
         boolean hasHeat = probeMethod("getHeat");
@@ -40,8 +53,8 @@ public final class QuestsCrimeCompat implements CrimeBridge.CrimeQueries {
         }
         NeoForge.EVENT_BUS.register(new QuestsCrimeEvents());
         CrimeBridge.setQueries(new QuestsCrimeCompat(), wanted, custody);
-        McaQuests.LOGGER.info("[MCA: Quests] MCA: Crime integration: registered (wanted={}, custody={}).",
-                wanted, custody);
+        McaQuests.LOGGER.info("[MCA: Quests] MCA: Crime integration: registered (api=v{}, wanted={}, custody={}).",
+                apiVersion, wanted, custody);
     }
 
     private static boolean probeMethod(String name) {

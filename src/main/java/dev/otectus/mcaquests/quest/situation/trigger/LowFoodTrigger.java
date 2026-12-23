@@ -12,8 +12,9 @@ import dev.otectus.mcaquests.quest.situation.SituationTriggerTypes;
 import dev.otectus.mcaquests.quest.situation.TriggerSignal;
 
 /**
- * Opens when a village's banked food drops to {@code threshold} edible items or fewer (a famine signal;
- * the count comes from MCA's village storage — see {@code McaCompat.getVillageFoodCount}).
+ * Opens when a village's stored food drops from above {@code threshold} edible items to at or below it
+ * (a famine signal; the reading comes from the containers of MCA's {@code storage} buildings, see
+ * {@code McaCompat.readVillageFood}, and the drop is confirmed by {@code SituationDetectors}).
  */
 public record LowFoodTrigger(int threshold) implements SituationTrigger {
 
@@ -31,6 +32,12 @@ public record LowFoodTrigger(int threshold) implements SituationTrigger {
         return SituationSignalType.LOW_FOOD;
     }
 
+    /**
+     * Matches only a confirmed crossing: the signal's food is at or below {@code threshold} and the
+     * reading it fell from was above it. A signal without that previous reading is a bare count, which
+     * cannot tell a famine from a village that was always low or a store that could not be seen, so it
+     * never matches (2.0.5; it matched unconditionally before).
+     */
     @Override
     public boolean matches(TriggerSignal signal) {
         if (signal.magnitude() > threshold) {
@@ -39,6 +46,6 @@ public record LowFoodTrigger(int threshold) implements SituationTrigger {
         return signal.signalContext()
                 .filter(ctx -> ctx.tierBefore().isPresent())
                 .map(ctx -> ctx.tierBefore().getAsInt() > threshold)
-                .orElse(true);
+                .orElse(false);
     }
 }

@@ -64,22 +64,34 @@ public final class MapActionScreen extends Screen implements MapContextScreen {
         revision = ClientGuidanceData.revision();
         var guidance = current(key);
         int actionCount = 0;
+        int maxNeededW = 200;
         if (guidance.isPresent()) {
             WaypointSpec specPreview = QuestWaypointSync.specification(guidance.get(), WaypointSpec.Ownership.PIN);
             for (MapWaypointBackend backend : ClientMapWaypointRegistry.backends().stream()
                     .sorted(Comparator.comparing(MapWaypointBackend::id)).toList()) {
                 if (backend.supportsNavigation()) {
                     actionCount++;
+                    maxNeededW = Math.max(maxNeededW, CinematicButton.requiredWidth(
+                            this.font, Component.translatable("mcaquests.atlas.show"), 20, true));
                 }
                 if (backend.capabilities().pins() != PinSupport.NONE || backend.id().equals("map_atlases")) {
                     actionCount++;
+                    String lbl = backend.capabilities().pins() == PinSupport.SESSION ? "save_session" : "save";
+                    maxNeededW = Math.max(maxNeededW, CinematicButton.requiredWidth(
+                            this.font, Component.translatable("mcaquests.atlas." + lbl, backendName(backend)), 20, true));
                 }
             }
             var eligiblePreview = MapPinRouting.eligible(ClientMapWaypointRegistry.backends(), specPreview,
                     minecraft.level == null ? null : minecraft.level.dimension());
             if (eligiblePreview.size() > 1) {
                 actionCount++;
+                maxNeededW = Math.max(maxNeededW, CinematicButton.requiredWidth(
+                        this.font, Component.translatable("mcaquests.atlas.save_all"), 20, true));
             }
+            maxNeededW = Math.max(maxNeededW, CinematicButton.requiredWidth(
+                    this.font, Component.translatable("mcaquests.atlas.follow"), 20, true));
+            maxNeededW = Math.max(maxNeededW, CinematicButton.requiredWidth(
+                    this.font, Component.translatable("mcaquests.atlas.view_quest"), 20, true));
             actionCount += 2;
         }
         int preferredBodyH = Math.max(96, actionCount * 23 + 12);
@@ -90,7 +102,10 @@ public final class MapActionScreen extends Screen implements MapContextScreen {
         } else {
             modalLayout = null;
         }
-        int w = modalLayout != null ? Math.min(260, modalLayout.bodyArea().width() - 8) : Math.min(280, width - 24);
+        int maxBodyW = modalLayout != null
+                ? (modalLayout.bodyArea().width() + modalLayout.scrollbarWidth() - 4)
+                : Math.max(120, width - 24);
+        int w = Math.min(maxBodyW, Math.max(200, maxNeededW));
         int x = modalLayout != null ? modalLayout.window().centerX() - w / 2 : (width - w) / 2;
         int y = modalLayout != null ? modalLayout.bodyArea().y() + 6 : 48;
         int step = 23;
@@ -153,10 +168,14 @@ public final class MapActionScreen extends Screen implements MapContextScreen {
                     });
             y += step;
         }
+        Component backLabel = Component.translatable("gui.back");
         int backY = modalLayout != null ? modalLayout.footerBar().y() + 1 : y + 4;
-        int backW = modalLayout != null ? Math.min(110, w) : w;
-        int backX = modalLayout != null ? modalLayout.window().centerX() - backW / 2 : x;
-        addActionButton(backX, backY, backW, 20, Component.translatable("gui.back"), null,
+        int backNeed = modalLayout != null
+                ? Math.max(104, CinematicButton.requiredWidth(this.font, backLabel, 20, true))
+                : Math.max(100, this.font.width(backLabel) + 16);
+        int backW = modalLayout != null ? Math.min(modalLayout.footerBar().width(), backNeed) : Math.min(w, backNeed);
+        int backX = modalLayout != null ? modalLayout.window().centerX() - backW / 2 : (width - backW) / 2;
+        addActionButton(backX, backY, backW, 20, backLabel, null,
                 true, false, CinematicTextures.Icon.CROSS, this::onClose);
 
         if (modalLayout == null && y + 28 > height) {

@@ -59,9 +59,9 @@ class LoaderContractParityTest {
     }
 
     @Test
-    @DisplayName("Protocol 25, schema v3, wire limits, and appended GRAPH_FAILED ordinal match across loaders")
+    @DisplayName("Protocol 26, schema v3, wire limits, and appended GRAPH_FAILED ordinal match across loaders")
     void protocolSchemaLimitsAndEnumOrder() {
-        assertEquals("25", QuestNetwork.protocolVersion());
+        assertEquals("26", QuestNetwork.protocolVersion());
         assertEquals(3, PlayerQuestData.SCHEMA_VERSION);
         assertEquals(128, QuestWireLimits.MAX_NODE_ID_CHARS);
         assertEquals(128, QuestWireLimits.MAX_CHOICE_ID_CHARS);

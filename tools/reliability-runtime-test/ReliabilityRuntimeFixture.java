@@ -124,6 +124,8 @@ public final class ReliabilityRuntimeFixture {
     private final List<String> results = new ArrayList<>();
     /** Holds the halt back to this tick so a second fixture sharing the boot can finish (the Townstead one). */
     private final int haltAt = Integer.getInteger("mcaquests.rt.haltAt", 0);
+    /** The tick the phase starts on; an integrated client run waits for its player to finish joining. */
+    private final int startAt = Integer.getInteger("mcaquests.rt.startAt", 100);
     private int ticks;
     private boolean done;
     private boolean halted;
@@ -226,7 +228,7 @@ public final class ReliabilityRuntimeFixture {
      */
     private boolean reachesDefaultRows() {
         return !java.util.Set.of("restart1", "restart2", "restart3", "delivery", "turnin", "repro171",
-                "workday", "upgrade171", "guidance", "reliability181", "builtin", "client", "audit203").contains(phase);
+                "workday", "upgrade171", "guidance", "reliability181", "builtin", "client", "audit203", "food", "food204", "foodUpgrade").contains(phase);
     }
 
     @SubscribeEvent
@@ -250,7 +252,7 @@ public final class ReliabilityRuntimeFixture {
                 // chunks near spawn loaded, and how many depends on the version: 1.21 keeps two.
                 WayfinderRows.prepare(server);
             }
-            if (ticks == 100) {
+            if (ticks == startAt) {
                 status();
                 switch (phase) {
                     case "restart1" -> restart1(server);
@@ -288,6 +290,10 @@ public final class ReliabilityRuntimeFixture {
                     }
                     // 2.0.3: full audit runtime parity verification phase (T4.3).
                     case "audit203" -> audit203(server);
+                    // 2.0.5: "Empty Granaries" on a fresh world, the 2.0.4 reproduction, and its upgrade.
+                    case "food" -> new FoodRows(server, this::record).fresh();
+                    case "food204" -> new FoodRows(server, this::record).reproduce204();
+                    case "foodUpgrade" -> new FoodRows(server, this::record).upgrade();
                     default -> {
                         talk(server);
                         delivery(server);
@@ -310,9 +316,9 @@ public final class ReliabilityRuntimeFixture {
                 }
                 finish = !"single".equals(phase) && !"turnin".equals(phase) && !"guidance".equals(phase)
                         && !"builtin".equals(phase);
-            } else if (ticks == 380 && ("single".equals(phase) || "guidance".equals(phase))) {
+            } else if (ticks == startAt + 280 && ("single".equals(phase) || "guidance".equals(phase))) {
                 guidanceMeasure(server, "settled");
-            } else if (ticks == 400) {
+            } else if (ticks == startAt + 300) {
                 if (builtinRows != null) {
                     builtinRows.finish(); // its reload changes the catalogue on purpose, so RELOAD does not apply
                 } else if (!"guidance".equals(phase)) {

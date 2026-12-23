@@ -240,15 +240,15 @@ class PayloadRegistryTest {
     // ---------------------------------------------------------------- protocol and registration
 
     @Test
-    @DisplayName("the protocol version is 25")
-    void protocolVersionIs25() {
+    @DisplayName("the protocol version is 26")
+    void protocolVersionIs26() {
         // Read reflectively rather than exposed: the constant is deliberately private, and a test is
         // not a reason to widen it. A mismatch here is a client that can silently join a server
         // speaking a different wire format.
         try {
             Field field = QuestNetwork.class.getDeclaredField("PROTOCOL_VERSION");
             field.setAccessible(true);
-            assertEquals("25", field.get(null), "the NeoForge protocol is 25");
+            assertEquals("26", field.get(null), "the NeoForge protocol is 26");
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("QuestNetwork must keep a PROTOCOL_VERSION constant", e);
         }

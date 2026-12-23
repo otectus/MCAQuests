@@ -25,7 +25,8 @@ public final class ProjectLifecycleEvents {
 
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void onSponsorDeath(LivingDeathEvent event) {
-        if (event.getEntity().level().isClientSide() || !McaCompat.isMcaVillager(event.getEntity())) {
+        if (event.isCanceled() || event.getEntity().level().isClientSide()
+                || !McaCompat.isMcaVillager(event.getEntity())) {
             return;
         }
         MinecraftServer server = event.getEntity().getServer();

@@ -15,7 +15,7 @@ import java.util.List;
 public record PersonalityCondition(List<String> personalities) implements QuestCondition {
 
     public static final MapCodec<PersonalityCondition> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-            McaConditionCodecs.validatedNonEmptyList("personality", McaConditionCodecs.PERSONALITIES)
+            McaConditionCodecs.personalityNonEmptyList()
                     .fieldOf("personalities").forGetter(PersonalityCondition::personalities)
     ).apply(instance, PersonalityCondition::new));
 
@@ -26,6 +26,20 @@ public record PersonalityCondition(List<String> personalities) implements QuestC
 
     @Override
     public boolean test(QuestContext context) {
-        return context.mca().personality().map(personalities::contains).orElse(false);
+        return context.mca().personality().map(this::matchesPersonality).orElse(false);
+    }
+
+    /** Matches {@code actual} against {@link #personalities} with canonical MCA 7.7+/7.8+ alias normalization. */
+    public boolean matchesPersonality(String actual) {
+        if (actual == null || actual.isBlank()) {
+            return false;
+        }
+        String canonicalActual = McaConditionCodecs.normalizePersonality(actual);
+        for (String configured : personalities) {
+            if (canonicalActual.equals(McaConditionCodecs.normalizePersonality(configured))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

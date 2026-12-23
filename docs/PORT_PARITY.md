@@ -4,19 +4,19 @@ Every difference between this port and the Forge 1.20.1 tree at `../../MCAQuests
 family rule is that this tree mirrors every change made there; anything that does not is listed here as
 **pending** (owed, not yet ported), **not ported** (a recorded decision), or a **loader adaptation** (the
 same behaviour, built the way 1.21.1 and NeoForge require). Compiled from a file-level comparison of
-both working trees through `2.0.4` (updated 2026-12-21).
+both working trees through `2.0.6` (updated 2026-12-23).
 
 ## Numbers
 
 | | Forge 1.20.1 | This port |
 |---|---|---|
-| `mod_version` | `2.0.4` | `2.0.4` |
-| Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"25"` (channel with `40` packet registrations) | `"25"` (`40` `CustomPacketPayload` codecs: `18` C2S, `22` S2C) |
+| `mod_version` | `2.0.6` | `2.0.6` |
+| Network protocol (`QuestNetwork.PROTOCOL_VERSION`) | `"26"` (channel with `40` packet registrations) | `"26"` (`40` `CustomPacketPayload` codecs: `18` C2S, `22` S2C) |
 | Player save schema (`PlayerQuestData.SCHEMA_VERSION`) | `3` (idempotent `QuestStateMigration`, read-only quarantine for `> 3`) | `3` (idempotent `QuestStateMigration`, read-only quarantine for `> 3`, 16-state `ForgeCapsMigration`) |
 | Townstead API pin (`townstead_api_commit`) | `c0c1634` (`0.8.0+1.20.1` `api.v1`) | `32499d7` (`0.8.1` `api.v1`, verified on `0.8.1+1.21.1`) |
-| MCA range | `[7.6,8)` | `[7.7,8)` (verified through `7.8.2+1.21.1`, 5-version probe fleet) |
+| MCA range | `[7.6,8)` (verified through `7.7.6+1.20.1`, 10-version probe fleet) | `[7.7,8)` (verified through `7.8.5+1.21.1`, 7-version probe fleet) |
 | FTB Quests pin / range | `2001.4.22` (`[2001.4,)`) | `2101.1.41` (`[2101.1.37,)`, boolean `Reward#claim`) |
-| Vendored sibling APIs | `mcareputation 0.6.1`, `mcacrime 0.7.5` | `mcareputation 0.6.6`, `mcacrime 0.9.7` (`libs/api/`, checksum-verified) |
+| Vendored sibling APIs | `mcareputation 0.7.3`, `mcacrime 1.0.6` | `mcareputation 0.7.3`, `mcacrime 1.0.6` (`libs/api/`, checksum-verified) |
 | Bundled quests (`quests/` excl. `external/contract.json`) | `282` | `282` |
 | Shipped locales | 4 (`5,545` keys each) | 4 (`5,545` keys each — 100% key and value parity with Forge) |
 

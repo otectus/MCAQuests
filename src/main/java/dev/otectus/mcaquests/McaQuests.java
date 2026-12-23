@@ -17,6 +17,7 @@ import net.neoforged.fml.config.IConfigSpec;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import org.slf4j.Logger;
 
@@ -35,6 +36,10 @@ public final class McaQuests {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public McaQuests(IEventBus modBus, ModContainer container) {
+        // Migrate legacy mcaquests-common.toml layouts ([rewards.rewards.*] / [rewards.rewards.compat.compat.*])
+        // into canonical top-level sections before NeoForge loads and corrects the file.
+        McaQuestsConfigMigration.migrateCommon(FMLPaths.CONFIGDIR.get()
+                .resolve(MOD_ID + "-" + ModConfig.Type.COMMON.extension() + ".toml"));
         container.registerConfig(ModConfig.Type.COMMON, McaQuestsConfig.COMMON_SPEC);
         container.registerConfig(ModConfig.Type.CLIENT, McaQuestsConfig.CLIENT_SPEC);
 

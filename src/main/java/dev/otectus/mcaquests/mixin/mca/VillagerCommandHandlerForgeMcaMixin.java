@@ -37,7 +37,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * alike because NeoForge only renames members, never classes. {@code require = 0} because three of the
  * four variants legitimately have no target.
  */
-@Mixin(targets = "forge.net.mca.entity.interaction.VillagerCommandHandler", remap = false)
+@Mixin(targets = "forge.net.mca.entity.interaction.VillagerCommandHandler", priority = 950, remap = false)
 public abstract class VillagerCommandHandlerForgeMcaMixin {
 
     @Inject(method = "handle(Lnet/minecraft/server/level/ServerPlayer;Ljava/lang/String;)Z",

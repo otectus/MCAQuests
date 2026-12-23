@@ -12,8 +12,14 @@ import javax.annotation.Nullable;
 /**
  * Reusable CINEMATIC button supporting primary cyan CTA, secondary bronze, armed crimson danger,
  * and compact parchment/dark chip styling with optional pixel-art icon and keyboard focus clarity.
+ *
+ * <p>Exposes {@link #requiredWidth} as the single source of truth so callers allocate the exact width
+ * needed for icon + padding + full label text without truncation or trailing ellipses.
  */
 public class CinematicButton extends Button {
+
+    public static final int HORIZONTAL_PAD = 6;
+    public static final int ICON_GAP = 4;
 
     public enum Variant {
         PRIMARY_CYAN,
@@ -30,6 +36,7 @@ public class CinematicButton extends Button {
     private boolean armed;
     private int armedTicksRemaining;
     private final int iconSize;
+    private final boolean iconOnly;
     private boolean hasExplicitTooltip;
     @Nullable
     private Component lastAutoTooltipLabel;
@@ -40,12 +47,37 @@ public class CinematicButton extends Button {
             Variant variant,
             @Nullable CinematicTextures.Icon icon,
             @Nullable Component armedLabel,
+            boolean iconOnly,
             OnPress onPress) {
         super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
         this.variant = variant;
         this.icon = icon;
         this.armedLabel = armedLabel;
-        this.iconSize = height <= 16 ? 8 : (height < 20 ? 12 : 16);
+        this.iconSize = iconSizeForHeight(height);
+        this.iconOnly = iconOnly;
+    }
+
+    public static int iconSizeForHeight(int height) {
+        return height <= 16 ? 8 : (height < 20 ? 12 : 16);
+    }
+
+    /** Horizontal chrome (left/right padding + optional icon and gap) consumed inside the button. */
+    public static int chromeWidth(int height, boolean hasIcon) {
+        return HORIZONTAL_PAD * 2 + (hasIcon ? iconSizeForHeight(height) + ICON_GAP : 0);
+    }
+
+    /** Minimum button width that renders {@code textWidth} statically with zero clipping. */
+    public static int requiredWidth(int textWidth, int height, boolean hasIcon) {
+        if (textWidth <= 0) {
+            return hasIcon ? Math.max(14, iconSizeForHeight(height) + 6) : HORIZONTAL_PAD * 2;
+        }
+        return chromeWidth(height, hasIcon) + textWidth;
+    }
+
+    /** Minimum button width that renders {@code label} statically with zero clipping. */
+    public static int requiredWidth(@Nullable Font font, @Nullable Component label, int height, boolean hasIcon) {
+        int textW = (font == null || label == null) ? 0 : font.width(label);
+        return requiredWidth(textW, height, hasIcon);
     }
 
     public static Builder create(Component message, OnPress onPress) {
@@ -113,47 +145,65 @@ public class CinematicButton extends Button {
                 ? CinematicPalette.TEXT_FOCUSED : CinematicPalette.TEXT_PRIMARY;
         int fgAlpha = CinematicPalette.withAlpha(fg, this.alpha);
         boolean dropShadow = this.active;
+        float iconAlpha = this.alpha * (this.active ? 1.0F : 0.55F);
 
-        int pad = 6;
-        int iconGap = icon != null ? 4 : 0;
-        int iconW = icon != null ? iconSize : 0;
-        int availW = Math.max(8, getWidth() - pad * 2 - iconW - iconGap);
+        if ((iconOnly || label.getString().isEmpty()) && icon != null) {
+            CinematicNineSlice.blitIcon(graphics, icon,
+                    getX() + (getWidth() - iconSize) / 2,
+                    getY() + (getHeight() - iconSize) / 2,
+                    iconSize, iconAlpha);
+            return;
+        }
+
         int textW = font.width(label);
+        int iconW = icon != null ? iconSize : 0;
+        int iconGap = (icon != null && textW > 0) ? ICON_GAP : 0;
+        int availWithIcon = Math.max(0, getWidth() - HORIZONTAL_PAD * 2 - iconW - iconGap);
+        int availNoIcon = Math.max(0, getWidth() - HORIZONTAL_PAD * 2);
 
-        if (textW <= availW) {
-            if (!hasExplicitTooltip && lastAutoTooltipLabel != null) {
-                setTooltip(null);
-                lastAutoTooltipLabel = null;
-            }
+        if (textW <= availWithIcon) {
+            clearAutoTooltip();
             int contentW = iconW + iconGap + textW;
             int startX = getX() + (getWidth() - contentW) / 2;
             if (icon != null) {
                 CinematicNineSlice.blitIcon(graphics, icon, startX, getY() + (getHeight() - iconSize) / 2,
-                        iconSize, this.alpha * (this.active ? 1.0F : 0.55F));
+                        iconSize, iconAlpha);
             }
             if ((fgAlpha >>> 24) > 3) {
                 graphics.drawString(font, label, startX + iconW + iconGap, getY() + (getHeight() - 8) / 2,
                         fgAlpha, dropShadow);
             }
+        } else if (icon != null && textW <= availNoIcon) {
+            clearAutoTooltip();
+            int startX = getX() + (getWidth() - textW) / 2;
+            if ((fgAlpha >>> 24) > 3) {
+                graphics.drawString(font, label, startX, getY() + (getHeight() - 8) / 2, fgAlpha, dropShadow);
+            }
         } else {
+            // Extreme fallback for unbounded dynamic datapack titles on tiny viewports: scroll smoothly
+            // inside padded bounds instead of appending "..." truncation.
             if (!hasExplicitTooltip && !label.equals(lastAutoTooltipLabel)) {
                 setTooltip(Tooltip.create(label));
                 lastAutoTooltipLabel = label;
             }
-            int startX = getX() + pad;
-            if (icon != null) {
-                CinematicNineSlice.blitIcon(graphics, icon, startX, getY() + (getHeight() - iconSize) / 2,
-                        iconSize, this.alpha * (this.active ? 1.0F : 0.55F));
+            boolean drawIcon = icon != null && availWithIcon >= 24;
+            int minX = getX() + HORIZONTAL_PAD;
+            if (drawIcon) {
+                CinematicNineSlice.blitIcon(graphics, icon, minX, getY() + (getHeight() - iconSize) / 2,
+                        iconSize, iconAlpha);
+                minX += iconW + ICON_GAP;
             }
-            String ellipsis = "...";
-            int ew = font.width(ellipsis);
-            String clipped = availW > ew + 4
-                    ? font.plainSubstrByWidth(label.getString(), availW - ew) + ellipsis
-                    : font.plainSubstrByWidth(label.getString(), availW);
-            if ((fgAlpha >>> 24) > 3) {
-                graphics.drawString(font, clipped, startX + iconW + iconGap, getY() + (getHeight() - 8) / 2,
-                        fgAlpha, dropShadow);
+            int maxX = getX() + getWidth() - HORIZONTAL_PAD;
+            if ((fgAlpha >>> 24) > 3 && maxX > minX) {
+                renderScrollingString(graphics, font, label, minX, getY(), maxX, getY() + getHeight(), fgAlpha);
             }
+        }
+    }
+
+    private void clearAutoTooltip() {
+        if (!hasExplicitTooltip && lastAutoTooltipLabel != null) {
+            setTooltip(null);
+            lastAutoTooltipLabel = null;
         }
     }
 
@@ -181,6 +231,7 @@ public class CinematicButton extends Button {
         private CinematicTextures.Icon icon;
         @Nullable
         private Component armedLabel;
+        private boolean iconOnly;
         private boolean active = true;
         @Nullable
         private Tooltip tooltip;
@@ -208,6 +259,11 @@ public class CinematicButton extends Button {
             return this;
         }
 
+        public Builder iconOnly(boolean iconOnly) {
+            this.iconOnly = iconOnly;
+            return this;
+        }
+
         public Builder requireConfirm(Component armedLabel) {
             this.armedLabel = armedLabel;
             return this;
@@ -224,7 +280,8 @@ public class CinematicButton extends Button {
         }
 
         public CinematicButton build() {
-            CinematicButton btn = new CinematicButton(x, y, width, height, message, variant, icon, armedLabel, onPress);
+            CinematicButton btn = new CinematicButton(
+                    x, y, width, height, message, variant, icon, armedLabel, iconOnly, onPress);
             btn.active = active;
             btn.hasExplicitTooltip = tooltip != null;
             btn.setTooltip(tooltip);

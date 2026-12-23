@@ -88,6 +88,13 @@ public final class SituationManager {
                         || dev.otectus.mcaquests.quest.TownsteadFeatureGates.forSituation(def).isEmpty())
                 .toList();
         if (matches.isEmpty()) {
+            if (signal.type() == SituationSignalType.LOW_FOOD) {
+                SituationTrace.event("low_food signal village={} food={} before={} matched no definition",
+                        signal.villageId(), signal.magnitude(), signal.signalContext()
+                                .flatMap(ctx -> ctx.tierBefore().isPresent()
+                                        ? Optional.of(ctx.tierBefore().getAsInt()) : Optional.empty())
+                                .map(String::valueOf).orElse("none"));
+            }
             return;
         }
 
@@ -107,9 +114,17 @@ public final class SituationManager {
             Optional<SituationInstance> opened = tryOpen(data, def, dimension, signal.villageId(),
                     signal.villagerUuid(), signal.familyRootUuid(), now, maxConcurrent, globalCooldownTicks);
             if (opened.isPresent()) {
+                if (signal.type() == SituationSignalType.LOW_FOOD && signal.signalContext()
+                        .map(ctx -> ctx.tierBefore().isPresent()).orElse(false)) {
+                    opened.get().setEvidence(SituationInstance.EVIDENCE_FOOD_WATCH);
+                    data.setDirty();
+                }
+                SituationTrace.event("opened def={} source={} instance={} dim={} village={} food={} tick={}",
+                        def.id(), SituationRegistry.sourceOf(def.id()), opened.get().instanceId(), dimension,
+                        signal.villageId(), signal.magnitude(), now);
                 dev.otectus.mcaquests.narrative.circumstance.SituationCircumstanceBridge
                         .onSituationOpened(server, opened.get());
-                notifyOpened(server, dimension, signal.villageId(), def);
+                notifyOpened(server, dimension, signal.villageId(), def, opened.get());
                 break;
             }
         }
@@ -117,21 +132,33 @@ public final class SituationManager {
 
     /** Sends the "village needs help" toast to players near the village when a situation opens. */
     private static void notifyOpened(MinecraftServer server, ResourceLocation dimension, int villageId,
-                                     SituationDefinition def) {
+                                     SituationDefinition def, SituationInstance instance) {
         ServerLevel level = levelFor(server, dimension);
+        if (!level.dimension().location().equals(dimension)) {
+            SituationTrace.event("toast skipped instance={} dimension {} is not loaded", instance.instanceId(), dimension);
+            return; // never announce one dimension's village to the players of another
+        }
         Optional<BlockPos> center = McaCompat.villageCenter(level, villageId);
         if (center.isEmpty()) {
+            SituationTrace.event("toast skipped instance={} village={} has no center", instance.instanceId(), villageId);
             return;
         }
         Component fallback = Component.translatable("mcaquests.situation.generic");
+        int sent = 0;
         for (ServerPlayer player : level.players()) {
             if (player.blockPosition().closerThan(center.get(), NOTIFY_RADIUS)) {
                 // Resolve per recipient so a {player} token in the situation title renders that player's MCA name.
                 Component title = def.offer().titleOr(fallback, PlaceholderResolver.forPlayer(player));
                 PacketDistributor.sendToPlayer(player,
-                        new SituationToastS2CPacket(title));
+                        new SituationToastS2CPacket(title, instance.instanceId(), def.id()));
+                sent++;
+                SituationTrace.event("toast sent instance={} def={} to={} ({}) distance={}",
+                        instance.instanceId(), def.id(), player.getGameProfile().getName(), player.getUUID(),
+                        (int) Math.sqrt(player.blockPosition().distSqr(center.get())));
             }
         }
+        SituationTrace.event("toast packets instance={} def={} village={} center={} sent={}",
+                instance.instanceId(), def.id(), villageId, center.get().toShortString(), sent);
     }
 
     private static ServerLevel levelFor(MinecraftServer server, @Nullable ResourceLocation dimension) {
@@ -191,6 +218,9 @@ public final class SituationManager {
         if (data.hasOpenOfDef(scopeDim, villageId, defId)) {
             McaQuests.LOGGER.debug("[MCA: Quests] Situation '{}' already open in village {} ({}); not re-opening.",
                     defId, villageId, scopeDim);
+            SituationTrace.observe("throttle|" + scopeDim + "|" + villageId + "|" + defId, "already_open", now,
+                    "open suppressed def={} dim={} village={} reason=already_open tick={}", defId, scopeDim,
+                    villageId, now);
             return Optional.empty();
         }
         Decision decision = SituationThrottle.evaluate(
@@ -200,6 +230,10 @@ public final class SituationManager {
         if (!decision.allowed()) {
             McaQuests.LOGGER.debug("[MCA: Quests] Situation '{}' suppressed in village {} ({}) ({}).",
                     defId, villageId, scopeDim, decision);
+            SituationTrace.observe("throttle|" + scopeDim + "|" + villageId + "|" + defId, String.valueOf(decision),
+                    now, "open suppressed def={} dim={} village={} throttle={} cooldownUntil={} globalUntil={} tick={}",
+                    defId, scopeDim, villageId, decision, data.cooldownUntil(scopeDim, villageId, defId),
+                    data.globalCooldownUntil(scopeDim, villageId), now);
             return Optional.empty();
         }
 
@@ -323,6 +357,10 @@ public final class SituationManager {
             if (pauseUnavailableSituation(data, instance, now)) {
                 continue;
             }
+            if (isUnfoundedLegacyFamine(server, instance)) {
+                retireUnfounded(server, data, instance);
+                continue;
+            }
             boolean expired = instance.isExpiredAt(now);
             boolean cleared = !expired && isCleared(server, instance);
             switch (tickDecision(true, expired, cleared)) {
@@ -400,6 +438,48 @@ public final class SituationManager {
             }
             pauseUnavailableSituation(data, instance, server.overworld().getGameTime());
         });
+    }
+
+    /**
+     * True for a {@code low_food} situation that a pre-2.0.5 build opened and that the village's storage
+     * proves could not have been a famine: it carries no food-watch evidence, and MCA confirms the village
+     * has no food store at all (2.0.5). Earlier builds opened these from MCA's tax queue and from partial
+     * scans; the fixed detector never opens a famine for a village with nothing to measure.
+     */
+    static boolean isUnfoundedLegacyFamine(MinecraftServer server, SituationInstance instance) {
+        if (!instance.isOpen() || !instance.evidence().isEmpty()) {
+            return false;
+        }
+        Optional<SituationDefinition> def = SituationRegistry.get(instance.defId());
+        if (def.isEmpty() || !(def.get().trigger() instanceof LowFoodTrigger)) {
+            return false;
+        }
+        ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.DIMENSION, instance.dimension()));
+        if (level == null) {
+            return false; // the dimension is not loaded: nothing can be proven
+        }
+        return isUnfoundedLegacyFamine(instance, McaCompat.readVillageFood(level, instance.villageId()));
+    }
+
+    /** The proof step, separated for unit testing. */
+    public static boolean isUnfoundedLegacyFamine(SituationInstance instance,
+                                                  dev.otectus.mcaquests.compat.VillageFoodReading reading) {
+        return instance.isOpen() && instance.evidence().isEmpty()
+                && reading.status() == dev.otectus.mcaquests.compat.VillageFoodReading.Status.ABSENT;
+    }
+
+    /**
+     * Closes a proven-unfounded famine without applying any outcome: no reputation, no hearts, no
+     * failure for its participants (2.0.5). Accepted copies run to their own deadline, as for a cleared
+     * situation. Idempotent: the instance is gone afterwards, so a second pass finds nothing.
+     */
+    private static void retireUnfounded(MinecraftServer server, SituationSavedData data, SituationInstance instance) {
+        McaQuests.LOGGER.info("[MCA: Quests] Retired pre-2.0.5 situation '{}' ({}) in village {} ({}): the village "
+                        + "has no food storage, so it could not have been a famine. No outcome was applied.",
+                instance.defId(), instance.instanceId(), instance.villageId(), instance.dimension());
+        data.removeInstance(instance.instanceId());
+        postResolved(server, instance, SituationResolvedEvent.Resolution.CLEARED, null);
     }
 
     /** Pure tick state machine, extracted for unit testing. */

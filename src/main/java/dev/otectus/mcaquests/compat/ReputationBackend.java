@@ -43,6 +43,14 @@ public interface ReputationBackend {
     /** True when MCA: Reputation is installed and this backend delegates to it. */
     boolean isCanonical();
 
+    /**
+     * True when the remote reputation backend accepts Quests integration writes (MQ-010).
+     * Returns {@code true} on the built-in store and on pre-0.7.2 MCA: Reputation builds.
+     */
+    default boolean isIntegrationEnabled() {
+        return true;
+    }
+
     /** A short name for logs and {@code /mcaquests debug}. */
     String backendName();
 

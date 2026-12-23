@@ -38,12 +38,17 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Survival gameplay hooks for natively hostile {@code mcamobcompat} factions:
@@ -62,6 +67,12 @@ import java.util.Set;
 public final class MobCompatBehaviorHandler {
 
     private static final MobCompatParleyPolicy.TruceTracker TRUCES = new MobCompatParleyPolicy.TruceTracker();
+
+    private record InteractDedupKey(UUID playerId, int entityId, InteractionHand hand) {
+    }
+
+    private static final Map<InteractDedupKey, Long> RECENT_INTERACTS = new HashMap<>();
+    private static final int INTERACT_DEDUP_CAP = 512;
 
     private static final Set<Item> WITCH_BRIBE_REAGENTS = Set.of(
             Items.FERMENTED_SPIDER_EYE,
@@ -124,14 +135,26 @@ public final class MobCompatBehaviorHandler {
     }
 
     @SubscribeEvent
+    public static void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        handleEntityInteract(event, event.getTarget(), event.isCanceled(),
+                event::setCancellationResult, event::setCanceled);
+    }
+
+    @SubscribeEvent
     public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
-        if (event.getLevel().isClientSide() || event.getHand() != InteractionHand.MAIN_HAND || event.isCanceled()) {
+        handleEntityInteract(event, event.getTarget(), event.isCanceled(),
+                event::setCancellationResult, event::setCanceled);
+    }
+
+    private static void handleEntityInteract(PlayerInteractEvent event, Entity target, boolean canceled,
+                                             Consumer<InteractionResult> setResult,
+                                             Consumer<Boolean> setCanceled) {
+        if (event.getLevel().isClientSide() || event.getHand() != InteractionHand.MAIN_HAND || canceled) {
             return;
         }
         if (!(event.getEntity() instanceof ServerPlayer player) || !MobCompatBridge.isEnabled()) {
             return;
         }
-        Entity target = event.getTarget();
         if (!MobCompatBridge.isCharacterActor(target)) {
             return;
         }
@@ -140,6 +163,10 @@ public final class MobCompatBehaviorHandler {
             return;
         }
         if (player.isUsingItem() || isCombatOrThrowingItem(player.getMainHandItem())) {
+            return;
+        }
+        long now = player.level().getGameTime();
+        if (!claimInteract(player.getUUID(), target.getId(), event.getHand(), now)) {
             return;
         }
         MobCompatBridge.ProxyCharacterInfo info = infoOpt.get();
@@ -157,7 +184,6 @@ public final class MobCompatBehaviorHandler {
             return;
         }
 
-        long now = player.level().getGameTime();
         MobCompatParleyPolicy.Faction faction = illager
                 ? MobCompatParleyPolicy.Faction.ILLAGER
                 : MobCompatParleyPolicy.Faction.WITCH;
@@ -179,8 +205,8 @@ public final class MobCompatBehaviorHandler {
                             ? "mcaquests.mobcompat.parley.broken"
                             : "mcaquests.mobcompat.bargain.broken"), true);
                 }
-                event.setCancellationResult(InteractionResult.FAIL);
-                event.setCanceled(true);
+                setResult.accept(InteractionResult.FAIL);
+                setCanceled.accept(true);
             }
             return;
         }
@@ -190,8 +216,8 @@ public final class MobCompatBehaviorHandler {
                 : MobCompatParleyPolicy.canBargain(buildWitchSignals(player, info, false, now));
         if (qualified) {
             openQuestMenuForActor(player, target, proxy);
-            event.setCancellationResult(InteractionResult.SUCCESS);
-            event.setCanceled(true);
+            setResult.accept(InteractionResult.SUCCESS);
+            setCanceled.accept(true);
             return;
         }
 
@@ -210,8 +236,8 @@ public final class MobCompatBehaviorHandler {
                 player.displayClientMessage(Component.translatable("mcaquests.mobcompat.bargain.bribed"), true);
             }
             openQuestMenuForActor(player, target, proxy);
-            event.setCancellationResult(InteractionResult.SUCCESS);
-            event.setCanceled(true);
+            setResult.accept(InteractionResult.SUCCESS);
+            setCanceled.accept(true);
             return;
         }
 
@@ -221,9 +247,32 @@ public final class MobCompatBehaviorHandler {
                         ? "mcaquests.mobcompat.parley.hint"
                         : "mcaquests.mobcompat.bargain.hint"), true);
             }
-            event.setCancellationResult(InteractionResult.SUCCESS);
-            event.setCanceled(true);
+            setResult.accept(InteractionResult.SUCCESS);
+            setCanceled.accept(true);
         }
+    }
+
+    static synchronized boolean claimInteract(UUID playerId, int entityId,
+                                              InteractionHand hand, long gameTime) {
+        RECENT_INTERACTS.values().removeIf(tick -> gameTime - tick > 1L || gameTime < tick);
+        if (RECENT_INTERACTS.size() >= INTERACT_DEDUP_CAP) {
+            RECENT_INTERACTS.clear();
+        }
+        InteractDedupKey key = new InteractDedupKey(playerId, entityId, hand);
+        Long previous = RECENT_INTERACTS.get(key);
+        if (previous != null && previous == gameTime) {
+            return false;
+        }
+        RECENT_INTERACTS.put(key, gameTime);
+        return true;
+    }
+
+    static synchronized void forgetInteractPlayer(UUID playerId) {
+        RECENT_INTERACTS.keySet().removeIf(k -> k.playerId().equals(playerId));
+    }
+
+    static synchronized void clearInteractDedup() {
+        RECENT_INTERACTS.clear();
     }
 
     @SubscribeEvent
@@ -277,8 +326,16 @@ public final class MobCompatBehaviorHandler {
     }
 
     @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() != null) {
+            forgetInteractPlayer(event.getEntity().getUUID());
+        }
+    }
+
+    @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         TRUCES.clear();
+        clearInteractDedup();
     }
 
     /** Used by diagnostics command to inspect whether {@code player} currently qualifies with {@code entity}. */

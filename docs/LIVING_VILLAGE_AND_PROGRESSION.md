@@ -31,7 +31,7 @@ A **Village Project** is a shared, multi-stage community goal persisted in the w
   - `villager_death` — A resident dies (optionally restricted to grieving relatives).
   - `infection` — A resident is turning into a zombie villager.
   - `missing_kin` — A resident has a missing relative in their family tree.
-  - `low_food` — Banked village food drops below threshold.
+  - `low_food` — Food in the village's MCA storage chests drops to the threshold or below, seen on two consecutive complete scans.
   - `night` — Nightfall (with optional full-moon requirement).
   - `villager_stranded` — A resident is far outside the village after dark.
   - `hostiles_near_home` — Hostile mobs gather near a resident's bed.

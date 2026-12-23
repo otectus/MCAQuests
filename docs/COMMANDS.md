@@ -129,6 +129,8 @@ If a quest reward throws an exception or fails validation at turn-in, it is safe
 | `/mcaquests situation info <id>` | 2 | Prints trigger type, cooldown, scope, duration, and active/queued state for situation `<id>`. |
 | `/mcaquests situation validate` | 3 | Validates loaded situation JSON files. |
 | `/mcaquests situation debug` | 2 | Inspects active situations, cooldowns, and evaluated triggers for the nearest MCA villager's village within `10` blocks. |
+| `/mcaquests situation food` | 2 | For the nearest MCA village within `128` blocks, prints the storage reading used by `low_food` (status and reason, chests read of expected, stored food, food queued in MCA's tax queue, storage fingerprint), the saved food baseline, and the village's open situations with their evidence. Added in 2.0.5. |
+| `/mcaquests situation trace on\|off\|config` | 3 | Turns situation trace logging on or off until the server restarts, or (`config`) goes back to the `situationTrace` config value. Added in 2.0.5. |
 
 ### Village Reputation (`/mcaquests reputation ...`)
 

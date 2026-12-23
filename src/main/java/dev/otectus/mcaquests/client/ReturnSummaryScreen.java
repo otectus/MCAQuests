@@ -40,15 +40,18 @@ public class ReturnSummaryScreen extends McaQuestsScreen {
     @Override
     protected void init() {
         super.init();
+        Component closeLabel = Component.translatable("mcaquests.button.close");
         if (GuiTheme.isCinematic()) {
-            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.close"), b -> onClose())
+            int closeW = Math.max(104, CinematicButton.requiredWidth(this.font, closeLabel, 20, true));
+            addRenderableWidget(CinematicButton.create(closeLabel, b -> onClose())
                     .variant(CinematicButton.Variant.PRIMARY_CYAN)
                     .icon(CinematicTextures.Icon.CHECK)
-                    .bounds(centerX() - 52, footerButtonY(), 104, 20)
+                    .bounds(centerX() - closeW / 2, footerButtonY(), closeW, 20)
                     .build());
         } else {
-            addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.close"), b -> onClose())
-                    .bounds(centerX() - 50, footerButtonY(), 100, 20)
+            int closeW = Math.max(100, this.font.width(closeLabel) + 16);
+            addRenderableWidget(McaButton.create(closeLabel, b -> onClose())
+                    .bounds(centerX() - closeW / 2, footerButtonY(), closeW, 20)
                     .build());
         }
 

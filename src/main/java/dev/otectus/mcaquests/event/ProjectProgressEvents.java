@@ -20,7 +20,7 @@ public final class ProjectProgressEvents {
 
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void onEntityKilled(LivingDeathEvent event) {
-        if (event.getEntity().level().isClientSide()) {
+        if (event.isCanceled() || event.getEntity().level().isClientSide()) {
             return;
         }
         // Same credit rule as the quest kill objectives use, so a project and a quest counting the same

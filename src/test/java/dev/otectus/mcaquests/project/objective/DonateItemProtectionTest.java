@@ -113,4 +113,42 @@ class DonateItemProtectionTest {
                 .validate(ResourceLocation.fromNamespaceAndPath("test", "proj"), "p1", 0, bothErrors);
         assertFalse(bothErrors.isEmpty());
     }
+
+    @Test
+    @DisplayName("failed Numismatic purse debit does not grant phantom project donation progress")
+    void failedPurseDebitDoesNotCreditProgress() throws Exception {
+        java.util.concurrent.atomic.AtomicLong purseBalance = new java.util.concurrent.atomic.AtomicLong(500L);
+        dev.otectus.mcaquests.compat.NumismaticPurseBridge.setBackendForTest(new dev.otectus.mcaquests.compat.NumismaticPurseBridge.Backend() {
+            @Override
+            public long balance(Player player) {
+                return purseBalance.get();
+            }
+
+            @Override
+            public boolean modify(Player player, long deltaBronze, boolean silent) {
+                return false; // simulate debit failure
+            }
+
+            @Override
+            public java.util.OptionalLong unitBronzeValue(net.minecraft.world.item.Item item) {
+                return item == Items.IRON_NUGGET ? java.util.OptionalLong.of(100L) : java.util.OptionalLong.empty();
+            }
+        });
+        try {
+            ServerPlayer player = inventoryOnlyPlayer();
+            player.getInventory().setItem(0, new ItemStack(Items.IRON_NUGGET, 2));
+            DonateItemObjective obj = new DonateItemObjective(
+                    new ItemTarget(Optional.of(Items.IRON_NUGGET), Optional.empty()), 5, 0);
+            SharedObjectiveProgress progress = new SharedObjectiveProgress();
+            java.util.Map<net.minecraft.world.item.Item, Integer> breakdown = new java.util.LinkedHashMap<>();
+
+            int taken = obj.contributeWithBreakdown(player, progress, 0, breakdown);
+            assertEquals(2, taken, "only the 2 physically consumed items may be credited when purse debit fails");
+            assertEquals(2, progress.count());
+            assertEquals(2, breakdown.get(Items.IRON_NUGGET));
+            assertEquals(500L, purseBalance.get());
+        } finally {
+            dev.otectus.mcaquests.compat.NumismaticPurseBridge.setBackendForTest(null);
+        }
+    }
 }

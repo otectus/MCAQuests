@@ -5,6 +5,7 @@ import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicGeometry;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicNineSlice;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
@@ -94,67 +95,38 @@ public class ProjectMenuScreen extends McaQuestsScreen {
         for (ProjectCard card : cards) {
             cardTops.add(y);
             int height = cardHeight(card);
-            List<ButtonEntry> strip = new ArrayList<>();
-            if (card.status() != ProjectMenuStatus.COMPLETE) {
-                strip.add(new ButtonEntry(
-                        Component.translatable("mcaquests.button.project.contribute"),
-                        Component.translatable("mcaquests.tooltip.project.contribute"),
-                        CinematicButton.Variant.PRIMARY_CYAN,
-                        CinematicTextures.Icon.CHECK,
-                        () -> contribute(card.projectId())));
-            }
-            if (hasHelp(card)) {
-                boolean open = expanded.contains(card.projectId());
-                strip.add(new ButtonEntry(
-                        Component.translatable(open
-                                ? "mcaquests.button.project.hide_details" : "mcaquests.button.project.details"),
-                        Component.translatable("mcaquests.tooltip.project.details"),
-                        CinematicButton.Variant.SECONDARY_BRONZE,
-                        CinematicTextures.Icon.ASK,
-                        () -> toggleDetails(card.projectId())));
-            }
-            if (card.buildArea() && !card.instanceKey().isEmpty()) {
-                strip.add(new ButtonEntry(
-                        Component.translatable("mcaquests.button.project.build_area"),
-                        Component.translatable("mcaquests.tooltip.project.build_area"),
-                        CinematicButton.Variant.SECONDARY_BRONZE,
-                        CinematicTextures.Icon.MAP_PIN,
-                        () -> {
-                            BuildAreaClient.expect(null);
-                            PacketDistributor.sendToServer(
-                                    new ProjectScopeRequestC2SPacket(card.instanceKey()));
-                        }));
-            }
+            List<ButtonEntry> strip = buildCardStrip(card);
             if (!strip.isEmpty()) {
-                int contentY = y + height - CARD_PAD - (cinematic ? 22 : 20);
-                int gap = 5;
-                int total = Math.min(wrapWidth(), strip.size() * 124 + (strip.size() - 1) * gap);
-                int each = (total - (strip.size() - 1) * gap) / strip.size();
-                int x = centerX() - total / 2;
                 int btnH = cinematic ? 22 : 20;
-                for (ButtonEntry entry : strip) {
+                CinematicGeometry.FlowLayout flow = layoutCardStrip(
+                        strip, contentLeft() + CARD_PAD, 0, wrapWidth(), cinematic, btnH);
+                int stripTop = y + height - CARD_PAD - flow.totalHeight();
+                for (int i = 0; i < strip.size(); i++) {
+                    ButtonEntry entry = strip.get(i);
+                    CinematicGeometry.Rect r = flow.items()[i];
+                    int contentY = stripTop + r.y();
                     AbstractWidget built = cinematic
                             ? CinematicButton.create(entry.label(), b -> entry.action().run())
                                     .variant(entry.variant())
                                     .icon(entry.icon())
                                     .tooltip(entry.tooltip())
-                                    .bounds(x, view.screenY(contentY), each, btnH)
+                                    .bounds(r.x(), view.screenY(contentY), r.width(), r.height())
                                     .build()
                             : McaButton.create(entry.label(), b -> entry.action().run())
                                     .tooltip(entry.tooltip())
-                                    .bounds(x, view.screenY(contentY), each, btnH)
+                                    .bounds(r.x(), view.screenY(contentY), r.width(), r.height())
                                     .build();
-                    addScrolledWidget(built, contentY, btnH);
-                    x += each + gap;
+                    addScrolledWidget(built, contentY, r.height());
                 }
             }
             y += height + CARD_GAP;
         }
         view.setContentHeight(Math.max(0, y - CARD_GAP));
 
-        int backW = 104;
         if (cinematic) {
-            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+            Component backLabel = Component.translatable("mcaquests.button.back");
+            int backW = Math.max(104, CinematicButton.requiredWidth(this.font, backLabel, 22, true));
+            addRenderableWidget(CinematicButton.create(backLabel, b -> onClose())
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                     .icon(CinematicTextures.Icon.CROSS)
                     .bounds(centerX() - backW / 2, footerButtonY(), backW, 22)
@@ -164,6 +136,54 @@ public class ProjectMenuScreen extends McaQuestsScreen {
                     .bounds(centerX() - 50, footerButtonY(), 100, 20)
                     .build());
         }
+    }
+
+    private List<ButtonEntry> buildCardStrip(ProjectCard card) {
+        List<ButtonEntry> strip = new ArrayList<>();
+        if (card.status() != ProjectMenuStatus.COMPLETE) {
+            strip.add(new ButtonEntry(
+                    Component.translatable("mcaquests.button.project.contribute"),
+                    Component.translatable("mcaquests.tooltip.project.contribute"),
+                    CinematicButton.Variant.PRIMARY_CYAN,
+                    CinematicTextures.Icon.CHECK,
+                    () -> contribute(card.projectId())));
+        }
+        if (hasHelp(card)) {
+            boolean open = expanded.contains(card.projectId());
+            strip.add(new ButtonEntry(
+                    Component.translatable(open
+                            ? "mcaquests.button.project.hide_details" : "mcaquests.button.project.details"),
+                    Component.translatable("mcaquests.tooltip.project.details"),
+                    CinematicButton.Variant.SECONDARY_BRONZE,
+                    CinematicTextures.Icon.ASK,
+                    () -> toggleDetails(card.projectId())));
+        }
+        if (card.buildArea() && !card.instanceKey().isEmpty()) {
+            strip.add(new ButtonEntry(
+                    Component.translatable("mcaquests.button.project.build_area"),
+                    Component.translatable("mcaquests.tooltip.project.build_area"),
+                    CinematicButton.Variant.SECONDARY_BRONZE,
+                    CinematicTextures.Icon.MAP_PIN,
+                    () -> {
+                        BuildAreaClient.expect(null);
+                        PacketDistributor.sendToServer(
+                                new ProjectScopeRequestC2SPacket(card.instanceKey()));
+                    }));
+        }
+        return strip;
+    }
+
+    private CinematicGeometry.FlowLayout layoutCardStrip(
+            List<ButtonEntry> strip, int originX, int originY, int maxWidth, boolean cinematic, int btnH) {
+        int[] widths = new int[strip.size()];
+        for (int i = 0; i < strip.size(); i++) {
+            Component label = strip.get(i).label();
+            int need = cinematic
+                    ? CinematicButton.requiredWidth(this.font, label, btnH, true)
+                    : ((this.font != null ? this.font.width(label) : 80) + 16);
+            widths[i] = Math.min(maxWidth, Math.max(64, need));
+        }
+        return CinematicGeometry.layoutCenteredFlowRows(originX, originY, maxWidth, btnH, 5, 4, widths);
     }
 
     private record ButtonEntry(Component label, Component tooltip, CinematicButton.Variant variant,
@@ -242,9 +262,10 @@ public class ProjectMenuScreen extends McaQuestsScreen {
             height += 16; // Rewards ribbon
         }
         height += CardText.height(this.font, joinRewards(card.rewards()), wrapWidth()) + 2;
-        if (card.status() != ProjectMenuStatus.COMPLETE || hasHelp(card)
-                || (card.buildArea() && !card.instanceKey().isEmpty())) {
-            height += BUTTON_STRIP;
+        List<ButtonEntry> strip = buildCardStrip(card);
+        if (!strip.isEmpty()) {
+            int btnH = cinematic ? 22 : 20;
+            height += layoutCardStrip(strip, 0, 0, wrapWidth(), cinematic, btnH).totalHeight() + 4;
         }
         return height;
     }

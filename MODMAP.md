@@ -21,7 +21,7 @@ Machine-generated map of this mod. Read this first when picking the project up.
 ## Source layout
 
 ```
-dev.otectus.mcaquests                                2 files
+dev.otectus.mcaquests                                3 files
 dev.otectus.mcaquests.api                            9 files
 dev.otectus.mcaquests.api.client                     9 files
 dev.otectus.mcaquests.api.economy                    2 files
@@ -36,7 +36,7 @@ dev.otectus.mcaquests.client.gui.cinematic           11 files
 dev.otectus.mcaquests.client.map                     11 files
 dev.otectus.mcaquests.client.marker                  18 files
 dev.otectus.mcaquests.command                        9 files
-dev.otectus.mcaquests.compat                         88 files
+dev.otectus.mcaquests.compat                         90 files
 dev.otectus.mcaquests.compat.bountiful               15 files
 dev.otectus.mcaquests.compat.capitals                10 files
 dev.otectus.mcaquests.compat.crime                   2 files
@@ -106,7 +106,7 @@ dev.otectus.mcaquests.quest.kingdom                  5 files
 dev.otectus.mcaquests.quest.objective                71 files
 dev.otectus.mcaquests.quest.reputation               10 files
 dev.otectus.mcaquests.quest.reward                   44 files
-dev.otectus.mcaquests.quest.situation                22 files
+dev.otectus.mcaquests.quest.situation                23 files
 dev.otectus.mcaquests.quest.situation.state          6 files
 dev.otectus.mcaquests.quest.situation.trigger        18 files
 dev.otectus.mcaquests.quest.target                   15 files
@@ -190,14 +190,18 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
+
 ## Current focus
 
-2.0.4 (full Forge `1.20.1` parity on NeoForge `1.21.1` — `21.1.268`, MCA `7.8.2`, Protocol `"25"`,
-Schema `v3`, `40` payloads): Fixed spurious `mcaquests:famine_relief` ("Empty Granaries") situation
-toast firing on world entry by measuring loaded MCA `storage` building containers (instead of treating
-MCA's empty emerald-tax `storageBuffer` as 0 food), binding `BUILDING_GET_BLOCKS` in
-`McaBinding.MANIFEST`, and edge-triggering `low_food` downward threshold crossings from a persisted
-per-village baseline (`docs/PORT_PARITY.md`).
+2.0.6 (full Forge `1.20.1` parity on NeoForge `1.21.1` — `21.1.268`, MCA `7.8.5`, Protocol `"26"`,
+Schema `v3`, `40` payloads, `mcareputation 0.7.3`, `mcacrime 1.0.6`): Full MCA `7.8.5` & cross-mod compatibility audit
+fixes (`MQ-001`–`MQ-016`, `XM-002`/`XM-004`/`XM-007`/`XM-009`/`XM-012`) including non-enum
+`Personality` registry support, multi-room/merged-village resolution, `McaQuestsConfig` push/pop
+repair + `McaQuestsConfigMigration`, `EntityInteractSpecific` + `EntityInteract` 1-tick dedup,
+`mcaquests:escort`/`mcacrime:detained` arbitration, `VillagerCommandHandler` priority `950`, and
+`LivingDeathEvent` `LOWEST` + `!isCanceled()` guards (`docs/PORT_PARITY.md`).
 
 ## Roadmap
 

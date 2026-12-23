@@ -375,7 +375,9 @@ class PayloadRoundTripTest {
     @Test
     @DisplayName("SituationToastS2CPacket round-trips")
     void situationToast() {
-        SituationToastS2CPacket packet = new SituationToastS2CPacket(styled("Riverbend needs help"));
+        SituationToastS2CPacket packet = new SituationToastS2CPacket(styled("Riverbend needs help"),
+                UUID.fromString("00000000-0000-0000-0000-0000000000a5"),
+                ResourceLocation.fromNamespaceAndPath("mcaquests", "famine_relief"));
         assertEquals(packet, roundTrip(SituationToastS2CPacket.STREAM_CODEC, packet));
     }
 

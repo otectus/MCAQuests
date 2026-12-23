@@ -226,10 +226,21 @@ public final class ProjectManager {
                 continue;
             }
             int cap = objective.perPlayerCap() > 0 ? objective.perPlayerCap() : defaultCap;
-            int banked = objective.contribute(player, state.progress(i), cap);
-            if (banked > 0) {
-                bankContribution(def, state, player, i, banked);
-                contributed = true;
+            if (objective instanceof dev.otectus.mcaquests.project.objective.DonateItemObjective donate) {
+                Map<net.minecraft.world.item.Item, Integer> breakdown = new java.util.LinkedHashMap<>();
+                int banked = donate.contributeWithBreakdown(player, state.progress(i), cap, breakdown);
+                if (banked > 0) {
+                    bankContribution(def, state, player, i, banked);
+                    dev.otectus.mcaquests.narrative.economy.VillageEconomy.forwardProjectDonation(
+                            server, state.anchorDimension(), state.villageId(), breakdown, player.getUUID());
+                    contributed = true;
+                }
+            } else {
+                int banked = objective.contribute(player, state.progress(i), cap);
+                if (banked > 0) {
+                    bankContribution(def, state, player, i, banked);
+                    contributed = true;
+                }
             }
         }
         if (contributed) {

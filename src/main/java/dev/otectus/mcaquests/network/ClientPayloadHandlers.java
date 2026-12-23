@@ -69,7 +69,7 @@ public final class ClientPayloadHandlers {
     }
 
     public static void handleSituationToast(SituationToastS2CPacket msg, IPayloadContext context) {
-        QuestClientHandlers.showSituationToast(msg.title());
+        QuestClientHandlers.showSituationToast(msg.title(), msg.instanceId(), msg.defId());
     }
 
     public static void handleFtbqEditorIds(FtbqEditorIdsS2CPacket msg, IPayloadContext context) {

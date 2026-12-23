@@ -5,6 +5,7 @@ import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.Palette;
 import dev.otectus.mcaquests.client.gui.Panel;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
+import dev.otectus.mcaquests.client.gui.cinematic.CinematicGeometry;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPalette;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicPrimitives;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
@@ -30,7 +31,7 @@ public class OpportunitiesScreen extends McaQuestsScreen {
 
     private static final int CARD_PAD = 6;
     private static final int CARD_GAP = 5;
-    private static final int ACTION_W = 68;
+    private static final int MIN_ACTION_W = 56;
     private static final int ACTION_H = 14;
 
     private enum Filter {
@@ -71,25 +72,48 @@ public class OpportunitiesScreen extends McaQuestsScreen {
     }
 
     @Override
-    protected int extraHeaderHeight() {
-        return computeFilterRows() * 18 + 2;
+    protected int preferredToolbarHeight(int innerWidth) {
+        return solveToolbar(0, 0, innerWidth, true).totalHeight();
     }
 
-    private int computeFilterRows() {
-        int estWellW = Math.max(160, Math.min(410, (int) (this.width * 0.68F)) - 22);
-        int fx = 0;
-        int rows = 1;
-        for (Filter filter : Filter.values()) {
-            int w = this.font != null
-                    ? Math.min(86, Math.max(40, this.font.width(Component.translatable(filter.key)) + 10))
-                    : 64;
-            if (fx > 0 && fx + w > estWellW) {
-                rows++;
-                fx = 0;
-            }
-            fx += w + 3;
+    @Override
+    protected int extraHeaderHeight() {
+        if (GuiTheme.isCinematic()) {
+            return 0;
         }
-        return rows;
+        PanelGeometry g = new PanelGeometry(this.width, this.height, tabStripHeight(), 0);
+        int wellW = Math.max(80, g.wellRight() - g.wellLeft());
+        return solveToolbar(0, 0, wellW, false).totalHeight() + 4;
+    }
+
+    private CinematicGeometry.ToolbarLayout solveToolbar(int originX, int originY, int maxWidth, boolean cinematic) {
+        int rowH = cinematic ? 18 : 14;
+        Filter[] filters = Filter.values();
+        int[] chipW = new int[filters.length];
+        for (int i = 0; i < filters.length; i++) {
+            Component label = Component.translatable(filters[i].key);
+            int w = cinematic
+                    ? (this.font != null ? CinematicButton.requiredWidth(this.font, label, rowH, false) : 64)
+                    : ((this.font != null ? this.font.width(label) : 48) + 12);
+            chipW[i] = Math.max(34, w);
+        }
+        return CinematicGeometry.layoutToolbar(originX, originY, maxWidth, 0, 0, chipW, 0, rowH, 3, 4);
+    }
+
+    private Component opportunityActionLabel(OpportunitySummary opp) {
+        return opp.claimedByMe()
+                ? Component.translatable("mcaquests.button.claimed")
+                : ("shared_cooperative".equals(opp.ownership())
+                ? Component.translatable("mcaquests.button.join")
+                : Component.translatable("mcaquests.button.accept"));
+    }
+
+    private int opportunityActionWidth(OpportunitySummary opp) {
+        Component label = opportunityActionLabel(opp);
+        int needed = GuiTheme.isCinematic()
+                ? CinematicButton.requiredWidth(this.font, label, ACTION_H, opp.claimedByMe())
+                : ((this.font != null ? this.font.width(label) : 48) + 12);
+        return Math.min(Math.max(MIN_ACTION_W, wrapWidth() / 2), Math.max(MIN_ACTION_W, needed));
     }
 
     private int wrapWidth() {
@@ -112,15 +136,17 @@ public class OpportunitiesScreen extends McaQuestsScreen {
         addBookTabs(BookTab.OPPORTUNITIES);
 
         boolean cinematic = GuiTheme.isCinematic();
-        int fx = wellLeft();
-        int fy = headerBandBottom() + 2;
-        for (Filter filter : Filter.values()) {
+        CinematicGeometry.JournalLayout layout = bookLayout();
+        int barX = cinematic && layout != null && layout.toolbar() != null ? layout.toolbar().x() : wellLeft();
+        int barY = cinematic && layout != null && layout.toolbar() != null ? layout.toolbar().y() : headerBandBottom() + 2;
+        int barW = cinematic && layout != null && layout.toolbar() != null
+                ? layout.toolbar().width() : Math.max(80, wellRight() - wellLeft());
+        CinematicGeometry.ToolbarLayout tb = solveToolbar(barX, barY, barW, cinematic);
+        Filter[] filters = Filter.values();
+        for (int i = 0; i < filters.length; i++) {
+            Filter filter = filters[i];
+            CinematicGeometry.Rect cr = tb.chips()[i];
             Component label = Component.translatable(filter.key);
-            int w = Math.min(86, Math.max(40, this.font.width(label) + 10));
-            if (fx > wellLeft() && fx + w > wellRight()) {
-                fy += 18;
-                fx = wellLeft();
-            }
             boolean selected = filter == activeFilter;
             if (cinematic) {
                 CinematicButton btn = CinematicButton.create(label, b -> {
@@ -128,7 +154,7 @@ public class OpportunitiesScreen extends McaQuestsScreen {
                             rebuildWidgets();
                         }).variant(selected ? CinematicButton.Variant.PRIMARY_CYAN
                                 : CinematicButton.Variant.COMPACT_CHIP)
-                        .bounds(fx, fy, w, 16)
+                        .bounds(cr.x(), cr.y(), cr.width(), cr.height())
                         .build();
                 addRenderableWidget(btn);
                 actionWidgets.put(JournalLayoutKey.actionId("filter", filter.name(), "select"), btn);
@@ -137,20 +163,21 @@ public class OpportunitiesScreen extends McaQuestsScreen {
                             activeFilter = filter;
                             rebuildWidgets();
                         }).style(McaButton.Style.COMPACT)
-                        .bounds(fx, fy, w, 14)
+                        .bounds(cr.x(), cr.y(), cr.width(), cr.height())
                         .build();
                 btn.active = !selected;
                 addRenderableWidget(btn);
                 actionWidgets.put(JournalLayoutKey.actionId("filter", filter.name(), "select"), btn);
             }
-            fx += w + 3;
         }
 
         if (cinematic) {
-            addRenderableWidget(CinematicButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
+            Component backLabel = Component.translatable("mcaquests.button.back");
+            int backW = Math.max(96, CinematicButton.requiredWidth(this.font, backLabel, 20, true));
+            addRenderableWidget(CinematicButton.create(backLabel, b -> onClose())
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                     .icon(CinematicTextures.Icon.CROSS)
-                    .bounds(centerX() - 52, footerButtonY(), 104, 20)
+                    .bounds(centerX() - backW / 2, footerButtonY(), backW, 20)
                     .build());
         } else {
             addRenderableWidget(McaButton.create(Component.translatable("mcaquests.button.back"), b -> onClose())
@@ -168,11 +195,8 @@ public class OpportunitiesScreen extends McaQuestsScreen {
         int y = circumstancesHeight();
         for (OpportunitySummary opp : filteredOpportunities) {
             int buttonY = y + CARD_PAD;
-            Component label = opp.claimedByMe()
-                    ? Component.translatable("mcaquests.button.claimed")
-                    : ("shared_cooperative".equals(opp.ownership())
-                    ? Component.translatable("mcaquests.button.join")
-                    : Component.translatable("mcaquests.button.accept"));
+            Component label = opportunityActionLabel(opp);
+            int actionW = opportunityActionWidth(opp);
             // MED-02: server-authoritative eligibility drives Join/Accept availability directly so
             // shared cooperative work stays joinable while IN_PROGRESS until capacity/intake closes.
             boolean active = opp.canClaim();
@@ -189,10 +213,10 @@ public class OpportunitiesScreen extends McaQuestsScreen {
                             .variant(active ? CinematicButton.Variant.PRIMARY_CYAN : CinematicButton.Variant.SECONDARY_BRONZE)
                             .icon(opp.claimedByMe() ? CinematicTextures.Icon.CHECK : null)
                             .active(active)
-                            .bounds(contentRight() - CARD_PAD - ACTION_W, view.screenY(buttonY), ACTION_W, ACTION_H)
+                            .bounds(contentRight() - CARD_PAD - actionW, view.screenY(buttonY), actionW, ACTION_H)
                             .tooltip(tooltip)
                             .build()
-                    : buildClassicAccept(label, opp, buttonY, active, tooltip);
+                    : buildClassicAccept(label, opp, buttonY, actionW, active, tooltip);
             addScrolledWidget(acceptBtn, buttonY, ACTION_H);
             actionWidgets.put(JournalLayoutKey.actionId("opp", opp.opportunityId().toString(), "claim"), acceptBtn);
             int cardH = opportunityHeight(opp);
@@ -202,13 +226,13 @@ public class OpportunitiesScreen extends McaQuestsScreen {
         view.setContentHeight(y);
     }
 
-    private McaButton buildClassicAccept(Component label, OpportunitySummary opp, int buttonY,
+    private McaButton buildClassicAccept(Component label, OpportunitySummary opp, int buttonY, int actionW,
                                          boolean active, Component tooltip) {
         McaButton btn = McaButton.create(label, b ->
                         PacketDistributor.sendToServer(
                                 new C2SAcceptOpportunityPacket(opp.opportunityId(), opp.revision())))
                 .style(McaButton.Style.COMPACT)
-                .bounds(contentRight() - CARD_PAD - ACTION_W, view.screenY(buttonY), ACTION_W, 12)
+                .bounds(contentRight() - CARD_PAD - actionW, view.screenY(buttonY), actionW, 12)
                 .tooltip(tooltip)
                 .build();
         btn.active = active;
@@ -283,7 +307,8 @@ public class OpportunitiesScreen extends McaQuestsScreen {
 
     private int opportunityHeight(OpportunitySummary opp) {
         int h = CARD_PAD * 2;
-        h += CardText.height(this.font, oppTitleLine(opp), Math.max(40, wrapWidth() - ACTION_W - 8)) + 2;
+        h += CardText.height(this.font, oppTitleLine(opp),
+                Math.max(40, wrapWidth() - opportunityActionWidth(opp) - 8)) + 2;
         h += CardText.height(this.font, opp.contextLine(), wrapWidth()) + 1;
         Component meta = Component.translatable("mcaquests.screen.opportunities.meta_v2",
                 opp.settlementName(), opp.discoveryChannel(), opp.claimCount(),
@@ -405,7 +430,7 @@ public class OpportunitiesScreen extends McaQuestsScreen {
                     ? GuiTheme.commitmentBadgeColor(guaranteed)
                     : (opp.claimedByMe() ? uiReadyColor() : uiTitleColor());
             ly = CardText.draw(graphics, this.font, oppTitleLine(opp), contentLeft() + CARD_PAD, ly,
-                    Math.max(40, wrapWidth() - ACTION_W - 8), titleColor) + 2;
+                    Math.max(40, wrapWidth() - opportunityActionWidth(opp) - 8), titleColor) + 2;
             ly = CardText.draw(graphics, this.font, opp.contextLine(), contentLeft() + CARD_PAD, ly,
                     wrapWidth(), uiContextColor()) + 1;
             Component meta = Component.translatable("mcaquests.screen.opportunities.meta_v2",

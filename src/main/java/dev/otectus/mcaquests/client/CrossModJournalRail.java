@@ -4,6 +4,7 @@ import dev.otectus.mcaquests.client.gui.McaButton;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicButton;
 import dev.otectus.mcaquests.client.gui.cinematic.CinematicTextures;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.ModList;
@@ -17,6 +18,8 @@ import java.lang.reflect.Method;
  */
 public final class CrossModJournalRail {
 
+    public static final int COMPACT_ICON_WIDTH = 22;
+
     private static final String[] CONVERSATIONS_SCREENS = {
             "dev.otectus.mcaconversations.client.journal.SocialJournalScreen"
     };
@@ -28,27 +31,53 @@ public final class CrossModJournalRail {
         return ModList.get().isLoaded("mcaconversations") && resolveConversationsScreenClass() != null;
     }
 
+    public static int preferredWidth(@Nullable Font font, boolean cinematic, int height) {
+        Component label = Component.translatable("mcaquests.ui.rail.social_journal");
+        if (cinematic) {
+            return Math.max(64, CinematicButton.requiredWidth(font, label, height, true));
+        }
+        int textW = font == null ? 64 : font.width(label);
+        return Math.max(64, textW + 14);
+    }
+
     /** Adds the cross-mod Social Journal switcher button next to the 4 Quest Book tabs when available. */
     public static void attachSwitcherIfPresent(McaQuestsScreen screen, int x, int y) {
         if (screen == null || !hasCompanionJournal()) {
             return;
         }
+        Font font = Minecraft.getInstance().font;
+        boolean cinematic = GuiTheme.isCinematic();
+        int height = cinematic ? 20 : 16;
+        int width = preferredWidth(font, cinematic, height);
+        attachSwitcherIfPresent(screen, x, y, width, height, false);
+    }
+
+    /** Adds the cross-mod switcher at exact solver-computed bounds, collapsing to icon-only only on tight viewports. */
+    public static void attachSwitcherIfPresent(
+            McaQuestsScreen screen, int x, int y, int width, int height, boolean iconOnly) {
+        if (screen == null || !hasCompanionJournal()) {
+            return;
+        }
         Component label = Component.translatable("mcaquests.ui.rail.social_journal");
-        int width = Math.min(104, Math.max(64, Minecraft.getInstance().font.width(label) + 22));
+        Component tip = iconOnly
+                ? label.copy().append(Component.literal(" — "))
+                        .append(Component.translatable("mcaquests.ui.rail.switch_tooltip"))
+                : Component.translatable("mcaquests.ui.rail.switch_tooltip");
         if (GuiTheme.isCinematic()) {
             CinematicButton btn = CinematicButton.create(label, b -> tryOpenCompanionJournal(true))
                     .variant(CinematicButton.Variant.SECONDARY_BRONZE)
                     .icon(CinematicTextures.Icon.CONVERSATIONS)
-                    .bounds(x, y, width, 18)
-                    .tooltip(Component.translatable("mcaquests.ui.rail.switch_tooltip"))
+                    .iconOnly(iconOnly)
+                    .bounds(x, y, width, height)
+                    .tooltip(tip)
                     .build();
             screen.addRailButton(btn);
             return;
         }
         McaButton btn = McaButton.create(label, b -> tryOpenCompanionJournal(true))
                 .style(McaButton.Style.COMPACT)
-                .bounds(x, y, width, 16)
-                .tooltip(Component.translatable("mcaquests.ui.rail.switch_tooltip"))
+                .bounds(x, y, width, height)
+                .tooltip(tip)
                 .build();
         screen.addRailButton(btn);
     }

@@ -203,6 +203,9 @@ public final class McaCompat {
         if (dev.otectus.mcaquests.compat.mobcompat.MobCompatBridge.isOutlaw(villager)) {
             return;
         }
+        if (follow && dev.otectus.mcaquests.quest.escort.EscortMovement.isDetained(villager)) {
+            return;
+        }
         try {
             if (follow) {
                 McaHandles.setFollow(villager, player);
@@ -223,7 +226,8 @@ public final class McaCompat {
      * <b>Server side only.</b> No-op and fail-safe on a non-MCA entity or any error.
      */
     public static void leadVillagerTo(ServerPlayer player, Entity villager, BlockPos dest, double speed) {
-        if (!isMcaVillager(villager) || !(villager instanceof Mob mob)) {
+        if (!isMcaVillager(villager) || !(villager instanceof Mob mob)
+                || dev.otectus.mcaquests.quest.escort.EscortMovement.isDetained(villager)) {
             return;
         }
         try {
@@ -276,7 +280,12 @@ public final class McaCompat {
         if (!isMcaVillager(villager) || !(villager instanceof Mob mob)) {
             return;
         }
+        if (dev.otectus.mcaquests.quest.escort.EscortMovement.isDetained(villager)) {
+            releaseVillagerHold(villager);
+            return;
+        }
         EscortHoldRegistry.hold(villager.getUUID(), owner);
+        dev.otectus.mcaquests.quest.escort.EscortMovement.markEscorting(villager);
         try {
             EscortHoldRegistry.rememberPriorFlags(mob);
             mob.setNoAi(true);
@@ -299,6 +308,9 @@ public final class McaCompat {
             return;
         }
         EscortHoldRegistry.release(villager.getUUID());
+        if (!dev.otectus.mcaquests.quest.escort.EscortMovement.isLeased(villager)) {
+            dev.otectus.mcaquests.quest.escort.EscortMovement.clearEscorting(villager);
+        }
         try {
             EscortHoldRegistry.restorePriorFlags(mob);
         } catch (Throwable t) {
@@ -456,10 +468,19 @@ public final class McaCompat {
         }
     }
 
-    /** True when the villager has an assigned home position. Safe default: {@code false}. */
+    /**
+     * True when the villager has an assigned home position in its current dimension. Safe default: {@code false}.
+     * Matches {@link #getHomePos(Entity)} and MCA 7.8.5's {@code Residency#getHomeVillage()}, which do not
+     * treat a bed in another dimension as a local home.
+     */
     public static boolean hasHome(Entity villager) {
         try {
-            return McaHandles.homePos(villager) != null;
+            GlobalPos home = McaHandles.homePos(villager);
+            if (home == null) {
+                return false;
+            }
+            return villager == null || villager.level() == null
+                    || home.dimension().equals(villager.level().dimension());
         } catch (Throwable t) {
             McaQuests.LOGGER.debug("MCA hasHome failed; defaulting false", t);
             return false;
@@ -544,6 +565,12 @@ public final class McaCompat {
             new ThreadLocal<>();
 
     /**
+     * Server-wide set of all MCA village resident UUIDs, materialized at most once per lookup pass
+     * (MQ-007) so scanning multiple residents/villages never rescans every village quadratically.
+     */
+    private static final ThreadLocal<Set<UUID>> PASS_ALL_VILLAGE_RESIDENTS = new ThreadLocal<>();
+
+    /**
      * Opens a lookup pass on this thread, so repeated relative lookups in it are read once.
      *
      * @return whether this call opened it; pass the answer to {@link #endLookupPass}, so a pass already
@@ -554,6 +581,7 @@ public final class McaCompat {
             return false;
         }
         PASS_RELATIVES.set(new java.util.HashMap<>());
+        PASS_ALL_VILLAGE_RESIDENTS.remove();
         return true;
     }
 
@@ -561,6 +589,7 @@ public final class McaCompat {
     public static void endLookupPass(boolean opened) {
         if (opened) {
             PASS_RELATIVES.remove();
+            PASS_ALL_VILLAGE_RESIDENTS.remove();
         }
     }
 
@@ -630,7 +659,28 @@ public final class McaCompat {
      */
     private static Set<UUID> residentsAnywhere(ServerLevel level, List<UUID> ids) {
         Set<UUID> found = new HashSet<>();
+        if (ids == null || ids.isEmpty()) {
+            return found;
+        }
         try {
+            if (PASS_RELATIVES.get() != null) {
+                Set<UUID> all = PASS_ALL_VILLAGE_RESIDENTS.get();
+                if (all == null) {
+                    all = new HashSet<>();
+                    for (ServerLevel dimension : serverLevels(level)) {
+                        for (Object village : McaHandles.allVillages(dimension)) {
+                            all.addAll(McaHandles.villageResidentUuids(village));
+                        }
+                    }
+                    PASS_ALL_VILLAGE_RESIDENTS.set(all);
+                }
+                for (UUID uuid : ids) {
+                    if (all.contains(uuid)) {
+                        found.add(uuid);
+                    }
+                }
+                return found;
+            }
             for (ServerLevel dimension : serverLevels(level)) {
                 for (Object village : McaHandles.allVillages(dimension)) {
                     Set<UUID> residents = new HashSet<>(McaHandles.villageResidentUuids(village));
@@ -1038,126 +1088,92 @@ public final class McaCompat {
     }
 
     /**
-     * The count of edible items currently stored in the village's loaded MCA {@code storage} building
-     * containers plus any edible items queued in MCA's {@code storageBuffer} — the famine measure for
-     * the {@code low_food} situation trigger and {@code VillageEconomy} (updated 2.0.4).
+     * The village's stored food when it can be read completely, otherwise empty (rewritten 2.0.5).
      *
-     * <p>In MCA Reborn, {@code Village.storageBuffer} is a transient pending-tax delivery queue (which
-     * defaults to emeralds only and drains immediately into {@code storage} chests). Reading an empty
-     * buffer on a village without any {@code storage} building previously fabricated {@code 0} food on
-     * every newly visited village. This therefore returns {@link OptionalInt#empty()} when the village
-     * does not exist, has no observable food storage, or has any {@code storage} block in an unloaded
-     * chunk (never force-loading chunks and never fabricating a zero from partial data). Safe-fail.
+     * <p>Counts edible items in the containers of the village's MCA {@code storage} buildings, and
+     * nothing else: MCA's {@code storageBuffer} tax queue is reported by {@link #readVillageFood} but
+     * is not a reserve. Empty when the village has no food store, when any expected container could not
+     * be read, and when MCA could not be asked -- a subtotal is never returned as a total, so no caller
+     * can mistake a chest it could not see for an empty one. Callers that need to know <em>why</em> a
+     * reading is empty use {@link #readVillageFood}.
      */
     public static OptionalInt getVillageFoodCount(ServerLevel level, int villageId) {
+        return readVillageFood(level, villageId).stableFood();
+    }
+
+    /**
+     * Reads the village's food stores with their provenance (2.0.5): complete, confirmed absent,
+     * partial, or unavailable, together with the storage identity the reading covers. See
+     * {@link VillageFoodReader} for the rules. Never force-loads a chunk, rolls a loot table or touches
+     * an inventory. Safe-fail: any MCA failure is {@code UNAVAILABLE}.
+     */
+    public static VillageFoodReading readVillageFood(ServerLevel level, int villageId) {
+        if (level == null) {
+            return VillageFoodReading.unavailable("no_level");
+        }
         try {
-            if (level == null) {
-                return OptionalInt.empty();
+            Boolean known = McaHandles.villageKnown(level, villageId);
+            if (known == null) {
+                return VillageFoodReading.unavailable("village_manager_unbound");
+            }
+            if (!known) {
+                return VillageFoodReading.unavailable("village_unknown");
             }
             Object village = McaHandles.village(level, villageId);
             if (village == null) {
-                return OptionalInt.empty();
+                return VillageFoodReading.unavailable("village_unknown");
             }
-            long bufferFood = 0L;
-            Optional<List<ItemStack>> bufferOpt = McaHandles.villageStorageOpt(village);
-            if (bufferOpt.isPresent()) {
-                bufferFood = countEdibleStacks(bufferOpt.get());
-            }
-            List<Object> storageBuildings = McaHandles.villageBuildingsOfType(village, "storage");
-            if (storageBuildings.isEmpty()) {
-                return resolveVillageFoodCount(false, true, 0, 0L, bufferFood);
-            }
-            Set<BlockPos> visited = new HashSet<>();
-            long storedFood = 0L;
-            int containersObserved = 0;
-            for (Object building : storageBuildings) {
-                Optional<Map<?, ?>> blocksOpt = McaHandles.buildingBlocks(building);
-                if (blocksOpt.isEmpty()) {
-                    return resolveVillageFoodCount(true, false, containersObserved, storedFood, bufferFood);
-                }
-                for (Object rawPositions : blocksOpt.get().values()) {
-                    if (!(rawPositions instanceof Iterable<?> positions)) {
-                        continue;
-                    }
-                    for (Object rawPos : positions) {
-                        if (!(rawPos instanceof BlockPos pos)) {
-                            continue;
-                        }
-                        if (!level.isLoaded(pos)) {
-                            return resolveVillageFoodCount(true, false, containersObserved, storedFood, bufferFood);
-                        }
-                        if (!visited.add(pos)) {
-                            continue;
-                        }
-                        BlockEntity be = level.getBlockEntity(pos);
-                        if (!(be instanceof Container container)) {
-                            continue;
-                        }
-                        containersObserved++;
-                        storedFood += countEdibleContainer(container);
-                        BlockState state = level.getBlockState(pos);
-                        if (be instanceof ChestBlockEntity
-                                && state.getBlock() instanceof ChestBlock
-                                && state.hasProperty(ChestBlock.TYPE)
-                                && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-                            BlockPos partner = pos.relative(ChestBlock.getConnectedDirection(state));
-                            if (!level.isLoaded(partner)) {
-                                return resolveVillageFoodCount(true, false, containersObserved, storedFood, bufferFood);
-                            }
-                            if (visited.add(partner)
-                                    && level.getBlockEntity(partner) instanceof Container partnerContainer) {
-                                containersObserved++;
-                                storedFood += countEdibleContainer(partnerContainer);
-                            }
-                        }
-                    }
+            List<ItemStack> buffer = McaHandles.villageStorageOpt(village).orElse(null);
+            List<Object> raw = McaHandles.villageBuildingsOfTypeOrNull(village, "storage");
+            List<VillageFoodReader.StorageBuilding> buildings = null;
+            if (raw != null) {
+                buildings = new ArrayList<>(raw.size());
+                for (Object building : raw) {
+                    buildings.add(new VillageFoodReader.StorageBuilding(
+                            McaHandles.buildingIdOpt(building).orElse(Integer.MIN_VALUE),
+                            storageBlocks(village, building)));
                 }
             }
-            return resolveVillageFoodCount(true, true, containersObserved, storedFood, bufferFood);
+            return VillageFoodReader.read(levelView(level), buildings,
+                    buffer == null ? null : List.copyOf(buffer));
         } catch (Throwable t) {
-            McaQuests.LOGGER.debug("MCA getVillageFoodCount failed; defaulting empty", t);
-            return OptionalInt.empty();
+            McaQuests.LOGGER.debug("MCA readVillageFood failed; reporting unavailable", t);
+            return VillageFoodReading.unavailable("exception:" + t.getClass().getSimpleName());
         }
     }
 
-    /** Pure resolution step for {@link #getVillageFoodCount}, extracted for unit testing. */
-    static OptionalInt resolveVillageFoodCount(boolean hasStorageBuildings, boolean storageReadable,
-                                               int containersObserved, long storedFood, long bufferFood) {
-        long clampedBuffer = Math.max(0L, bufferFood);
-        if (hasStorageBuildings) {
-            if (!storageReadable) {
-                return OptionalInt.empty();
-            }
-            if (containersObserved > 0) {
-                long total = Math.max(0L, storedFood) + clampedBuffer;
-                return OptionalInt.of((int) Math.min(Integer.MAX_VALUE, total));
-            }
+    /**
+     * The building's block map as MCA's tax delivery sees it; {@code null} when it cannot be read.
+     * MCA 7.8 delivers into {@code Village.getEffectiveBlocks(building)}, which for a functional room
+     * resolves the points of interest its logical building lends it; older builds use the room's own map.
+     */
+    @javax.annotation.Nullable
+    private static Map<?, ?> storageBlocks(Object village, Object building) {
+        Optional<Map<?, ?>> effective = McaHandles.villageEffectiveBlocks(village, building);
+        if (effective.isPresent()) {
+            return effective.get();
         }
-        return clampedBuffer > 0L
-                ? OptionalInt.of((int) Math.min(Integer.MAX_VALUE, clampedBuffer))
-                : OptionalInt.empty();
+        return McaHandles.buildingBlocks(building).orElse(null);
     }
 
-    private static long countEdibleStacks(Iterable<ItemStack> stacks) {
-        long total = 0L;
-        for (ItemStack stack : stacks) {
-            if (stack != null && !stack.isEmpty() && stack.has(DataComponents.FOOD)) {
-                total += stack.getCount();
+    /** The live level as a {@link VillageFoodReader.StorageView}; never loads a chunk. */
+    public static VillageFoodReader.StorageView levelView(ServerLevel level) {
+        return new VillageFoodReader.StorageView() {
+            @Override
+            public boolean isLoaded(BlockPos pos) {
+                return level.isLoaded(pos) && level.hasChunkAt(pos);
             }
-        }
-        return total;
-    }
 
-    private static long countEdibleContainer(Container container) {
-        long total = 0L;
-        int size = container.getContainerSize();
-        for (int i = 0; i < size; i++) {
-            ItemStack stack = container.getItem(i);
-            if (stack != null && !stack.isEmpty() && stack.has(DataComponents.FOOD)) {
-                total += stack.getCount();
+            @Override
+            public BlockState state(BlockPos pos) {
+                return level.getBlockState(pos);
             }
-        }
-        return total;
+
+            @Override
+            public BlockEntity blockEntity(BlockPos pos) {
+                return level.getBlockEntity(pos);
+            }
+        };
     }
 
     /**
@@ -1436,12 +1452,25 @@ public final class McaCompat {
             if (villager == null || !isMcaVillager(villager)) {
                 return Optional.empty();
             }
+            // Snapshot original FamilyTreeNode name & profession BEFORE initialize() mutates the live
+            // node in place with a freshly rolled citizen name (MQ-003).
+            String savedName = McaHandles.nodeName(node);
+            Object savedProfession = McaHandles.nodeProfession(node);
             UUID scratch = villager.getUUID();
             villager.setUUID(relativeUuid); // must precede initialize/setName/addFreshEntity — see above
             villager.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, level.random.nextFloat() * 360f, 0f);
+            if (savedName != null && !savedName.isBlank()) {
+                // Set custom name before initialize() so MCA 7.8+ does not roll a random citizen name,
+                // and re-apply both customName and setName() after initialize() so entity nameplate and
+                // FamilyTreeNode stay identically named on 7.8.5+.
+                villager.setCustomName(Component.literal(savedName));
+            }
             McaHandles.initialize(villager, MobSpawnType.EVENT);
-            McaHandles.setName(villager, McaHandles.nodeName(node));
-            McaHandles.setProfession(villager, McaHandles.nodeProfession(node));
+            if (savedName != null && !savedName.isBlank()) {
+                villager.setCustomName(Component.literal(savedName));
+                McaHandles.setName(villager, savedName);
+            }
+            McaHandles.setProfession(villager, savedProfession);
             if (!level.addFreshEntity(villager)) {
                 return Optional.empty();
             }
@@ -1463,11 +1492,17 @@ public final class McaCompat {
      */
     public static Optional<GlobalPos> getRelativeHome(ServerLevel level, UUID uuid) {
         try {
-            for (Object village : McaHandles.allVillages(level)) {
-                if (McaHandles.villageResidentUuids(village).contains(uuid)) {
-                    BlockPos center = McaHandles.villageCenter(village);
-                    return center == null ? Optional.empty()
-                            : Optional.of(GlobalPos.of(level.dimension(), center));
+            Optional<GlobalPos> local = findRelativeHomeInLevel(level, uuid);
+            if (local.isPresent()) {
+                return local;
+            }
+            for (ServerLevel dimension : serverLevels(level)) {
+                if (dimension == level) {
+                    continue;
+                }
+                Optional<GlobalPos> remote = findRelativeHomeInLevel(dimension, uuid);
+                if (remote.isPresent()) {
+                    return remote;
                 }
             }
             return Optional.empty();
@@ -1475,6 +1510,18 @@ public final class McaCompat {
             McaQuests.LOGGER.debug("MCA getRelativeHome failed; defaulting empty", t);
             return Optional.empty();
         }
+    }
+
+    private static Optional<GlobalPos> findRelativeHomeInLevel(ServerLevel dimension, UUID uuid) {
+        for (Object village : McaHandles.allVillages(dimension)) {
+            if (McaHandles.villageHasResident(village, uuid)) {
+                BlockPos center = McaHandles.villageCenter(village);
+                if (center != null) {
+                    return Optional.of(GlobalPos.of(dimension.dimension(), center));
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /**

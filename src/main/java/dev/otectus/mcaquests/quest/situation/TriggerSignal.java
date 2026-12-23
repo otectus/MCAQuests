@@ -87,6 +87,14 @@ public record TriggerSignal(
                 villagerUuid, familyRootUuid, 0f, 0, false);
     }
 
+    /**
+     * A bare food count with no previous reading.
+     *
+     * @deprecated since 2.0.5: {@code LowFoodTrigger} matches only a confirmed crossing, so this signal
+     *             never opens a {@code low_food} situation. Use
+     *             {@link #lowFood(ServerLevel, int, int, int)} with the reading the food fell from.
+     */
+    @Deprecated
     public static TriggerSignal lowFood(@Nullable ServerLevel level, int villageId, int foodCount) {
         return new TriggerSignal(SituationSignalType.LOW_FOOD, level, villageId, null, null, 0f, foodCount, false);
     }

@@ -1,5 +1,6 @@
 package dev.otectus.mcaquests.client;
 
+import dev.otectus.mcaquests.McaQuests;
 import dev.otectus.mcaquests.McaQuestsConfig;
 import dev.otectus.mcaquests.network.ProjectCard;
 import dev.otectus.mcaquests.network.QuestMenuDataS2CPacket;
@@ -179,9 +180,15 @@ public final class QuestClientHandlers {
         }
     }
 
-    public static void showSituationToast(Component title) {
+    public static void showSituationToast(Component title, java.util.UUID instanceId,
+                                          net.minecraft.resources.ResourceLocation defId) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (McaQuestsConfig.CLIENT.showSituationToast.get()) {
+        boolean shown = McaQuestsConfig.CLIENT.showSituationToast.get();
+        // One DEBUG line per receipt (debug.log only) so a report can be matched with the server's
+        // "[trace] toast sent" lines by instance id (2.0.5).
+        McaQuests.LOGGER.debug("[MCA: Quests][trace] situation toast received instance={} def={} title='{}' shown={}",
+                instanceId, defId, title.getString(), shown);
+        if (shown) {
             minecraft.getToasts().addToast(new SituationToast(title));
             QuestAudio.play(QuestAudio.Cue.SIGNIFICANT_GATHERING, null);
         }

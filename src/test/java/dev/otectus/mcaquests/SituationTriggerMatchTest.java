@@ -63,11 +63,14 @@ class SituationTriggerMatchTest {
     }
 
     @Test
-    void lowFoodFiresAtOrBelowThreshold() {
+    @SuppressWarnings("deprecation")
+    void lowFoodNeverMatchesABareCount() {
+        // 2.0.5: a count without the reading it fell from cannot be a confirmed shortage.
         LowFoodTrigger trigger = new LowFoodTrigger(16);
-        assertTrue(trigger.matches(TriggerSignal.lowFood(null, 1, 0)));
-        assertTrue(trigger.matches(TriggerSignal.lowFood(null, 1, 16)));
+        assertFalse(trigger.matches(TriggerSignal.lowFood(null, 1, 0)));
+        assertFalse(trigger.matches(TriggerSignal.lowFood(null, 1, 16)));
         assertFalse(trigger.matches(TriggerSignal.lowFood(null, 1, 17)));
+        assertTrue(trigger.matches(TriggerSignal.lowFood(null, 1, 16, 17)));
     }
 
     @Test

@@ -36,9 +36,9 @@ class QuestActionContractTest {
     }
 
     @Test
-    @DisplayName("Protocol version is bumped cleanly to 25")
-    void protocolVersionIs25() {
-        assertEquals("25", QuestNetwork.protocolVersion());
+    @DisplayName("Protocol version is bumped cleanly to 26")
+    void protocolVersionIs26() {
+        assertEquals("26", QuestNetwork.protocolVersion());
     }
 
     @Test
